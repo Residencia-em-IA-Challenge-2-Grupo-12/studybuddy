@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     ollama_guardrails_fallback_model: str = "phi4-mini"
     ollama_moderacao_model: str = "qwen3:4b-q8_0"
     ollama_timeout_guardrails: float = 30.0
+    # Multimodal (extração de PDFs escaneados e imagens — escolha em pesquisa/experimentos/modelos/multimodal.md)
+    ollama_multimodal_model: str = "qwen3.5:4b"
+    ollama_multimodal_fallback_model: str = "gemma4:e4b"
+    ollama_timeout_multimodal: float = 120.0
+    ollama_multimodal_keep_alive: str = "5m"  # use "0" em máquinas com 8 GB RAM para descarregar após cada uso
+    multimodal_resolucao_max: int = 1200      # reduza para 768 em máquinas sem GPU dedicada
+    multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
     # Timeouts (s) das chamadas ao Ollama: sem eles, uma geração travada prende a thread para sempre
     ollama_timeout_llm: float = 300
     ollama_timeout_embedding: float = 30

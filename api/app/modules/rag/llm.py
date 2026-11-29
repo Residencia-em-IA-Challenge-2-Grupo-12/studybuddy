@@ -106,3 +106,39 @@ def moderacao():
         base_url=settings.ollama_base_url,
         client_kwargs={"timeout": settings.ollama_timeout_guardrails},
     )
+
+
+@lru_cache
+def multimodal():
+    """Modelo multimodal principal (visão em PDFs escaneados e imagens), com saída JSON estruturada."""
+    from langchain_ollama import ChatOllama
+
+    from app.modules.multimodal.contratos import ExtracaoDocumento
+
+    return ChatOllama(
+        model=settings.ollama_multimodal_model,
+        temperature=0.0,
+        reasoning=False,
+        format=ExtracaoDocumento.model_json_schema(),
+        keep_alive=settings.ollama_multimodal_keep_alive,
+        base_url=settings.ollama_base_url,
+        client_kwargs={"timeout": settings.ollama_timeout_multimodal},
+    )
+
+
+@lru_cache
+def multimodal_fallback():
+    """Alternativa multimodal de menor latência (visão + áudio nativo no Ollama)."""
+    from langchain_ollama import ChatOllama
+
+    from app.modules.multimodal.contratos import ExtracaoDocumento
+
+    return ChatOllama(
+        model=settings.ollama_multimodal_fallback_model,
+        temperature=0.0,
+        reasoning=False,
+        format=ExtracaoDocumento.model_json_schema(),
+        keep_alive=settings.ollama_multimodal_keep_alive,
+        base_url=settings.ollama_base_url,
+        client_kwargs={"timeout": settings.ollama_timeout_multimodal},
+    )
