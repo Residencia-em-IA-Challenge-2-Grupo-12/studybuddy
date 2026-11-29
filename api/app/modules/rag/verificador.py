@@ -20,8 +20,9 @@ from .prompts import FRASE_RECUSA
 
 _CITACAO = re.compile(r"\s*\[\s*Fonte\s*:\s*([^\]]+)\]", re.IGNORECASE)
 _ARTIGO = re.compile(r"artigo_(\d{2})")
-_PDF_PAGINA = re.compile(
-    r"([^\s,;\[\]]+\.pdf)(?:\s*,\s*p(?:[aá]g(?:ina)?|\.)?\s*(\d+))?",
+_EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
+_DOC_PAGINA = re.compile(
+    r"([^\s,;\[\]]+\.(?:pdf|docx|pptx|txt|md))(?:\s*,\s*p(?:[aá]g(?:ina)?|\.)?\s*(\d+))?",
     re.IGNORECASE,
 )
 
@@ -74,7 +75,7 @@ def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]
         bruto = d.metadata.get("arquivo") or d.metadata.get("source", "")
         nome = nome_fonte(bruto)
         pagina = d.metadata.get("pagina")
-        if nome and nome.lower().endswith(".pdf") and pagina is not None:
+        if nome and nome.lower().endswith(_EXTENSOES_MATERIAL) and pagina is not None and not _ARTIGO.search(nome):
             pag_int = int(pagina)
             recebidos_pdf.add((nome.lower(), pag_int))
             arquivos_pdf.add(nome.lower())
@@ -98,11 +99,11 @@ def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]
                     destino.append(f"artigo_{n}")
             return m.group(0) if validos else ""
 
-        pdfs = _PDF_PAGINA.findall(conteudo)
-        if pdfs:
+        docs_mat = _DOC_PAGINA.findall(conteudo)
+        if docs_mat:
             validos_pdf: list[str] = []
             invalidos_pdf: list[str] = []
-            for arq, pag_str in pdfs:
+            for arq, pag_str in docs_mat:
                 arq_nome = nome_fonte(arq)
                 arq_lower = arq_nome.lower()
                 if pag_str:

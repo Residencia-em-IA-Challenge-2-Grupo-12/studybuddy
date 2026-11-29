@@ -39,7 +39,21 @@ from .extrator_pdf import (
     SaidaLLMPDF,
 )
 from .fake import ExtratorFake
+from .guardrails_arquivo import (
+    ArquivoBloqueadoError,
+    RelatorioInspecaoArquivo,
+    avaliar_escopo,
+    avaliar_injection,
+    avaliar_limite_clinico,
+    avaliar_pedido_acompanhamento,
+    detectar_conteudo_ativo_pdf,
+    detectar_tipo_por_conteudo,
+    envolver_user_input,
+    motivos_injection,
+    validar_arquivo,
+)
 from .imagem import ImagemInvalidaError, ImagemProcessada, preprocessar_imagem
+from .leitor_documentos import DocumentoLido, ler_documento_material
 from .leitor_pdf import PDFInvalidoError, PaginaPDFExtraida, detectar_tabela_quebrada, ler_pdf
 from .prompts import PROMPT_EXTRACAO, montar_prompt_extracao
 from .repositorio_materiais import (
@@ -51,11 +65,13 @@ from .repositorio_materiais import (
 from .verificador_evidencia import evidencia_sustenta_data, trecho_existe_na_pagina
 
 __all__ = [
+    "ArquivoBloqueadoError",
     "CampoMaterial",
     "ClienteOllamaEstruturado",
     "ClienteOllamaImagem",
     "DataNormalizada",
     "DocumentoEnviado",
+    "DocumentoLido",
     "EstimativaTopico",
     "Evidencia",
     "EvidenciaBrutaLLM",
@@ -80,6 +96,7 @@ __all__ = [
     "PROMPT_MATERIAL_USER",
     "PaginaPDFExtraida",
     "RegistroIndexacao",
+    "RelatorioInspecaoArquivo",
     "RepositorioMateriaisChroma",
     "ResultadoExtracao",
     "SaidaLLMImagem",
@@ -87,15 +104,24 @@ __all__ = [
     "TipoDocumento",
     "TipoEventoEstudo",
     "TipoJanelaExtraida",
+    "avaliar_escopo",
+    "avaliar_injection",
+    "avaliar_limite_clinico",
+    "avaliar_pedido_acompanhamento",
+    "detectar_conteudo_ativo_pdf",
     "detectar_tabela_quebrada",
+    "detectar_tipo_por_conteudo",
+    "envolver_user_input",
     "estimar_carga",
     "estimar_topico",
     "evidencia_sustenta_data",
     "extrair_ano_semestre",
     "formatar_trechos_material",
     "gerar_resposta_material",
+    "ler_documento_material",
     "ler_pdf",
     "montar_prompt_extracao",
+    "motivos_injection",
     "nome_colecao_estudante",
     "normalizar_data",
     "preprocessar_imagem",
@@ -103,4 +129,5 @@ __all__ = [
     "responder_sobre_material",
     "segmentar_paginas",
     "trecho_existe_na_pagina",
+    "validar_arquivo",
 ]

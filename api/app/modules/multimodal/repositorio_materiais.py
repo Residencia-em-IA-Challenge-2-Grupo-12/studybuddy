@@ -19,6 +19,7 @@ from langchain_core.documents import Document
 
 from app.core.config import settings
 
+from .leitor_documentos import ler_documento_material
 from .leitor_pdf import PaginaPDFExtraida, ler_pdf
 
 logger = logging.getLogger("studybuddy.multimodal.materiais")
@@ -217,6 +218,25 @@ class RepositorioMateriaisChroma:
             documento_id=doc_id,
             nome_arquivo=arquivo,
             sha256=sha256,
+        )
+
+    def indexar_arquivo(
+        self,
+        estudante_id: str,
+        origem: str | Path | bytes,
+        *,
+        documento_id: str | None = None,
+        nome_arquivo: str | None = None,
+    ) -> RegistroIndexacao:
+        """Valida e indexa qualquer material textual suportado (PDF, DOCX/PPTX sem macros, TXT/MD)."""
+        lido = ler_documento_material(origem, nome_arquivo=nome_arquivo)
+        doc_id = documento_id or f"doc-{Path(lido.nome_arquivo).stem}-{lido.sha256[:8]}"
+        return self.indexar_paginas(
+            estudante_id,
+            lido.paginas,
+            documento_id=doc_id,
+            nome_arquivo=lido.nome_arquivo,
+            sha256=lido.sha256,
         )
 
     def buscar(self, estudante_id: str, consulta: str, *, k: int | None = None) -> list[tuple[Document, float]]:

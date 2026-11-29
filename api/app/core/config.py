@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     ollama_multimodal_keep_alive: str = "5m"  # use "0" em máquinas com 8 GB RAM para descarregar após cada uso
     multimodal_resolucao_max: int = 1200      # reduza para 768 em máquinas sem GPU dedicada
     multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
+    # Guardrails de arquivo ([6.5]: tipo por conteúdo, tamanho, páginas, pixels e bloqueio de conteúdo ativo)
+    arquivo_max_bytes: int = 10 * 1024 * 1024        # 10 MiB
+    arquivo_pdf_max_paginas: int = 20                # limite máximo de páginas por PDF
+    arquivo_imagem_min_lado_px: int = 200            # lado mínimo da imagem (recusa miniaturas)
+    arquivo_imagem_max_pixels: int = 25_000_000      # 25 MP (proteção contra decompression bomb)
+    arquivo_audio_max_segundos: int = 600            # 10 min de áudio (para WAV/áudio)
+    arquivo_zip_max_descompactado_bytes: int = 50 * 1024 * 1024  # 50 MiB (anti zip-bomb para DOCX/PPTX)
     # Timeouts (s) das chamadas ao Ollama: sem eles, uma geração travada prende a thread para sempre
     ollama_timeout_llm: float = 300
     ollama_timeout_embedding: float = 30

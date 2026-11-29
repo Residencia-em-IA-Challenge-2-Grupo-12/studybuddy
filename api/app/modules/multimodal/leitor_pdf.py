@@ -20,8 +20,9 @@ from typing import Literal
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-MAX_PDF_BYTES = 15 * 1024 * 1024
-MAX_PAGINAS_PDF = 25
+from app.core.config import settings
+
+from .guardrails_arquivo import ArquivoBloqueadoError, validar_arquivo
 
 MotivoVisao = Literal["sem_texto", "tabela_quebrada"]
 
@@ -30,8 +31,8 @@ _DATA_ISOLADA = re.compile(r"^\d{1,2}/\d{1,2}(?:/\d{2,4})?$")
 _HORA_ISOLADA = re.compile(r"^\d{1,2}[:h]\d{2}(?:\s*[-–aàs]+\s*\d{1,2}[:h]\d{2})?$", re.IGNORECASE)
 
 
-class PDFInvalidoError(ValueError):
-    """PDF ausente, corrompido, protegido por senha ou acima dos limites."""
+class PDFInvalidoError(ArquivoBloqueadoError):
+    """PDF ausente, corrompido, protegido por senha, com conteúdo ativo ou acima dos limites."""
 
 
 @dataclass(frozen=True)
@@ -115,8 +116,11 @@ def ler_pdf(
     *,
     resolucao_max: int | None = 1200,
     renderizador_pagina: Callable[[bytes, int], bytes | None] | None = None,
+    max_bytes: int | None = None,
+    max_paginas: int | None = None,
 ) -> tuple[list[PaginaPDFExtraida], str]:
-    """Lê um PDF (caminho ou bytes) com `pypdf`, devolvendo `(paginas, sha256_hex)`."""
+    """Lê um PDF (caminho ou bytes) com `pypdf` após guardrails de arquivo, devolvendo `(paginas, sha256_hex)`."""
+    limite_bytes = max_bytes if max_bytes is not None else settings.arquivo_max_bytes
     if isinstance(origem, (str, Path)):
         caminho = Path(origem)
         try:
@@ -125,29 +129,30 @@ def ler_pdf(
             raise PDFInvalidoError(f"Não foi possível acessar o PDF: {caminho}") from exc
         if not caminho.is_file():
             raise PDFInvalidoError(f"O caminho informado não é um arquivo: {caminho}")
-        if tamanho > MAX_PDF_BYTES:
-            raise PDFInvalidoError("O PDF excede o limite de 15 MiB.")
+        if tamanho > limite_bytes:
+            raise PDFInvalidoError(
+                f"Arquivo grande demais ({tamanho / (1024 * 1024):.2f} MiB): limite máximo de "
+                f"{limite_bytes / (1024 * 1024):.1f} MiB.",
+                motivos=("tamanho_excedido",),
+            )
         conteudo = caminho.read_bytes()
     else:
         conteudo = bytes(origem)
-        if len(conteudo) > MAX_PDF_BYTES:
-            raise PDFInvalidoError("O PDF excede o limite de 15 MiB.")
 
-    if b"%PDF-" not in conteudo[:1024]:
-        raise PDFInvalidoError("O arquivo informado não possui cabeçalho PDF válido.")
+    try:
+        validar_arquivo(
+            conteudo,
+            tipo_esperado="pdf",
+            max_bytes=limite_bytes,
+            max_paginas=max_paginas,
+        )
+    except ArquivoBloqueadoError as exc:
+        raise PDFInvalidoError(str(exc), categoria=exc.categoria, motivos=exc.motivos) from exc
 
     sha256 = hashlib.sha256(conteudo).hexdigest()
 
     try:
         leitor = PdfReader(io.BytesIO(conteudo))
-        if leitor.is_encrypted:
-            raise PDFInvalidoError("PDFs protegidos por senha não são suportados.")
-        total_paginas = len(leitor.pages)
-        if total_paginas == 0:
-            raise PDFInvalidoError("O PDF não contém páginas.")
-        if total_paginas > MAX_PAGINAS_PDF:
-            raise PDFInvalidoError(f"O PDF excede o limite de {MAX_PAGINAS_PDF} páginas.")
-
         paginas: list[PaginaPDFExtraida] = []
         for idx, pagina in enumerate(leitor.pages, start=1):
             texto = (pagina.extract_text() or "").strip()

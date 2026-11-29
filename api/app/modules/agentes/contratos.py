@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CargaCognitiva = Literal["alta", "baixa"]
 Cronotipo = Literal["matutino", "vespertino", "noturno"]
 Regra = Literal["CONFLITO_AGENDA", "INTEGRIDADE_CIRCADIANA", "SOBRECARGA"]
-TipoDocumento = Literal["pdf", "imagem", "audio"]
+TipoDocumento = Literal["pdf", "imagem", "audio", "docx", "pptx", "texto"]
 TipoJanelaExtraida = Literal["ocupado", "prazo"]
 CampoMaterial = Literal["id", "disciplina", "titulo", "carga", "horas_estimadas", "dificuldade", "prazo"]
 
@@ -196,8 +196,8 @@ class DocumentoEnviado(Contrato):
 
     @model_validator(mode="after")
     def _coerencia_tipo_paginas(self):
-        if self.tipo == "pdf" and self.paginas is None:
-            raise ValueError("DocumentoEnviado do tipo 'pdf' exige o número de páginas (>= 1)")
+        if self.tipo in ("pdf", "pptx") and self.paginas is None:
+            raise ValueError(f"DocumentoEnviado do tipo '{self.tipo}' exige o número de páginas/slides (>= 1)")
         if self.tipo == "audio" and self.paginas is not None:
             raise ValueError("DocumentoEnviado do tipo 'audio' não deve informar páginas")
         return self
