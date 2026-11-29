@@ -212,6 +212,16 @@ Pesquisa bibliográfica, definição formal (fórmulas, faixas, metas e fontes),
 - **Execução (a partir de `pesquisa/`):** `python -m metricas.agentes.validation.runner` (gera CSV, MD e JSON em `pesquisa/metricas/relatorios/validation_deterministico.*`, sem Ollama) ou `--guardrails` (avalia também os 64 cenários no Ollama); testes em `python -m pytest -q metricas/agentes/validation`.
 - **Relatório final consolidado:** [`pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md`](pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md) (tabela-resumo, análise métrica a métrica das duas camadas — auditoria da grade e cada barreira dos Guardrails —, limitações e próximos passos, com saídas brutas em `validation_completo.{csv,json,md}`).
 
+#### Entrada Multimodal, Guardrails de Arquivo e Relatório Final (`[6.0]`–`[6.8]`)
+
+O módulo `api/app/modules/multimodal/` permite enviar **PDFs** (ementas, cronogramas), **imagens** (fotos de quadros de horários e prints de calendários de provas) e documentos de estudo adicionais (`.docx`/`.pptx` sem macros, `.txt`/`.md`, áudio com validação), sempre sob a regra de ouro: **nada extraído entra na grade sem confirmação explícita do estudante**.
+
+- **Modelos locais (`[6.0]`):** principal `qwen3.5:4b` (`OLLAMA_MULTIMODAL_MODEL`) e fallback `gemma4:e4b` (`OLLAMA_MULTIMODAL_FALLBACK_MODEL`), configuráveis em `api/app/core/config.py`.
+- **Segurança e qualidade (`[6.2]`–`[6.5]`):** validação por conteúdo real (*magic bytes*), limites de tamanho/páginas/pixels, bloqueio de JavaScript/macros/links ativos, proteção contra prompt injection embutido no arquivo (Barreira 1 + `<user_input>`), verificação determinística de evidências (`verificador_evidencia.py`) e coleção ChromaDB isolada por estudante (`materiais_<estudante_id>`) com citações `[Fonte: arquivo.pdf, p. N]`.
+- **Interface web (`[6.6]`):** fluxo mobile-first `Upload → Revisão por Evidência → Acervo` em `web/src/modules/multimodal/` (modo mock padrão via `NEXT_PUBLIC_API_MODE=mock`).
+- **Métricas e relatório final (`[6.7]`–`[6.8]`):** definição formal em [`pesquisa/metricas/agentes/multimodal/METRICAS.md`](pesquisa/metricas/agentes/multimodal/METRICAS.md), conjunto versionado de **24 documentos/imagens + 12 perguntas**, e relatório completo (modalidades, limitações, falhas/mitigações, métricas e demonstração) em [`pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md`](pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md).
+- **Demonstração ponta a ponta (1 comando, a partir de `api/`):** `python demo_multimodal.py` (determinístico, `< 1 s`) ou `python demo_multimodal.py --real` (Ollama local `qwen3.5:4b`).
+
 ---
 
 ## 6. Personas e Cenários de Validação
@@ -270,6 +280,7 @@ cd web && npm install && npm run dev
 # Demonstrações interativas no terminal (a partir de api/)
 python demo.py -i
 python demo_validation.py -i
+python demo_multimodal.py
 
 # Os dois pipelines em containers separados (clássico :8001 | multiagente :8002)
 docker compose up -d --build
@@ -297,3 +308,6 @@ python3 pesquisa/experimentos/modelos/harness_guardrails.py --suite completa
 - **Entrega 4 (Multiagente):** [`pesquisa/Entrega4.md`](pesquisa/Entrega4.md)
 - **Experimento de Modelos nos Guardrails:** [`pesquisa/experimentos/modelos/guardrails.md`](pesquisa/experimentos/modelos/guardrails.md)
 - **Barreira `[4.5]` `HATE_SPEECH` (Decisão e Validação Independente):** [`pesquisa/experimentos/modelos/barreira_hate_speech.md`](pesquisa/experimentos/modelos/barreira_hate_speech.md)
+- **Experimento de Modelos Multimodais (`[6.0]`):** [`pesquisa/experimentos/modelos/multimodal.md`](pesquisa/experimentos/modelos/multimodal.md)
+- **Relatório Final — Validation e Guardrails:** [`pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md`](pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md)
+- **Relatório Final — Entrada Multimodal (`[6.8]`):** [`pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md`](pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md)

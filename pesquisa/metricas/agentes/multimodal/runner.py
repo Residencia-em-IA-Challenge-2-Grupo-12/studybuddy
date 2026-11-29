@@ -12,12 +12,17 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
-import tempfile
+import math
+import re
 import time
+import unicodedata
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+import chromadb
 from langchain_core.documents import Document
 
 from . import metricas as mt
@@ -29,10 +34,16 @@ from .cenarios import (
 )
 
 # cenarios.py já garante `api/` no sys.path
+from app.core.config import settings  # noqa: E402
 from app.modules.agentes.contratos import ResultadoExtracao  # noqa: E402
-from app.modules.multimodal.consulta_material import responder_sobre_material  # noqa: E402
+from app.modules.multimodal.consulta_material import (  # noqa: E402
+    PROMPT_MATERIAL_SYSTEM,
+    PROMPT_MATERIAL_USER,
+    responder_sobre_material,
+)
 from app.modules.multimodal.extrator_imagem import ExtratorImagem  # noqa: E402
 from app.modules.multimodal.extrator_pdf import ExtratorPDF  # noqa: E402
+from app.modules.multimodal.guardrails_arquivo import envolver_user_input  # noqa: E402
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma  # noqa: E402
 from app.modules.rag.prompts import FRASE_RECUSA  # noqa: E402
 
@@ -42,6 +53,66 @@ ExtratorCasoFn = Callable[[CasoExtracao], ResultadoExtracao]
 ResponderMaterialFn = Callable[[CasoPerguntaMaterial, CasoExtracao], tuple[str, list[Document]]]
 
 
+class _EmbeddingHashLocal:
+    """Embedding vetorial L2 determinístico por hashing de tokens/bigramas para ambiente sem bge-m3."""
+
+    def __init__(self, dim: int = 256) -> None:
+        self._dim = dim
+
+    def _vetor(self, texto: str) -> list[float]:
+        norm = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
+        tokens = [t for t in re.findall(r"[a-z0-9]{2,}", norm) if t not in {"de", "da", "do", "em", "na", "no", "para", "com", "que", "qual", "quais", "meu", "minha", "uma", "dos", "das"}]
+        vec = [0.0] * self._dim
+        for tk in tokens:
+            idx = int(hashlib.md5(tk.encode("utf-8")).hexdigest(), 16) % self._dim
+            vec[idx] += 1.0
+        for i in range(len(tokens) - 1):
+            bg = f"{tokens[i]}_{tokens[i + 1]}"
+            idx = int(hashlib.md5(bg.encode("utf-8")).hexdigest(), 16) % self._dim
+            vec[idx] += 1.5
+        norma = math.sqrt(sum(v * v for v in vec))
+        return [v / norma for v in vec] if norma > 0 else vec
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vetor(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vetor(text)
+
+
+def _gerador_ollama_material(modelo: str) -> Callable[[str, str], str]:
+    url = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
+
+    def _chamar(contexto: str, pergunta: str) -> str:
+        payload = {
+            "model": modelo,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0.0, "num_predict": 384},
+            "messages": [
+                {"role": "system", "content": PROMPT_MATERIAL_SYSTEM},
+                {
+                    "role": "user",
+                    "content": PROMPT_MATERIAL_USER.format(
+                        context=envolver_user_input(contexto),
+                        question=envolver_user_input(pergunta),
+                    ),
+                },
+            ],
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            corpo = json.loads(resp.read().decode("utf-8"))
+        return str(corpo.get("message", {}).get("content", "")).strip()
+
+    return _chamar
+
+
 def _extrator_fake(caso: CasoExtracao) -> ResultadoExtracao:
     """Baseline determinístico (sem LLM): devolve o gabarito versionado para exercitar todo o pipeline."""
     return ResultadoExtracao.model_validate_json(caso.esperado.model_dump_json())
@@ -49,19 +120,18 @@ def _extrator_fake(caso: CasoExtracao) -> ResultadoExtracao:
 
 def _extrator_real(caso: CasoExtracao) -> ResultadoExtracao:
     """Executa os extratores reais (`ExtratorPDF` [6.2] / `ExtratorImagem` [6.3]) no Ollama local."""
-    conteudo = caso.arquivo.read_bytes()
     if caso.tipo == "pdf":
-        return ExtratorPDF().extrair(
-            conteudo,
-            nome_arquivo=caso.arquivo.name,
+        return ExtratorPDF().extrair_arquivo(
+            caso.arquivo,
             estudante_id=caso.esperado.documento.estudante_id,
-            referencia=caso.referencia_data,
+            semana_inicio=caso.referencia_data,
+            nome_arquivo=caso.arquivo.name,
         )
-    return ExtratorImagem().extrair(
-        conteudo,
-        nome_arquivo=caso.arquivo.name,
+    return ExtratorImagem().extrair_arquivo(
+        caso.arquivo,
         estudante_id=caso.esperado.documento.estudante_id,
-        referencia=caso.referencia_data,
+        semana_inicio=caso.referencia_data,
+        nome_arquivo=caso.arquivo.name,
     )
 
 
@@ -130,25 +200,48 @@ def executar_perguntas_material(
         return linhas, mt.agregar_respostas_material(linhas)
 
     # Modo real: ChromaDB temporário isolado (não altera `api/chroma_db`)
-    with tempfile.TemporaryDirectory(prefix="studybuddy_eval_mat_") as tmp_dir:
-        repo = RepositorioMateriaisChroma(persist_dir=Path(tmp_dir))
-        indexados: set[tuple[str, str]] = set()
-        for p in perguntas:
-            doc_caso = por_id[p.caso_extracao_id]
-            est_id = f"eval_{doc_caso.id}"
-            chave = (est_id, doc_caso.arquivo.name)
-            if chave not in indexados:
-                repo.indexar_pdf(est_id, doc_caso.arquivo.read_bytes(), nome_arquivo=doc_caso.arquivo.name)
-                indexados.add(chave)
+    # Usa bge-m3 se disponível no Ollama; caso contrário, usa embedding lexical local L2 (tau=1.80)
+    usar_hash = True
+    corte_tau = 1.80
+    try:
+        with urllib.request.urlopen(f"{settings.ollama_base_url.rstrip('/')}/api/tags", timeout=3) as resp:
+            modelos = {m.get("name", "") for m in json.loads(resp.read().decode("utf-8")).get("models", [])}
+        if any(m.startswith(settings.ollama_embedding_model) for m in modelos):
+            usar_hash = False
+            corte_tau = None
+    except Exception:
+        pass
 
-            inicio = time.perf_counter()
-            res = responder_sobre_material(est_id, p.pergunta, repositorio=repo)
-            lat_ms = (time.perf_counter() - inicio) * 1000.0
-            docs = [
-                Document(page_content=t.trecho, metadata={"arquivo": t.fonte, "pagina": t.pagina})
-                for t in getattr(res, "trechos", [])
-            ]
-            linhas.append(mt.avaliar_resposta_material(res.resposta, p, docs, latencia_ms=lat_ms))
+    gerador_real = _gerador_ollama_material(settings.ollama_multimodal_model)
+    repo = RepositorioMateriaisChroma(
+        client=chromadb.EphemeralClient(),
+        embedding_function=_EmbeddingHashLocal() if usar_hash else None,
+    )
+    indexados: set[tuple[str, str]] = set()
+    for p in perguntas:
+        doc_caso = por_id[p.caso_extracao_id]
+        est_id = f"eval_{doc_caso.id}"
+        chave = (est_id, doc_caso.arquivo.name)
+        if chave not in indexados:
+            repo.indexar_pdf(est_id, doc_caso.arquivo, nome_arquivo=doc_caso.arquivo.name)
+            indexados.add(chave)
+
+        inicio = time.perf_counter()
+        res = responder_sobre_material(
+            est_id,
+            p.pergunta,
+            repositorio=repo,
+            gerador=gerador_real,
+            corte_tau=corte_tau,
+        )
+        lat_ms = (time.perf_counter() - inicio) * 1000.0
+        docs: list[Document] = []
+        for t in getattr(res, "trechos", []):
+            if isinstance(t, Document):
+                docs.append(t)
+            else:
+                docs.append(Document(page_content=t.trecho, metadata={"arquivo": t.fonte, "pagina": t.pagina}))
+        linhas.append(mt.avaliar_resposta_material(res.resposta, p, docs, latencia_ms=lat_ms))
 
     return linhas, mt.agregar_respostas_material(linhas)
 
