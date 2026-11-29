@@ -11,12 +11,21 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.agentes.contratos import (
-    BlocoEstudo, ContextoEstudante, Janela, PropostaGrade, ResultadoValidacao, Veredito, Violacao, esquema,
+    BlocoEstudo,
+    ContextoEstudante,
+    Janela,
+    PropostaGrade,
+    ResultadoExtracao,
+    ResultadoValidacao,
+    Veredito,
+    Violacao,
+    esquema,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONTRATO_DA_PASTA = {
     "contexto": ContextoEstudante,
+    "extracao": ResultadoExtracao,
     "proposta": PropostaGrade,
     "resultado": ResultadoValidacao,
     "veredito": Veredito,

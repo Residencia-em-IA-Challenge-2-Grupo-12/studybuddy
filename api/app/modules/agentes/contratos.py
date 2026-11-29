@@ -12,6 +12,8 @@ no controle. Cada contrato tem um dono, e só o dono muda o contrato, por PR, co
 | ResultadoValidacao, Violacao        | Validation               | Maestro, Analysis                    |
 | MensagemFinal                       | Communication            | Maestro, web                         |
 | ProvedorAgenda (interface)          | Research                 | Maestro                              |
+| ResultadoExtracao, DocumentoEnviado | Multimodal               | Research, web, Maestro               |
+| ExtratorDocumentos (interface)      | Multimodal               | Research, web                        |
 
 Convenções:
 - Datas são `date` (ISO "2026-11-30") e horários são `time` ("08:30"). Uma janela não cruza a meia-noite:
@@ -28,6 +30,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 CargaCognitiva = Literal["alta", "baixa"]
 Cronotipo = Literal["matutino", "vespertino", "noturno"]
 Regra = Literal["CONFLITO_AGENDA", "INTEGRIDADE_CIRCADIANA", "SOBRECARGA"]
+TipoDocumento = Literal["pdf", "imagem", "audio"]
+TipoJanelaExtraida = Literal["ocupado", "prazo"]
+CampoMaterial = Literal["id", "disciplina", "titulo", "carga", "horas_estimadas", "dificuldade", "prazo"]
 
 
 class Contrato(BaseModel):
@@ -175,4 +180,121 @@ class ProvedorAgenda(Protocol):
 
     def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
         """Grava os blocos e devolve os ids dos eventos criados."""
+        ...
+
+
+# ---------------------------------------------------------------- Multimodal -> Research, web, Maestro ([6.1])
+class DocumentoEnviado(Contrato):
+    """Metadados do arquivo enviado pelo estudante para extração multimodal."""
+
+    id: str = Field(min_length=1)
+    estudante_id: str = Field(min_length=1)
+    tipo: TipoDocumento
+    nome_arquivo: str = Field(min_length=1)
+    paginas: int | None = Field(default=None, ge=1)
+    hash: str = Field(min_length=8)  # SHA-256 (ou hash hexadecimal) do conteúdo enviado
+
+    @model_validator(mode="after")
+    def _coerencia_tipo_paginas(self):
+        if self.tipo == "pdf" and self.paginas is None:
+            raise ValueError("DocumentoEnviado do tipo 'pdf' exige o número de páginas (>= 1)")
+        if self.tipo == "audio" and self.paginas is not None:
+            raise ValueError("DocumentoEnviado do tipo 'audio' não deve informar páginas")
+        return self
+
+
+class Evidencia(Contrato):
+    """Localização (página do PDF ou região da imagem/áudio) e trecho literal de onde o campo saiu."""
+
+    pagina: int | None = Field(default=None, ge=1)
+    regiao: str | None = Field(default=None, min_length=1)
+    trecho: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _localizacao(self):
+        if self.pagina is None and self.regiao is None:
+            raise ValueError("Evidencia precisa informar 'pagina' (PDF) ou 'regiao' (imagem/áudio)")
+        return self
+
+
+class MaterialExtraido(Contrato):
+    """Candidato a `Material` extraído de um documento, com evidência por campo e nível de confiança."""
+
+    id: str = Field(min_length=1)
+    disciplina: str = Field(min_length=1)
+    titulo: str = Field(min_length=1)
+    carga: CargaCognitiva
+    horas_estimadas: float = Field(gt=0)
+    dificuldade: int = Field(ge=1, le=5)
+    prazo: date | None = None
+    evidencias: dict[CampoMaterial, Evidencia] = Field(min_length=1)
+    confianca: float = Field(ge=0, le=1)
+    requer_confirmacao: bool = True
+
+    def para_material(self, confirmado: bool = False) -> Material:
+        """Converte em `Material` válido sem perder nenhum campo.
+
+        Quando `requer_confirmacao=True`, exige `confirmado=True` (ou chamada via `.confirmar()`).
+        """
+        if self.requer_confirmacao and not confirmado:
+            raise ValueError(f"MaterialExtraido '{self.id}' requer confirmação antes de virar Material")
+        return Material(
+            id=self.id,
+            disciplina=self.disciplina,
+            titulo=self.titulo,
+            carga=self.carga,
+            horas_estimadas=self.horas_estimadas,
+            dificuldade=self.dificuldade,
+            prazo=self.prazo,
+        )
+
+    def confirmar(self) -> Material:
+        """Atalho explícito: marca como confirmado pelo estudante e devolve um `Material` válido."""
+        return self.para_material(confirmado=True)
+
+
+class JanelaExtraida(Contrato):
+    """Uma `Janela` (horário ocupado ou janela de prazo/avaliação) extraída com evidência e confiança."""
+
+    janela: Janela
+    tipo: TipoJanelaExtraida
+    descricao: str = ""
+    evidencia: Evidencia
+    confianca: float = Field(ge=0, le=1)
+
+
+class ResultadoExtracao(Contrato):
+    """Saída estruturada do extrator multimodal ([6.1]) consumida pela web e pelo Research."""
+
+    documento: DocumentoEnviado
+    materiais: list[MaterialExtraido] = []
+    janelas: list[JanelaExtraida] = []
+    avisos: list[str] = []
+
+    @model_validator(mode="after")
+    def _paginas_dentro_do_documento(self):
+        total = self.documento.paginas
+        if total is None:
+            return self
+        for mat in self.materiais:
+            for campo, ev in mat.evidencias.items():
+                if ev.pagina is not None and ev.pagina > total:
+                    raise ValueError(
+                        f"Evidencia do material '{mat.id}' (campo '{campo}') cita página {ev.pagina}, "
+                        f"mas o documento tem {total} página(s)"
+                    )
+        for j in self.janelas:
+            if j.evidencia.pagina is not None and j.evidencia.pagina > total:
+                raise ValueError(
+                    f"Evidencia da janela de {j.janela.dia} cita página {j.evidencia.pagina}, "
+                    f"mas o documento tem {total} página(s)"
+                )
+        return self
+
+
+class ExtratorDocumentos(Protocol):
+    """Multimodal -> Research, web: extrator real (Ollama/PDF) ou ExtratorFake nos testes."""
+
+    def extrair(self, documento: DocumentoEnviado) -> ResultadoExtracao:
+        """Extrai materiais, janelas e avisos a partir de um documento enviado."""
         ...
