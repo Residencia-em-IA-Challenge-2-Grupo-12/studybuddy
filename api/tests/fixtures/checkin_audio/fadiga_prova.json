@@ -1,0 +1,34 @@
+{
+  "documento": {
+    "id": "doc-audio-fadiga-prova",
+    "estudante_id": "est-checkin-01",
+    "tipo": "audio",
+    "nome_arquivo": "fadiga_prova.wav",
+    "paginas": null,
+    "hash": "e798570296b84f4aca910c742d73fdb71d7c1dbf5dcb8bf101d763b7e7fb7258"
+  },
+  "transcricao": "Dormi umas 5 horas, estou cansada e com prova amanhã.",
+  "energia": 2,
+  "horas_sono": 5.0,
+  "estresse": null,
+  "observacoes": "prova amanhã",
+  "campos_faltantes": [
+    "estresse"
+  ],
+  "evidencias": {
+    "horas_sono": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "Dormi umas 5 horas"
+    },
+    "energia": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "estou cansada"
+    }
+  },
+  "requer_confirmacao": true,
+  "avisos": [
+    "Campo não mencionado no áudio (complete antes de confirmar): estresse."
+  ]
+}

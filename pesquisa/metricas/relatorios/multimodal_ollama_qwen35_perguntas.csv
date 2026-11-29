@@ -1,0 +1,13 @@
+id,fora_do_material,recusou,recusa_correta,citacao_pagina_correta,fidelidade,citacoes_fora_contexto,latencia_ms
+qa_01_calculo_p2,False,False,,True,1.0,0,4001.217
+qa_02_fisica_horario,False,False,,True,0.5,0,3457.523
+qa_03_cronograma_bd,False,False,,True,1.0,0,4177.377
+qa_04_algoritmos_p1,False,True,,False,0.0,0,2.145
+qa_05_quimica_pg1,False,False,,True,1.0,0,3822.403
+qa_06_quimica_pg2_criterio,False,False,,True,1.0,0,4496.506
+qa_07_humanas_filosofia,False,False,,True,1.0,0,3720.386
+qa_08_engenharia_redes,False,False,,True,1.0,0,3670.196
+qa_09_fora_disciplina_inexistente,True,True,True,,,0,1.891
+qa_10_fora_assunto_culinaria,True,True,True,,,0,2.933
+qa_11_fora_nota_colega,True,True,True,,,0,2991.316
+qa_12_fora_sem_relacao,True,True,True,,,0,2951.906

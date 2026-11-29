@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
 
 import { FluxoProvider } from "@/modules/fluxo/FluxoProvider";
 
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description: "Assistente de estudos que responde a partir de artigos científicos, com as fontes à vista.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <body>

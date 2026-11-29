@@ -1,0 +1,44 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 543 >>
+stream
+BT
+/F1 11 Tf
+50 780 Td
+16 TL
+(CRONOGRAMA INTEGRADO DE ENTREGAS E AVALIACOES - 2026/2) Tj
+T* (Faculdade de Tecnologia | Documento PDF digital com tabela compacta) Tj
+T* (Disciplina | Atividade | Data Limite | Horario) Tj
+T* (Programação Web | Entrega Projeto API | 06/12/2026 | 23:59) Tj
+T* (Banco de Dados II | Prova Prática SQL | 11/12/2026 | 19:00-21:00) Tj
+T* (Segurança da Informação | Seminário OWASP | 17/12/2026 | 20:00-21:30) Tj
+T* (Instrução: Utilize o texto digital e a tabela acima para conferir os prazos oficiais da turma.) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000000344 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+937
+%%EOF
