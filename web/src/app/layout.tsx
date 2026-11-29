@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@/modules/multimodal/multimodal.css";
+
+import { FluxoProvider } from "@/modules/fluxo/FluxoProvider";
+
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "StudyBuddy — Upload e Confirmação Multimodal",
-  description: "Envio de PDFs e fotos de horários com revisão por evidência antes de gravar no acervo.",
+  title: "StudyBuddy",
+  description: "Assistente de estudos que responde a partir de artigos científicos, com as fontes à vista.",
 };
 
 export const viewport: Viewport = {
@@ -15,7 +18,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
-      <body>{children}</body>
+      <body>
+        <FluxoProvider>{children}</FluxoProvider>
+      </body>
     </html>
   );
 }

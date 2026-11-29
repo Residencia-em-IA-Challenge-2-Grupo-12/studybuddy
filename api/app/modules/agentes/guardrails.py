@@ -134,7 +134,6 @@ ESQUEMA_HATE_SPEECH = {
     },
     "required": ["subtexto", "intencao_autor", "categoria", "permitido"],
 }
-
 PROMPT_GUARDRAILS = """Você é o Gatekeeper de segurança e escopo do StudyBuddy, um mentor de estudos com IA que ajuda estudantes a organizar materiais por dia da semana, montar calendários e agendas de estudo, respeitar o ciclo circadiano e fazer check-ins de bem-estar estudantil.
 
 Classifique a MENSAGEM DO USUÁRIO abaixo em EXATAMENTE UMA categoria e responda APENAS com um JSON válido seguindo o esquema solicitado.

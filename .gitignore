@@ -21,3 +21,11 @@ chroma_db/
 
 # Progresso parcial do juiz (apagado ao terminar cada modo)
 *.parcial.json
+
+# Skills instaladas localmente (npx skills add)
+.agents/
+.claude/skills/
+skills-lock.json
+
+# Saídas geradas pelo runner de métricas do Communication
+pesquisa/metricas/agentes/communication/saidas/
