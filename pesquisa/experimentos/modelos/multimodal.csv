@@ -1,0 +1,12 @@
+rotulo,modelo,temperature,reasoning,format,resolucao_max,incluir_texto_pdf,n,json_valido,fidelidade,juiz,fidelidade_ministral,precisao_campos,recall_campos,f1_campos,datas_exatas,evidencia_valida,latencia_media_s,latencia_p95_s,tokens_s,ram_gb,vram_gb,ollama
+gemma4_e4b,gemma4:e4b,0.0,False,True,,False,8,1.0,,,,0.927,0.927,0.927,0.833,1.0,7.204,13.02,96.925,0.4,0.4,0.40.19
+granite3.2-vision_2b,granite3.2-vision:2b,0.0,False,True,,False,8,0.5,,,,0.229,0.208,0.217,0.0,0.458,53.706,70.16,72.7,2.97,2.97,0.40.19
+ministral-3_8b,ministral-3:8b,0.0,False,True,,False,8,1.0,,,,0.969,0.948,0.957,0.875,1.0,36.486,42.6,9.738,6.01,3.46,0.40.19
+qwen3.5_4b,qwen3.5:4b,0.0,False,True,,False,8,1.0,,,,1.0,1.0,1.0,1.0,1.0,13.376,41.89,54.2,3.14,3.14,0.40.19
+qwen3.5_4b_com_pdf,qwen3.5:4b,0.0,False,True,,True,8,1.0,,,,1.0,1.0,1.0,1.0,1.0,9.533,10.75,54.35,3.14,3.14,0.40.19
+qwen3.5_4b_res512,qwen3.5:4b,0.0,False,True,512,False,8,1.0,,,,0.948,0.927,0.937,0.75,1.0,8.704,11.1,54.812,3.14,3.14,0.40.19
+qwen3.5_4b_res512_com_pdf,qwen3.5:4b,0.0,False,True,512,True,8,1.0,,,,0.99,0.969,0.978,0.875,1.0,8.825,11.16,54.388,3.14,3.14,0.40.19
+qwen3.5_4b_res768,qwen3.5:4b,0.0,False,True,768,False,8,1.0,,,,0.99,0.99,0.99,1.0,1.0,8.977,11.33,54.8,3.14,3.14,0.40.19
+qwen3.5_4b_sem_format,qwen3.5:4b,0.0,False,False,,False,8,0.375,,,,0.375,0.375,0.375,0.375,0.375,9.725,11.88,54.562,3.14,3.14,0.40.19
+qwen3.5_4b_t0.3,qwen3.5:4b,0.3,False,True,,False,8,1.0,,,,1.0,1.0,1.0,1.0,1.0,9.441,10.44,54.05,3.14,3.14,0.40.19
+qwen3.5_9b,qwen3.5:9b,0.0,False,True,,False,8,1.0,,,,1.0,1.0,1.0,1.0,1.0,39.002,49.86,10.012,6.26,3.42,0.40.19

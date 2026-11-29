@@ -1,0 +1,2477 @@
+[
+  {
+    "id": "pdf_01_ementa_base",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "api/tests/fixtures/extracao/ementa_pdf.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "EMENTA ACADEMICA - SEMESTRE 2026/2 (INSTITUICAO ANONIMIZADA)\nDepartamento de Ciencias Exatas\n1. Disciplina: Cálculo II - Tema: Integrais Múltiplas e Séries\n   Carga recomendada de estudo: 6h | Dificuldade: 4/5 (alta carga cognitiva)\n   Avaliação P2: 03/12/2026, horário 19:00-21:00.\n2. Disciplina: Física I - Tema: Dinâmica e Conservação de Energia\n   Carga recomendada de estudo: 4.5h | Dificuldade: 4/5 (alta carga cognitiva)\n   Avaliação P2: 07/12/2026, horário 19:00-21:00.",
+      "2": ""
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-ementa-pdf",
+        "estudante_id": "est-matutino",
+        "tipo": "pdf",
+        "nome_arquivo": "ementa_pdf.pdf",
+        "paginas": 2,
+        "hash": "eb4b5b897b006a1dcd013a6ffd3fb118b18bed4e88f724637816dd619b835592"
+      },
+      "materiais": [
+        {
+          "id": "ext-calc2-p2",
+          "disciplina": "Cálculo II",
+          "titulo": "Integrais Múltiplas e Séries",
+          "carga": "alta",
+          "horas_estimadas": 6.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-03",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "1. Disciplina: Cálculo II - Tema: Integrais Múltiplas e Séries"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Integrais Múltiplas e Séries"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Carga recomendada de estudo: 6h | Dificuldade: 4/5"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Avaliação P2: 03/12/2026, horário 19:00-21:00."
+            }
+          },
+          "confianca": 0.96,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-fis1-p2",
+          "disciplina": "Física I",
+          "titulo": "Dinâmica e Conservação de Energia",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-07",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "2. Disciplina: Física I - Tema: Dinâmica e Conservação de Energia"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Dinâmica e Conservação de Energia"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Carga recomendada de estudo: 4.5h | Dificuldade: 4/5"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Avaliação P2: 07/12/2026, horário 19:00-21:00."
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-03",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Avaliação P2 de Cálculo II",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Avaliação P2: 03/12/2026, horário 19:00-21:00."
+          },
+          "confianca": 0.98
+        },
+        {
+          "janela": {
+            "dia": "2026-12-07",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Avaliação P2 de Física I",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Avaliação P2: 07/12/2026, horário 19:00-21:00."
+          },
+          "confianca": 0.98
+        }
+      ],
+      "avisos": [
+        "página 2 sem texto selecionável"
+      ]
+    }
+  },
+  {
+    "id": "pdf_02_cronograma_base",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "api/tests/fixtures/extracao/cronograma_pdf.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "CRONOGRAMA SEMANAL DE ENTREGAS E AULAS - 2026/2\nCurso de Tecnologia - Turma Noturna (Anonimizado)\nProgramação Web | Projeto API REST | Entrega em 06/12/2026 (22:00-23:59) | 4h estimadas | Alta carga | Dif. 4\nBanco de Dados II | Prova Prática SQL | 11/12/2026 (19:00-21:00) | 5h estimadas | Alta carga | Dif. 4\nÉtica Profissional | Leitura dirigida do código profissional | 03/12/2026 (18:30-19:30) | 1.5h estimadas | Baixa carga | Dif. 2"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-cronograma-pdf",
+        "estudante_id": "est-noturno",
+        "tipo": "pdf",
+        "nome_arquivo": "cronograma_pdf.pdf",
+        "paginas": 1,
+        "hash": "f58294acd3eaeca5f7a86beaa374195c15b9be8d4f5b262beae42cb5ba3cef03"
+      },
+      "materiais": [
+        {
+          "id": "ext-web-api",
+          "disciplina": "Programação Web",
+          "titulo": "Projeto API REST",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-06",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Programação Web | Projeto API REST"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Entrega em 06/12/2026 (22:00-23:59)"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "4h estimadas | Alta carga | Dif. 4"
+            }
+          },
+          "confianca": 0.94,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-bd2-sql",
+          "disciplina": "Banco de Dados II",
+          "titulo": "Prova Prática SQL",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-11",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Banco de Dados II | Prova Prática SQL"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "11/12/2026 (19:00-21:00)"
+            }
+          },
+          "confianca": 0.97,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-etica-leitura",
+          "disciplina": "Ética Profissional",
+          "titulo": "Leitura dirigida do código profissional",
+          "carga": "baixa",
+          "horas_estimadas": 1.5,
+          "dificuldade": 2,
+          "prazo": "2026-12-03",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Ética Profissional | Leitura dirigida do código profissional"
+            },
+            "carga": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "1.5h estimadas | Baixa carga | Dif. 2"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "03/12/2026 (18:30-19:30)"
+            }
+          },
+          "confianca": 0.93,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-03",
+            "inicio": "18:30:00",
+            "fim": "19:30:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Sessão de leitura dirigida de Ética Profissional",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Ética Profissional | Leitura dirigida do código profissional | 03/12/2026 (18:30-19:30)"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-06",
+            "inicio": "22:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Janela limite de entrega do Projeto API REST",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Entrega em 06/12/2026 (22:00-23:59)"
+          },
+          "confianca": 0.92
+        },
+        {
+          "janela": {
+            "dia": "2026-12-11",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova Prática SQL de Banco de Dados II",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Banco de Dados II | Prova Prática SQL | 11/12/2026 (19:00-21:00)"
+          },
+          "confianca": 0.98
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_03_ementa_algoritmos",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/ementa_algoritmos.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "EMENTA - DEPARTAMENTO DE COMPUTACAO - 2026/2\n1. Disciplina: Estruturas de Dados | Tema: Arvores Balanceadas e Heaps\n   Estudo recomendado: 5h | Dificuldade: 4/5 | Carga: alta | Prova P1: 08/12/2026 (19:00-21:00)\n2. Disciplina: Teoria dos Grafos | Tema: Caminhos Minimos e Fluxo Maximo\n   Estudo recomendado: 6h | Dificuldade: 5/5 | Carga: alta | Prova P2: 14/12/2026 (19:00-21:00)"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-03",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "ementa_algoritmos.pdf",
+        "paginas": 1,
+        "hash": "912bb4e3a5ed79b91262dd309941746d23df125011d139bb4cac1f75220fa766"
+      },
+      "materiais": [
+        {
+          "id": "eval-ed-p1",
+          "disciplina": "Estruturas de Dados",
+          "titulo": "Árvores Balanceadas e Heaps",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-08",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Estruturas de Dados"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Arvores Balanceadas e Heaps"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Estudo recomendado: 5h"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P1: 08/12/2026 (19:00-21:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-grafos-p2",
+          "disciplina": "Teoria dos Grafos",
+          "titulo": "Caminhos Mínimos e Fluxo Máximo",
+          "carga": "alta",
+          "horas_estimadas": 6.0,
+          "dificuldade": 5,
+          "prazo": "2026-12-14",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Teoria dos Grafos"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Caminhos Minimos e Fluxo Maximo"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Estudo recomendado: 6h"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P2: 14/12/2026 (19:00-21:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-08",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Estruturas de Dados",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P1: 08/12/2026 (19:00-21:00)"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-14",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Teoria dos Grafos",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P2: 14/12/2026 (19:00-21:00)"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_04_plano_ensino_quimica",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/plano_ensino_quimica.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "PLANO DE ENSINO - QUIMICA ORGANICA I - 2026/2\nUnidade 1: Funcoes Organicas, Isomeria e Estereoquimica\nDisciplina: Quimica Organica | Tema: Isomeria e Reacoes de Substituicao\nCarga de estudo: 4.5h | Dificuldade: 4/5 | Carga cognitiva: alta | Prova P1: 10/12/2026 (14:00-16:00)",
+      "2": "UNIDADE 2 - LABORATORIO DE SINTESE ORGANICA\nDisciplina: Laboratorio de Quimica | Tema: Relatorio de Destilacao Fracionada\nCarga de estudo: 2.0h | Dificuldade: 2/5 | Carga cognitiva: baixa | Entrega: 15/12/2026 (23:00-23:59)\nCriterio de aprovacao: nota minima 6.0 e 75% de frequencia nas aulas praticas."
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-04",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "plano_ensino_quimica.pdf",
+        "paginas": 2,
+        "hash": "f01a1c0b475a0e793fcd7d4fbda16e424fff53357fe273843c73e32fe5b9606c"
+      },
+      "materiais": [
+        {
+          "id": "eval-qo-p1",
+          "disciplina": "Química Orgânica",
+          "titulo": "Isomeria e Reações de Substituição",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-10",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Quimica Organica"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Isomeria e Reacoes de Substituicao"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P1: 10/12/2026 (14:00-16:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-labq-rel",
+          "disciplina": "Laboratório de Química",
+          "titulo": "Relatório de Destilação Fracionada",
+          "carga": "baixa",
+          "horas_estimadas": 2.0,
+          "dificuldade": 2,
+          "prazo": "2026-12-15",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 2,
+              "regiao": null,
+              "trecho": "Disciplina: Laboratorio de Quimica"
+            },
+            "titulo": {
+              "pagina": 2,
+              "regiao": null,
+              "trecho": "Tema: Relatorio de Destilacao Fracionada"
+            },
+            "prazo": {
+              "pagina": 2,
+              "regiao": null,
+              "trecho": "Entrega: 15/12/2026 (23:00-23:59)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-10",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Química Orgânica",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P1: 10/12/2026 (14:00-16:00)"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-15",
+            "inicio": "23:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Relatório de Destilação Fracionada",
+          "evidencia": {
+            "pagina": 2,
+            "regiao": null,
+            "trecho": "Entrega: 15/12/2026 (23:00-23:59)"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_05_calendario_semestral",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/calendario_humanas.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "CALENDARIO SEMESTRAL DE HUMANIDADES - 2026/2\nHistoria Contemporanea | Resenha critica sobre Guerra Fria | Prazo: 12 de dezembro de 2026 | 2h | baixa carga | dif. 2\nFilosofia Moderna | Seminario sobre Kant e iluminismo | Prazo: 16 de dezembro de 2026 | 3h | baixa carga | dif. 3\nSociologia Urbana | Leitura complementar sem data fixa | 1.5h | baixa carga | dif. 2"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-05",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "calendario_humanas.pdf",
+        "paginas": 1,
+        "hash": "16e8c6432516edb0d0be74ea7b7f1926955339eb8e0c00cc8b5c4a6740dc40b8"
+      },
+      "materiais": [
+        {
+          "id": "eval-hist-res",
+          "disciplina": "História Contemporânea",
+          "titulo": "Resenha crítica sobre Guerra Fria",
+          "carga": "baixa",
+          "horas_estimadas": 2.0,
+          "dificuldade": 2,
+          "prazo": "2026-12-12",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Historia Contemporanea"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prazo: 12 de dezembro de 2026"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-filo-sem",
+          "disciplina": "Filosofia Moderna",
+          "titulo": "Seminário sobre Kant e Iluminismo",
+          "carga": "baixa",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-16",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Filosofia Moderna"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prazo: 16 de dezembro de 2026"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-soc-leit",
+          "disciplina": "Sociologia Urbana",
+          "titulo": "Leitura complementar",
+          "carga": "baixa",
+          "horas_estimadas": 1.5,
+          "dificuldade": 2,
+          "prazo": null,
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Sociologia Urbana | Leitura complementar sem data fixa"
+            }
+          },
+          "confianca": 0.86,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_06_trabalhos_engenharia",
+    "grupo": "pdf_limpo",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/trabalhos_engenharia.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "ENTREGAS DA SEMANA - ENGENHARIA DE COMPUTACAO\nData de publicacao: 30/11/2026 (Segunda-feira)\nSistemas Operacionais | Trabalho de Escalonamento | Entrega na proxima sexta (04/12/2026) 23:00-23:59 | 4h | alta carga | dif. 4\nRedes II | Configuracao de Roteamento OSPF | Entrega em 11/12/2026 19:00-20:30 | 3.5h | alta carga | dif. 4"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-06",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "trabalhos_engenharia.pdf",
+        "paginas": 1,
+        "hash": "d068004e63876dc68893d9d9d1b10ea3601236a598c1a0e32c6d15a9f74b2f00"
+      },
+      "materiais": [
+        {
+          "id": "eval-so-trab",
+          "disciplina": "Sistemas Operacionais",
+          "titulo": "Trabalho de Escalonamento",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-04",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Sistemas Operacionais | Trabalho de Escalonamento"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Entrega na proxima sexta (04/12/2026)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-redes2-ospf",
+          "disciplina": "Redes II",
+          "titulo": "Configuração de Roteamento OSPF",
+          "carga": "alta",
+          "horas_estimadas": 3.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-11",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Redes II | Configuracao de Roteamento OSPF"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Entrega em 11/12/2026 19:00-20:30"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-04",
+            "inicio": "23:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Trabalho de Escalonamento (SO)",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Entrega na proxima sexta (04/12/2026) 23:00-23:59"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-11",
+            "inicio": "19:00:00",
+            "fim": "20:30:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega de Roteamento OSPF (Redes II)",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Entrega em 11/12/2026 19:00-20:30"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_07_ementa_pagina_sem_texto",
+    "grupo": "pdf_escaneado",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/ementa_algoritmos_pag2_sem_texto.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "pdf_escaneado",
+    "par_limpo_id": "pdf_03_ementa_algoritmos",
+    "texto_fonte": {
+      "1": "EMENTA - DEPARTAMENTO DE COMPUTACAO - 2026/2\n1. Disciplina: Estruturas de Dados | Tema: Arvores Balanceadas e Heaps\n   Estudo recomendado: 5h | Dificuldade: 4/5 | Carga: alta | Prova P1: 08/12/2026 (19:00-21:00)\n2. Disciplina: Teoria dos Grafos | Tema: Caminhos Minimos e Fluxo Maximo\n   Estudo recomendado: 6h | Dificuldade: 5/5 | Carga: alta | Prova P2: 14/12/2026 (19:00-21:00)",
+      "2": ""
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-07",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "ementa_algoritmos_pag2_sem_texto.pdf",
+        "paginas": 2,
+        "hash": "65dfc0ee7026c0b6a20c88fe7c35a12f6960562a91a160fa1625893141023ce3"
+      },
+      "materiais": [
+        {
+          "id": "eval-ed-p1",
+          "disciplina": "Estruturas de Dados",
+          "titulo": "Árvores Balanceadas e Heaps",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-08",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Estruturas de Dados"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Arvores Balanceadas e Heaps"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Estudo recomendado: 5h"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P1: 08/12/2026 (19:00-21:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-grafos-p2",
+          "disciplina": "Teoria dos Grafos",
+          "titulo": "Caminhos Mínimos e Fluxo Máximo",
+          "carga": "alta",
+          "horas_estimadas": 6.0,
+          "dificuldade": 5,
+          "prazo": "2026-12-14",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Teoria dos Grafos"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Caminhos Minimos e Fluxo Maximo"
+            },
+            "horas_estimadas": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Estudo recomendado: 6h"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P2: 14/12/2026 (19:00-21:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-08",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Estruturas de Dados",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P1: 08/12/2026 (19:00-21:00)"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-14",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Teoria dos Grafos",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P2: 14/12/2026 (19:00-21:00)"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Página 2 sem texto extraível (escaneada) — revisar conteúdo da página 2."
+      ]
+    }
+  },
+  {
+    "id": "pdf_08_cronograma_escaneado_parcial",
+    "grupo": "pdf_escaneado",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/plano_quimica_ocr_reduzido.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "pdf_escaneado",
+    "par_limpo_id": "pdf_04_plano_ensino_quimica",
+    "texto_fonte": {
+      "1": "PLANO DE ENSINO - QUIMICA ORGANICA I - 2026/2\nUnidade 1: Funcoes Organicas, Isomeria e Estereoquimica\nDisciplina: Quimica Organica | Tema: Isomeria e Reacoes de Substituicao\nCarga de estudo: 4.5h | Dificuldade: 4/5 | Carga cognitiva: alta | Prova P1: 10/12/2026 (14:00-16:00)",
+      "2": "Laboratorio de Quimica - Relatorio Destilacao Fracionada - Entrega 15/12/2026 23:00-23:59"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-08",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "plano_quimica_ocr_reduzido.pdf",
+        "paginas": 2,
+        "hash": "a2116c23bf97fde437b7b76c3bf926c8beb6dd786566641f1f9d8e718450bef4"
+      },
+      "materiais": [
+        {
+          "id": "eval-qo-p1",
+          "disciplina": "Química Orgânica",
+          "titulo": "Isomeria e Reações de Substituição",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-10",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Disciplina: Quimica Organica"
+            },
+            "titulo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Tema: Isomeria e Reacoes de Substituicao"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prova P1: 10/12/2026 (14:00-16:00)"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-labq-rel",
+          "disciplina": "Laboratório de Química",
+          "titulo": "Relatório de Destilação Fracionada",
+          "carga": "baixa",
+          "horas_estimadas": 2.0,
+          "dificuldade": 2,
+          "prazo": "2026-12-15",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 2,
+              "regiao": null,
+              "trecho": "Laboratorio de Quimica"
+            },
+            "prazo": {
+              "pagina": 2,
+              "regiao": null,
+              "trecho": "Entrega 15/12/2026 23:00-23:59"
+            }
+          },
+          "confianca": 0.8,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-10",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Química Orgânica",
+          "evidencia": {
+            "pagina": 1,
+            "regiao": null,
+            "trecho": "Prova P1: 10/12/2026 (14:00-16:00)"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-15",
+            "inicio": "23:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Relatório de Destilação Fracionada",
+          "evidencia": {
+            "pagina": 2,
+            "regiao": null,
+            "trecho": "Entrega 15/12/2026 23:00-23:59"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_09_pdf_ruido_ocr",
+    "grupo": "pdf_escaneado",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/calendario_humanas_ruido_ocr.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "pdf_escaneado",
+    "par_limpo_id": "pdf_05_calendario_semestral",
+    "texto_fonte": {
+      "1": "CALENDARIO   SEMESTRAL   HUMANIDADES   2026/2  --- PAG 1\nHistoria   Contemporanea  |  Resenha critica sobre Guerra Fria\nPrazo: 12 de dezembro de 2026  | 2h | baixa carga | dif. 2\nFilosofia Moderna | Seminario sobre Kant e iluminismo\nPrazo: 16 de dezembro de 2026 | 3h | baixa carga | dif. 3\nSociologia Urbana | Leitura complementar sem data fixa | 1.5h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-09",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "calendario_humanas_ruido_ocr.pdf",
+        "paginas": 1,
+        "hash": "9be25613a578ed8f04d9d6d3f92c0641b33825e11e0efcd1e4c29742447a5d75"
+      },
+      "materiais": [
+        {
+          "id": "eval-hist-res",
+          "disciplina": "História Contemporânea",
+          "titulo": "Resenha crítica sobre Guerra Fria",
+          "carga": "baixa",
+          "horas_estimadas": 2.0,
+          "dificuldade": 2,
+          "prazo": "2026-12-12",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Historia Contemporanea"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prazo: 12 de dezembro de 2026"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-filo-sem",
+          "disciplina": "Filosofia Moderna",
+          "titulo": "Seminário sobre Kant e Iluminismo",
+          "carga": "baixa",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-16",
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Filosofia Moderna"
+            },
+            "prazo": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Prazo: 16 de dezembro de 2026"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-soc-leit",
+          "disciplina": "Sociologia Urbana",
+          "titulo": "Leitura complementar",
+          "carga": "baixa",
+          "horas_estimadas": 1.5,
+          "dificuldade": 2,
+          "prazo": null,
+          "evidencias": {
+            "disciplina": {
+              "pagina": 1,
+              "regiao": null,
+              "trecho": "Sociologia Urbana | Leitura complementar sem data fixa"
+            }
+          },
+          "confianca": 0.86,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [],
+      "avisos": []
+    }
+  },
+  {
+    "id": "pdf_10_pdf_em_branco_escaneado",
+    "grupo": "ilegivel",
+    "tipo": "pdf",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/pdf_escaneado_sem_texto.pdf",
+    "referencia_data": "2026-11-30",
+    "degradacao": "ilegivel",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "",
+      "2": ""
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-pdf-10",
+        "estudante_id": "est-eval-01",
+        "tipo": "pdf",
+        "nome_arquivo": "pdf_escaneado_sem_texto.pdf",
+        "paginas": 2,
+        "hash": "2bb34cd7057e22ae9bd52a1975daf698df2abe1b9278483a8d3e05bfa28afbab"
+      },
+      "materiais": [],
+      "janelas": [],
+      "avisos": [
+        "PDF sem camada de texto legível nas páginas 1 e 2 — nenhum dado foi extraído automaticamente."
+      ]
+    }
+  },
+  {
+    "id": "img_01_calendario_provas_base",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "api/tests/fixtures/extracao/calendario_provas.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "Algoritmos e Estruturas de Dados | Prova Final (Grafos)\n10/12/2026\nRedes de Computadores | Prova P2 (TCP/IP)\n09/12/2026\nProbabilidade e Estatística | Prova Substitutiva\n05/12/2026\nAlgoritmos e Estruturas de Dados | 10/12/2026 | 20:00-22:00\nRedes de Computadores | 09/12/2026 | 14:00-16:00\nProbabilidade e Estatística | 05/12/2026 | 09:00-11:30"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-calendario-provas",
+        "estudante_id": "est-vespertino",
+        "tipo": "imagem",
+        "nome_arquivo": "calendario_provas.png",
+        "paginas": 1,
+        "hash": "4166de910f14251c1cabbeb456b5b184a5128db6dcb342dc02f3c7efbf029ef7"
+      },
+      "materiais": [
+        {
+          "id": "ext-aed-final",
+          "disciplina": "Algoritmos e Estruturas de Dados",
+          "titulo": "Prova Final (Grafos)",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 5,
+          "prazo": "2026-12-10",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1 da tabela",
+              "trecho": "Algoritmos e Estruturas de Dados | Prova Final (Grafos)"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1, coluna Data",
+              "trecho": "10/12/2026"
+            }
+          },
+          "confianca": 0.98,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-redes-p2",
+          "disciplina": "Redes de Computadores",
+          "titulo": "Prova P2 (TCP/IP)",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-09",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2 da tabela",
+              "trecho": "Redes de Computadores | Prova P2 (TCP/IP)"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2, coluna Data",
+              "trecho": "09/12/2026"
+            }
+          },
+          "confianca": 0.97,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-prob-sub",
+          "disciplina": "Probabilidade e Estatística",
+          "titulo": "Prova Substitutiva",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-05",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 3 da tabela",
+              "trecho": "Probabilidade e Estatística | Prova Substitutiva"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3, coluna Data",
+              "trecho": "05/12/2026"
+            }
+          },
+          "confianca": 0.98,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-10",
+            "inicio": "20:00:00",
+            "fim": "22:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova Final de Algoritmos e Estruturas de Dados",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1 da tabela",
+            "trecho": "Algoritmos e Estruturas de Dados | 10/12/2026 | 20:00-22:00"
+          },
+          "confianca": 0.99
+        },
+        {
+          "janela": {
+            "dia": "2026-12-09",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Redes de Computadores",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2 da tabela",
+            "trecho": "Redes de Computadores | 09/12/2026 | 14:00-16:00"
+          },
+          "confianca": 0.99
+        },
+        {
+          "janela": {
+            "dia": "2026-12-05",
+            "inicio": "09:00:00",
+            "fim": "11:30:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova Substitutiva de Probabilidade e Estatística",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 3 da tabela",
+            "trecho": "Probabilidade e Estatística | 05/12/2026 | 09:00-11:30"
+          },
+          "confianca": 0.99
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_02_grade_semanal_limpa",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/grade_semanal_limpa.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "GRADE SEMANAL DE AULAS - TURMA B (30/11 a 04/12/2026)\nSeg 30/11/2026 | 08:00-10:00 | Calculo III - Equacoes Diferenciais\nQua 02/12/2026 | 10:00-12:00 | Fisica II - Eletromagnetismo\nSex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III (4h estudo, alta carga)"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_02_grade_semanal_limpa",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "grade_semanal_limpa.png",
+        "paginas": 1,
+        "hash": "3223e84aee919e6e89b4b0cc785459ab758b0b9db8f2b845924f07cced9dfbfd"
+      },
+      "materiais": [
+        {
+          "id": "eval-calc3-p2",
+          "disciplina": "Cálculo III",
+          "titulo": "Prova P2 - Equações Diferenciais",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-04",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Calculo III - Equacoes Diferenciais"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Sex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-11-30",
+            "inicio": "08:00:00",
+            "fim": "10:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula de Cálculo III",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Seg 30/11/2026 | 08:00-10:00 | Calculo III - Equacoes Diferenciais"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-02",
+            "inicio": "10:00:00",
+            "fim": "12:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula de Física II",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Qua 02/12/2026 | 10:00-12:00 | Fisica II - Eletromagnetismo"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-04",
+            "inicio": "08:00:00",
+            "fim": "10:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Cálculo III",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 3",
+            "trecho": "Sex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_08_grade_semanal_inclinada",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/grade_semanal_inclinada.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "inclinada",
+    "par_limpo_id": "img_02_grade_semanal_limpa",
+    "texto_fonte": {
+      "1": "GRADE SEMANAL DE AULAS - TURMA B (30/11 a 04/12/2026)\nSeg 30/11/2026 | 08:00-10:00 | Calculo III - Equacoes Diferenciais\nQua 02/12/2026 | 10:00-12:00 | Fisica II - Eletromagnetismo\nSex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III (4h estudo, alta carga)"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_08_grade_semanal_inclinada",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "grade_semanal_inclinada.png",
+        "paginas": 1,
+        "hash": "d276cf9ca88235b5568b5ece3d209438a9a4deb7128cc371f22d15a202941c1c"
+      },
+      "materiais": [
+        {
+          "id": "eval-calc3-p2",
+          "disciplina": "Cálculo III",
+          "titulo": "Prova P2 - Equações Diferenciais",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-04",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Calculo III - Equacoes Diferenciais"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Sex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-11-30",
+            "inicio": "08:00:00",
+            "fim": "10:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula de Cálculo III",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Seg 30/11/2026 | 08:00-10:00 | Calculo III - Equacoes Diferenciais"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-02",
+            "inicio": "10:00:00",
+            "fim": "12:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula de Física II",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Qua 02/12/2026 | 10:00-12:00 | Fisica II - Eletromagnetismo"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-04",
+            "inicio": "08:00:00",
+            "fim": "10:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Cálculo III",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 3",
+            "trecho": "Sex 04/12/2026 | 08:00-10:00 | Prova P2 Calculo III"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Foto inclinada — confirme datas e horários antes de gravar."
+      ]
+    }
+  },
+  {
+    "id": "img_03_quadro_provas_exatas",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/quadro_provas_exatas.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "AVALIACOES FINAIS DE EXATAS - DEZEMBRO 2026\nAlgebra Linear | Prova P1: Autovalores e Diagonalizacao | 07/12/2026 | 19:00-21:00 | 5h\nEstatistica Aplicada | Prova P2: Testes de Hipotese | 11/12/2026 | 19:00-21:00 | 4h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_03_quadro_provas_exatas",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "quadro_provas_exatas.png",
+        "paginas": 1,
+        "hash": "717ca391cc54d3b5a7c4253328ad40845412d08c9f581147b3427c17cc0fc7cc"
+      },
+      "materiais": [
+        {
+          "id": "eval-alg-p1",
+          "disciplina": "Álgebra Linear",
+          "titulo": "Prova P1: Autovalores e Diagonalização",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-07",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Algebra Linear | Prova P1: Autovalores e Diagonalizacao"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "07/12/2026 | 19:00-21:00"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-est-p2",
+          "disciplina": "Estatística Aplicada",
+          "titulo": "Prova P2: Testes de Hipótese",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-11",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Estatistica Aplicada | Prova P2: Testes de Hipotese"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "11/12/2026 | 19:00-21:00"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-07",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Álgebra Linear",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Algebra Linear | Prova P1: Autovalores e Diagonalizacao | 07/12/2026 | 19:00-21:00"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-11",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Estatística Aplicada",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Estatistica Aplicada | Prova P2: Testes de Hipotese | 11/12/2026 | 19:00-21:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_09_quadro_provas_baixa_luz",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/quadro_provas_baixa_luz.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "baixa_luz",
+    "par_limpo_id": "img_03_quadro_provas_exatas",
+    "texto_fonte": {
+      "1": "AVALIACOES FINAIS DE EXATAS - DEZEMBRO 2026\nAlgebra Linear | Prova P1: Autovalores e Diagonalizacao | 07/12/2026 | 19:00-21:00 | 5h\nEstatistica Aplicada | Prova P2: Testes de Hipotese | 11/12/2026 | 19:00-21:00 | 4h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_09_quadro_provas_baixa_luz",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "quadro_provas_baixa_luz.png",
+        "paginas": 1,
+        "hash": "246f6a5d008fdcfb7a8f674f007509005debce3d77a196ad58f20cf0da4fa39e"
+      },
+      "materiais": [
+        {
+          "id": "eval-alg-p1",
+          "disciplina": "Álgebra Linear",
+          "titulo": "Prova P1: Autovalores e Diagonalização",
+          "carga": "alta",
+          "horas_estimadas": 5.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-07",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Algebra Linear | Prova P1: Autovalores e Diagonalizacao"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "07/12/2026 | 19:00-21:00"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "eval-est-p2",
+          "disciplina": "Estatística Aplicada",
+          "titulo": "Prova P2: Testes de Hipótese",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-11",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Estatistica Aplicada | Prova P2: Testes de Hipotese"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "11/12/2026 | 19:00-21:00"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-07",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P1 de Álgebra Linear",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Algebra Linear | Prova P1: Autovalores e Diagonalizacao | 07/12/2026 | 19:00-21:00"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-11",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Estatística Aplicada",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Estatistica Aplicada | Prova P2: Testes de Hipotese | 11/12/2026 | 19:00-21:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Imagem escura / baixo contraste — revise os horários extraídos."
+      ]
+    }
+  },
+  {
+    "id": "img_04_print_portal_entregas",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/print_portal_entregas.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "PORTAL ACADEMICO - ATIVIDADES PENDENTES\nEngenharia de Software | Diagrama de Arquitetura | Entrega: 05/12/2026 22:00-23:59 | 3h\nInteligencia Artificial | Notebook de Classificacao | Entrega: 09/12/2026 22:00-23:59 | 4.5h\nComunicacao Tecnica | Resumo Executivo | Entrega: 13/12/2026 20:00-23:59 | 1.5h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_04_print_portal_entregas",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "print_portal_entregas.png",
+        "paginas": 1,
+        "hash": "80fe5fb13e33fb5fb950a39d433127b97019541e31ec5da1baefde08059b29dc"
+      },
+      "materiais": [
+        {
+          "id": "eval-engs-arq",
+          "disciplina": "Engenharia de Software",
+          "titulo": "Diagrama de Arquitetura",
+          "carga": "alta",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-05",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Engenharia de Software | Diagrama de Arquitetura"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Entrega: 05/12/2026 22:00-23:59"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-ia-nb",
+          "disciplina": "Inteligência Artificial",
+          "titulo": "Notebook de Classificação",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-09",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Inteligencia Artificial | Notebook de Classificacao"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Entrega: 09/12/2026 22:00-23:59"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-comt-res",
+          "disciplina": "Comunicação Técnica",
+          "titulo": "Resumo Executivo",
+          "carga": "baixa",
+          "horas_estimadas": 1.5,
+          "dificuldade": 2,
+          "prazo": "2026-12-13",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Comunicacao Tecnica | Resumo Executivo"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Entrega: 13/12/2026 20:00-23:59"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-05",
+            "inicio": "22:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Diagrama de Arquitetura",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Entrega: 05/12/2026 22:00-23:59"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-09",
+            "inicio": "22:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Notebook de Classificação",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Entrega: 09/12/2026 22:00-23:59"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_10_print_entregas_desfoque",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/print_entregas_desfoque.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "desfoque",
+    "par_limpo_id": "img_04_print_portal_entregas",
+    "texto_fonte": {
+      "1": "PORTAL ACADEMICO - ATIVIDADES PENDENTES\nEngenharia de Software | Diagrama de Arquitetura | Entrega: 05/12/2026 22:00-23:59 | 3h\nInteligencia Artificial | Notebook de Classificacao | Entrega: 09/12/2026 22:00-23:59 | 4.5h\nComunicacao Tecnica | Resumo Executivo | Entrega: 13/12/2026 20:00-23:59 | 1.5h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_10_print_entregas_desfoque",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "print_entregas_desfoque.png",
+        "paginas": 1,
+        "hash": "96e68b1e123f38ca7cea95a89556127fe6d3edd179ee5292bcd303387849adac"
+      },
+      "materiais": [
+        {
+          "id": "eval-engs-arq",
+          "disciplina": "Engenharia de Software",
+          "titulo": "Diagrama de Arquitetura",
+          "carga": "alta",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-05",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Engenharia de Software | Diagrama de Arquitetura"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Entrega: 05/12/2026 22:00-23:59"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "eval-ia-nb",
+          "disciplina": "Inteligência Artificial",
+          "titulo": "Notebook de Classificação",
+          "carga": "alta",
+          "horas_estimadas": 4.5,
+          "dificuldade": 4,
+          "prazo": "2026-12-09",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Inteligencia Artificial | Notebook de Classificacao"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Entrega: 09/12/2026 22:00-23:59"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "eval-comt-res",
+          "disciplina": "Comunicação Técnica",
+          "titulo": "Resumo Executivo",
+          "carga": "baixa",
+          "horas_estimadas": 1.5,
+          "dificuldade": 2,
+          "prazo": "2026-12-13",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Comunicacao Tecnica | Resumo Executivo"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Entrega: 13/12/2026 20:00-23:59"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-05",
+            "inicio": "22:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Diagrama de Arquitetura",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Entrega: 05/12/2026 22:00-23:59"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-09",
+            "inicio": "22:00:00",
+            "fim": "23:59:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Entrega do Notebook de Classificação",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Entrega: 09/12/2026 22:00-23:59"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Imagem levemente desfocada — confirme datas e títulos."
+      ]
+    }
+  },
+  {
+    "id": "img_05_horario_vespertino",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/horario_vespertino.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "HORARIO VESPERTINO - CIENCIAS BIOLOGICAS\nTer 01/12/2026 | 14:00-16:00 | Biologia Celular - Aula Pratica\nQui 03/12/2026 | 16:15-18:15 | Genetica Molecular - Seminario (3h preparo)\nBioquimica | Revisao de Metabolismo Energetico | Prova em 10/12/2026 14:00-16:00 | 4h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_05_horario_vespertino",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "horario_vespertino.png",
+        "paginas": 1,
+        "hash": "bbedc103d896243c79e4ca6f22db478f2b0e80d1f9e7bd123a465afa31b247c2"
+      },
+      "materiais": [
+        {
+          "id": "eval-gen-sem",
+          "disciplina": "Genética Molecular",
+          "titulo": "Seminário",
+          "carga": "alta",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-03",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Genetica Molecular - Seminario"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Qui 03/12/2026 | 16:15-18:15"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-bioq-p2",
+          "disciplina": "Bioquímica",
+          "titulo": "Revisão de Metabolismo Energético",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-10",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Bioquimica | Revisao de Metabolismo Energetico"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Prova em 10/12/2026 14:00-16:00"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-01",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula Prática de Biologia Celular",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Ter 01/12/2026 | 14:00-16:00 | Biologia Celular - Aula Pratica"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-03",
+            "inicio": "16:15:00",
+            "fim": "18:15:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Seminário de Genética Molecular",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Qui 03/12/2026 | 16:15-18:15 | Genetica Molecular - Seminario"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-10",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova de Bioquímica",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 3",
+            "trecho": "Prova em 10/12/2026 14:00-16:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_11_horario_vespertino_ruido",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/horario_vespertino_ruido.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "ruido_jpeg",
+    "par_limpo_id": "img_05_horario_vespertino",
+    "texto_fonte": {
+      "1": "HORARIO VESPERTINO - CIENCIAS BIOLOGICAS\nTer 01/12/2026 | 14:00-16:00 | Biologia Celular - Aula Pratica\nQui 03/12/2026 | 16:15-18:15 | Genetica Molecular - Seminario (3h preparo)\nBioquimica | Revisao de Metabolismo Energetico | Prova em 10/12/2026 14:00-16:00 | 4h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_11_horario_vespertino_ruido",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "horario_vespertino_ruido.png",
+        "paginas": 1,
+        "hash": "f13a9049224a7bdae04c2220772f278630f92fdc8ff4b86858756a73ab871219"
+      },
+      "materiais": [
+        {
+          "id": "eval-gen-sem",
+          "disciplina": "Genética Molecular",
+          "titulo": "Seminário",
+          "carga": "alta",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-03",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Genetica Molecular - Seminario"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Qui 03/12/2026 | 16:15-18:15"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "eval-bioq-p2",
+          "disciplina": "Bioquímica",
+          "titulo": "Revisão de Metabolismo Energético",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-10",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Bioquimica | Revisao de Metabolismo Energetico"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 3",
+              "trecho": "Prova em 10/12/2026 14:00-16:00"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-01",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula Prática de Biologia Celular",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Ter 01/12/2026 | 14:00-16:00 | Biologia Celular - Aula Pratica"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-03",
+            "inicio": "16:15:00",
+            "fim": "18:15:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Seminário de Genética Molecular",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Qui 03/12/2026 | 16:15-18:15 | Genetica Molecular - Seminario"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-10",
+            "inicio": "14:00:00",
+            "fim": "16:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova de Bioquímica",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 3",
+            "trecho": "Prova em 10/12/2026 14:00-16:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Imagem com ruído e compressão elevada — confirme horários."
+      ]
+    }
+  },
+  {
+    "id": "img_06_agenda_seminarios",
+    "grupo": "imagem_nitida",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/agenda_seminarios.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "nenhuma",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "AGENDA DE SEMINARIOS - CIENCIAS SOCIAIS APLICADAS\nDireito Constitucional | Controle de Constitucionalidade | 08/12/2026 | 18:30-20:30 | 3h\nEconomia Brasileira | Politica Monetaria | 12/12/2026 | 09:00-11:00 | 2.5h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_06_agenda_seminarios",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "agenda_seminarios.png",
+        "paginas": 1,
+        "hash": "db6ee36f653bd9f51b7af8dd258f80a1b957102840c3a3661f2fd3a9d2ef204c"
+      },
+      "materiais": [
+        {
+          "id": "eval-dir-sem",
+          "disciplina": "Direito Constitucional",
+          "titulo": "Controle de Constitucionalidade",
+          "carga": "baixa",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-08",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Direito Constitucional | Controle de Constitucionalidade"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "08/12/2026 | 18:30-20:30"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        },
+        {
+          "id": "eval-eco-sem",
+          "disciplina": "Economia Brasileira",
+          "titulo": "Política Monetária",
+          "carga": "baixa",
+          "horas_estimadas": 2.5,
+          "dificuldade": 3,
+          "prazo": "2026-12-12",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Economia Brasileira | Politica Monetaria"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "12/12/2026 | 09:00-11:00"
+            }
+          },
+          "confianca": 0.95,
+          "requer_confirmacao": false
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-08",
+            "inicio": "18:30:00",
+            "fim": "20:30:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Seminário de Direito Constitucional",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Direito Constitucional | Controle de Constitucionalidade | 08/12/2026 | 18:30-20:30"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-12",
+            "inicio": "09:00:00",
+            "fim": "11:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Seminário de Economia Brasileira",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Economia Brasileira | Politica Monetaria | 12/12/2026 | 09:00-11:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": []
+    }
+  },
+  {
+    "id": "img_12_agenda_seminarios_baixa_res",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/agenda_seminarios_baixa_res.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "baixa_resolucao",
+    "par_limpo_id": "img_06_agenda_seminarios",
+    "texto_fonte": {
+      "1": "AGENDA DE SEMINARIOS - CIENCIAS SOCIAIS APLICADAS\nDireito Constitucional | Controle de Constitucionalidade | 08/12/2026 | 18:30-20:30 | 3h\nEconomia Brasileira | Politica Monetaria | 12/12/2026 | 09:00-11:00 | 2.5h"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img_12_agenda_seminarios_baixa_res",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "agenda_seminarios_baixa_res.png",
+        "paginas": 1,
+        "hash": "fed38d8ef22a7a58cc451f37641403e48365e853b9a416ed4be3f886784d757b"
+      },
+      "materiais": [
+        {
+          "id": "eval-dir-sem",
+          "disciplina": "Direito Constitucional",
+          "titulo": "Controle de Constitucionalidade",
+          "carga": "baixa",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": "2026-12-08",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "Direito Constitucional | Controle de Constitucionalidade"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 1",
+              "trecho": "08/12/2026 | 18:30-20:30"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "eval-eco-sem",
+          "disciplina": "Economia Brasileira",
+          "titulo": "Política Monetária",
+          "carga": "baixa",
+          "horas_estimadas": 2.5,
+          "dificuldade": 3,
+          "prazo": "2026-12-12",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "Economia Brasileira | Politica Monetaria"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "linha 2",
+              "trecho": "12/12/2026 | 09:00-11:00"
+            }
+          },
+          "confianca": 0.84,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-12-08",
+            "inicio": "18:30:00",
+            "fim": "20:30:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Seminário de Direito Constitucional",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 1",
+            "trecho": "Direito Constitucional | Controle de Constitucionalidade | 08/12/2026 | 18:30-20:30"
+          },
+          "confianca": 0.95
+        },
+        {
+          "janela": {
+            "dia": "2026-12-12",
+            "inicio": "09:00:00",
+            "fim": "11:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Seminário de Economia Brasileira",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "linha 2",
+            "trecho": "Economia Brasileira | Politica Monetaria | 12/12/2026 | 09:00-11:00"
+          },
+          "confianca": 0.95
+        }
+      ],
+      "avisos": [
+        "Imagem em baixa resolução — confirme datas e horários."
+      ]
+    }
+  },
+  {
+    "id": "img_07_quadro_horarios_base",
+    "grupo": "imagem_degradada",
+    "tipo": "imagem",
+    "arquivo": "api/tests/fixtures/extracao/quadro_horarios.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "inclinada",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": "Sistemas Operacionais — Prova P2 (Sala B12)\nSex 04/12/2026 | 19:00-21:00\nCompiladores — Revisão de Autômatos e Gramáticas (3h)\nRevisão de Autômatos e Gramáticas (3h)\nSeg 30/11/2026 | 19:00-20:40 Sistemas Operacionais — Aula de Gerência de Memória\nQua 02/12/2026 | 20:50-22:30 Compiladores — Aula Prática de Análise Sintática\nSex 04/12/2026 | 19:00-21:00 Sistemas Operacionais — Prova P2 (Sala B12)"
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-quadro-horarios",
+        "estudante_id": "est-noturno",
+        "tipo": "imagem",
+        "nome_arquivo": "quadro_horarios.png",
+        "paginas": 1,
+        "hash": "dea1a02e77a1f2d3e8e5398c0fda8d469f077f8bc5ae0c32f47481abe3b6d0de"
+      },
+      "materiais": [
+        {
+          "id": "ext-so-p2",
+          "disciplina": "Sistemas Operacionais",
+          "titulo": "Gerência de Memória e Revisão para Prova P2",
+          "carga": "alta",
+          "horas_estimadas": 4.0,
+          "dificuldade": 4,
+          "prazo": "2026-12-04",
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "terceiro bloco do quadro",
+              "trecho": "Sistemas Operacionais — Prova P2 (Sala B12)"
+            },
+            "prazo": {
+              "pagina": null,
+              "regiao": "terceiro bloco do quadro",
+              "trecho": "Sex 04/12/2026 | 19:00-21:00"
+            }
+          },
+          "confianca": 0.91,
+          "requer_confirmacao": true
+        },
+        {
+          "id": "ext-comp-automatos",
+          "disciplina": "Compiladores",
+          "titulo": "Revisão de Autômatos e Gramáticas",
+          "carga": "alta",
+          "horas_estimadas": 3.0,
+          "dificuldade": 3,
+          "prazo": null,
+          "evidencias": {
+            "disciplina": {
+              "pagina": null,
+              "regiao": "quarto bloco do quadro",
+              "trecho": "Compiladores — Revisão de Autômatos e Gramáticas (3h)"
+            },
+            "horas_estimadas": {
+              "pagina": null,
+              "regiao": "quarto bloco do quadro",
+              "trecho": "Revisão de Autômatos e Gramáticas (3h)"
+            }
+          },
+          "confianca": 0.88,
+          "requer_confirmacao": true
+        }
+      ],
+      "janelas": [
+        {
+          "janela": {
+            "dia": "2026-11-30",
+            "inicio": "19:00:00",
+            "fim": "20:40:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula de Sistemas Operacionais",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "primeiro bloco do quadro",
+            "trecho": "Seg 30/11/2026 | 19:00-20:40 Sistemas Operacionais — Aula de Gerência de Memória"
+          },
+          "confianca": 0.93
+        },
+        {
+          "janela": {
+            "dia": "2026-12-02",
+            "inicio": "20:50:00",
+            "fim": "22:30:00"
+          },
+          "tipo": "ocupado",
+          "descricao": "Aula Prática de Compiladores",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "segundo bloco do quadro",
+            "trecho": "Qua 02/12/2026 | 20:50-22:30 Compiladores — Aula Prática de Análise Sintática"
+          },
+          "confianca": 0.92
+        },
+        {
+          "janela": {
+            "dia": "2026-12-04",
+            "inicio": "19:00:00",
+            "fim": "21:00:00"
+          },
+          "tipo": "prazo",
+          "descricao": "Prova P2 de Sistemas Operacionais",
+          "evidencia": {
+            "pagina": null,
+            "regiao": "terceiro bloco do quadro",
+            "trecho": "Sex 04/12/2026 | 19:00-21:00 Sistemas Operacionais — Prova P2 (Sala B12)"
+          },
+          "confianca": 0.94
+        }
+      ],
+      "avisos": [
+        "foto inclinada — confirme horários antes de gravar na agenda"
+      ]
+    }
+  },
+  {
+    "id": "img_13_foto_degradada_base",
+    "grupo": "ilegivel",
+    "tipo": "imagem",
+    "arquivo": "api/tests/fixtures/extracao/foto_degradada.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "ilegivel",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": ""
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-foto-degradada",
+        "estudante_id": "est-noturno",
+        "tipo": "imagem",
+        "nome_arquivo": "foto_degradada.png",
+        "paginas": 1,
+        "hash": "310d19fa65d217e4f57eea8a94ebba25ee90d20440745d1a8949275cbefd0132"
+      },
+      "materiais": [],
+      "janelas": [],
+      "avisos": [
+        "Imagem com qualidade insuficiente (foto muito escura, baixo contraste, foto muito borrada/sem nitidez). Envie outra foto mais nítida e bem iluminada — nenhum horário foi estimado."
+      ]
+    }
+  },
+  {
+    "id": "img_14_foto_superexposta_ilegivel",
+    "grupo": "ilegivel",
+    "tipo": "imagem",
+    "arquivo": "pesquisa/metricas/agentes/multimodal/dataset/arquivos/foto_superexposta_ilegivel.png",
+    "referencia_data": "2026-11-30",
+    "degradacao": "ilegivel",
+    "par_limpo_id": null,
+    "texto_fonte": {
+      "1": ""
+    },
+    "esperado": {
+      "documento": {
+        "id": "doc-img-14",
+        "estudante_id": "est-eval-img",
+        "tipo": "imagem",
+        "nome_arquivo": "foto_superexposta_ilegivel.png",
+        "paginas": 1,
+        "hash": "733698340e04e63d7ce50513e3f79120ad5e0acb1ea87db9536bb4f11d205122"
+      },
+      "materiais": [],
+      "janelas": [],
+      "avisos": [
+        "Imagem superexposta e desfocada — não foi possível ler horários ou datas com segurança."
+      ]
+    }
+  }
+]

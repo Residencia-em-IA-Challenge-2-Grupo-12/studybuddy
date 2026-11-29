@@ -16,7 +16,7 @@ from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
 
 from .planejador import AgentePlanejador
-from .triagem import AgenteTriagem
+from .triagem import BASE_MATERIAIS, AgenteTriagem
 
 logger = logging.getLogger("studybuddy.agentes")
 
@@ -26,9 +26,42 @@ def _registrar(r: Resultado, evento: Evento) -> None:
     logger.info("[%s] %s: %s (%.2fs)", evento.agente, evento.acao, evento.detalhe, evento.segundos)
 
 
-def responder(pergunta: str) -> Resultado:
+def responder(
+    pergunta: str,
+    *,
+    estudante_id: str | None = None,
+    repositorio_materiais=None,
+    gerador_material=None,
+    corte_tau_material: float | None = None,
+) -> Resultado:
     triagem, planejador = AgenteTriagem(), AgentePlanejador()
     inicio = time.perf_counter()
+
+    # 0. Roteamento Triagem/Maestro ([6.4]): pergunta sobre material enviado vs. base de artigos
+    if estudante_id and repositorio_materiais is not None:
+        possui_materiais = repositorio_materiais.contar_trechos(estudante_id) > 0
+        rota_base = triagem.escolher_base(pergunta, possui_materiais=possui_materiais)
+        if rota_base == BASE_MATERIAIS:
+            from app.modules.multimodal.consulta_material import responder_sobre_material
+
+            res_mat = responder_sobre_material(
+                estudante_id,
+                pergunta,
+                repositorio=repositorio_materiais,
+                gerador=gerador_material,
+                corte_tau=corte_tau_material,
+            )
+            res_mat.rastro.insert(
+                0,
+                Evento(
+                    triagem.nome,
+                    "roteou para materiais do estudante",
+                    f"coleção exclusiva de '{estudante_id}'",
+                    0.0,
+                ),
+            )
+            return res_mat
+
     r = Resultado(pipeline="agentes", pergunta=pergunta)
 
     # 1. Escopo (porteiro): antes de gastar qualquer chamada ao LLM
