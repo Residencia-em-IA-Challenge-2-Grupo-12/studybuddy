@@ -1,10 +1,5 @@
-import { ExampleList } from "@/modules/example/components/ExampleList";
+import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
 
 export default function Home() {
-  return (
-    <main>
-      <h1>desafio2</h1>
-      <ExampleList />
-    </main>
-  );
+  return <FluxoUploadConfirmacao />;
 }
