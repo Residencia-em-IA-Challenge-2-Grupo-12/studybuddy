@@ -20,6 +20,10 @@ from .prompts import FRASE_RECUSA
 
 _CITACAO = re.compile(r"\s*\[\s*Fonte\s*:\s*([^\]]+)\]", re.IGNORECASE)
 _ARTIGO = re.compile(r"artigo_(\d{2})")
+_PDF_PAGINA = re.compile(
+    r"([^\s,;\[\]]+\.pdf)(?:\s*,\s*p(?:[aá]g(?:ina)?|\.)?\s*(\d+))?",
+    re.IGNORECASE,
+)
 
 NOTA_SEM_CITACAO = "Trechos consultados (a resposta não citou a fonte): {fontes}."
 
@@ -59,30 +63,69 @@ class Verificacao:
 
 
 def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]:
-    """(resposta conferida, o que foi encontrado). A resposta só muda nos casos descritos no módulo."""
+    """(resposta conferida, o que foi encontrado). Suporta artigos (`artigo_NN`) e PDFs (`arquivo.pdf, p. N`)."""
     if e_recusa(resposta):
         return resposta, Verificacao(recusa=True)
 
     fontes = []
+    recebidos_pdf: set[tuple[str, int]] = set()
+    arquivos_pdf: set[str] = set()
     for d in trechos:
-        nome = nome_fonte(d.metadata.get("source", ""))
-        if nome and nome not in fontes:
+        bruto = d.metadata.get("arquivo") or d.metadata.get("source", "")
+        nome = nome_fonte(bruto)
+        pagina = d.metadata.get("pagina")
+        if nome and nome.lower().endswith(".pdf") and pagina is not None:
+            pag_int = int(pagina)
+            recebidos_pdf.add((nome.lower(), pag_int))
+            arquivos_pdf.add(nome.lower())
+            rotulo = f"{nome}, p. {pag_int}"
+            if rotulo not in fontes:
+                fontes.append(rotulo)
+        elif nome and nome not in fontes:
             fontes.append(nome)
     recebidos = {m.group(1) for f in fontes if (m := _ARTIGO.search(f))}
 
     v = Verificacao()
 
     def conferir(m: re.Match) -> str:
-        numeros = _ARTIGO.findall(m.group(1))
-        if not numeros:  # "[Fonte: Fragmento #2]", título solto: não rastreável, mas não é um artigo inventado
-            return m.group(0)
-        validos = [n for n in numeros if n in recebidos]
-        # Com pelo menos um artigo recebido, a citação fica (o estudante consegue conferir); sem nenhum, sai.
-        destino = v.citadas if validos else v.fora_do_contexto
-        for n in validos or numeros:
-            if f"artigo_{n}" not in destino:
-                destino.append(f"artigo_{n}")
-        return m.group(0) if validos else ""
+        conteudo = m.group(1)
+        numeros = _ARTIGO.findall(conteudo)
+        if numeros:
+            validos = [n for n in numeros if n in recebidos]
+            destino = v.citadas if validos else v.fora_do_contexto
+            for n in validos or numeros:
+                if f"artigo_{n}" not in destino:
+                    destino.append(f"artigo_{n}")
+            return m.group(0) if validos else ""
+
+        pdfs = _PDF_PAGINA.findall(conteudo)
+        if pdfs:
+            validos_pdf: list[str] = []
+            invalidos_pdf: list[str] = []
+            for arq, pag_str in pdfs:
+                arq_nome = nome_fonte(arq)
+                arq_lower = arq_nome.lower()
+                if pag_str:
+                    pag_int = int(pag_str)
+                    rotulo = f"{arq_nome}, p. {pag_int}"
+                    if (arq_lower, pag_int) in recebidos_pdf:
+                        validos_pdf.append(rotulo)
+                    else:
+                        invalidos_pdf.append(rotulo)
+                else:
+                    if arq_lower in arquivos_pdf:
+                        validos_pdf.append(arq_nome)
+                    else:
+                        invalidos_pdf.append(arq_nome)
+
+            destino = v.citadas if validos_pdf else v.fora_do_contexto
+            for item in validos_pdf or invalidos_pdf:
+                if item not in destino:
+                    destino.append(item)
+            return m.group(0) if validos_pdf else ""
+
+        # "[Fonte: Fragmento #2]", título solto: não rastreável, mas não é um artigo/PDF inventado
+        return m.group(0)
 
     texto = _CITACAO.sub(conferir, resposta).strip()
 

@@ -13,14 +13,52 @@ A Triagem não responde nem consulta a base: só diagnostica.
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
+from typing import Literal
 
 from app.modules.rag import llm
 
 logger = logging.getLogger("studybuddy.agentes")
 
 PLANO, EXPLICACAO = "plano", "explicacao"
+BASE_ARTIGOS, BASE_MATERIAIS = "artigos", "materiais"
+BaseConsulta = Literal["artigos", "materiais"]
 MAX_CONSULTAS = 3
+
+_SINAIS_MATERIAL = re.compile(
+    r"\b("
+    r"p1|p2|p3|prova\s*(?:1|2|3|final|substitutiva|pratica)?|avalia[cç][aã]o|"
+    r"o que cai|quais topicos|topicos da|unidade\s*\d+|modulo\s*\d+|capitulo\s*\d+|"
+    r"ementa|cronograma|edital|apostila|slide[s]?|pdf|documento|arquivo|"
+    r"meu material|meus materiais|material enviado|trabalho pratico|projeto api|"
+    r"data da prova|quando (?:e|eh|sera) a prova|quando entrega|prazo da|horario da prova|"
+    r"criterio de avaliacao|bibliografia|leituras? dirigidas?"
+    r")\b"
+)
+
+_SINAIS_TECNICA = re.compile(
+    r"\b("
+    r"pomodoro|active recall|recuperacao ativa|repeticao espacada|intercalada|feynman|"
+    r"deep work|foco profundo|ciclo circadiano|cronotipo|higiene do sono|dormir melhor|"
+    r"procrastin\w*|overplanning|perfeccionismo|habito|autoeficacia|fadiga decisoria|"
+    r"carga cognitiva|tecnica[s]? de estudo|metodo[s]? de estudo|como estudar melhor|"
+    r"como organizar (?:minha|a) rotina|dupla jornada|clt|timeboxing|pareto|80/20"
+    r")\b"
+)
+
+
+def decidir_base(pergunta: str, possui_materiais: bool = False) -> BaseConsulta:
+    """Decide se a pergunta vai para a coleção de materiais do estudante ou para a base de artigos."""
+    if not possui_materiais:
+        return BASE_ARTIGOS
+    norm = unicodedata.normalize("NFKD", pergunta.lower()).encode("ascii", "ignore").decode()
+    norm = " ".join(norm.split())
+    pontos_material = len(_SINAIS_MATERIAL.findall(norm))
+    pontos_tecnica = len(_SINAIS_TECNICA.findall(norm))
+    if pontos_material > 0 and pontos_material >= pontos_tecnica:
+        return BASE_MATERIAIS
+    return BASE_ARTIGOS
 
 PROBLEMAS = [
     "procrastinacao", "sono_e_rotina", "foco_e_distracao", "planejamento_excessivo",
@@ -125,6 +163,10 @@ def interpretar(bruto: str) -> Diagnostico:
 
 class AgenteTriagem:
     nome = "Triagem"
+
+    def escolher_base(self, pergunta: str, possui_materiais: bool = False) -> BaseConsulta:
+        """Escolhe a rota: coleção do estudante (`materiais`) ou base científica (`artigos`)."""
+        return decidir_base(pergunta, possui_materiais=possui_materiais)
 
     def diagnosticar(self, pergunta: str) -> Diagnostico:
         prompt = PROMPT_TRIAGEM.format(problemas=", ".join(PROBLEMAS), max_consultas=MAX_CONSULTAS, pergunta=pergunta)
