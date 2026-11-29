@@ -15,6 +15,7 @@ O RAG medido é o do notebook `rag_pipeline_semana2.ipynb`: o `recuperacao/noteb
 | `geracao/` | Citação válida (regex), fidelidade, completude e fidelidade à base + relevância (LLM-juiz) | parcial |
 | `comparacao/` | Os 4 modos de uso (só LLM, só busca, RAG + LLM, RAG + LLM otimizado) avaliados com as mesmas métricas | parcial |
 | `agentes/validation/` | Métricas do Validation Agent (regras determinísticas sobre fixtures `[0.2]`) e Guardrails (`[4.4]`–`[4.7]`) | parcial |
+| `agentes/multimodal/` | Métricas de extração multimodal (PDFs/imagens, `[6.1]`–`[6.3]`) e perguntas sobre material (`[6.4]`) sobre 24 docs/imagens + 12 perguntas | parcial |
 | `relatorios/` | Saídas das execuções (CSV/JSON/MD), para comparar configurações | não |
 
 ## Ordem sugerida
@@ -34,6 +35,8 @@ O RAG medido é o do notebook `rag_pipeline_semana2.ipynb`: o `recuperacao/noteb
   Rodar: `python -m metricas.comparacao.modos <modo>` e depois `python -m metricas.comparacao.avaliar <modos...>`.
 - `agentes/validation/`: pesquisa, definição formal (`METRICAS.md`), conjuntos versionados (`cenarios_validation.json` com 24 cenários sobre fixtures `[0.2]` e `cenarios_guardrails.json` com 64 cenários diretos, disfarçados/ofuscados, válidos e limítrofes), fórmulas (`metricas.py`), runner (`runner.py`) e testes (`test_metricas.py`). Relatório final consolidado em [`relatorios/RELATORIO_VALIDATION.md`](relatorios/RELATORIO_VALIDATION.md).
   Rodar: `python -m metricas.agentes.validation.runner` (determinístico, sem Ollama) ou `--guardrails` (com Ollama); testes: `python -m pytest -q metricas/agentes/validation`.
+- `agentes/multimodal/`: pesquisa da literatura (DocVQA/ANLS, ANLS*, ChartQA, OCRBench, SROIE/FUNSD/CORD/DocILE, POPE/HallusionBench, FActScore/RAGAS, ALCE), definição formal (`METRICAS.md`), conjunto versionado (`dataset/casos_extracao.json` com 24 documentos e imagens rotulados + `dataset/casos_perguntas_material.json` com 12 perguntas), fórmulas (`metricas.py`), runner (`runner.py` com saída CSV/MD/JSON) e testes (`test_metricas.py`).
+  Rodar: `python -m metricas.agentes.multimodal.runner` (baseline determinístico, sem Ollama) ou `--modo real` (Ollama local); testes: `python -m pytest -q metricas/agentes/multimodal`.
 
 ## Notas sobre o gabarito
 
