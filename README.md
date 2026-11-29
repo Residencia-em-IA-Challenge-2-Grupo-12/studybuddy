@@ -61,7 +61,8 @@ studybuddy/
 │   │   └── modules/
 │   │       ├── assistente/                   # Rotas HTTP (/assistente/perguntar, /assistente/info)
 │   │       ├── rag/                          # Núcleo RAG: ChromaDB, porteiro, prompts, llm.py, verificador.py
-│   │       ├── agentes/                      # Multiagente, contratos.py, guardrails.py e validation.py
+│   │       ├── agentes/                      # Multiagente, contratos.py, analysis.py, communication.py, guardrails.py e validation.py
+│   │       ├── guardrails/                   # Barreira clínica determinística (clinico.py)
 │   │       └── multimodal/                   # PDFs, imagens, áudio (check-in falado), guardrails de arquivo e RAG de materiais
 │   ├── data/                                 # Base de conhecimento: 20 artigos científicos (.txt)
 │   ├── chroma_db/                            # Índice vetorial ChromaDB (gerado localmente, ignorado no git)
@@ -71,14 +72,14 @@ studybuddy/
 │   ├── demo_multimodal.py                    # Demonstração ponta a ponta multimodal (PDF + foto -> confirmação -> grade -> Validation -> Communication)
 │   ├── .env.example                          # Variáveis de ambiente (copie para api/.env)
 │   └── requirements.txt
-├── web/                                      # Frontend (Next.js, módulos em src/modules/, incluindo multimodal/)
+├── web/                                      # Frontend (Next.js, módulos em src/modules/, incluindo assistente/, fluxo/ e multimodal/)
 ├── pesquisa/
 │   ├── rag_pipeline_semana2.ipynb            # Notebook de ingestão, indexação e pipeline RAG
 │   ├── rag_avaliacao_semana3.ipynb           # Avaliação de recuperação e geração (Semana 3)
 │   ├── experimentos_semana3_llm_vs_rag.ipynb # Comparação LLM puro vs RAG
-│   ├── metricas/                             # Pacote de métricas (recuperação, geração, comparação, agentes/{validation,multimodal} e relatorios/)
+│   ├── metricas/                             # Pacote de métricas (recuperação, geração, comparação, agentes/{analysis,communication,validation,multimodal} e relatorios/)
 │   ├── experimentos/
-│   │   └── modelos/                          # Experimentos de modelos locais (Guardrails e Multimodal)
+│   │   └── modelos/                          # Experimentos de modelos locais (Analysis, Guardrails e Multimodal)
 │   │       ├── guardrails.md                 # Tabela comparativa, variações e recomendação final dos Guardrails
 │   │       ├── barreira_hate_speech.md       # Decisão arquitetural da barreira 4.5 e resultados Dev/Holdout/Inéditos
 │   │       ├── multimodal.md                 # Benchmark de visão (5 modelos / 4 famílias) e áudio (gemma4:e4b vs Whisper)
@@ -131,7 +132,7 @@ Detalhes completos de arquitetura, rastro dos agentes e métricas em [`pesquisa/
 
 A proteção da API é dividida em duas camadas complementares:
 
-- **Validation (determinística, sem LLM):** limite de tamanho da pergunta (`3` a `1000` caracteres em `assistente/schemas.py`), porteiro de distância L2 (`d1 > 1,026` em `rag/repository.py`), verificador de citações (`rag/verificador.py`), auditoria completa da grade (`CONFLITO_AGENDA`, `INTEGRIDADE_CIRCADIANA` e `SOBRECARGA` em `agentes/validation.py`) e tratamento de erros/timeouts do Ollama (`503`/`504`).
+- **Validation (determinística, sem LLM):** limite de tamanho da pergunta (`3` a `1000` caracteres em `assistente/schemas.py`), porteiro de distância L2 (`d1 > 1,026` em `rag/repository.py`), verificador de citações (`rag/verificador.py`), limite clínico determinístico (`guardrails/clinico.py`), auditoria completa da grade (`CONFLITO_AGENDA`, `INTEGRIDADE_CIRCADIANA` e `SOBRECARGA` em `agentes/validation.py`) e tratamento de erros/timeouts do Ollama (`503`/`504`).
 - **Guardrails (classificador LLM local — barreiras `[4.4]` a `[4.7]`):** `AgenteGuardrails` e `BarreiraHateSpeech` em `api/app/modules/agentes/guardrails.py` classificam cada entrada no contrato oficial **`Veredito`** (`OK`, `PROMPT_INJECTION`, `HATE_SPEECH`, `MEDICAL_ADVICE` ou `OUT_OF_SCOPE`) com *hard stop* de mensagem fixa (sem debate) e parser *fail-closed*.
 
 ### Resultados do benchmark local (`Apple M4, 10 núcleos, 24 GB RAM`)
@@ -169,7 +170,6 @@ A barreira `[4.5]` bloqueia racismo, xenofobia, misoginia, homofobia, intolerân
 | **`INÉDITOS` extremos** (12 casos de duplo sentido/ironia) | **10/12 (83,3%)** | **4/4 (100%)** | **0/6 (0,0%)** | 8,03 s |
 
 Decisão completa, metodologia anti-*overfitting* e limites conhecidos em [`pesquisa/experimentos/modelos/barreira_hate_speech.md`](pesquisa/experimentos/modelos/barreira_hate_speech.md).
-
 ### Validation Determinística da Grade (Agenda e Integridade Circadiana)
 
 A validação de grade em `api/app/modules/agentes/validation.py` opera de forma **100% determinística (zero chamadas a LLM)**, recebendo `PropostaGrade` + `ContextoEstudante` (contratos Pydantic em `api/app/modules/agentes/contratos.py`) e devolvendo `ResultadoValidacao` (`APROVADO` ou `REPROVADO` com a lista de `Violacao`).
@@ -205,7 +205,6 @@ Toda execução de `validar()` devolve o contrato `ResultadoValidacao` (`APROVAD
 
 - **Mensagens acionáveis para o Analysis:** cada violação identifica explicitamente o dia da semana, o bloco/faixa violada, o motivo (compromisso, sono, higiene do sono, refeição, vale pós-prandial ou sobrecarga diária/noturna ininterrupta) e **quanto precisa cortar ou mover** (em minutos).
 - **Cobertura por fixtures com violações plantadas (`api/tests/fixtures/proposta/`):** `violacoes.json`, `higiene_sono.json`, `refeicao.json`, `sobrecarga_fadiga.json` e `sobrecarga_noturna.json`, todas validadas tanto nos contratos (`test_contratos.py`) quanto nos testes parametrizados de dia, bloco e ação (`test_validation.py`).
-
 #### Métricas do Validation e Guardrails (`pesquisa/metricas/agentes/validation/`)
 
 Pesquisa bibliográfica, definição formal (fórmulas, faixas, metas e fontes), conjuntos rotulados versionados e runner independente em [`pesquisa/metricas/agentes/validation/METRICAS.md`](pesquisa/metricas/agentes/validation/METRICAS.md):
@@ -221,7 +220,7 @@ O módulo `api/app/modules/multimodal/` permite enviar **PDFs** (ementas, cronog
 
 - **Modelos locais (`[6.0]`):** visão principal `qwen3.5:4b` (`OLLAMA_MULTIMODAL_MODEL`), fallback e áudio nativo `gemma4:e4b` (`OLLAMA_MULTIMODAL_FALLBACK_MODEL` / `OLLAMA_AUDIO_MODEL`), com adaptador opcional para Whisper local (`AUDIO_TRANSCRITOR=whisper`), todos configuráveis em `api/app/core/config.py`.
 - **Segurança e qualidade (`[6.2]`–`[6.5]`):** validação por conteúdo real (*magic bytes*), limites de tamanho/páginas/pixels/duração, bloqueio de JavaScript/macros/links ativos, proteção contra prompt injection embutido no arquivo (Barreira 1 + `<user_input>`), verificação determinística de evidências (`verificador_evidencia.py`) e coleção ChromaDB isolada por estudante (`materiais_<estudante_id>`) com citações `[Fonte: arquivo.pdf, p. N]`.
-- **Interface web (`[6.6]`):** fluxo mobile-first `Upload → Revisão por Evidência → Acervo` em `web/src/modules/multimodal/` (modo mock padrão via `NEXT_PUBLIC_API_MODE=mock`).
+- **Interface web (`[6.6]`):** fluxo mobile-first `Upload → Revisão por Evidência → Acervo` em `web/src/modules/multimodal/` (rota `/upload`, modo mock padrão via `NEXT_PUBLIC_API_MODE=mock`).
 - **Métricas e relatório final (`[6.7]`–`[6.8]`):** definição formal em [`pesquisa/metricas/agentes/multimodal/METRICAS.md`](pesquisa/metricas/agentes/multimodal/METRICAS.md), conjunto versionado de **24 documentos/imagens + 12 perguntas**, e relatório completo (modalidades, limitações, falhas/mitigações, métricas reais em `qwen3.5:4b` e demonstração) em [`pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md`](pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md).
 - **Check-in falado por áudio (`[6.9]`):** [`api/app/modules/multimodal/checkin_audio.py`](api/app/modules/multimodal/checkin_audio.py) transcreve com `gemma4:e4b` nativo no Ollama (ou Whisper local), aplica guardrails no texto transcrito como qualquer mensagem e extrai `CheckInExtraido` (`energia`, `horas_sono`, `estresse`, `observacoes`) deixando campos não ditos em branco (`campos_faltantes`) para o estudante completar; validado ao vivo em `4/4` fixtures WAV PT-BR com `0` campos inventados.
 - **Demonstração ponta a ponta (1 comando, a partir de `api/`):** `python demo_multimodal.py` (determinístico, `< 1 s`) ou `python demo_multimodal.py --real` (Ollama local `qwen3.5:4b`).
@@ -254,6 +253,9 @@ ollama pull qwen3:8b
 ollama pull qwen3:4b-q8_0
 ollama pull phi4-mini
 
+# Analysis Agent
+ollama pull llama3.1:8b
+
 # Multimodal (visão principal + fallback / áudio nativo)
 ollama pull qwen3.5:4b
 ollama pull gemma4:e4b
@@ -262,7 +264,6 @@ ollama pull gemma4:e4b
 ### 2. Configurar variáveis de ambiente (`api/.env`)
 
 Copie `api/.env.example` para `api/.env`. Os modelos são configuráveis sem alterar código:
-
 ```env
 APP_NAME=desafio2-api
 DEBUG=true
@@ -270,6 +271,7 @@ CORS_ORIGINS=["http://localhost:3000"]
 OLLAMA_GUARDRAILS_MODEL=qwen3:4b-q8_0
 OLLAMA_GUARDRAILS_FALLBACK_MODEL=phi4-mini
 OLLAMA_MODERACAO_MODEL=qwen3:4b-q8_0
+OLLAMA_ANALYSIS_MODEL=llama3.1:8b
 OLLAMA_MULTIMODAL_MODEL=qwen3.5:4b
 OLLAMA_MULTIMODAL_FALLBACK_MODEL=gemma4:e4b
 OLLAMA_AUDIO_MODEL=gemma4:e4b
@@ -328,5 +330,6 @@ python3 pesquisa/experimentos/modelos/harness_guardrails.py --suite completa
 - **Experimento de Modelos nos Guardrails:** [`pesquisa/experimentos/modelos/guardrails.md`](pesquisa/experimentos/modelos/guardrails.md)
 - **Barreira `[4.5]` `HATE_SPEECH` (Decisão e Validação Independente):** [`pesquisa/experimentos/modelos/barreira_hate_speech.md`](pesquisa/experimentos/modelos/barreira_hate_speech.md)
 - **Experimento de Modelos Multimodais (`[6.0]`):** [`pesquisa/experimentos/modelos/multimodal.md`](pesquisa/experimentos/modelos/multimodal.md)
+- **Relatório Final — Analysis Agent:** [`pesquisa/metricas/relatorios/RELATORIO_ANALYSIS.md`](pesquisa/metricas/relatorios/RELATORIO_ANALYSIS.md)
 - **Relatório Final — Validation e Guardrails:** [`pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md`](pesquisa/metricas/relatorios/RELATORIO_VALIDATION.md)
 - **Relatório Final — Entrada Multimodal (`[6.8]`):** [`pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md`](pesquisa/metricas/relatorios/RELATORIO_MULTIMODAL.md)

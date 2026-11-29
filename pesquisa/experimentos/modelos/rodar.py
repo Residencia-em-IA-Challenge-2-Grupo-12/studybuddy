@@ -1,16 +1,20 @@
 """Harness de experimentação com modelos locais do Ollama ([0.3]). Serve a qualquer agente (texto e visão).
 
 Uso (a partir de pesquisa/):
-    python -m experimentos.modelos.rodar multimodal                   # roda as configurações padrão do agente
+    python -m experimentos.modelos.rodar analysis                     # roda as configurações padrão do agente
+    python -m experimentos.modelos.rodar analysis --modelos qwen3:8b gemma3:12b --limite 3
+    python -m experimentos.modelos.rodar analysis --modelos qwen3:8b --reasoning --rotulo qwen3_8b_think
+    python -m experimentos.modelos.rodar analysis --juiz               # fidelidade (LLM-juiz) do que já rodou
+    python -m experimentos.modelos.rodar multimodal                   # configurações padrão de visão
     python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b gemma4:e4b --limite 3
-    python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b --resolucao-max 768
-    python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b --com-texto-pdf
+    python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b --resolucao-max 768 --com-texto-pdf
     python -m experimentos.modelos.rodar multimodal --resumo          # só refaz o CSV e o Markdown
 
 Fase 1 (gerar): para cada configuração × caso, salva a saída bruta, o tempo, tokens/s (metadados do
 Ollama), se o JSON validou no contrato e o erro. Um JSONL por configuração em resultados/<agente>/.
 A primeira chamada de cada modelo é de aquecimento (carrega o modelo) e não entra na latência.
 Fase 2 (--juiz): fidelidade de cada resposta ao contexto, com o juiz de metricas/geracao/juiz.py.
+O juiz nunca é da mesma família do julgado (padrão gemma3:12b; para os gemma, OLLAMA_JUIZ_ALT=qwen3:8b).
 Fase 3 (resumo): <agente>.csv e <agente>.md em experimentos/modelos/, uma linha por configuração.
 
 Plugar um agente novo: criar agentes/<nome>.py com uma classe que segue o Protocol `Agente` abaixo e
@@ -33,6 +37,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -99,9 +104,12 @@ def _agentes() -> dict[str, Callable[[], Agente]]:
         disponiveis["analysis"] = AgenteAnalysisExperimento
     except ImportError:
         pass
-    from .agentes.multimodal import AgenteMultimodalExperimento
+    try:
+        from .agentes.multimodal import AgenteMultimodalExperimento
 
-    disponiveis["multimodal"] = AgenteMultimodalExperimento
+        disponiveis["multimodal"] = AgenteMultimodalExperimento
+    except ImportError:
+        pass
     return disponiveis
 
 
@@ -144,7 +152,7 @@ def garantir_modelos(modelos: list[str], baixar: bool) -> None:
 
 
 def memoria_gb(modelo: str) -> tuple[float | None, float | None]:
-    """(RAM total, parte em VRAM) do modelo carregado, pelo /api/ps."""
+    """(RAM total, parte em VRAM) do modelo carregado, pelo /api/ps. Em Apple Silicon a memória é unificada."""
     try:
         for m in _get("/api/ps").get("models", []):
             if m["name"] in (modelo, f"{modelo}:latest"):
@@ -313,10 +321,10 @@ def rodar_config(agente: Agente, cfg: Config, casos: list[Caso], fabrica_chat=ch
     try:
         versao = _get("/api/version").get("version", "") if usando_ollama_real else ""
     except OSError:
-        versao = ""
+        versao = ""  # sem Ollama (testes com chat falso)
     try:
         chat.invoke("Responda apenas: ok")  # aquecimento: carregar o modelo não conta na latência
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - modelo sem suporte a reasoning, por exemplo: registra e segue
         print(f"  [{cfg.rotulo}] aquecimento falhou: {exc}")
 
     registros = []
@@ -366,7 +374,7 @@ def carregar(caminho: Path) -> list[dict]:
 
 
 def reavaliar(agente: Agente, casos: list[Caso]) -> None:
-    """Recalcula as métricas do agente sobre as saídas já salvas."""
+    """Recalcula as métricas do agente sobre as saídas já salvas (ex.: depois de mudar o verificador)."""
     por_caso = {c.id: c for c in casos}
     for caminho in sorted((RESULTADOS / agente.nome).glob("*.jsonl")):
         registros = carregar(caminho)
@@ -387,6 +395,10 @@ def familia(modelo: str) -> str:
 
 def julgar(agente: Agente, casos: list[Caso], juiz_padrao: str, juiz_alt: str, so: list[str] | None = None,
            juiz_unico: str | None = None, chave: str = "fidelidade") -> None:
+    """Grava cada veredito na hora: interromper não perde nada, e rodar de novo continua de onde parou.
+    `so` escolhe e ordena as configurações (rótulos); sem isso, julga todas.
+    Calibração: `juiz_unico` julga todas com o mesmo modelo e grava em `chave` (ex.: fidelidade_ministral),
+    sem mexer na fidelidade do juiz padrão. O juiz único não pode ser da família de nenhum julgado."""
     from metricas.geracao.juiz import Juiz
 
     por_caso = {c.id: c for c in casos}
@@ -439,6 +451,7 @@ def resumir(agente: Agente) -> tuple[Path, Path]:
         if not regs:
             continue
         cfg = regs[0]["config"]
+        # latência só de chamadas que responderam (JSON fora do contrato conta; Ollama fora do ar, não)
         tempos = [r["segundos"] for r in regs if not r.get("erro") or r["erro"].startswith("contrato")]
         linha = {
             "rotulo": cfg["rotulo"], "modelo": cfg["modelo"], "temperature": cfg["temperature"],
