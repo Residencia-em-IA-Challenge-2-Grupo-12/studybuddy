@@ -33,6 +33,7 @@ Regra = Literal["CONFLITO_AGENDA", "INTEGRIDADE_CIRCADIANA", "SOBRECARGA"]
 TipoDocumento = Literal["pdf", "imagem", "audio", "docx", "pptx", "texto"]
 TipoJanelaExtraida = Literal["ocupado", "prazo"]
 CampoMaterial = Literal["id", "disciplina", "titulo", "carga", "horas_estimadas", "dificuldade", "prazo"]
+CampoCheckIn = Literal["energia", "horas_sono", "estresse"]
 
 
 class Contrato(BaseModel):
@@ -290,6 +291,75 @@ class ResultadoExtracao(Contrato):
                     f"mas o documento tem {total} página(s)"
                 )
         return self
+
+
+class CheckInExtraido(Contrato):
+    """Saída estruturada do check-in falado por áudio ([6.9]).
+
+    Campos não ditos permanecem `None` e são listados em `campos_faltantes`
+    para o estudante completar antes de virar um `CheckIn` oficial.
+    """
+
+    documento: DocumentoEnviado
+    transcricao: str = Field(min_length=1)
+    energia: int | None = Field(default=None, ge=1, le=5)
+    horas_sono: float | None = Field(default=None, ge=0, le=24)
+    estresse: int | None = Field(default=None, ge=1, le=5)
+    observacoes: str | None = None
+    campos_faltantes: list[CampoCheckIn] = []
+    evidencias: dict[CampoCheckIn, Evidencia] = {}
+    requer_confirmacao: bool = True
+    avisos: list[str] = []
+
+    @model_validator(mode="after")
+    def _coerencia_campos_checkin(self):
+        if self.documento.tipo != "audio":
+            raise ValueError("CheckInExtraido exige DocumentoEnviado com tipo='audio'")
+        ausentes: list[CampoCheckIn] = []
+        for campo in ("energia", "horas_sono", "estresse"):
+            valor = getattr(self, campo)
+            if valor is None:
+                ausentes.append(campo)
+            elif campo not in self.evidencias:
+                raise ValueError(f"Campo preenchido '{campo}' em CheckInExtraido exige evidência literal")
+        if sorted(self.campos_faltantes) != sorted(ausentes):
+            raise ValueError(
+                f"campos_faltantes ({self.campos_faltantes}) deve corresponder aos campos ausentes ({ausentes})"
+            )
+        return self
+
+    def para_checkin(
+        self,
+        *,
+        energia: int | None = None,
+        horas_sono: float | None = None,
+        estresse: int | None = None,
+        confirmado: bool = False,
+    ) -> CheckIn:
+        """Converte em `CheckIn` oficial, exigindo confirmação e preenchimento dos campos em branco."""
+        if self.requer_confirmacao and not confirmado:
+            raise ValueError("CheckInExtraido requer confirmação antes de virar CheckIn")
+        e_final = energia if energia is not None else self.energia
+        h_final = horas_sono if horas_sono is not None else self.horas_sono
+        s_final = estresse if estresse is not None else self.estresse
+        faltando = [
+            nome
+            for nome, val in (("energia", e_final), ("horas_sono", h_final), ("estresse", s_final))
+            if val is None
+        ]
+        if faltando:
+            raise ValueError(f"Complete os campos não ditos no áudio antes de confirmar: {', '.join(faltando)}")
+        return CheckIn(energia=e_final, horas_sono=h_final, estresse=s_final)
+
+    def confirmar(
+        self,
+        *,
+        energia: int | None = None,
+        horas_sono: float | None = None,
+        estresse: int | None = None,
+    ) -> CheckIn:
+        """Confirma o check-in falado, aceitando complementação dos campos em branco."""
+        return self.para_checkin(energia=energia, horas_sono=horas_sono, estresse=estresse, confirmado=True)
 
 
 class ExtratorDocumentos(Protocol):

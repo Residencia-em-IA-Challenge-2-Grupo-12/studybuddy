@@ -1,0 +1,30 @@
+{
+  "documento": {
+    "id": "doc-audio-so-sono",
+    "estudante_id": "est-checkin-01",
+    "tipo": "audio",
+    "nome_arquivo": "so_sono.wav",
+    "paginas": null,
+    "hash": "735b00374adcaf84f0ec146ac3076716671187217405ffe696fb8398d7476e64"
+  },
+  "transcricao": "Hoje eu dormi 6 horas e meia.",
+  "energia": null,
+  "horas_sono": 6.5,
+  "estresse": null,
+  "observacoes": null,
+  "campos_faltantes": [
+    "energia",
+    "estresse"
+  ],
+  "evidencias": {
+    "horas_sono": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "dormi 6 horas e meia"
+    }
+  },
+  "requer_confirmacao": true,
+  "avisos": [
+    "Campos não mencionados no áudio (complete antes de confirmar): energia, estresse."
+  ]
+}

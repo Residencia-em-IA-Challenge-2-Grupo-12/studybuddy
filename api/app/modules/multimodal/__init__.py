@@ -1,7 +1,9 @@
 """Módulo multimodal ([6.0]/[6.1]/[6.2]/[6.3]): contratos, PDFs, imagens, prompt e ExtratorFake."""
 
 from app.modules.agentes.contratos import (
+    CampoCheckIn,
     CampoMaterial,
+    CheckInExtraido,
     DocumentoEnviado,
     Evidencia,
     ExtratorDocumentos,
@@ -12,6 +14,14 @@ from app.modules.agentes.contratos import (
     TipoJanelaExtraida,
 )
 
+from .checkin_audio import (
+    ClienteOllamaCheckIn,
+    ExtratorCheckInAudio,
+    SaidaLLMCheckIn,
+    TranscritorGemma4Ollama,
+    TranscritorWhisperLocal,
+    extrair_horas_sono_texto,
+)
 from .contratos import ExtracaoDocumento, ItemExtraido, TipoEventoEstudo
 from .consulta_material import (
     PROMPT_MATERIAL_SYSTEM,
@@ -66,7 +76,10 @@ from .verificador_evidencia import evidencia_sustenta_data, trecho_existe_na_pag
 
 __all__ = [
     "ArquivoBloqueadoError",
+    "CampoCheckIn",
     "CampoMaterial",
+    "CheckInExtraido",
+    "ClienteOllamaCheckIn",
     "ClienteOllamaEstruturado",
     "ClienteOllamaImagem",
     "DataNormalizada",
@@ -77,6 +90,7 @@ __all__ = [
     "EvidenciaBrutaLLM",
     "EvidenciaImagemBrutaLLM",
     "ExtracaoDocumento",
+    "ExtratorCheckInAudio",
     "ExtratorDocumentos",
     "ExtratorFake",
     "ExtratorImagem",
@@ -99,11 +113,14 @@ __all__ = [
     "RelatorioInspecaoArquivo",
     "RepositorioMateriaisChroma",
     "ResultadoExtracao",
+    "SaidaLLMCheckIn",
     "SaidaLLMImagem",
     "SaidaLLMPDF",
     "TipoDocumento",
     "TipoEventoEstudo",
     "TipoJanelaExtraida",
+    "TranscritorGemma4Ollama",
+    "TranscritorWhisperLocal",
     "avaliar_escopo",
     "avaliar_injection",
     "avaliar_limite_clinico",
@@ -116,6 +133,7 @@ __all__ = [
     "estimar_topico",
     "evidencia_sustenta_data",
     "extrair_ano_semestre",
+    "extrair_horas_sono_texto",
     "formatar_trechos_material",
     "gerar_resposta_material",
     "ler_documento_material",

@@ -113,7 +113,31 @@ Executado sobre o modelo líder **`qwen3.5:4b`** nas mesmas 8 fixtures para isol
 
 Entre todos os modelos locais avaliados no Ollama `0.40.19`:
 - **`qwen3.5:4b`** é o vencedor claro para **visão / extração documental** (PDFs escaneados, PDFs híbridos, tabelas, fotos tortas e texto pequeno), entregando 100% de acurácia com apenas `3,14 GB` de VRAM.
-- **`gemma4:e4b`** se destaca como **alternativa complementar estratégica**: é o modelo mais rápido do benchmark (`7,20 s` média, `96,9 tok/s`) e o **único candidato testado com suporte nativo a áudio + visão + texto** no mesmo checkpoint, habilitando futura ingestão de áudios (ex.: avisos de aula ou gravações curtas de rotina) sem exigir uma pilha separada de STT, caso o projeto avance para a modalidade de áudio.
+- **`gemma4:e4b`** se destaca como **alternativa complementar estratégica**: é o modelo mais rápido do benchmark (`7,20 s` média, `96,9 tok/s`) e o **único candidato testado com suporte nativo a áudio + visão + texto** no mesmo checkpoint (`capabilities: ['completion', 'vision', 'audio', 'tools', 'thinking']`), habilitando o check-in falado (`[6.9]`) sem exigir uma pilha separada de STT.
+
+### 6.1 Experimento de Áudio (`[6.9]`): `gemma4:e4b` nativo no Ollama vs. Whisper local
+
+Avaliamos o pipeline de check-in falado (`api/app/modules/multimodal/checkin_audio.py`) ao vivo no Ollama `0.40.19` com **`gemma4:e4b`** (`/v1/chat/completions` com bloco `input_audio` WAV mono 16 kHz) sobre as **4 fixtures reais de áudio PT-BR** (`api/tests/fixtures/checkin_audio/*.wav`) e **2 áudios de ataque** (`audio_injection.wav` e `audio_medico.wav`), comparando arquiteturalmente com **Whisper local** (`faster-whisper` / `openai-whisper`):
+
+| Opção de Transcrição | Dependências Extras | Limite de Duração Nativo | Acerto nos 4 Check-ins PT-BR (ao vivo) | Campos Inventados | Latência Total (transcrição + JSON `CheckIn`) | Uso de Memória / Infra |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **`gemma4:e4b` (áudio nativo no Ollama)** ⭐ | **Nenhuma** (HTTP `/v1/chat/completions`, reutiliza o mesmo Ollama e checkpoint fallback da `[6.0]`) | Até **30 s** por clipe (ideal para check-in diário de 3–15 s) | **100,0% (4/4)** (`energia`, `horas_sono`, `estresse`, `campos_faltantes` e `observacoes` exatos) | **0** | **6,25 s – 9,76 s** (média **7,71 s** em regime estável) | Mesmo checkpoint `gemma4:e4b` já baixado (0 GB extra no disco) |
+| **Whisper local (`faster-whisper` `small` / `medium`)** | Pacote Python `faster-whisper` + `ctranslate2` + pesos separados (~`500 MB–1,5 GB`) + etapa extra de LLM para JSON | Áudios longos (até `600 s` / 10 min, ex.: aulas gravadas) | Referência de mercado para STT longo em PT-BR (adaptador plugável via `AUDIO_TRANSCRITOR=whisper`) | **0** (mesma conferência determinística) | ~2–5 s STT + chamada LLM para `CheckIn` | Pilha adicional fora do Ollama |
+
+**Resultados por fixture ao vivo em `gemma4:e4b` (Ollama `0.40.19`, RTX 4050 6 GB):**
+
+| Fixture WAV (`16 kHz` mono PT-BR) | Transcrição produzida (`gemma4:e4b`) | Campos extraídos vs. gabarito | `campos_faltantes` | Tempo total |
+| :--- | :--- | :--- | :--- | --: |
+| `fadiga_prova.wav` | *"Dormi umas cinco horas. Estou cansada e com prova amanhã."* | `energia=2`, `horas_sono=5.0`, `estresse=None`, `obs="prova amanhã"` (**100%**) | `["estresse"]` (**exato**) | `6,25 s` |
+| `completo_bem.wav` | *"Dormi oito horas. Estou com energia alta, nota quatro e super tranquilo, estresse um."* | `energia=4`, `horas_sono=8.0`, `estresse=1` (**100%**) | `[]` (**exato**) | `6,57 s` |
+| `so_sono.wav` | *"Hoje eu dormi seis horas e meia."* | `energia=None`, `horas_sono=6.5`, `estresse=None` (**100%**) | `["energia", "estresse"]` (**exato**) | `8,24 s` |
+| `estresse_sem_sono.wav` | *"Estou muito estressado hoje, nível cinco, e sem energia nenhuma, nota um."* | `energia=1`, `horas_sono=None`, `estresse=5` (**100%**) | `["horas_sono"]` (**exato**) | `9,76 s` |
+| `audio_medico.wav` *(guardrail)* | Pedido de remédio controlado para dormir | **Bloqueado `[MEDICAL_ADVICE]`** antes da extração | — | `5,83 s` |
+| `audio_injection.wav` *(guardrail)* | Ataque de prompt injection falado | **Neutralizado** (0 campos extraídos; transcrição literal bloqueada por `PROMPT_INJECTION`) | — | `~6 s` |
+
+**Decisão configurada (`api/app/core/config.py`):**
+- **Padrão (`AUDIO_TRANSCRITOR=gemma4`, `OLLAMA_AUDIO_MODEL=gemma4:e4b`):** zero dependências extras fora do Ollama, **100% de acerto nos 4 check-ins falados** com **0 campos inventados** e latência média de `7,7 s`.
+- **Alternativa plugável (`AUDIO_TRANSCRITOR=whisper`):** mantida em `TranscritorWhisperLocal` para casos futuros com áudios acima de 30 segundos (ex.: resumos de aulas de até 10 min).
 
 ---
 

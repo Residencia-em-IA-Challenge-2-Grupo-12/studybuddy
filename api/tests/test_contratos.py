@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from app.modules.agentes.contratos import (
     BlocoEstudo,
+    CheckInExtraido,
     ContextoEstudante,
     Janela,
     PropostaGrade,
@@ -24,6 +25,7 @@ from app.modules.agentes.contratos import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONTRATO_DA_PASTA = {
+    "checkin_audio": CheckInExtraido,
     "contexto": ContextoEstudante,
     "extracao": ResultadoExtracao,
     "proposta": PropostaGrade,
