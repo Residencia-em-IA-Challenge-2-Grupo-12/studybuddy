@@ -8,8 +8,9 @@ Datas ambíguas sinalizam `ambigua=True` para acionar `requer_confirmacao`.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DMY = re.compile(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$")
@@ -140,3 +141,50 @@ def normalizar_data(
         ambigua=True,
         aviso=f"data não estruturada/ambígua '{texto}' — confirme manualmente",
     )
+
+
+_DIAS_SEMANA = {
+    "seg": 0,
+    "segunda": 0,
+    "segunda-feira": 0,
+    "2a": 0,
+    "ter": 1,
+    "terca": 1,
+    "terca-feira": 1,
+    "3a": 1,
+    "qua": 2,
+    "quarta": 2,
+    "quarta-feira": 2,
+    "4a": 2,
+    "qui": 3,
+    "quinta": 3,
+    "quinta-feira": 3,
+    "5a": 3,
+    "sex": 4,
+    "sexta": 4,
+    "sexta-feira": 4,
+    "6a": 4,
+    "sab": 5,
+    "sabado": 5,
+    "dom": 6,
+    "domingo": 6,
+}
+
+
+def resolver_dia_semana(dia_semana: str | None, semana_inicio: date | None) -> date | None:
+    """Converte um dia da semana (ex.: 'Seg', 'Quarta-feira') na data dentro da semana do plano.
+
+    A semana do plano abrange os 7 dias `[semana_inicio, semana_inicio + 6]`.
+    """
+    if not dia_semana or semana_inicio is None:
+        return None
+    sem_acento = unicodedata.normalize("NFKD", dia_semana.strip().lower()).encode("ascii", "ignore").decode()
+    limpo = re.sub(r"[.\s]+", " ", sem_acento).strip().replace(" feira", "-feira").replace("ª", "a")
+    chave = limpo.split()[0] if limpo not in _DIAS_SEMANA and limpo else limpo
+    alvo = _DIAS_SEMANA.get(limpo)
+    if alvo is None:
+        alvo = _DIAS_SEMANA.get(chave)
+    if alvo is None:
+        return None
+    deslocamento = (alvo - semana_inicio.weekday()) % 7
+    return semana_inicio + timedelta(days=deslocamento)
