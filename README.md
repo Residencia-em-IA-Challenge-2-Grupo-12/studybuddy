@@ -320,6 +320,10 @@ python3 tests/test_hate_speech_validacao.py --live --conjunto holdout
 python3 pesquisa/experimentos/modelos/harness_guardrails.py --suite completa
 ```
 
+### 6. Ingestão de PDFs (em construção)
+
+Ver [`ingestao/README.md`](ingestao/README.md).
+
 ---
 
 ## 8. Documentação
