@@ -1,0 +1,53 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 453 >>
+stream
+BT
+/F1 11 Tf
+50 760 Td
+16 TL
+(EMENTA - DEPARTAMENTO DE COMPUTACAO - 2026/2) Tj
+T* (1. Disciplina: Estruturas de Dados | Tema: Arvores Balanceadas e Heaps) Tj
+T* (   Estudo recomendado: 5h | Dificuldade: 4/5 | Carga: alta | Prova P1: 08/12/2026 \(19:00-21:00\)) Tj
+T* (2. Disciplina: Teoria dos Grafos | Tema: Caminhos Minimos e Fluxo Maximo) Tj
+T* (   Estudo recomendado: 6h | Dificuldade: 5/5 | Carga: alta | Prova P2: 14/12/2026 \(19:00-21:00\)) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 40 >>
+stream
+q 0.94 0.94 0.94 rg 40 40 515 760 re f Q
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000728 00000 n 
+0000000854 00000 n 
+0000000944 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1070
+%%EOF

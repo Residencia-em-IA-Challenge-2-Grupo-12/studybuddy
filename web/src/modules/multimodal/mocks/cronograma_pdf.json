@@ -1,0 +1,139 @@
+{
+  "documento": {
+    "id": "doc-cronograma-pdf",
+    "estudante_id": "est-noturno",
+    "tipo": "pdf",
+    "nome_arquivo": "cronograma_pdf.pdf",
+    "paginas": 1,
+    "hash": "f58294acd3eaeca5f7a86beaa374195c15b9be8d4f5b262beae42cb5ba3cef03"
+  },
+  "materiais": [
+    {
+      "id": "ext-web-api",
+      "disciplina": "Programação Web",
+      "titulo": "Projeto API REST",
+      "carga": "alta",
+      "horas_estimadas": 4.0,
+      "dificuldade": 4,
+      "prazo": "2026-12-06",
+      "evidencias": {
+        "disciplina": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Programação Web | Projeto API REST"
+        },
+        "prazo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Entrega em 06/12/2026 (22:00-23:59)"
+        },
+        "horas_estimadas": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "4h estimadas | Alta carga | Dif. 4"
+        }
+      },
+      "confianca": 0.94,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-bd2-sql",
+      "disciplina": "Banco de Dados II",
+      "titulo": "Prova Prática SQL",
+      "carga": "alta",
+      "horas_estimadas": 5.0,
+      "dificuldade": 4,
+      "prazo": "2026-12-11",
+      "evidencias": {
+        "disciplina": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Banco de Dados II | Prova Prática SQL"
+        },
+        "prazo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "11/12/2026 (19:00-21:00)"
+        }
+      },
+      "confianca": 0.97,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-etica-leitura",
+      "disciplina": "Ética Profissional",
+      "titulo": "Leitura dirigida do código profissional",
+      "carga": "baixa",
+      "horas_estimadas": 1.5,
+      "dificuldade": 2,
+      "prazo": "2026-12-03",
+      "evidencias": {
+        "disciplina": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Ética Profissional | Leitura dirigida do código profissional"
+        },
+        "carga": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "1.5h estimadas | Baixa carga | Dif. 2"
+        },
+        "prazo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "03/12/2026 (18:30-19:30)"
+        }
+      },
+      "confianca": 0.93,
+      "requer_confirmacao": false
+    }
+  ],
+  "janelas": [
+    {
+      "janela": {
+        "dia": "2026-12-03",
+        "inicio": "18:30:00",
+        "fim": "19:30:00"
+      },
+      "tipo": "ocupado",
+      "descricao": "Sessão de leitura dirigida de Ética Profissional",
+      "evidencia": {
+        "pagina": 1,
+        "regiao": null,
+        "trecho": "Ética Profissional | Leitura dirigida do código profissional | 03/12/2026 (18:30-19:30)"
+      },
+      "confianca": 0.95
+    },
+    {
+      "janela": {
+        "dia": "2026-12-06",
+        "inicio": "22:00:00",
+        "fim": "23:59:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Janela limite de entrega do Projeto API REST",
+      "evidencia": {
+        "pagina": 1,
+        "regiao": null,
+        "trecho": "Entrega em 06/12/2026 (22:00-23:59)"
+      },
+      "confianca": 0.92
+    },
+    {
+      "janela": {
+        "dia": "2026-12-11",
+        "inicio": "19:00:00",
+        "fim": "21:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Prova Prática SQL de Banco de Dados II",
+      "evidencia": {
+        "pagina": 1,
+        "regiao": null,
+        "trecho": "Banco de Dados II | Prova Prática SQL | 11/12/2026 (19:00-21:00)"
+      },
+      "confianca": 0.98
+    }
+  ],
+  "avisos": []
+}

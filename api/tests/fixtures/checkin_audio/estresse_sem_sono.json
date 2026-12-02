@@ -1,0 +1,34 @@
+{
+  "documento": {
+    "id": "doc-audio-estresse-sem-sono",
+    "estudante_id": "est-checkin-01",
+    "tipo": "audio",
+    "nome_arquivo": "estresse_sem_sono.wav",
+    "paginas": null,
+    "hash": "afe543b9fc144529fed1e04a4a663a1d4a347019f11959b9d4d570438d2d8083"
+  },
+  "transcricao": "Estou muito estressado hoje, nível 5, e sem energia nenhuma, nota 1.",
+  "energia": 1,
+  "horas_sono": null,
+  "estresse": 5,
+  "observacoes": null,
+  "campos_faltantes": [
+    "horas_sono"
+  ],
+  "evidencias": {
+    "estresse": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "muito estressado hoje, nível 5"
+    },
+    "energia": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "sem energia nenhuma, nota 1"
+    }
+  },
+  "requer_confirmacao": true,
+  "avisos": [
+    "Campo não mencionado no áudio (complete antes de confirmar): horas_sono."
+  ]
+}

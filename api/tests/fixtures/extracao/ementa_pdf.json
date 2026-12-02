@@ -1,0 +1,113 @@
+{
+  "documento": {
+    "id": "doc-ementa-pdf",
+    "estudante_id": "est-matutino",
+    "tipo": "pdf",
+    "nome_arquivo": "ementa_pdf.pdf",
+    "paginas": 2,
+    "hash": "eb4b5b897b006a1dcd013a6ffd3fb118b18bed4e88f724637816dd619b835592"
+  },
+  "materiais": [
+    {
+      "id": "ext-calc2-p2",
+      "disciplina": "Cálculo II",
+      "titulo": "Integrais Múltiplas e Séries",
+      "carga": "alta",
+      "horas_estimadas": 6.0,
+      "dificuldade": 4,
+      "prazo": "2026-12-03",
+      "evidencias": {
+        "disciplina": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "1. Disciplina: Cálculo II - Tema: Integrais Múltiplas e Séries"
+        },
+        "titulo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Tema: Integrais Múltiplas e Séries"
+        },
+        "horas_estimadas": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Carga recomendada de estudo: 6h | Dificuldade: 4/5"
+        },
+        "prazo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Avaliação P2: 03/12/2026, horário 19:00-21:00."
+        }
+      },
+      "confianca": 0.96,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-fis1-p2",
+      "disciplina": "Física I",
+      "titulo": "Dinâmica e Conservação de Energia",
+      "carga": "alta",
+      "horas_estimadas": 4.5,
+      "dificuldade": 4,
+      "prazo": "2026-12-07",
+      "evidencias": {
+        "disciplina": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "2. Disciplina: Física I - Tema: Dinâmica e Conservação de Energia"
+        },
+        "titulo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Tema: Dinâmica e Conservação de Energia"
+        },
+        "horas_estimadas": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Carga recomendada de estudo: 4.5h | Dificuldade: 4/5"
+        },
+        "prazo": {
+          "pagina": 1,
+          "regiao": null,
+          "trecho": "Avaliação P2: 07/12/2026, horário 19:00-21:00."
+        }
+      },
+      "confianca": 0.95,
+      "requer_confirmacao": true
+    }
+  ],
+  "janelas": [
+    {
+      "janela": {
+        "dia": "2026-12-03",
+        "inicio": "19:00:00",
+        "fim": "21:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Avaliação P2 de Cálculo II",
+      "evidencia": {
+        "pagina": 1,
+        "regiao": null,
+        "trecho": "Avaliação P2: 03/12/2026, horário 19:00-21:00."
+      },
+      "confianca": 0.98
+    },
+    {
+      "janela": {
+        "dia": "2026-12-07",
+        "inicio": "19:00:00",
+        "fim": "21:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Avaliação P2 de Física I",
+      "evidencia": {
+        "pagina": 1,
+        "regiao": null,
+        "trecho": "Avaliação P2: 07/12/2026, horário 19:00-21:00."
+      },
+      "confianca": 0.98
+    }
+  ],
+  "avisos": [
+    "página 2 sem texto selecionável"
+  ]
+}

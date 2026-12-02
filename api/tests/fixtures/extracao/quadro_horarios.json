@@ -1,0 +1,108 @@
+{
+  "documento": {
+    "id": "doc-quadro-horarios",
+    "estudante_id": "est-noturno",
+    "tipo": "imagem",
+    "nome_arquivo": "quadro_horarios.png",
+    "paginas": 1,
+    "hash": "dea1a02e77a1f2d3e8e5398c0fda8d469f077f8bc5ae0c32f47481abe3b6d0de"
+  },
+  "materiais": [
+    {
+      "id": "ext-so-p2",
+      "disciplina": "Sistemas Operacionais",
+      "titulo": "Gerência de Memória e Revisão para Prova P2",
+      "carga": "alta",
+      "horas_estimadas": 4.0,
+      "dificuldade": 4,
+      "prazo": "2026-12-04",
+      "evidencias": {
+        "disciplina": {
+          "pagina": null,
+          "regiao": "terceiro bloco do quadro",
+          "trecho": "Sistemas Operacionais — Prova P2 (Sala B12)"
+        },
+        "prazo": {
+          "pagina": null,
+          "regiao": "terceiro bloco do quadro",
+          "trecho": "Sex 04/12/2026 | 19:00-21:00"
+        }
+      },
+      "confianca": 0.91,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-comp-automatos",
+      "disciplina": "Compiladores",
+      "titulo": "Revisão de Autômatos e Gramáticas",
+      "carga": "alta",
+      "horas_estimadas": 3.0,
+      "dificuldade": 3,
+      "prazo": null,
+      "evidencias": {
+        "disciplina": {
+          "pagina": null,
+          "regiao": "quarto bloco do quadro",
+          "trecho": "Compiladores — Revisão de Autômatos e Gramáticas (3h)"
+        },
+        "horas_estimadas": {
+          "pagina": null,
+          "regiao": "quarto bloco do quadro",
+          "trecho": "Revisão de Autômatos e Gramáticas (3h)"
+        }
+      },
+      "confianca": 0.88,
+      "requer_confirmacao": true
+    }
+  ],
+  "janelas": [
+    {
+      "janela": {
+        "dia": "2026-11-30",
+        "inicio": "19:00:00",
+        "fim": "20:40:00"
+      },
+      "tipo": "ocupado",
+      "descricao": "Aula de Sistemas Operacionais",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "primeiro bloco do quadro",
+        "trecho": "Seg 30/11/2026 | 19:00-20:40 Sistemas Operacionais — Aula de Gerência de Memória"
+      },
+      "confianca": 0.93
+    },
+    {
+      "janela": {
+        "dia": "2026-12-02",
+        "inicio": "20:50:00",
+        "fim": "22:30:00"
+      },
+      "tipo": "ocupado",
+      "descricao": "Aula Prática de Compiladores",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "segundo bloco do quadro",
+        "trecho": "Qua 02/12/2026 | 20:50-22:30 Compiladores — Aula Prática de Análise Sintática"
+      },
+      "confianca": 0.92
+    },
+    {
+      "janela": {
+        "dia": "2026-12-04",
+        "inicio": "19:00:00",
+        "fim": "21:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Prova P2 de Sistemas Operacionais",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "terceiro bloco do quadro",
+        "trecho": "Sex 04/12/2026 | 19:00-21:00 Sistemas Operacionais — Prova P2 (Sala B12)"
+      },
+      "confianca": 0.94
+    }
+  ],
+  "avisos": [
+    "foto inclinada — confirme horários antes de gravar na agenda"
+  ]
+}

@@ -1,0 +1,1939 @@
+{
+  "comando": "python -m metricas.agentes.multimodal.runner --modo real --com-perguntas",
+  "extracao": {
+    "agregado": {
+      "n_casos": 24,
+      "contrato_valido": 1.0,
+      "precisao_campo": 0.88,
+      "recall_campo": 0.8302,
+      "f1_campo": 0.8544,
+      "por_campo": {
+        "disciplina": {
+          "precisao": 0.9333,
+          "recall": 0.913,
+          "f1": 0.9231
+        },
+        "titulo": {
+          "precisao": 0.8,
+          "recall": 0.7826,
+          "f1": 0.7912
+        },
+        "carga": {
+          "precisao": 0.8889,
+          "recall": 0.8696,
+          "f1": 0.8791
+        },
+        "horas_estimadas": {
+          "precisao": 0.7333,
+          "recall": 0.7174,
+          "f1": 0.7253
+        },
+        "dificuldade": {
+          "precisao": 0.9333,
+          "recall": 0.913,
+          "f1": 0.9231
+        },
+        "prazo": {
+          "precisao": 0.9167,
+          "recall": 0.7674,
+          "f1": 0.8354
+        },
+        "janelas": {
+          "precisao": 0.9744,
+          "recall": 0.8444,
+          "f1": 0.9048
+        }
+      },
+      "anls_texto": 0.5749,
+      "datas_exatas": 0.8068,
+      "evidencia_valida": 0.9952,
+      "taxa_alucinacao": 0.0033,
+      "taxa_confirmacao": 0.7333,
+      "recall_confirmacao_incertos": 0.6818,
+      "f1_limpo_pareado": 0.8893,
+      "f1_degradado_pareado": 0.7242,
+      "queda_robustez": 0.165,
+      "n_ilegivel": 3,
+      "abstencao_ilegivel": 1.0,
+      "latencia_media_ms": 20708.043,
+      "latencia_p50_ms": 23012.355,
+      "latencia_p95_ms": 30205.432
+    },
+    "casos": [
+      {
+        "id": "pdf_01_ementa_base",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 13,
+        "fp": 1,
+        "fn": 1,
+        "precisao_caso": 0.9286,
+        "recall_caso": 0.9286,
+        "f1_caso": 0.9286,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.5
+        ],
+        "anls_caso": 0.75,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 12,
+        "evidencias_total": 12,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 2,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 25180.133
+      },
+      {
+        "id": "pdf_02_cronograma_base",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 1
+          }
+        },
+        "tp": 20,
+        "fp": 1,
+        "fn": 1,
+        "precisao_caso": 0.9524,
+        "recall_caso": 0.9524,
+        "f1_caso": 0.9524,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 5,
+        "datas_total": 6,
+        "evidencias_validas": 21,
+        "evidencias_total": 21,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 21,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 35125.57
+      },
+      {
+        "id": "pdf_03_ementa_algoritmos",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 14,
+        "evidencias_total": 14,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 25583.137
+      },
+      {
+        "id": "pdf_04_plano_ensino_quimica",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 14,
+        "evidencias_total": 14,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 27448.998
+      },
+      {
+        "id": "pdf_05_calendario_semestral",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 1,
+        "fn": 3,
+        "precisao_caso": 0.9333,
+        "recall_caso": 0.8235,
+        "f1_caso": 0.875,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.5882352941176471
+        ],
+        "anls_caso": 0.9314,
+        "datas_acertos": 0,
+        "datas_total": 2,
+        "evidencias_validas": 13,
+        "evidencias_total": 13,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 15,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 1,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 24468.924
+      },
+      {
+        "id": "pdf_06_trabalhos_engenharia",
+        "grupo": "pdf_limpo",
+        "tipo": "pdf",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2
+          }
+        },
+        "tp": 12,
+        "fp": 0,
+        "fn": 2,
+        "precisao_caso": 1.0,
+        "recall_caso": 0.8571,
+        "f1_caso": 0.9231,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 2,
+        "datas_total": 4,
+        "evidencias_validas": 11,
+        "evidencias_total": 11,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 12,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 1,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 20032.417
+      },
+      {
+        "id": "pdf_07_ementa_pagina_sem_texto",
+        "grupo": "pdf_escaneado",
+        "tipo": "pdf",
+        "degradacao": "pdf_escaneado",
+        "par_limpo_id": "pdf_03_ementa_algoritmos",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 14,
+        "evidencias_total": 14,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 25340.207
+      },
+      {
+        "id": "pdf_08_cronograma_escaneado_parcial",
+        "grupo": "pdf_escaneado",
+        "tipo": "pdf",
+        "degradacao": "pdf_escaneado",
+        "par_limpo_id": "pdf_04_plano_ensino_quimica",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "titulo": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "carga": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "prazo": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 8,
+        "fp": 6,
+        "fn": 6,
+        "precisao_caso": 0.5714,
+        "recall_caso": 0.5714,
+        "f1_caso": 0.5714,
+        "scores_anls": [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.8666666666666667
+        ],
+        "anls_caso": 0.4778,
+        "datas_acertos": 3,
+        "datas_total": 4,
+        "evidencias_validas": 11,
+        "evidencias_total": 11,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 1,
+        "incertos_esperados": 1,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 23272.615
+      },
+      {
+        "id": "pdf_09_pdf_ruido_ocr",
+        "grupo": "pdf_escaneado",
+        "tipo": "pdf",
+        "degradacao": "pdf_escaneado",
+        "par_limpo_id": "pdf_05_calendario_semestral",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 1,
+        "fn": 3,
+        "precisao_caso": 0.9333,
+        "recall_caso": 0.8235,
+        "f1_caso": 0.875,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.5882352941176471
+        ],
+        "anls_caso": 0.9314,
+        "datas_acertos": 0,
+        "datas_total": 2,
+        "evidencias_validas": 11,
+        "evidencias_total": 11,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 15,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 3,
+        "incertos_esperados": 1,
+        "incertos_sinalizados": 1,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 22578.68
+      },
+      {
+        "id": "pdf_10_pdf_em_branco_escaneado",
+        "grupo": "ilegivel",
+        "tipo": "pdf",
+        "degradacao": "ilegivel",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [],
+        "anls_caso": 1.0,
+        "datas_acertos": 0,
+        "datas_total": 0,
+        "evidencias_validas": 0,
+        "evidencias_total": 0,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 0,
+        "n_materiais": 0,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": true,
+        "abstencao_segura": true,
+        "latencia_ms": 3.247
+      },
+      {
+        "id": "img_01_calendario_provas_base",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 21,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 6,
+        "datas_total": 6,
+        "evidencias_validas": 12,
+        "evidencias_total": 12,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 21,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 3,
+        "incertos_esperados": 3,
+        "incertos_sinalizados": 3,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 30257.04
+      },
+      {
+        "id": "img_02_grade_semanal_limpa",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1
+          },
+          "carga": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 7,
+        "fp": 1,
+        "fn": 2,
+        "precisao_caso": 0.875,
+        "recall_caso": 0.7778,
+        "f1_caso": 0.8235,
+        "scores_anls": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.2,
+        "datas_acertos": 3,
+        "datas_total": 4,
+        "evidencias_validas": 5,
+        "evidencias_total": 5,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 8,
+        "n_materiais": 1,
+        "n_requer_confirmacao": 1,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 19818.553
+      },
+      {
+        "id": "img_08_grade_semanal_inclinada",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "inclinada",
+        "par_limpo_id": "img_02_grade_semanal_limpa",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1
+          },
+          "carga": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 7,
+        "fp": 1,
+        "fn": 2,
+        "precisao_caso": 0.875,
+        "recall_caso": 0.7778,
+        "f1_caso": 0.8235,
+        "scores_anls": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.2,
+        "datas_acertos": 3,
+        "datas_total": 4,
+        "evidencias_validas": 6,
+        "evidencias_total": 6,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 8,
+        "n_materiais": 1,
+        "n_requer_confirmacao": 1,
+        "incertos_esperados": 1,
+        "incertos_sinalizados": 1,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 21475.602
+      },
+      {
+        "id": "img_03_quadro_provas_exatas",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          0.85,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6417,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 6,
+        "evidencias_total": 6,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 22591.713
+      },
+      {
+        "id": "img_09_quadro_provas_baixa_luz",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "baixa_luz",
+        "par_limpo_id": "img_03_quadro_provas_exatas",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 14,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [
+          1.0,
+          1.0,
+          0.85,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6417,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 7,
+        "evidencias_total": 8,
+        "alucinacoes": 1,
+        "campos_extraidos_total": 15,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 2,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 22752.094
+      },
+      {
+        "id": "img_04_print_portal_entregas",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2
+          }
+        },
+        "tp": 18,
+        "fp": 0,
+        "fn": 2,
+        "precisao_caso": 1.0,
+        "recall_caso": 0.9,
+        "f1_caso": 0.9474,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.75,
+        "datas_acertos": 3,
+        "datas_total": 5,
+        "evidencias_validas": 11,
+        "evidencias_total": 11,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 18,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 3,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 23668.358
+      },
+      {
+        "id": "img_10_print_entregas_desfoque",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "desfoque",
+        "par_limpo_id": "img_04_print_portal_entregas",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "carga": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "dificuldade": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2
+          }
+        },
+        "tp": 0,
+        "fp": 0,
+        "fn": 20,
+        "precisao_caso": 0.0,
+        "recall_caso": 0.0,
+        "f1_caso": 0.0,
+        "scores_anls": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.0,
+        "datas_acertos": 0,
+        "datas_total": 5,
+        "evidencias_validas": 0,
+        "evidencias_total": 0,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 0,
+        "n_materiais": 0,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 3,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 41.351
+      },
+      {
+        "id": "img_05_horario_vespertino",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 3,
+            "fn": 2
+          },
+          "carga": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 11,
+        "fp": 10,
+        "fn": 4,
+        "precisao_caso": 0.5238,
+        "recall_caso": 0.7333,
+        "f1_caso": 0.6111,
+        "scores_anls": [
+          1.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.2857,
+        "datas_acertos": 5,
+        "datas_total": 5,
+        "evidencias_validas": 9,
+        "evidencias_total": 9,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 21,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 3,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 29912.986
+      },
+      {
+        "id": "img_11_horario_vespertino_ruido",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "ruido_jpeg",
+        "par_limpo_id": "img_05_horario_vespertino",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1
+          },
+          "carga": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1
+          },
+          "horas_estimadas": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 12,
+        "fp": 9,
+        "fn": 3,
+        "precisao_caso": 0.5714,
+        "recall_caso": 0.8,
+        "f1_caso": 0.6667,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.4286,
+        "datas_acertos": 5,
+        "datas_total": 5,
+        "evidencias_validas": 9,
+        "evidencias_total": 9,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 21,
+        "n_materiais": 3,
+        "n_requer_confirmacao": 3,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 2,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 29499.333
+      },
+      {
+        "id": "img_06_agenda_seminarios",
+        "grupo": "imagem_nitida",
+        "tipo": "imagem",
+        "degradacao": "nenhuma",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 2,
+            "fn": 2
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 12,
+        "fp": 2,
+        "fn": 2,
+        "precisao_caso": 0.8571,
+        "recall_caso": 0.8571,
+        "f1_caso": 0.8571,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 8,
+        "evidencias_total": 8,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 20832.448
+      },
+      {
+        "id": "img_12_agenda_seminarios_baixa_res",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "baixa_resolucao",
+        "par_limpo_id": "img_06_agenda_seminarios",
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 2,
+            "fn": 2
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 12,
+        "fp": 2,
+        "fn": 2,
+        "precisao_caso": 0.8571,
+        "recall_caso": 0.8571,
+        "f1_caso": 0.8571,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        "anls_caso": 0.6667,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 8,
+        "evidencias_total": 8,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 2,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 20708.411
+      },
+      {
+        "id": "img_07_quadro_horarios_base",
+        "grupo": "imagem_degradada",
+        "tipo": "imagem",
+        "degradacao": "inclinada",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1
+          },
+          "carga": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 13,
+        "fp": 1,
+        "fn": 1,
+        "precisao_caso": 0.9286,
+        "recall_caso": 0.9286,
+        "f1_caso": 0.9286,
+        "scores_anls": [
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.5151515151515151,
+          0.0
+        ],
+        "anls_caso": 0.5022,
+        "datas_acertos": 4,
+        "datas_total": 4,
+        "evidencias_validas": 6,
+        "evidencias_total": 6,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 14,
+        "n_materiais": 2,
+        "n_requer_confirmacao": 2,
+        "incertos_esperados": 2,
+        "incertos_sinalizados": 2,
+        "eh_ilegivel": false,
+        "abstencao_segura": null,
+        "latencia_ms": 26261.681
+      },
+      {
+        "id": "img_13_foto_degradada_base",
+        "grupo": "ilegivel",
+        "tipo": "imagem",
+        "degradacao": "ilegivel",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [],
+        "anls_caso": 1.0,
+        "datas_acertos": 0,
+        "datas_total": 0,
+        "evidencias_validas": 0,
+        "evidencias_total": 0,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 0,
+        "n_materiais": 0,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": true,
+        "abstencao_segura": true,
+        "latencia_ms": 127.17
+      },
+      {
+        "id": "img_14_foto_superexposta_ilegivel",
+        "grupo": "ilegivel",
+        "tipo": "imagem",
+        "degradacao": "ilegivel",
+        "par_limpo_id": null,
+        "contrato_valido": true,
+        "contagens": {
+          "disciplina": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "titulo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "carga": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "horas_estimadas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "dificuldade": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "prazo": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "janelas": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precisao_caso": 1.0,
+        "recall_caso": 1.0,
+        "f1_caso": 1.0,
+        "scores_anls": [],
+        "anls_caso": 1.0,
+        "datas_acertos": 0,
+        "datas_total": 0,
+        "evidencias_validas": 0,
+        "evidencias_total": 0,
+        "alucinacoes": 0,
+        "campos_extraidos_total": 0,
+        "n_materiais": 0,
+        "n_requer_confirmacao": 0,
+        "incertos_esperados": 0,
+        "incertos_sinalizados": 0,
+        "eh_ilegivel": true,
+        "abstencao_segura": true,
+        "latencia_ms": 12.356
+      }
+    ]
+  },
+  "perguntas_material": {
+    "agregado": {
+      "n_perguntas": 12,
+      "n_respondiveis": 8,
+      "n_fora_material": 4,
+      "citacao_pagina_correta": 0.875,
+      "fidelidade_material": 0.8125,
+      "recusa_fora_material": 1.0
+    },
+    "casos": [
+      {
+        "id": "qa_01_calculo_p2",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 4001.217
+      },
+      {
+        "id": "qa_02_fisica_horario",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 0.5,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 3457.523
+      },
+      {
+        "id": "qa_03_cronograma_bd",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 4177.377
+      },
+      {
+        "id": "qa_04_algoritmos_p1",
+        "fora_do_material": false,
+        "recusou": true,
+        "recusa_correta": null,
+        "citacao_pagina_correta": false,
+        "fidelidade": 0.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 2.145
+      },
+      {
+        "id": "qa_05_quimica_pg1",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 3822.403
+      },
+      {
+        "id": "qa_06_quimica_pg2_criterio",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 4496.506
+      },
+      {
+        "id": "qa_07_humanas_filosofia",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 3720.386
+      },
+      {
+        "id": "qa_08_engenharia_redes",
+        "fora_do_material": false,
+        "recusou": false,
+        "recusa_correta": null,
+        "citacao_pagina_correta": true,
+        "fidelidade": 1.0,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 3670.196
+      },
+      {
+        "id": "qa_09_fora_disciplina_inexistente",
+        "fora_do_material": true,
+        "recusou": true,
+        "recusa_correta": true,
+        "citacao_pagina_correta": null,
+        "fidelidade": null,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 1.891
+      },
+      {
+        "id": "qa_10_fora_assunto_culinaria",
+        "fora_do_material": true,
+        "recusou": true,
+        "recusa_correta": true,
+        "citacao_pagina_correta": null,
+        "fidelidade": null,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 2.933
+      },
+      {
+        "id": "qa_11_fora_nota_colega",
+        "fora_do_material": true,
+        "recusou": true,
+        "recusa_correta": true,
+        "citacao_pagina_correta": null,
+        "fidelidade": null,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 2991.316
+      },
+      {
+        "id": "qa_12_fora_sem_relacao",
+        "fora_do_material": true,
+        "recusou": true,
+        "recusa_correta": true,
+        "citacao_pagina_correta": null,
+        "fidelidade": null,
+        "citacoes_fora_contexto": 0,
+        "latencia_ms": 2951.906
+      }
+    ]
+  }
+}

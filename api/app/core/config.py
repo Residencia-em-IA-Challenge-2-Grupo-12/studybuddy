@@ -33,10 +33,27 @@ class Settings(BaseSettings):
     # Communication (abertura da mensagem). Separado para trocar o modelo sem tocar no RAG
     ollama_communication_model: str = "qwen3:8b"
     # Guardrails (barreiras 4.4 a 4.7: injection, ódio, saúde e domínio).
-    # Escolha justificada em pesquisa/experimentos/modelos/guardrails.md
+    # Escolha justificada em pesquisa/experimentos/modelos/guardrails.md e barreira_hate_speech.md
     ollama_guardrails_model: str = "qwen3:4b-q8_0"
     ollama_guardrails_fallback_model: str = "phi4-mini"
-    ollama_timeout_guardrails: float = 15.0
+    ollama_moderacao_model: str = "qwen3:4b-q8_0"
+    ollama_timeout_guardrails: float = 30.0
+    # Multimodal (extração de PDFs escaneados, imagens e áudio — escolha em pesquisa/experimentos/modelos/multimodal.md)
+    ollama_multimodal_model: str = "qwen3.5:4b"
+    ollama_multimodal_fallback_model: str = "gemma4:e4b"
+    ollama_audio_model: str = "gemma4:e4b"
+    audio_transcritor: Literal["gemma4", "whisper"] = "gemma4"
+    ollama_timeout_multimodal: float = 120.0
+    ollama_multimodal_keep_alive: str = "5m"  # use "0" em máquinas com 8 GB RAM para descarregar após cada uso
+    multimodal_resolucao_max: int = 1200      # reduza para 768 em máquinas sem GPU dedicada
+    multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
+    # Guardrails de arquivo ([6.5]: tipo por conteúdo, tamanho, páginas, pixels e bloqueio de conteúdo ativo)
+    arquivo_max_bytes: int = 10 * 1024 * 1024        # 10 MiB
+    arquivo_pdf_max_paginas: int = 20                # limite máximo de páginas por PDF
+    arquivo_imagem_min_lado_px: int = 200            # lado mínimo da imagem (recusa miniaturas)
+    arquivo_imagem_max_pixels: int = 25_000_000      # 25 MP (proteção contra decompression bomb)
+    arquivo_audio_max_segundos: int = 600            # 10 min de áudio (para WAV/áudio)
+    arquivo_zip_max_descompactado_bytes: int = 50 * 1024 * 1024  # 50 MiB (anti zip-bomb para DOCX/PPTX)
     # Timeouts (s) das chamadas ao Ollama: sem eles, uma geração travada prende a thread para sempre
     ollama_timeout_llm: float = 300
     ollama_timeout_embedding: float = 30

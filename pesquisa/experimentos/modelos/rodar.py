@@ -1,11 +1,14 @@
-"""Harness de experimentação com modelos locais do Ollama ([0.3]). Serve a qualquer agente.
+"""Harness de experimentação com modelos locais do Ollama ([0.3]). Serve a qualquer agente (texto e visão).
 
 Uso (a partir de pesquisa/):
     python -m experimentos.modelos.rodar analysis                     # roda as configurações padrão do agente
     python -m experimentos.modelos.rodar analysis --modelos qwen3:8b gemma3:12b --limite 3
     python -m experimentos.modelos.rodar analysis --modelos qwen3:8b --reasoning --rotulo qwen3_8b_think
     python -m experimentos.modelos.rodar analysis --juiz               # fidelidade (LLM-juiz) do que já rodou
-    python -m experimentos.modelos.rodar analysis --resumo             # só refaz o CSV e o Markdown
+    python -m experimentos.modelos.rodar multimodal                   # configurações padrão de visão
+    python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b gemma4:e4b --limite 3
+    python -m experimentos.modelos.rodar multimodal --modelos qwen3.5:4b --resolucao-max 768 --com-texto-pdf
+    python -m experimentos.modelos.rodar multimodal --resumo          # só refaz o CSV e o Markdown
 
 Fase 1 (gerar): para cada configuração × caso, salva a saída bruta, o tempo, tokens/s (metadados do
 Ollama), se o JSON validou no contrato e o erro. Um JSONL por configuração em resultados/<agente>/.
@@ -15,23 +18,31 @@ O juiz nunca é da mesma família do julgado (padrão gemma3:12b; para os gemma,
 Fase 3 (resumo): <agente>.csv e <agente>.md em experimentos/modelos/, uma linha por configuração.
 
 Plugar um agente novo: criar agentes/<nome>.py com uma classe que segue o Protocol `Agente` abaixo e
-registrá-la em AGENTES.
+registrá-la em `_agentes()`.
 """
 
+from __future__ import annotations
+
 import argparse
+import base64
 import csv
+import ctypes
+import io
 import json
 import os
 import platform
 import re
 import statistics
+import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Protocol
 
 AQUI = Path(__file__).resolve().parent
@@ -47,8 +58,10 @@ if str(API_DIR) not in sys.path:
 class Caso:
     id: str
     prompt: str
-    contexto: str = ""                      # o que o juiz usa para conferir a fidelidade
+    contexto: str = ""                         # o que o juiz usa para conferir a fidelidade
     dados: dict = field(default_factory=dict)  # o que o avaliador do agente precisa
+    imagens: list[str] = field(default_factory=list)  # caminhos de imagens para modelos de visão
+    texto_pdf: str = ""                        # texto extraído do PDF (usado com incluir_texto_pdf=True)
 
 
 @dataclass
@@ -58,6 +71,8 @@ class Config:
     reasoning: bool = False
     formato: bool = True  # True: JSON Schema do contrato como `format`; False: JSON só pedido no prompt
     rotulo: str = ""
+    resolucao_max: int | None = None    # lado máximo em pixels ao redimensionar imagens (None = original)
+    incluir_texto_pdf: bool = False     # envia o texto extraído da camada digital do PDF junto com a imagem
 
     def __post_init__(self):
         if not self.rotulo:
@@ -65,6 +80,8 @@ class Config:
             r += f"_t{self.temperature:g}" if self.temperature else ""
             r += "_think" if self.reasoning else ""
             r += "" if self.formato else "_sem_format"
+            r += f"_res{self.resolucao_max}" if self.resolucao_max else ""
+            r += "_com_pdf" if self.incluir_texto_pdf else ""
             self.rotulo = r
 
 
@@ -75,18 +92,31 @@ class Agente(Protocol):
 
     def casos(self) -> list[Caso]: ...
     def avaliar(self, caso: Caso, objeto: Any | None) -> dict: ...   # métricas do agente (hook)
-    def resposta(self, objeto: Any) -> str: ...                     # texto que o juiz confere
-    def metricas(self) -> list[str]: ...                            # colunas do resumo, na ordem
+    def resposta(self, objeto: Any) -> str: ...                      # texto que o juiz confere
+    def metricas(self) -> list[str]: ...                             # colunas do resumo, na ordem
 
 
 def _agentes() -> dict[str, Callable[[], Agente]]:
-    from .agentes.analysis import AgenteAnalysisExperimento
-    from .agentes.research import AgenteResearchExperimento
+    disponiveis: dict[str, Callable[[], Agente]] = {}
+    try:
+        from .agentes.analysis import AgenteAnalysisExperimento
 
-    return {
-        "analysis": AgenteAnalysisExperimento,
-        "research": AgenteResearchExperimento,
-    }
+        disponiveis["analysis"] = AgenteAnalysisExperimento
+    except ImportError:
+        pass
+    try:
+        from .agentes.multimodal import AgenteMultimodalExperimento
+
+        disponiveis["multimodal"] = AgenteMultimodalExperimento
+    except ImportError:
+        pass
+    try:
+        from .agentes.research import AgenteResearchExperimento
+
+        disponiveis["research"] = AgenteResearchExperimento
+    except ImportError:
+        pass
+    return disponiveis
 
 
 # ---------------------------------------------------------------- Ollama
@@ -98,6 +128,18 @@ def ollama_url() -> str:
 
 def _get(caminho: str) -> dict:
     with urllib.request.urlopen(f"{ollama_url()}{caminho}", timeout=10) as r:
+        return json.loads(r.read())
+
+
+def _post(caminho: str, payload: dict, timeout: float = 300.0) -> dict:
+    corpo = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{ollama_url()}{caminho}",
+        data=corpo,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 
 
@@ -126,23 +168,138 @@ def memoria_gb(modelo: str) -> tuple[float | None, float | None]:
     return None, None
 
 
-def chat_ollama(cfg: Config, esquema: dict):
-    from langchain_ollama import ChatOllama
+def descarregar_modelo(modelo: str) -> None:
+    """Solicita ao Ollama que descarregue o modelo da RAM/VRAM entre execuções."""
+    try:
+        _post("/api/generate", {"model": modelo, "prompt": "", "keep_alive": 0}, timeout=15.0)
+    except OSError:
+        pass
 
+
+def carregar_imagem_base64(caminho: str, resolucao_max: int | None = None) -> str:
+    """Lê a imagem do disco, redimensiona opcionalmente pelo lado maior e devolve base64 PNG."""
+    arq = Path(caminho)
+    if resolucao_max is None:
+        return base64.b64encode(arq.read_bytes()).decode("ascii")
+
+    from PIL import Image
+
+    with Image.open(arq) as im:
+        rgb = im.convert("RGB")
+        largura, altura = rgb.size
+        maior = max(largura, altura)
+        if maior > resolucao_max:
+            escala = resolucao_max / maior
+            nova = (max(1, int(round(largura * escala))), max(1, int(round(altura * escala))))
+            rgb = rgb.resize(nova, Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        rgb.save(buf, format="PNG", optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class _OllamaChatNativo:
+    """Cliente leve sobre /api/chat do Ollama com suporte nativo a imagens, format e think."""
+
+    def __init__(self, cfg: Config, esquema: dict, timeout: float):
+        self.cfg = cfg
+        self.esquema = esquema
+        self.timeout = timeout
+
+    def invoke(self, entrada: Any) -> SimpleNamespace:
+        if isinstance(entrada, dict):
+            texto = entrada["prompt"]
+            imagens = entrada.get("imagens") or []
+        else:
+            texto = str(entrada)
+            imagens = []
+
+        mensagem: dict[str, Any] = {"role": "user", "content": texto}
+        if imagens:
+            mensagem["images"] = imagens
+
+        payload: dict[str, Any] = {
+            "model": self.cfg.modelo,
+            "messages": [mensagem],
+            "stream": False,
+            "think": self.cfg.reasoning,
+            "options": {
+                "temperature": self.cfg.temperature,
+                "num_predict": 2048,
+            },
+        }
+        if self.cfg.formato and self.esquema:
+            payload["format"] = self.esquema
+
+        try:
+            resp = _post("/api/chat", payload, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            # Modelos sem suporte ao campo `think` retornam 400; tenta novamente sem `think`.
+            if exc.code == 400 and "think" in payload:
+                payload.pop("think", None)
+                resp = _post("/api/chat", payload, timeout=self.timeout)
+            else:
+                raise
+
+        msg = resp.get("message") or {}
+        conteudo = msg.get("content", "")
+        meta = {
+            "eval_count": resp.get("eval_count"),
+            "eval_duration": resp.get("eval_duration"),
+            "prompt_eval_count": resp.get("prompt_eval_count"),
+            "prompt_eval_duration": resp.get("prompt_eval_duration"),
+        }
+        return SimpleNamespace(content=conteudo, response_metadata=meta)
+
+
+def chat_ollama(cfg: Config, esquema: dict):
     from app.core.config import settings
 
-    return ChatOllama(model=cfg.modelo, temperature=cfg.temperature, reasoning=cfg.reasoning,
-                      format=esquema if cfg.formato else None, base_url=ollama_url(),
-                      client_kwargs={"timeout": settings.ollama_timeout_llm})
+    return _OllamaChatNativo(cfg, esquema, timeout=settings.ollama_timeout_llm)
+
+
+def _gpu_nvidia() -> str:
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout.strip()
+        if out:
+            return out.splitlines()[0].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
 
 
 def hardware() -> str:
-    try:
-        cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
-        ram = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2**30
-        return f"{cpu}, {ram:.0f} GB de memória unificada, {platform.system()} {platform.release()}"
-    except (OSError, ValueError):
-        return f"{platform.processor() or platform.machine()}, {platform.system()} {platform.release()}"
+    sistema = platform.system()
+    if sistema == "Darwin":
+        try:
+            cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
+            ram = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2**30
+            return f"{cpu}, {ram:.0f} GB de memória unificada, macOS {platform.release()}"
+        except (OSError, ValueError):
+            pass
+    if sistema == "Windows":
+        ram_txt = ""
+        try:
+            buf = ctypes.create_string_buffer(64)
+            struct.pack_into("<I", buf, 0, 64)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(buf)
+            _, _, total_bytes, _ = struct.unpack_from("<IIQQ", buf.raw, 0)
+            ram_txt = f"{total_bytes / 1024**3:.1f} GB RAM"
+        except Exception:  # noqa: BLE001
+            pass
+        gpu = _gpu_nvidia()
+        partes = [
+            f"{platform.processor() or platform.machine()} ({os.cpu_count()} threads)",
+            ram_txt,
+            f"GPU {gpu}" if gpu else "",
+            f"Windows {platform.release()}",
+        ]
+        return ", ".join(p for p in partes if p)
+    return f"{platform.processor() or platform.machine()}, {sistema} {platform.release()}"
 
 
 # ---------------------------------------------------------------- fase 1: gerar
@@ -150,22 +307,39 @@ def _arquivo(agente: Agente, cfg: Config) -> Path:
     return RESULTADOS / agente.nome / f"{cfg.rotulo}.jsonl"
 
 
+def _preparar_entrada(agente: Agente, caso: Caso, cfg: Config) -> Any:
+    prompt = caso.prompt
+    if cfg.incluir_texto_pdf and caso.texto_pdf:
+        montador = getattr(agente, "montar_prompt", None)
+        if callable(montador):
+            prompt = montador(caso, cfg)
+        else:
+            prompt = f"{prompt}\n\nTEXTO DO PDF:\n{caso.texto_pdf}"
+    if caso.imagens:
+        imagens_b64 = [carregar_imagem_base64(p, cfg.resolucao_max) for p in caso.imagens]
+        return {"prompt": prompt, "imagens": imagens_b64}
+    return prompt
+
+
 def rodar_config(agente: Agente, cfg: Config, casos: list[Caso], fabrica_chat=chat_ollama) -> list[dict]:
     chat = fabrica_chat(cfg, agente.contrato.model_json_schema())
+    usando_ollama_real = fabrica_chat is chat_ollama
     try:
-        versao = _get("/api/version").get("version", "")
+        versao = _get("/api/version").get("version", "") if usando_ollama_real else ""
     except OSError:
         versao = ""  # sem Ollama (testes com chat falso)
     try:
         chat.invoke("Responda apenas: ok")  # aquecimento: carregar o modelo não conta na latência
     except Exception as exc:  # noqa: BLE001 - modelo sem suporte a reasoning, por exemplo: registra e segue
         print(f"  [{cfg.rotulo}] aquecimento falhou: {exc}")
+
     registros = []
     for caso in casos:
         reg = {"rotulo": cfg.rotulo, "config": asdict(cfg), "caso": caso.id, "ollama": versao}
+        entrada = _preparar_entrada(agente, caso, cfg)
         inicio = time.perf_counter()
         try:
-            r = chat.invoke(caso.prompt)
+            r = chat.invoke(entrada)
             reg["segundos"] = round(time.perf_counter() - inicio, 2)
             reg["bruto"] = r.content
             meta = getattr(r, "response_metadata", {}) or {}
@@ -173,10 +347,11 @@ def rodar_config(agente: Agente, cfg: Config, casos: list[Caso], fabrica_chat=ch
                 reg["tokens_s"] = round(meta["eval_count"] / (meta["eval_duration"] / 1e9), 1)
         except Exception as exc:  # noqa: BLE001
             reg.update(segundos=round(time.perf_counter() - inicio, 2), bruto="", erro=f"{type(exc).__name__}: {exc}")
+
         objeto = None
         if reg.get("bruto"):
             try:
-                objeto = agente.contrato.model_validate_json(reg["bruto"])
+                objeto = agente.contrato.model_validate_json(reg["bruto"].strip())
             except Exception as exc:  # noqa: BLE001
                 reg["erro"] = f"contrato: {str(exc).splitlines()[0]}"
         reg["json_valido"] = objeto is not None
@@ -184,9 +359,12 @@ def rodar_config(agente: Agente, cfg: Config, casos: list[Caso], fabrica_chat=ch
         reg["resposta"] = agente.resposta(objeto) if objeto else ""
         registros.append(reg)
         print(f"  [{cfg.rotulo}] {caso.id}: {reg['segundos']}s json={'ok' if objeto else 'X'} {reg['metricas']}")
+
     ram, vram = memoria_gb(cfg.modelo)
     for reg in registros:
         reg["ram_gb"], reg["vram_gb"] = ram, vram
+    if usando_ollama_real:
+        descarregar_modelo(cfg.modelo)
     return registros
 
 
@@ -209,7 +387,7 @@ def reavaliar(agente: Agente, casos: list[Caso]) -> None:
         for reg in registros:
             if reg["caso"] not in por_caso:
                 continue
-            objeto = agente.contrato.model_validate_json(reg["bruto"]) if reg.get("json_valido") else None
+            objeto = agente.contrato.model_validate_json(reg["bruto"].strip()) if reg.get("json_valido") else None
             reg["metricas"] = agente.avaliar(por_caso[reg["caso"]], objeto)
         caminho.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in registros), encoding="utf-8")
         print(f"  reavaliado: {caminho.name}")
@@ -217,7 +395,7 @@ def reavaliar(agente: Agente, casos: list[Caso]) -> None:
 
 # ---------------------------------------------------------------- fase 2: juiz
 def familia(modelo: str) -> str:
-    """gemma3:12b e gemma4:e4b -> "gemma": o juiz não julga modelos da própria família."""
+    """gemma3:12b e gemma4:e4b -> 'gemma': o juiz não julga modelos da própria família."""
     return re.match(r"[a-z]+", modelo.lower()).group(0)
 
 
@@ -283,7 +461,10 @@ def resumir(agente: Agente) -> tuple[Path, Path]:
         tempos = [r["segundos"] for r in regs if not r.get("erro") or r["erro"].startswith("contrato")]
         linha = {
             "rotulo": cfg["rotulo"], "modelo": cfg["modelo"], "temperature": cfg["temperature"],
-            "reasoning": cfg["reasoning"], "format": cfg["formato"], "n": len(regs),
+            "reasoning": cfg["reasoning"], "format": cfg["formato"],
+            "resolucao_max": cfg.get("resolucao_max"),
+            "incluir_texto_pdf": cfg.get("incluir_texto_pdf", False),
+            "n": len(regs),
             "json_valido": _media([float(r["json_valido"]) for r in regs]),
             "fidelidade": _media([r["fidelidade"] for r in regs if "fidelidade" in r]),
             "juiz": next((r["juiz"] for r in regs if "juiz" in r), ""),
@@ -291,9 +472,14 @@ def resumir(agente: Agente) -> tuple[Path, Path]:
         }
         for m in agente.metricas():
             linha[m] = _media([float(r["metricas"][m]) for r in regs if r["metricas"].get(m) is not None])
-        linha.update(latencia_media_s=_media(tempos), latencia_p95_s=_p95(tempos),
-                     tokens_s=_media([r["tokens_s"] for r in regs if r.get("tokens_s")]),
-                     ram_gb=regs[0].get("ram_gb"), ollama=regs[0].get("ollama", ""))
+        linha.update(
+            latencia_media_s=_media(tempos),
+            latencia_p95_s=_p95(tempos),
+            tokens_s=_media([r["tokens_s"] for r in regs if r.get("tokens_s")]),
+            ram_gb=regs[0].get("ram_gb"),
+            vram_gb=regs[0].get("vram_gb"),
+            ollama=regs[0].get("ollama", ""),
+        )
         linhas.append(linha)
 
     csv_path, md_path = AQUI / f"{agente.nome}.csv", AQUI / f"{agente.nome}.md"
@@ -302,21 +488,30 @@ def resumir(agente: Agente) -> tuple[Path, Path]:
             w = csv.DictWriter(f, fieldnames=list(linhas[0]))
             w.writeheader()
             w.writerows(linhas)
-    colunas = ["rotulo", "json_valido", "fidelidade", "fidelidade_ministral", *agente.metricas(), "latencia_media_s", "latencia_p95_s",
-               "tokens_s", "ram_gb", "ollama"]
+
+    tem_juiz = any(l.get("fidelidade") is not None for l in linhas)
+    tem_juiz_min = any(l.get("fidelidade_ministral") is not None for l in linhas)
+    colunas = ["rotulo", "json_valido"]
+    if tem_juiz:
+        colunas.append("fidelidade")
+    if tem_juiz_min:
+        colunas.append("fidelidade_ministral")
+    colunas.extend([*agente.metricas(), "latencia_media_s", "latencia_p95_s", "tokens_s", "ram_gb", "vram_gb", "ollama"])
+
+    numericas = {"latencia_media_s", "latencia_p95_s", "tokens_s", "ram_gb", "vram_gb"}
 
     def fmt(v):
         if v is None:
             return "–"
         if isinstance(v, float) and v <= 1 and not isinstance(v, bool):
-            return f"{v:.0%}"
+            return f"{v:.1%}"
         return str(v)
 
     tabela = ["| " + " | ".join(colunas) + " |", "|" + "|".join([" :-- "] + [" --: "] * (len(colunas) - 1)) + "|"]
     for linha in linhas:
         tabela.append("| " + " | ".join(
             str(linha[c] or "–") if c == "ollama" else
-            fmt(linha[c]) if c not in ("latencia_media_s", "latencia_p95_s", "tokens_s", "ram_gb") else
+            fmt(linha[c]) if c not in numericas else
             ("–" if linha[c] is None else f"{linha[c]:g}") for c in colunas) + " |")
     md_path.write_text(
         f"# Comparação de modelos locais: {agente.nome}\n\n"
@@ -334,6 +529,8 @@ def main() -> None:
     p.add_argument("--temperature", type=float, default=0.0)
     p.add_argument("--reasoning", action="store_true")
     p.add_argument("--sem-format", action="store_true", help="não passa o JSON Schema como format")
+    p.add_argument("--resolucao-max", type=int, default=None, help="lado máximo (px) ao redimensionar imagens")
+    p.add_argument("--com-texto-pdf", action="store_true", help="envia texto extraído do PDF junto com a imagem")
     p.add_argument("--rotulo", default="")
     p.add_argument("--limite", type=int, help="só os N primeiros casos (rodada rápida)")
     p.add_argument("--pull", action="store_true", help="baixa os modelos que faltarem")
@@ -353,8 +550,18 @@ def main() -> None:
         julgar(agente, casos, os.getenv("OLLAMA_JUIZ_MODEL", "gemma3:12b"), os.getenv("OLLAMA_JUIZ_ALT", "qwen3:8b"), a.so,
                juiz_unico=a.juiz_unico, chave=f"fidelidade_{familia(a.juiz_unico)}" if a.juiz_unico else "fidelidade")
     elif not a.resumo:
-        configs = ([Config(m, a.temperature, a.reasoning, not a.sem_format, a.rotulo if len(a.modelos) == 1 else "")
-                    for m in a.modelos] if a.modelos else agente.configs_padrao)
+        configs = ([
+            Config(
+                m,
+                a.temperature,
+                a.reasoning,
+                not a.sem_format,
+                a.rotulo if len(a.modelos) == 1 else "",
+                resolucao_max=a.resolucao_max,
+                incluir_texto_pdf=a.com_texto_pdf,
+            )
+            for m in a.modelos
+        ] if a.modelos else agente.configs_padrao)
         garantir_modelos([c.modelo for c in configs], a.pull)
         print(f"{len(casos)} casos × {len(configs)} configurações. Hardware: {hardware()}")
         for cfg in configs:

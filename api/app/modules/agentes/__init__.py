@@ -8,6 +8,6 @@
 - contratos.py    -> contratos JSON (Pydantic) trocados entre os agentes e o provedor de agenda
 - research/       -> Research Agent: banco do estudante, motor circadiano/check-in, acervo ChromaDB e Google Calendar
 - analysis/       -> Analysis Agent: alocação por carga cognitiva, Pomodoro adaptativo, reajuste e justificativas
-- guardrails.py   -> contrato e parser fail-closed dos guardrails via LLM (barreiras 4.4 a 4.7)
-- validation.py   -> validação determinística (sem LLM) da grade: CONFLITO_AGENDA e INTEGRIDADE_CIRCADIANA
+- guardrails.py   -> contrato, parser fail-closed e barreiras 4.4 a 4.7 via modelo local (inclui barreira 4.5 HATE_SPEECH)
+- validation.py   -> validação determinística (sem LLM) da grade: CONFLITO_AGENDA, INTEGRIDADE_CIRCADIANA e SOBRECARGA
 """
