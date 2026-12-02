@@ -4,6 +4,7 @@ import json
 import uuid
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from ingestao.bronze import Candidato, PdfBaixado
 
@@ -54,8 +55,8 @@ class RepositorioBronze:
         linha = self.conexao.execute(
             """
             INSERT INTO bronze.documentos_brutos
-                (fonte, source_url, doi, licenca, origem, content_type, tamanho_bytes, pdf, content_sha256, run_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                (fonte, source_url, doi, licenca, origem, metadados, content_type, tamanho_bytes, pdf, content_sha256, run_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (source_url, content_sha256) DO UPDATE SET last_seen_at = now()
             RETURNING (xmax = 0) AS inserido
             """,
@@ -65,6 +66,7 @@ class RepositorioBronze:
                 candidato.doi,
                 candidato.licenca,
                 candidato.origem,
+                Jsonb(candidato.metadados) if candidato.metadados else None,
                 pdf.content_type,
                 len(pdf.conteudo),
                 pdf.conteudo,
