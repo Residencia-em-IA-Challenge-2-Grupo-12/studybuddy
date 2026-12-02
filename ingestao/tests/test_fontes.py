@@ -71,31 +71,28 @@ def test_openalex_descarta_sem_licenca_aberta_e_usa_unpaywall():
     assert (c.fonte, c.source_url) == ("unpaywall", "https://repo.org/a.pdf")
 
 
-def test_openalex_pagina_pelo_cursor():
+def test_openalex_pagina_com_chave():
     paginas = {
         "*": {"results": [TRABALHO], "meta": {"next_cursor": "c2"}},
         "c2": {"results": [{**TRABALHO, "doi": "10.1/def"}], "meta": {"next_cursor": None}},
     }
     http = http_falso(lambda r: httpx.Response(200, json=paginas[r.url.params["cursor"]]))
-    candidatos = list(openalex.buscar(http, "sleep", "sono", mailto="grupo@exemplo.org", api_key="k"))
-    assert [c.doi for c in candidatos] == ["10.1/abc", "10.1/def"]
+    candidatos, proximo = openalex.pagina(http, "sleep", "sono", None, mailto="grupo@exemplo.org", api_key="k")
+    assert ([c.doi for c in candidatos], proximo) == (["10.1/abc"], "c2")
+    candidatos, proximo = openalex.pagina(http, "sleep", "sono", "c2", api_key="k")
+    assert ([c.doi for c in candidatos], proximo) == (["10.1/def"], None)
     assert http.chamadas[0].url.params["mailto"] == "grupo@exemplo.org"
     assert http.chamadas[0].url.params["api_key"] == "k"
     assert "is_oa:true" in http.chamadas[0].url.params["filter"]
 
 
-def test_openalex_sem_chave_pede_uma_pagina_so():
+def test_openalex_sem_chave_so_tem_a_primeira_pagina():
     http = http_falso(lambda r: httpx.Response(200, json={"results": [TRABALHO], "meta": {"next_cursor": "x"}}))
-    assert len(list(openalex.buscar(http, "sleep", "sono"))) == 1
-    assert len(http.chamadas) == 1
+    candidatos, proximo = openalex.pagina(http, "sleep", "sono", None)
+    assert (len(candidatos), proximo) == (1, None)
     assert "cursor" not in http.chamadas[0].url.params
-    assert http.chamadas[0].url.params["per-page"] == "200"
-
-
-def test_openalex_e_preguicoso():
-    http = http_falso(lambda r: httpx.Response(200, json={"results": [TRABALHO], "meta": {"next_cursor": "x"}}))
-    next(openalex.buscar(http, "sleep", "sono", api_key="k"))
-    assert len(http.chamadas) == 1  # não pede a próxima página antes da hora
+    assert openalex.pagina(http, "sleep", "sono", "x") == ([], None)
+    assert len(http.chamadas) == 1
 
 
 ARTIGO = {
@@ -137,9 +134,11 @@ def test_europepmc_pagina_e_filtra_acesso_aberto():
         "c2": {"resultList": {"result": []}, "nextCursorMark": "c3"},
     }
     http = http_falso(lambda r: httpx.Response(200, json=paginas[r.url.params["cursorMark"]]))
-    assert len(list(europepmc.buscar(http, "burnout", "esgotamento"))) == 1
+    candidatos, proximo = europepmc.pagina(http, "burnout", "esgotamento", None)
+    assert (len(candidatos), proximo) == (1, "c2")
+    assert europepmc.pagina(http, "burnout", "esgotamento", "c2") == ([], None)
     assert "OPEN_ACCESS:y" in http.chamadas[0].url.params["query"]
-    assert len(http.chamadas) == 2
+    assert http.chamadas[0].url.params["query"].startswith("TITLE_ABS:(burnout)")
 
 
 def test_unpaywall():
