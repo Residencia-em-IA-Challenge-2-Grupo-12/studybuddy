@@ -31,7 +31,9 @@ def rodar(conexao, candidatos, rotas, **kw):
 
 def test_segunda_execucao_nao_cria_linhas(conexao, pdf_minimo):
     url = "https://a.org/1.pdf"
-    candidatos = [Candidato(fonte="arxiv", source_url=url, doi="10.1/x", licenca="cc-by")]
+    candidatos = [
+        Candidato(fonte="arxiv", source_url=url, doi="10.1/x", licenca="cc-by", metadados={"titulo": "T", "ano": 2020})
+    ]
     rotas = {url: httpx.Response(200, content=pdf_minimo, headers={"content-type": "application/pdf"})}
 
     assert rodar(conexao, candidatos, rotas).contagens == {"gravados": 1}
@@ -49,6 +51,7 @@ def test_segunda_execucao_nao_cria_linhas(conexao, pdf_minimo):
     assert sha == bronze.sha256(pdf_minimo)
     assert tamanho == len(pdf_minimo)
     assert visto_3 > visto_1  # reencontro atualiza last_seen_at
+    assert conexao.execute("SELECT metadados FROM bronze.documentos_brutos").fetchone()[0] == {"titulo": "T", "ano": 2020}
 
 
 def test_execucao_registra_resumo(conexao, pdf_minimo):

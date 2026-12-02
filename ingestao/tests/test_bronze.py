@@ -177,6 +177,11 @@ def test_ingerir_respeita_limite(pdf_minimo):
     urls = [f"https://a.org/{i}.pdf" for i in range(5)]
     rotas = {u: httpx.Response(200, content=pdf_minimo + u.encode()) for u in urls}
     cliente = cliente_falso(rotas)
-    resumo = bronze.ingerir([cand(u) for u in urls], RepoMemoria(), cliente, "r", 10_000, limite=2, log=lambda *_: None)
+    repo = RepoMemoria()
+    resumo = bronze.ingerir([cand(u) for u in urls], repo, cliente, "r", 10_000, limite=2, log=lambda *_: None)
     assert resumo.contagens == {"gravados": 2}
+    assert len(cliente.chamadas) == 2
+    # repetir com o mesmo limite trabalha sobre os mesmos candidatos: nada novo
+    resumo = bronze.ingerir([cand(u) for u in urls], repo, cliente, "r", 10_000, limite=2, log=lambda *_: None)
+    assert resumo.contagens == {"ja_na_bronze": 2}
     assert len(cliente.chamadas) == 2
