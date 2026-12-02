@@ -75,6 +75,9 @@ services:
     environment:
       INGESTAO_DATABASE_URL: postgresql://studybuddy:studybuddy@db:5432/studybuddy
       OLLAMA_BASE_URL: http://host.docker.internal:11434
+      # Horário de Brasília nos logs, no teto diário e na virada do dia (TZ: Python; PGTZ: sessão do Postgres)
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
