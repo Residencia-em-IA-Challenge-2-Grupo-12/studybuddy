@@ -1,4 +1,0 @@
-# Um candidato por linha. Gerado pelo comando `buscar` (passo 2); por enquanto, escrito à mão.
-# Campos: fonte (openalex|arxiv|europepmc|unpaywall|curada), source_url, doi, licenca, origem (automatica|curada).
-# Candidatos automáticos sem licença são rejeitados: só entram PDFs de acesso aberto com licença registrada.
-{"fonte": "openalex", "source_url": "https://example.org/artigo.pdf", "doi": "10.0000/exemplo", "licenca": "cc-by"}

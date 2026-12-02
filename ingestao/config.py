@@ -23,6 +23,7 @@ def _carregar_env(caminho: Path) -> None:
 class Config:
     database_url: str
     contato_email: str
+    openalex_api_key: str
     max_bytes: int
     timeout: float
     intervalo: float  # segundos entre downloads, para respeitar as fontes
@@ -40,6 +41,7 @@ def carregar() -> Config:
             "INGESTAO_DATABASE_URL", "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy"
         ),
         contato_email=os.environ.get("INGESTAO_CONTATO_EMAIL", ""),
+        openalex_api_key=os.environ.get("INGESTAO_OPENALEX_API_KEY", ""),
         max_bytes=int(os.environ.get("INGESTAO_MAX_BYTES", 25 * 1024 * 1024)),
         timeout=float(os.environ.get("INGESTAO_TIMEOUT", 60)),
         intervalo=float(os.environ.get("INGESTAO_INTERVALO", 1.0)),

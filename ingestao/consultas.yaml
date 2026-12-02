@@ -1,0 +1,57 @@
+# Temas da busca automática (seção 4 do plano medalhão). Cada tema consulta as fontes na ordem
+# listada até a meta; a ordem também decide qual fonte fica com um artigo encontrado em mais de uma.
+# A meta passa do mínimo para sobrar margem para as rejeições da bronze e da silver.
+temas:
+  - id: sono
+    nome: sono e desempenho cognitivo
+    meta: 70
+    fontes: [europepmc, openalex]
+    termos:
+      - sleep deprivation cognitive performance students
+      - sleep memory consolidation learning
+      - sono desempenho acadêmico
+
+  - id: procrastinacao
+    nome: procrastinação e autorregulação
+    meta: 70
+    fontes: [openalex, europepmc]
+    termos:
+      - academic procrastination self-regulation
+      - procrastination students intervention
+      - procrastinação acadêmica
+
+  - id: pomodoro
+    nome: técnica pomodoro e gestão de pausas
+    meta: 70
+    fontes: [openalex, europepmc]
+    termos:
+      - pomodoro technique study breaks
+      - rest breaks attention mental fatigue
+      - microbreaks learning performance
+
+  - id: repeticao_espacada
+    nome: repetição espaçada e prática de recuperação
+    meta: 70
+    fontes: [openalex, europepmc]
+    termos:
+      - spaced repetition learning retention
+      - retrieval practice testing effect
+      - distributed practice long-term memory
+
+  - id: planejamento
+    nome: planejamento de estudos e estudo para concursos
+    meta: 70
+    fontes: [openalex, europepmc]
+    termos:
+      - study planning time management students
+      - self-regulated learning study strategies
+      - estratégias de estudo concursos
+
+  - id: esgotamento
+    nome: produtividade sustentável e prevenção de esgotamento
+    meta: 70
+    fontes: [europepmc, openalex]
+    termos:
+      - student burnout prevention
+      - academic stress wellbeing workload
+      - burnout estudantes

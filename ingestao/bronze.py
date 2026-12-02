@@ -13,6 +13,8 @@ from typing import Iterable, Iterator, Protocol
 
 import httpx
 
+from ingestao.ritmo import Espacador, espera_nova_tentativa
+
 FONTES = {"openalex", "arxiv", "europepmc", "unpaywall", "curada"}
 ORIGENS = {"curada", "automatica"}
 STATUS_REPETIR = {429, 500, 502, 503, 504}
@@ -35,6 +37,7 @@ class Candidato:
     doi: str | None = None
     licenca: str | None = None
     origem: str = "automatica"
+    metadados: dict | None = None  # título, autores, ano, tema... como vieram da fonte
 
     def __post_init__(self):
         if self.fonte not in FONTES:
@@ -104,13 +107,20 @@ def baixar(
     max_bytes: int,
     tentativas: int = 3,
     espera_base: float = 2.0,
+    espacador: Espacador | None = None,
 ) -> PdfBaixado:
-    """Baixa em streaming, cortando no limite de tamanho, com nova tentativa e espera crescente."""
+    """Baixa em streaming, cortando no limite de tamanho, com nova tentativa e espera crescente.
+
+    Toda tentativa passa pelo `espacador`, que segura o intervalo mínimo por servidor.
+    """
     for tentativa in range(1, tentativas + 1):
+        if espacador:
+            espacador.esperar(url)
         try:
             with cliente.stream("GET", url, follow_redirects=True) as resposta:
                 if resposta.status_code in STATUS_REPETIR and tentativa < tentativas:
-                    time.sleep(espera_base * 2 ** (tentativa - 1))
+                    retry_after = resposta.headers.get("retry-after")
+                    time.sleep(espera_nova_tentativa(retry_after, tentativa, espera_base))
                     continue
                 if resposta.status_code != 200:
                     raise PdfInvalido("http_erro", f"status {resposta.status_code}")
@@ -142,24 +152,24 @@ def ingerir(
     run_id: str,
     max_bytes: int,
     limite: int | None = None,
-    intervalo: float = 0.0,
+    espacador: Espacador | None = None,
     revisitar: bool = False,
     log=print,
 ) -> Resumo:
     """Leva os candidatos para a bronze.
 
     Sem `revisitar`, uma URL já gravada não é baixada de novo: só tem last_seen_at atualizado.
-    `limite` conta só os downloads efetivos.
+    `limite` considera só os N primeiros candidatos da lista, para que repetir a execução
+    trabalhe sobre os mesmos documentos.
     """
     resumo = Resumo()
     vistos: set[str] = set()
-    baixados = 0
     for candidato in candidatos:
-        if limite is not None and baixados >= limite:
-            break
         if candidato.source_url in vistos:
             resumo.contagens["repetido_na_lista"] += 1
             continue
+        if limite is not None and len(vistos) >= limite:
+            break
         vistos.add(candidato.source_url)
 
         if candidato.origem == "automatica" and not candidato.licenca:
@@ -171,11 +181,8 @@ def ingerir(
             resumo.contagens["ja_na_bronze"] += 1
             continue
 
-        if baixados and intervalo:
-            time.sleep(intervalo)
-        baixados += 1
         try:
-            pdf = baixar(cliente, candidato.source_url, max_bytes)
+            pdf = baixar(cliente, candidato.source_url, max_bytes, espacador=espacador)
         except PdfInvalido as erro:
             resumo.rejeicoes[erro.motivo] += 1
             log(f"  rejeitado {erro}: {candidato.source_url}")
