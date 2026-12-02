@@ -19,25 +19,34 @@ class ClienteFonte:
         self.tentativas = tentativas
         self.espera_base = espera_base
 
-    def get_json(self, url: str, params: dict | None = None, aceitar_404: bool = False) -> dict | None:
+    def get(
+        self, url: str, params: dict | None = None, headers: dict | None = None, aceitar: tuple[int, ...] = ()
+    ) -> httpx.Response | None:
+        """GET com intervalo por servidor e nova tentativa. Devolve None para os status em `aceitar`."""
         for tentativa in range(1, self.tentativas + 1):
             self.espacador.esperar(url)
             retry_after = None
             try:
-                resposta = self.cliente.get(url, params=params, follow_redirects=True)
+                resposta = self.cliente.get(url, params=params, headers=headers, follow_redirects=True)
             except httpx.TransportError as erro:
                 if tentativa == self.tentativas:
                     raise ErroFonte(f"{url}: {type(erro).__name__}") from erro
             else:
                 if resposta.status_code == 200:
-                    return resposta.json()
-                if resposta.status_code == 404 and aceitar_404:
+                    return resposta
+                if resposta.status_code in aceitar:
                     return None
                 if resposta.status_code not in STATUS_REPETIR or tentativa == self.tentativas:
                     raise ErroFonte(f"{url}: status {resposta.status_code}")
                 retry_after = resposta.headers.get("retry-after")
             time.sleep(espera_nova_tentativa(retry_after, tentativa, self.espera_base))
         raise ErroFonte(f"{url}: falhou após {self.tentativas} tentativas")
+
+    def get_json(
+        self, url: str, params: dict | None = None, aceitar_404: bool = False, headers: dict | None = None
+    ) -> dict | None:
+        resposta = self.get(url, params, headers, aceitar=(404,) if aceitar_404 else ())
+        return resposta.json() if resposta is not None else None
 
 
 def licenca_aberta(licenca: str | None) -> str | None:
@@ -62,3 +71,16 @@ def normalizar_doi(doi: str | None) -> str | None:
 
 def fonte_pela_url(url: str, padrao: str) -> str:
     return "arxiv" if "arxiv.org" in url else padrao
+
+
+def converter(conversor, registros, *args) -> list:
+    """Converte os registros de uma página; um registro malformado é descartado, não derruba a página."""
+    convertidos = []
+    for registro in registros:
+        try:
+            candidato = conversor(registro, *args)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if candidato:
+            convertidos.append(candidato)
+    return convertidos
