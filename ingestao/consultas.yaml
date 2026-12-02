@@ -1,57 +1,115 @@
-# Temas da busca automática (seção 4 do plano medalhão). Cada tema consulta as fontes na ordem
-# listada até a meta; a ordem também decide qual fonte fica com um artigo encontrado em mais de uma.
-# A meta passa do mínimo para sobrar margem para as rejeições da bronze e da silver.
+# Temas da coleta (seção 4 do plano medalhão).
+# - termos: consultados em cada fonte, uma página por rodada; termos curtos e amplos trazem volume e o
+#   filtro de relevância separa o que serve;
+# - descricao: o que é um artigo adequado. O filtro (bge-m3) compara título + resumo de cada candidato
+#   com nome + descrição; só os de nota >= INGESTAO_CORTE_RELEVANCIA entram na fila de download;
+# - meta: quantos candidatos relevantes buscar. Soma acima de 10 mil, com folga para as rejeições.
 temas:
   - id: sono
     nome: sono e desempenho cognitivo
-    meta: 70
-    fontes: [europepmc, openalex]
+    descricao: >-
+      Como a quantidade e a qualidade do sono afetam a memória, a atenção, a aprendizagem e o
+      desempenho acadêmico de estudantes; privação de sono, consolidação da memória e higiene do sono.
+    meta: 2500
+    fontes: [europepmc, openalex, semanticscholar, doaj]
     termos:
-      - sleep deprivation cognitive performance students
-      - sleep memory consolidation learning
-      - sono desempenho acadêmico
+      - sleep deprivation cognition
+      - sleep memory consolidation
+      - sleep quality students
+      - sleep academic performance
+      - daytime sleepiness attention
+      - napping learning
+      - circadian rhythm students
+      - qualidade do sono estudantes
+      - privação de sono
 
   - id: procrastinacao
     nome: procrastinação e autorregulação
-    meta: 70
-    fontes: [openalex, europepmc]
+    descricao: >-
+      Procrastinação acadêmica em estudantes, suas causas e intervenções; autorregulação,
+      autocontrole, motivação e gestão do próprio estudo.
+    meta: 2500
+    fontes: [openalex, semanticscholar, doaj, europepmc]
     termos:
-      - academic procrastination self-regulation
-      - procrastination students intervention
+      - academic procrastination
+      - procrastination students
+      - self-regulation learning
+      - self-control academic
+      - academic motivation students
+      - goal setting students
       - procrastinação acadêmica
+      - autorregulação da aprendizagem
+      - motivação acadêmica
 
-  - id: pomodoro
-    nome: técnica pomodoro e gestão de pausas
-    meta: 70
-    fontes: [openalex, europepmc]
+  - id: pausas
+    nome: técnica pomodoro, pausas e fadiga mental
+    descricao: >-
+      Pausas durante o estudo e o trabalho intelectual, técnica pomodoro, blocos de tempo,
+      fadiga mental, atenção sustentada e recuperação entre sessões de estudo.
+    meta: 2000
+    fontes: [openalex, semanticscholar, europepmc, doaj]
     termos:
-      - pomodoro technique study breaks
-      - rest breaks attention mental fatigue
-      - microbreaks learning performance
+      - pomodoro technique
+      - rest breaks performance
+      - mental fatigue cognitive
+      - sustained attention
+      - microbreaks
+      - attention span learning
+      - cognitive load students
+      - fadiga mental
+      - atenção sustentada
 
   - id: repeticao_espacada
     nome: repetição espaçada e prática de recuperação
-    meta: 70
-    fontes: [openalex, europepmc]
+    descricao: >-
+      Repetição espaçada, prática de recuperação (testing effect), prática distribuída e intercalada
+      e seus efeitos na retenção de longo prazo e na aprendizagem de estudantes.
+    meta: 1000
+    fontes: [openalex, semanticscholar, europepmc, doaj]
     termos:
-      - spaced repetition learning retention
-      - retrieval practice testing effect
-      - distributed practice long-term memory
+      - spaced repetition
+      - spacing effect
+      - retrieval practice
+      - testing effect
+      - distributed practice
+      - interleaved practice
+      - long-term retention learning
+      - flashcards learning
+      - prática de recuperação
 
   - id: planejamento
     nome: planejamento de estudos e estudo para concursos
-    meta: 70
-    fontes: [openalex, europepmc]
+    descricao: >-
+      Planejamento e organização dos estudos, gestão do tempo, estratégias de estudo e
+      aprendizagem autorregulada, inclusive preparação para provas, vestibulares e concursos públicos.
+    meta: 2500
+    fontes: [doaj, openalex, semanticscholar, europepmc]
     termos:
-      - study planning time management students
-      - self-regulated learning study strategies
-      - estratégias de estudo concursos
+      - study strategies
+      - time management students
+      - learning strategies university
+      - study habits
+      - exam preparation
+      - metacognition students
+      - estratégias de estudo
+      - gestão do tempo estudantes
+      - concursos públicos
+      - hábitos de estudo
 
   - id: esgotamento
     nome: produtividade sustentável e prevenção de esgotamento
-    meta: 70
-    fontes: [europepmc, openalex]
+    descricao: >-
+      Esgotamento (burnout) e estresse em estudantes, carga de estudo, bem-estar e saúde mental
+      no contexto acadêmico, e formas de manter a produtividade sem adoecer.
+    meta: 2500
+    fontes: [europepmc, openalex, semanticscholar, doaj]
     termos:
-      - student burnout prevention
-      - academic stress wellbeing workload
+      - student burnout
+      - academic stress
+      - student wellbeing
+      - test anxiety
+      - workload students
+      - mental health university students
       - burnout estudantes
+      - estresse acadêmico
+      - saúde mental universitários
