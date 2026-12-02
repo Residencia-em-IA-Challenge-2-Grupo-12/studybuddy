@@ -110,6 +110,12 @@ def _agentes() -> dict[str, Callable[[], Agente]]:
         disponiveis["multimodal"] = AgenteMultimodalExperimento
     except ImportError:
         pass
+    try:
+        from .agentes.research import AgenteResearchExperimento
+
+        disponiveis["research"] = AgenteResearchExperimento
+    except ImportError:
+        pass
     return disponiveis
 
 
