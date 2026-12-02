@@ -1,5 +1,6 @@
 """Ritmo das requisições: intervalo mínimo por servidor e espera das novas tentativas."""
 
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -9,7 +10,11 @@ MAX_RETRY_AFTER = 120.0
 
 
 class Espacador:
-    """Garante um intervalo mínimo entre requisições ao mesmo servidor."""
+    """Garante um intervalo mínimo entre requisições ao mesmo servidor, inclusive entre threads.
+
+    Cada chamada reserva o próximo horário livre do servidor e só então dorme: threads de servidores
+    diferentes não esperam umas pelas outras.
+    """
 
     def __init__(self, padrao: float = 1.0, por_host: dict[str, float] | None = None,
                  relogio=time.monotonic, dormir=time.sleep):
@@ -17,7 +22,8 @@ class Espacador:
         self.por_host = INTERVALOS_POR_HOST if por_host is None else por_host
         self.relogio = relogio
         self.dormir = dormir
-        self._ultima: dict[str, float] = {}
+        self._livre: dict[str, float] = {}
+        self._trava = threading.Lock()
 
     def intervalo(self, host: str) -> float:
         for dominio, segundos in self.por_host.items():
@@ -27,11 +33,12 @@ class Espacador:
 
     def esperar(self, url: str) -> None:
         host = (urlsplit(url).hostname or "").lower()
-        if host in self._ultima:
-            falta = self.intervalo(host) - (self.relogio() - self._ultima[host])
-            if falta > 0:
-                self.dormir(falta)
-        self._ultima[host] = self.relogio()
+        with self._trava:
+            agora = self.relogio()
+            vez = max(agora, self._livre.get(host, agora))
+            self._livre[host] = vez + self.intervalo(host)
+        if vez > agora:
+            self.dormir(vez - agora)
 
 
 def espera_nova_tentativa(retry_after: str | None, tentativa: int, base: float) -> float:

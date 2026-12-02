@@ -1,124 +1,205 @@
 """Linha de comando da esteira: python -m ingestao <comando>.
 
-- `buscar`: consulta as APIs abertas e grava a lista de candidatos (JSONL);
-- `baixar`: lê a lista e grava os PDFs na bronze;
-- `tudo`: buscar + baixar;
-- `relatorio`: contagens da bronze.
+- `rotina`: roda para sempre, buscando e baixando aos poucos (é o que o serviço do Docker executa);
+- `buscar`: uma coleta de candidatos (APIs abertas + nota de relevância) para bronze.candidatos;
+- `baixar`: baixa os candidatos pendentes mais relevantes para a bronze;
+- `sincronizar`: envia ao Databricks (Volume + tabela Delta) o que ainda não foi;
+- `relatorio`: acompanhamento por tema, rejeições, notas e execuções;
+- `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL).
+
+Todo comando aplica as migrações antes de começar.
 """
 
 import argparse
 import json
+import signal
 from functools import partial
 from pathlib import Path
 
 import httpx
 
-from ingestao import bronze, busca, config, db
-from ingestao.fontes import europepmc, openalex, unpaywall
+from ingestao import bronze, busca, config, databricks, db, download, rotina
+from ingestao.armazem import ArmazemPdf
+from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
 from ingestao.fontes.base import ClienteFonte
+from ingestao.fontes.pagina import LeitorPaginas
+from ingestao.relevancia import AvaliadorOllama, ErroRelevancia
 from ingestao.ritmo import Espacador
 
-PASTA = Path(__file__).resolve().parent
-CONSULTAS = PASTA / "consultas.yaml"
-CANDIDATOS = PASTA / "candidatos.jsonl"
+CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
 
 
-def _cliente(cfg: config.Config) -> httpx.Client:
-    return httpx.Client(timeout=cfg.timeout, headers={"User-Agent": cfg.user_agent})
+class Esteira:
+    """Monta clientes, fontes e repositórios uma vez e expõe as duas etapas."""
+
+    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list[busca.Tema], corte: float):
+        self.cfg, self.conexao, self.temas, self.corte = cfg, conexao, temas, corte
+        self.cliente = cliente
+        self.fila = db.RepositorioCandidatos(conexao)
+        self.bronze = db.RepositorioBronze(conexao)
+        self.http = ClienteFonte(cliente, intervalo=cfg.intervalo)
+        self.espacador = Espacador(cfg.intervalo)
+        self.leitor = LeitorPaginas(self.http)
+
+        completar = partial(unpaywall.pdf_aberto, self.http, email=cfg.contato_email) if cfg.contato_email else None
+        self.paginadores = {
+            "openalex": partial(openalex.pagina, self.http, mailto=cfg.contato_email,
+                                api_key=cfg.openalex_api_key, completar=completar),
+            "europepmc": partial(europepmc.pagina, self.http),
+            "doaj": partial(doaj.pagina, self.http, licenca_da_revista=doaj.LicencasRevistas(self.http)),
+        }
+        if cfg.s2_api_key:
+            self.paginadores["semanticscholar"] = partial(semanticscholar.pagina, self.http, api_key=cfg.s2_api_key)
+        for aviso, falta in [
+            ("INGESTAO_CONTATO_EMAIL vazio: Unpaywall não será consultado", not cfg.contato_email),
+            ("INGESTAO_OPENALEX_API_KEY vazio: OpenAlex devolve só a primeira página de cada termo",
+             not cfg.openalex_api_key),
+            ("INGESTAO_S2_API_KEY vazio: Semantic Scholar não será consultado", not cfg.s2_api_key),
+        ]:
+            if falta:
+                print("aviso:", aviso)
+
+    def avaliador(self) -> AvaliadorOllama | None:
+        avaliador = AvaliadorOllama(self.cliente, self.cfg.ollama_base_url, self.cfg.ollama_embedding_model)
+        try:
+            avaliador.verificar()
+        except ErroRelevancia as erro:
+            print(f"aviso: {erro}. Os candidatos ficam sem nota até o Ollama voltar.")
+            return None
+        return avaliador
+
+    def coletar(self, max_paginas: int | None) -> dict:
+        with db.Execucao(self.conexao, "buscar") as execucao:
+            execucao.resumo = busca.coletar(
+                self.temas, self.paginadores, self.fila, self.avaliador(), self.corte,
+                max_paginas=max_paginas, run_id=execucao.run_id,
+            )
+        return execucao.resumo
+
+    def baixar(self, limite: int | None) -> dict:
+        with db.Execucao(self.conexao, "baixar") as execucao:
+            resumo = download.baixar_fila(
+                self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,
+                corte=self.corte, max_bytes=self.cfg.max_bytes, espacador=self.espacador,
+                pdf_da_pagina=self.leitor.pdf_da_pagina, limite=limite, threads=self.cfg.threads,
+            )
+            execucao.resumo = resumo.como_dict()
+        print("  download:", json.dumps(execucao.resumo, ensure_ascii=False))
+        return execucao.resumo
+
+    def sincronizar(self) -> dict:
+        dbx = databricks.Databricks(self.cliente, self.cfg.databricks_host, self.cfg.databricks_token,
+                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo)
+        with db.Execucao(self.conexao, "sincronizar") as execucao:
+            execucao.resumo = databricks.sincronizar(self.conexao, ArmazemPdf(self.cfg.pdf_dir), dbx)
+        return execucao.resumo
 
 
-def _buscar(args: argparse.Namespace) -> int:
-    cfg = config.carregar()
-    temas = busca.carregar_consultas(args.consultas)
-    if args.tema:
+def _abrir(args: argparse.Namespace, cfg: config.Config):
+    conexao = db.conectar(cfg.database_url)
+    db.migrar(conexao)
+    temas = busca.carregar_consultas(getattr(args, "consultas", CONSULTAS))
+    if getattr(args, "tema", None):
         temas = [t for t in temas if t.id == args.tema]
         if not temas:
             raise SystemExit(f"tema desconhecido: {args.tema}")
-    if not cfg.contato_email:
-        print("aviso: INGESTAO_CONTATO_EMAIL vazio; Unpaywall não será consultado")
-    if not cfg.openalex_api_key:
-        print("aviso: INGESTAO_OPENALEX_API_KEY vazio; OpenAlex devolve só uma página por termo")
+    corte = cfg.corte_relevancia if getattr(args, "corte", None) is None else args.corte
+    cliente = httpx.Client(timeout=cfg.timeout, headers={"User-Agent": cfg.user_agent})
+    return conexao, cliente, Esteira(cfg, conexao, cliente, temas, corte)
 
-    with _cliente(cfg) as cliente:
-        http = ClienteFonte(cliente, intervalo=cfg.intervalo)
-        completar = partial(unpaywall.pdf_aberto, http, email=cfg.contato_email) if cfg.contato_email else None
-        buscadores = {
-            "openalex": partial(
-                openalex.buscar, http, mailto=cfg.contato_email, api_key=cfg.openalex_api_key, completar=completar
-            ),
-            "europepmc": partial(europepmc.buscar, http),
-        }
-        print(f"buscando {len(temas)} temas")
-        candidatos = busca.buscar(temas, buscadores, limite=args.limite)
-    total = busca.gravar_jsonl(candidatos, args.saida)
-    print(f"{total} candidatos em {args.saida}")
+
+def _buscar(args, cfg) -> int:
+    conexao, cliente, esteira = _abrir(args, cfg)
+    with conexao, cliente:
+        print(json.dumps(esteira.coletar(args.max_paginas), ensure_ascii=False, indent=2))
     return 0
 
 
-def _baixar(args: argparse.Namespace) -> int:
-    cfg = config.carregar()
-    candidatos = list(bronze.ler_candidatos(args.candidatos))  # valida o arquivo inteiro antes de começar
-    with db.conectar(cfg.database_url) as conexao:
-        repo = db.RepositorioBronze(conexao)
-        with db.Execucao(conexao, f"baixar {args.candidatos.name}") as execucao, _cliente(cfg) as cliente:
-            print(f"run_id {execucao.run_id}: {len(candidatos)} candidatos")
-            resumo = bronze.ingerir(
-                candidatos,
-                repo,
-                cliente,
-                execucao.run_id,
-                max_bytes=cfg.max_bytes,
-                limite=args.limite,
-                espacador=Espacador(cfg.intervalo),
-                revisitar=args.revisitar,
-            )
-            execucao.resumo = resumo.como_dict()
-        print("execução:", json.dumps(resumo.como_dict(), ensure_ascii=False))
-        print("bronze:", json.dumps(repo.contagens(), ensure_ascii=False))
+def _baixar(args, cfg) -> int:
+    conexao, cliente, esteira = _abrir(args, cfg)
+    with conexao, cliente:
+        esteira.baixar(args.limite)
     return 0
 
 
-def _tudo(args: argparse.Namespace) -> int:
-    _buscar(argparse.Namespace(consultas=args.consultas, saida=args.saida, tema=args.tema, limite=None))
-    return _baixar(argparse.Namespace(candidatos=args.saida, limite=args.limite, revisitar=False))
+def _rotina(args, cfg) -> int:
+    conexao, cliente, esteira = _abrir(args, cfg)
+    with conexao, cliente:
+        if not cfg.databricks_ativo:
+            print("aviso: DATABRICKS_HOST/TOKEN/WAREHOUSE_ID vazios: a bronze fica só local")
+        rotina.rodar(cfg.ritmo, esteira.coletar, esteira.baixar, esteira.bronze.baixados_hoje, rodadas=args.rodadas,
+                     sincronizar=esteira.sincronizar if cfg.databricks_ativo else None)
+    return 0
 
 
-def _relatorio(args: argparse.Namespace) -> int:
-    cfg = config.carregar()
+def _sincronizar(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    conexao, cliente, esteira = _abrir(args, cfg)
+    with conexao, cliente:
+        print(json.dumps(esteira.sincronizar(), ensure_ascii=False))
+    return 0
+
+
+def _relatorio(args, cfg) -> int:
+    corte = cfg.corte_relevancia if args.corte is None else args.corte
     with db.conectar(cfg.database_url) as conexao:
-        print(json.dumps(db.RepositorioBronze(conexao).contagens(), ensure_ascii=False, indent=2))
+        db.migrar(conexao)
+        print(json.dumps(db.relatorio(conexao, corte), ensure_ascii=False, indent=2))
+    return 0
+
+
+def _importar(args, cfg) -> int:
+    with db.conectar(cfg.database_url) as conexao:
+        db.migrar(conexao)
+        candidatos = list(bronze.ler_candidatos(args.arquivo))
+        novos = db.RepositorioCandidatos(conexao).inserir(candidatos, args.tema)
+        print(f"{novos} de {len(candidatos)} candidatos novos na fila (tema {args.tema})")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    # docker stop manda SIGTERM: vira KeyboardInterrupt para a execução ser registrada como interrompida
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+
     parser = argparse.ArgumentParser(prog="python -m ingestao")
     sub = parser.add_subparsers(dest="comando", required=True)
 
-    def opcoes_busca(p: argparse.ArgumentParser) -> None:
+    def comuns(p):
         p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
-        p.add_argument("--saida", type=Path, default=CANDIDATOS, help="lista de candidatos gerada (JSONL)")
-        p.add_argument("--tema", help="busca só este tema (id do consultas.yaml)")
+        p.add_argument("--tema", help="só este tema (id do consultas.yaml)")
+        p.add_argument("--corte", type=float, help="nota mínima de relevância (padrão: INGESTAO_CORTE_RELEVANCIA)")
 
-    p_buscar = sub.add_parser("buscar", help="consulta as fontes e grava a lista de candidatos")
-    opcoes_busca(p_buscar)
-    p_buscar.add_argument("--limite", type=int, help="máximo de candidatos no total")
-    p_buscar.set_defaults(func=_buscar)
+    p = sub.add_parser("rotina", help="busca e baixa aos poucos, com pausas, para sempre")
+    comuns(p)
+    p.add_argument("--rodadas", type=int, help="para depois de N rodadas (padrão: nunca)")
+    p.set_defaults(func=_rotina)
 
-    p_baixar = sub.add_parser("baixar", help="baixa os PDFs da lista de candidatos para a bronze")
-    p_baixar.add_argument("candidatos", type=Path, nargs="?", default=CANDIDATOS, help="arquivo JSONL de candidatos")
-    p_baixar.add_argument("--limite", type=int, help="processa só os N primeiros candidatos da lista")
-    p_baixar.add_argument(
-        "--revisitar", action="store_true", help="baixa de novo URLs já gravadas (detecta conteúdo alterado)"
-    )
-    p_baixar.set_defaults(func=_baixar)
+    p = sub.add_parser("buscar", help="coleta candidatos e dá a nota de relevância")
+    comuns(p)
+    p.add_argument("--max-paginas", type=int, help="máximo de páginas de API nesta execução")
+    p.set_defaults(func=_buscar)
 
-    p_tudo = sub.add_parser("tudo", help="buscar + baixar")
-    opcoes_busca(p_tudo)
-    p_tudo.add_argument("--limite", type=int, help="processa só os N primeiros candidatos da lista")
-    p_tudo.set_defaults(func=_tudo)
+    p = sub.add_parser("baixar", help="baixa os candidatos pendentes mais relevantes")
+    comuns(p)
+    p.add_argument("--limite", type=int, help="máximo de candidatos nesta execução")
+    p.set_defaults(func=_baixar)
 
-    p_rel = sub.add_parser("relatorio", help="contagens da bronze")
-    p_rel.set_defaults(func=_relatorio)
+    p = sub.add_parser("sincronizar", help="envia ao Databricks a bronze que ainda não foi")
+    p.set_defaults(func=_sincronizar)
+
+    p = sub.add_parser("relatorio", help="acompanhamento da coleta")
+    p.add_argument("--corte", type=float)
+    p.set_defaults(func=_relatorio)
+
+    p = sub.add_parser("importar", help="põe na fila uma lista de candidatos (JSONL)")
+    p.add_argument("arquivo", type=Path)
+    p.add_argument("--tema", required=True)
+    p.set_defaults(func=_importar)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args, config.carregar())
+    except KeyboardInterrupt:
+        print("interrompido")
+        return 130
