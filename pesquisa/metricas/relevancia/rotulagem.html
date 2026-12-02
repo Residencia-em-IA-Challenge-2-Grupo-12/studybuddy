@@ -1,0 +1,327 @@
+<title>Rotulagem da Bronze</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+/* Layout: uma coluna de leitura (documento) com a barra de decisão logo abaixo; painel lateral com rubrica e progresso do grupo. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #17222c;
+  --muted: #5b6b78;
+  --line: #d9e0e6;
+  --accent: #1f5f7a;
+  --accent-soft: #e2eef3;
+  --util: #1e7a4c;
+  --util-soft: #e3f3ea;
+  --parcial: #9a6b00;
+  --parcial-soft: #fbf0d6;
+  --inutil: #a33a3a;
+  --inutil-soft: #f8e4e4;
+  --font-read: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11181e; --surface: #18222a; --ink: #e4eaef; --muted: #93a4b1; --line: #2a3640;
+    --accent: #6fb4d2; --accent-soft: #1d3340;
+    --util: #5cc48d; --util-soft: #173326; --parcial: #e0b04a; --parcial-soft: #362b12;
+    --inutil: #e87d7d; --inutil-soft: #3a1d1d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11181e; --surface: #18222a; --ink: #e4eaef; --muted: #93a4b1; --line: #2a3640;
+  --accent: #6fb4d2; --accent-soft: #1d3340;
+  --util: #5cc48d; --util-soft: #173326; --parcial: #e0b04a; --parcial-soft: #362b12;
+  --inutil: #e87d7d; --inutil-soft: #3a1d1d; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+.pagina { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+@media (max-width: 860px) { .pagina { grid-template-columns: minmax(0, 1fr); } }
+header.topo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+h1 { font-family: var(--font-ui); font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.contador { font-family: var(--font-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.barra { grid-column: 1 / -1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.barra > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.doc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; min-width: 0; }
+@media (max-width: 520px) { .doc { padding: 18px 16px; } }
+.doc-topo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.chip { font-size: 12px; font-weight: 500; letter-spacing: .02em; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.posicao { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.doc h2 { font-family: var(--font-read); font-weight: 600; font-size: 22px; line-height: 1.3; margin: 0 0 8px; text-wrap: balance; overflow-wrap: anywhere; }
+.meta { font-size: 13px; color: var(--muted); margin: 0 0 16px; overflow-wrap: anywhere; }
+.meta a { color: var(--accent); }
+.resumo { font-family: var(--font-read); font-size: 16.5px; line-height: 1.65; max-width: 68ch; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.tema-desc { margin: 18px 0 0; padding: 12px 14px; border-radius: 8px; background: var(--bg); font-size: 13px; color: var(--muted); }
+.tema-desc strong { color: var(--ink); font-weight: 600; }
+
+.decisao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.decisao button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px; padding: 14px 10px; border: 2px solid var(--line);
+  background: var(--surface); color: var(--ink); display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.decisao kbd { font-family: var(--font-mono); font-size: 12px; font-weight: 500; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; color: var(--muted); }
+.decisao button[data-r="util"]:hover, .decisao button[data-r="util"][aria-pressed="true"] { border-color: var(--util); background: var(--util-soft); color: var(--util); }
+.decisao button[data-r="parcial"]:hover, .decisao button[data-r="parcial"][aria-pressed="true"] { border-color: var(--parcial); background: var(--parcial-soft); color: var(--parcial); }
+.decisao button[data-r="inutil"]:hover, .decisao button[data-r="inutil"][aria-pressed="true"] { border-color: var(--inutil); background: var(--inutil-soft); color: var(--inutil); }
+.decisao button:disabled { cursor: not-allowed; opacity: .5; }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.nav button { font: inherit; font-size: 14px; cursor: pointer; background: transparent; color: var(--accent); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+.nav button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.aviso { font-size: 13px; padding: 10px 14px; border-radius: 8px; background: var(--parcial-soft); color: var(--ink); border: 1px solid var(--line); }
+.salvo { font-size: 12px; color: var(--muted); min-height: 18px; }
+
+aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.painel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.painel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.rubrica { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.rubrica p { margin: 0; }
+.rubrica b { font-weight: 600; }
+.r-util { color: var(--util); } .r-parcial { color: var(--parcial); } .r-inutil { color: var(--inutil); }
+.equipe { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.equipe li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13.5px; }
+.equipe img { width: 24px; height: 24px; border-radius: 50%; }
+.equipe .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equipe .n { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vazio { font-size: 13px; color: var(--muted); margin: 0; }
+.atalhos { font-size: 12.5px; color: var(--muted); margin: 0; }
+@media (prefers-reduced-motion: reduce) { .barra > span { transition: none; } }
+</style>
+
+<div class="pagina">
+  <header class="topo">
+    <div>
+      <h1>Rotulagem da Bronze</h1>
+      <p class="sub">Este artigo seria útil como fonte para o StudyBuddy no tema indicado? Julgue só pelo título e pelo resumo.</p>
+    </div>
+    <span class="contador" id="contador">carregando a amostra…</span>
+  </header>
+  <div class="barra" aria-hidden="true"><span id="barra"></span></div>
+
+  <main>
+    <div class="aviso" id="aviso" hidden></div>
+    <article class="doc" id="doc" aria-live="polite">
+      <div class="doc-topo">
+        <span class="chip" id="tema">tema</span>
+        <span class="posicao" id="posicao"></span>
+      </div>
+      <h2 id="titulo">Carregando os 300 documentos da amostra…</h2>
+      <p class="meta" id="meta"></p>
+      <p class="resumo" id="resumo">Assim que a amostra chegar, o primeiro documento sem o seu rótulo aparece aqui.</p>
+      <p class="tema-desc" id="tema-desc" hidden></p>
+    </article>
+
+    <div class="decisao" role="group" aria-label="Rótulo">
+      <button type="button" id="b-util" data-r="util" aria-pressed="false" disabled><kbd>1</kbd> Útil</button>
+      <button type="button" id="b-parcial" data-r="parcial" aria-pressed="false" disabled><kbd>2</kbd> Parcial</button>
+      <button type="button" id="b-inutil" data-r="inutil" aria-pressed="false" disabled><kbd>3</kbd> Inútil</button>
+    </div>
+    <div class="nav">
+      <button type="button" id="anterior" disabled>← Anterior</button>
+      <span class="salvo" id="salvo" role="status"></span>
+      <button type="button" id="pular" disabled>Próximo sem rótulo →</button>
+    </div>
+  </main>
+
+  <aside>
+    <section class="painel">
+      <h3>Rubrica</h3>
+      <div class="rubrica">
+        <p><b class="r-util">Útil:</b> trata do tema com estudantes ou aprendizagem e traz evidência ou orientação que o StudyBuddy poderia citar.</p>
+        <p><b class="r-parcial">Parcial:</b> toca no tema, mas o foco é outro (população clínica, animais, profissão específica) ou só uma parte serve.</p>
+        <p><b class="r-inutil">Inútil:</b> fora do tema, ou sem nada aplicável a quem estuda.</p>
+        <p class="atalhos">Teclas 1, 2 e 3 rotulam e avançam; ← e → navegam. Dá para trocar um rótulo voltando ao documento.</p>
+      </div>
+    </section>
+    <section class="painel">
+      <h3>Progresso do grupo</h3>
+      <ul class="equipe" id="equipe"></ul>
+      <p class="vazio" id="equipe-vazia">Ninguém rotulou ainda. Os nomes aparecem aqui conforme cada pessoa avança.</p>
+    </section>
+  </aside>
+</div>
+
+<script>
+const TEMAS = {
+  sono: ["Sono e desempenho cognitivo", "Como a quantidade e a qualidade do sono afetam a memória, a atenção, a aprendizagem e o desempenho acadêmico de estudantes; privação de sono, consolidação da memória e higiene do sono."],
+  procrastinacao: ["Procrastinação e autorregulação", "Procrastinação acadêmica em estudantes, suas causas e intervenções; autorregulação, autocontrole, motivação e gestão do próprio estudo."],
+  pausas: ["Pomodoro, pausas e fadiga mental", "Pausas durante o estudo e o trabalho intelectual, técnica pomodoro, blocos de tempo, fadiga mental, atenção sustentada e recuperação entre sessões de estudo."],
+  repeticao_espacada: ["Repetição espaçada e recuperação", "Repetição espaçada, prática de recuperação (testing effect), prática distribuída e intercalada e seus efeitos na retenção de longo prazo e na aprendizagem de estudantes."],
+  planejamento: ["Planejamento de estudos e concursos", "Planejamento e organização dos estudos, gestão do tempo, estratégias de estudo e aprendizagem autorregulada, inclusive preparação para provas, vestibulares e concursos públicos."],
+  esgotamento: ["Produtividade sustentável e esgotamento", "Esgotamento (burnout) e estresse em estudantes, carga de estudo, bem-estar e saúde mental no contexto acadêmico, e formas de manter a produtividade sem adoecer."],
+  humor: ["Humor e emoções nos estudos", "Como o humor e as emoções dos estudantes influenciam a atenção, a motivação e o desempenho nos estudos, e estratégias de regulação emocional e bem-estar."],
+  trabalho_estudo: ["Trabalhar e estudar", "Estudantes que trabalham, dupla jornada, conciliação entre emprego, faculdade e vida pessoal, e efeitos no desempenho, no sono e na saúde mental."],
+};
+const ROTULOS = { util: "Útil", parcial: "Parcial", inutil: "Inútil" };
+const $ = (id) => document.getElementById(id);
+
+let itens = [];          // amostra, na ordem desta pessoa
+let meus = {};           // id do item -> rotulo
+let pos = 0;
+let uid = null;
+let db = null, user = null;
+let podeSalvar = false;
+let docExiste = false;
+let pendentes = {};      // rótulos ainda não gravados
+let gravando = false;
+
+function aviso(texto) { const a = $("aviso"); a.textContent = texto; a.hidden = !texto; }
+
+// embaralhamento determinístico por pessoa: cada uma vê outra ordem, sempre a mesma para ela
+function semente(texto) { let h = 2166136261; for (const c of texto) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function embaralhar(lista, s) {
+  const a = lista.slice(); let x = s || 1;
+  for (let i = a.length - 1; i > 0; i--) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const j = (x >>> 0) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function render() {
+  const total = itens.length;
+  const feitos = itens.filter((it) => meus[it.id]).length;
+  $("contador").textContent = total ? `${feitos} de ${total} rotulados por você` : "";
+  $("barra").style.width = total ? `${(100 * feitos) / total}%` : "0";
+  const it = itens[pos];
+  if (!it) return;
+  const [nomeTema, descTema] = TEMAS[it.tema] || [it.tema, ""];
+  $("tema").textContent = nomeTema;
+  $("posicao").textContent = `${pos + 1} / ${total}`;
+  $("titulo").textContent = it.titulo;
+  const meta = $("meta"); meta.textContent = "";
+  const partes = [it.ano, it.revista].filter(Boolean).join(" · ");
+  if (partes) meta.append(partes);
+  if (it.doi) {
+    if (partes) meta.append(" · ");
+    const a = document.createElement("a");
+    a.href = "https://doi.org/" + it.doi; a.target = "_blank"; a.rel = "noopener"; a.textContent = "doi:" + it.doi;
+    meta.append(a);
+  }
+  $("resumo").textContent = it.resumo;
+  const desc = $("tema-desc"); desc.textContent = ""; desc.hidden = !descTema;
+  const forte = document.createElement("strong"); forte.textContent = "O que conta como útil neste tema: ";
+  desc.append(forte, descTema);
+  for (const r of Object.keys(ROTULOS)) {
+    const b = $("b-" + r);
+    b.setAttribute("aria-pressed", String(meus[it.id] === r));
+    b.disabled = !podeSalvar;
+  }
+  $("anterior").disabled = pos === 0;
+  $("pular").disabled = !itens.some((x) => !meus[x.id]);
+}
+
+function proximoSemRotulo(apartir) {
+  for (let k = 1; k <= itens.length; k++) {
+    const i = (apartir + k) % itens.length;
+    if (!meus[itens[i].id]) return i;
+  }
+  return Math.min(apartir + 1, itens.length - 1);
+}
+
+async function gravar() {
+  if (gravando || !Object.keys(pendentes).length) return;
+  gravando = true;
+  const lote = pendentes; pendentes = {};
+  const ref = db.doc("rotulos/" + uid);
+  try {
+    if (docExiste) await ref.update({ itens: lote, atualizado: Date.now() });
+    else { await ref.set({ itens: { ...meus }, atualizado: Date.now() }); docExiste = true; }
+    $("salvo").textContent = "Salvo";
+  } catch (e) {
+    pendentes = { ...lote, ...pendentes };
+    if (e && e.code === "invalid_argument") {
+      podeSalvar = false;
+      aviso("Seus rótulos não podem ser salvos: peça a quem compartilhou a página acesso de Contributor ou acima.");
+      render();
+    } else {
+      $("salvo").textContent = "Não salvou; tentando de novo…";
+      setTimeout(() => { gravando = false; gravar(); }, 1500 + Math.random() * 1500);
+      return;
+    }
+  }
+  gravando = false;
+  if (Object.keys(pendentes).length) gravar();
+}
+
+function rotular(r) {
+  const it = itens[pos];
+  if (!it || !podeSalvar) return;
+  meus[it.id] = r;
+  pendentes[it.id] = r;
+  $("salvo").textContent = "Salvando…";
+  gravar();
+  pos = proximoSemRotulo(pos);
+  render();
+}
+
+function renderEquipe(snap) {
+  const contagens = snap.docs.map((d) => [d.id, Object.keys((d.data() || {}).itens || {}).length]).filter(([, n]) => n > 0);
+  $("equipe-vazia").hidden = contagens.length > 0;
+  const ids = contagens.map(([id]) => id);
+  const desenhar = (perfis) => {
+    const ul = $("equipe"); ul.textContent = "";
+    for (const [id, n] of contagens.sort((a, b) => b[1] - a[1])) {
+      const p = perfis[id] || {};
+      const li = document.createElement("li");
+      const img = document.createElement("img"); img.alt = ""; if (p.avatarUrl) img.src = p.avatarUrl;
+      const nome = document.createElement("span"); nome.className = "nome";
+      nome.textContent = (p.name || "Alguém") + (p.isMe ? " (você)" : "");
+      const c = document.createElement("span"); c.className = "n"; c.textContent = `${n}/${itens.length || 300}`;
+      li.append(img, nome, c); ul.append(li);
+    }
+  };
+  if (user && ids.length) user.profiles(ids).then(desenhar); else desenhar({});
+}
+
+document.querySelectorAll(".decisao button").forEach((b) => b.addEventListener("click", () => rotular(b.dataset.r)));
+$("anterior").addEventListener("click", () => { pos = Math.max(0, pos - 1); render(); });
+$("pular").addEventListener("click", () => { pos = proximoSemRotulo(pos); render(); });
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "1") rotular("util");
+  else if (e.key === "2") rotular("parcial");
+  else if (e.key === "3") rotular("inutil");
+  else if (e.key === "ArrowLeft") { pos = Math.max(0, pos - 1); render(); }
+  else if (e.key === "ArrowRight") { pos = Math.min(itens.length - 1, pos + 1); render(); }
+});
+
+async function iniciar() {
+  let amostra;
+  try { amostra = await (await fetch("amostra_cega.json")).json(); }
+  catch { $("titulo").textContent = "A amostra não carregou."; $("resumo").textContent = "Recarregue a página em alguns instantes."; return; }
+
+  [db, user] = await Promise.all([window.claude?.use?.("db") ?? null, window.claude?.use?.("user") ?? null]);
+  uid = user ? await user.id() : null;
+  itens = embaralhar(amostra, semente(uid || "anonimo"));
+  render();
+
+  if (!db || !uid) {
+    aviso("Entre com sua conta do claude.ai para rotular: sem identificação, os rótulos não podem ser salvos.");
+    return;
+  }
+  podeSalvar = (await user.can("data.write")) !== false;
+  if (!podeSalvar) aviso("Você está como leitor nesta página. Para rotular, peça acesso de Contributor a quem compartilhou.");
+
+  const limite = setTimeout(() => aviso("Os rótulos salvos ainda não carregaram. Confira a conexão; o que você rotular agora será salvo quando ela voltar."), 10000);
+  let primeira = true;
+  db.doc("rotulos/" + uid).onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) { clearTimeout(limite); aviso(podeSalvar ? "" : $("aviso").textContent); }
+    docExiste = snap.exists;
+    const salvos = (snap.exists && snap.data().itens) || {};
+    meus = { ...salvos, ...pendentes };
+    if (primeira) { primeira = false; pos = itens.findIndex((it) => !meus[it.id]); if (pos < 0) pos = 0; }
+    render();
+  }, () => { clearTimeout(limite); aviso("Não foi possível ler seus rótulos agora. Recarregue a página."); });
+
+  db.collection("rotulos").onSnapshot(renderEquipe, () => {});
+}
+iniciar();
+</script>

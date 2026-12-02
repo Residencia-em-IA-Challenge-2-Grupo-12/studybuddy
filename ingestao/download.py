@@ -8,6 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -25,8 +26,14 @@ class Resumo:
         return {"contagens": dict(self.contagens), "rejeicoes": dict(self.rejeicoes)}
 
 
+# Servidores que bloqueiam download automático (desafio do Cloudflare). Não contornamos: buscamos a
+# cópia aberta do mesmo artigo na revista pelo DOI (Unpaywall). Sem isso, o candidato espera na fila.
+HOSTS_BLOQUEADOS = ("europepmc.org", "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov")
+
+
 class FilaDownload(Protocol):
-    def proximos(self, corte: float, limite: int | None) -> list[tuple[int, Candidato]]: ...
+    def proximos(self, corte: float, limite: int | None,
+                 excluir_hosts: tuple[str, ...] = ()) -> list[tuple[int, Candidato]]: ...
     def marcar(self, candidato_id: int, status: str, motivo: str | None = None) -> None: ...
 
 
@@ -41,12 +48,17 @@ def _trabalho(
     max_bytes: int,
     espacador: Espacador,
     pdf_da_pagina: Callable[[str], str | None] | None,
+    copia_pelo_doi: Callable[[str], str | None] | None = None,
 ) -> PdfBaixado:
     url = candidato.source_url
     if candidato.pdf_pendente:
         url = pdf_da_pagina(url) if pdf_da_pagina else None
         if not url:
             raise PdfInvalido("sem_pdf_na_pagina")
+    if (urlsplit(url).hostname or "") in HOSTS_BLOQUEADOS:
+        url = copia_pelo_doi(candidato.doi) if copia_pelo_doi and candidato.doi else None
+        if not url:
+            raise PdfInvalido("sem_copia_fora_do_servidor_bloqueado")
     return baixar(cliente, url, max_bytes, espacador=espacador)
 
 
@@ -60,16 +72,18 @@ def baixar_fila(
     max_bytes: int,
     espacador: Espacador,
     pdf_da_pagina: Callable[[str], str | None] | None = None,
+    copia_pelo_doi: Callable[[str], str | None] | None = None,
     limite: int | None = None,
     threads: int = 8,
     log=print,
 ) -> Resumo:
     resumo = Resumo()
-    pendentes = fila.proximos(corte, limite)
+    # sem como achar outra cópia, os candidatos de servidores bloqueados esperam na fila
+    pendentes = fila.proximos(corte, limite, excluir_hosts=() if copia_pelo_doi else HOSTS_BLOQUEADOS)
     log(f"  {len(pendentes)} candidatos na fila")
     with ThreadPoolExecutor(max_workers=threads) as executor:
         tarefas = {
-            executor.submit(_trabalho, c, cliente, max_bytes, espacador, pdf_da_pagina): (i, c)
+            executor.submit(_trabalho, c, cliente, max_bytes, espacador, pdf_da_pagina, copia_pelo_doi): (i, c)
             for i, c in pendentes
         }
         for feita, futuro in enumerate(as_completed(tarefas), start=1):
