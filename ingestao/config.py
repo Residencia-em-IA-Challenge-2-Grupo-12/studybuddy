@@ -86,7 +86,7 @@ def carregar() -> Config:
         databricks_host=_env("DATABRICKS_HOST", ""),
         databricks_token=_env("DATABRICKS_TOKEN", ""),
         databricks_warehouse_id=_env("DATABRICKS_WAREHOUSE_ID", ""),
-        databricks_catalogo=_env("DATABRICKS_CATALOG", "workspace"),
+        databricks_catalogo=_env("DATABRICKS_CATALOG", "studybuddy"),
         fontes_desativadas=frozenset(
             f.strip() for f in _env("INGESTAO_FONTES_DESATIVADAS", "").split(",") if f.strip()
         ),
