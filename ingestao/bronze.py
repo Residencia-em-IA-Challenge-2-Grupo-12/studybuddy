@@ -1,43 +1,46 @@
-"""Camada bronze: baixa o PDF, valida e grava como veio, com hash SHA-256.
+"""Camada bronze: valida e baixa o PDF como veio da fonte, com hash SHA-256.
 
-A bronze é imutável. Reencontrar a mesma (source_url, hash) só atualiza last_seen_at.
+A bronze é imutável. A fila de download (bronze.candidatos) e a gravação ficam em download.py e db.py.
 """
 
 import hashlib
 import json
 import time
-from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Iterator, Protocol
+from typing import Iterator
 
 import httpx
 
 from ingestao.ritmo import Espacador, espera_nova_tentativa
 
-FONTES = {"openalex", "arxiv", "europepmc", "unpaywall", "curada"}
+FONTES = {"openalex", "arxiv", "europepmc", "unpaywall", "doaj", "semanticscholar", "curada"}
 ORIGENS = {"curada", "automatica"}
 STATUS_REPETIR = {429, 500, 502, 503, 504}
 
 
 class PdfInvalido(Exception):
-    """O conteúdo baixado não pode entrar na bronze. `motivo` vai para o relatório."""
+    """O conteúdo baixado não pode entrar na bronze. `motivo` vai para o relatório.
 
-    def __init__(self, motivo: str, detalhe: str = ""):
+    `transitorio`: falha que pode passar (servidor fora do ar, 5xx); o candidato volta para a fila.
+    """
+
+    def __init__(self, motivo: str, detalhe: str = "", transitorio: bool = False):
         super().__init__(f"{motivo}: {detalhe}" if detalhe else motivo)
         self.motivo = motivo
+        self.transitorio = transitorio
 
 
 @dataclass(frozen=True)
 class Candidato:
-    """Um PDF a baixar. Vem da lista gerada pela busca nas fontes (JSONL)."""
+    """Um PDF a baixar, como a busca encontrou."""
 
     fonte: str
     source_url: str
     doi: str | None = None
     licenca: str | None = None
     origem: str = "automatica"
-    metadados: dict | None = None  # título, autores, ano, tema... como vieram da fonte
+    metadados: dict | None = None  # título, autores, ano, resumo, tema... como vieram da fonte
 
     def __post_init__(self):
         if self.fonte not in FONTES:
@@ -47,30 +50,24 @@ class Candidato:
         if not self.source_url.startswith(("http://", "https://")):
             raise ValueError(f"source_url não é http(s): {self.source_url!r}")
 
+    @property
+    def tema(self) -> str | None:
+        return (self.metadados or {}).get("tema")
+
+    @property
+    def pdf_pendente(self) -> bool:
+        return bool((self.metadados or {}).get("pdf_pendente"))
+
 
 @dataclass(frozen=True)
 class PdfBaixado:
     conteudo: bytes
     content_type: str | None
+    url: str  # de onde veio de fato (pode diferir da página do candidato)
 
     @property
     def sha256(self) -> str:
         return sha256(self.conteudo)
-
-
-@dataclass
-class Resumo:
-    contagens: Counter = field(default_factory=Counter)
-    rejeicoes: Counter = field(default_factory=Counter)
-
-    def como_dict(self) -> dict:
-        return {"contagens": dict(self.contagens), "rejeicoes": dict(self.rejeicoes)}
-
-
-class Repositorio(Protocol):
-    def url_conhecida(self, source_url: str) -> bool: ...
-    def tocar_url(self, source_url: str) -> None: ...
-    def gravar(self, candidato: Candidato, pdf: PdfBaixado, run_id: str) -> bool: ...
 
 
 def sha256(conteudo: bytes) -> str:
@@ -78,7 +75,7 @@ def sha256(conteudo: bytes) -> str:
 
 
 def ler_candidatos(caminho: Path) -> Iterator[Candidato]:
-    """Lê um JSONL de candidatos. Linhas vazias e comentários (#) são ignorados."""
+    """Lê um JSONL de candidatos (lista curada à mão). Linhas vazias e comentários (#) são ignorados."""
     with caminho.open(encoding="utf-8") as arquivo:
         for numero, linha in enumerate(arquivo, start=1):
             linha = linha.strip()
@@ -123,7 +120,11 @@ def baixar(
                     time.sleep(espera_nova_tentativa(retry_after, tentativa, espera_base))
                     continue
                 if resposta.status_code != 200:
-                    raise PdfInvalido("http_erro", f"status {resposta.status_code}")
+                    raise PdfInvalido(
+                        "http_erro",
+                        f"status {resposta.status_code}",
+                        transitorio=resposta.status_code in STATUS_REPETIR,
+                    )
                 declarado = resposta.headers.get("content-length")
                 if declarado and declarado.isdigit() and int(declarado) > max_bytes:
                     raise PdfInvalido("arquivo_invalido", f"maior que {max_bytes} bytes")
@@ -139,58 +140,7 @@ def baixar(
             if tentativa < tentativas:
                 time.sleep(espera_base * 2 ** (tentativa - 1))
                 continue
-            raise PdfInvalido("http_erro", type(erro).__name__) from erro
+            raise PdfInvalido("http_erro", type(erro).__name__, transitorio=True) from erro
         validar_pdf(conteudo, content_type, max_bytes)
-        return PdfBaixado(conteudo, content_type)
-    raise PdfInvalido("http_erro", f"falhou após {tentativas} tentativas")
-
-
-def ingerir(
-    candidatos: Iterable[Candidato],
-    repo: Repositorio,
-    cliente: httpx.Client,
-    run_id: str,
-    max_bytes: int,
-    limite: int | None = None,
-    espacador: Espacador | None = None,
-    revisitar: bool = False,
-    log=print,
-) -> Resumo:
-    """Leva os candidatos para a bronze.
-
-    Sem `revisitar`, uma URL já gravada não é baixada de novo: só tem last_seen_at atualizado.
-    `limite` considera só os N primeiros candidatos da lista, para que repetir a execução
-    trabalhe sobre os mesmos documentos.
-    """
-    resumo = Resumo()
-    vistos: set[str] = set()
-    for candidato in candidatos:
-        if candidato.source_url in vistos:
-            resumo.contagens["repetido_na_lista"] += 1
-            continue
-        if limite is not None and len(vistos) >= limite:
-            break
-        vistos.add(candidato.source_url)
-
-        if candidato.origem == "automatica" and not candidato.licenca:
-            resumo.rejeicoes["sem_licenca"] += 1
-            log(f"  rejeitado sem_licenca: {candidato.source_url}")
-            continue
-        if not revisitar and repo.url_conhecida(candidato.source_url):
-            repo.tocar_url(candidato.source_url)
-            resumo.contagens["ja_na_bronze"] += 1
-            continue
-
-        try:
-            pdf = baixar(cliente, candidato.source_url, max_bytes, espacador=espacador)
-        except PdfInvalido as erro:
-            resumo.rejeicoes[erro.motivo] += 1
-            log(f"  rejeitado {erro}: {candidato.source_url}")
-            continue
-
-        if repo.gravar(candidato, pdf, run_id):
-            resumo.contagens["gravados"] += 1
-            log(f"  gravado {pdf.sha256[:12]} ({len(pdf.conteudo)} bytes): {candidato.source_url}")
-        else:
-            resumo.contagens["ja_na_bronze"] += 1
-    return resumo
+        return PdfBaixado(conteudo, content_type, url)
+    raise PdfInvalido("http_erro", f"falhou após {tentativas} tentativas", transitorio=True)
