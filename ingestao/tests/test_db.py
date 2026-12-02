@@ -121,3 +121,14 @@ def test_sincronizar_envia_so_o_que_falta(conexao, tmp_path, pdf_minimo):
     assert databricks.sincronizar(conexao, armazem, dbx(falso), lote=2, log=lambda *_: None) == {"enviados": 0}
     assert conexao.execute(
         "SELECT count(*) FROM bronze.documentos_brutos WHERE sincronizado_em IS NULL").fetchone()[0] == 0
+
+
+def test_fila_alterna_entre_temas_e_exclui_hosts(conexao):
+    fila = db.RepositorioCandidatos(conexao)
+    fila.inserir([cand(f"https://a/sono{i}") for i in range(3)], "sono")
+    fila.inserir([cand(f"https://a/humor{i}") for i in range(2)], "humor")
+    fila.inserir([cand("https://europepmc.org/articles/PMC1")], "humor")
+    for tema, nota in [("sono", 0.9), ("humor", 0.7)]:
+        fila.salvar_notas([(i, nota) for i, _ in fila.sem_nota(tema)])
+    urls = [c.source_url for _, c in fila.proximos(0.5, 4, excluir_hosts=("europepmc.org",))]
+    assert urls == ["https://a/sono0", "https://a/humor0", "https://a/sono1", "https://a/humor1"]

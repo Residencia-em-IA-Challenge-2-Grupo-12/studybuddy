@@ -42,6 +42,7 @@ class Esteira:
         self.leitor = LeitorPaginas(self.http)
 
         completar = partial(unpaywall.pdf_aberto, self.http, email=cfg.contato_email) if cfg.contato_email else None
+        self.copia_pelo_doi = (lambda doi: (completar(doi) or (None,))[0]) if completar else None
         self.paginadores = {
             "openalex": partial(openalex.pagina, self.http, mailto=cfg.contato_email,
                                 api_key=cfg.openalex_api_key, completar=completar),
@@ -50,10 +51,13 @@ class Esteira:
         }
         if cfg.s2_api_key:
             self.paginadores["semanticscholar"] = partial(semanticscholar.pagina, self.http, api_key=cfg.s2_api_key)
+        for fonte in cfg.fontes_desativadas:
+            if self.paginadores.pop(fonte, None):
+                print(f"aviso: {fonte} desativada por INGESTAO_FONTES_DESATIVADAS")
         for aviso, falta in [
             ("INGESTAO_CONTATO_EMAIL vazio: Unpaywall não será consultado", not cfg.contato_email),
             ("INGESTAO_OPENALEX_API_KEY vazio: OpenAlex devolve só a primeira página de cada termo",
-             not cfg.openalex_api_key),
+             not cfg.openalex_api_key and "openalex" not in cfg.fontes_desativadas),
             ("INGESTAO_S2_API_KEY vazio: Semantic Scholar não será consultado", not cfg.s2_api_key),
         ]:
             if falta:
@@ -81,7 +85,8 @@ class Esteira:
             resumo = download.baixar_fila(
                 self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,
                 corte=self.corte, max_bytes=self.cfg.max_bytes, espacador=self.espacador,
-                pdf_da_pagina=self.leitor.pdf_da_pagina, limite=limite, threads=self.cfg.threads,
+                pdf_da_pagina=self.leitor.pdf_da_pagina, copia_pelo_doi=self.copia_pelo_doi,
+                limite=limite, threads=self.cfg.threads,
             )
             execucao.resumo = resumo.como_dict()
         print("  download:", json.dumps(execucao.resumo, ensure_ascii=False))

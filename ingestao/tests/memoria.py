@@ -35,9 +35,10 @@ class FilaMemoria:
         do_tema = [l for l in self.linhas.values() if l["tema"] == tema]
         return len(do_tema), sum(1 for l in do_tema if l["nota"] is not None and l["nota"] >= corte)
 
-    def proximos(self, corte, limite):
+    def proximos(self, corte, limite, excluir_hosts=()):
         fila = [(i, l) for i, l in self.linhas.items()
-                if l["status"] == "pendente" and l["nota"] is not None and l["nota"] >= corte]
+                if l["status"] == "pendente" and l["nota"] is not None and l["nota"] >= corte
+                and l["c"].source_url.split("/")[2] not in excluir_hosts]
         fila.sort(key=lambda par: -par[1]["nota"])
         return [(i, l["c"]) for i, l in fila][:limite]
 

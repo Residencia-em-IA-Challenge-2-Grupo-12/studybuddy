@@ -113,3 +113,41 @@ temas:
       - burnout estudantes
       - estresse acadêmico
       - saúde mental universitários
+
+  - id: humor
+    nome: humor, emoções e bem-estar nos estudos
+    descricao: >-
+      Como o humor e as emoções dos estudantes (ansiedade, tédio, frustração, emoções positivas)
+      influenciam a atenção, a motivação e o desempenho nos estudos, e estratégias de regulação
+      emocional e bem-estar durante a rotina de estudo.
+    meta: 1500
+    fontes: [europepmc, semanticscholar, doaj, openalex]
+    termos:
+      - academic emotions
+      - mood learning students
+      - emotion regulation students
+      - achievement emotions
+      - positive emotions learning
+      - boredom academic
+      - emoções acadêmicas
+      - bem-estar estudantes
+      - regulação emocional estudantes
+
+  - id: trabalho_estudo
+    nome: trabalhar e estudar ao mesmo tempo
+    descricao: >-
+      Estudantes que trabalham, dupla jornada de trabalho e estudo, conciliação entre emprego,
+      faculdade e vida pessoal, efeitos no desempenho acadêmico, no sono e na saúde mental, e
+      estratégias de gestão do tempo para quem estuda e trabalha.
+    meta: 1500
+    fontes: [doaj, semanticscholar, europepmc, openalex]
+    termos:
+      - working students
+      - student employment academic performance
+      - work-study balance
+      - part-time work university students
+      - work-family-school conflict
+      - estudante trabalhador
+      - trabalho e estudo
+      - dupla jornada estudantes
+      - conciliação trabalho estudo

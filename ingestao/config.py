@@ -45,6 +45,7 @@ class Config:
     databricks_token: str
     databricks_warehouse_id: str
     databricks_catalogo: str
+    fontes_desativadas: frozenset[str]
 
     @property
     def databricks_ativo(self) -> bool:
@@ -86,4 +87,7 @@ def carregar() -> Config:
         databricks_token=_env("DATABRICKS_TOKEN", ""),
         databricks_warehouse_id=_env("DATABRICKS_WAREHOUSE_ID", ""),
         databricks_catalogo=_env("DATABRICKS_CATALOG", "workspace"),
+        fontes_desativadas=frozenset(
+            f.strip() for f in _env("INGESTAO_FONTES_DESATIVADAS", "").split(",") if f.strip()
+        ),
     )

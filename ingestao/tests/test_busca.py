@@ -32,7 +32,7 @@ def nota_do_metadado(tema, candidatos):
 
 def test_consultas_do_repositorio_sao_validas():
     temas = busca.carregar_consultas(CONSULTAS)
-    assert len(temas) == 6
+    assert len(temas) == 8
     assert sum(t.meta for t in temas) >= 10_000
     assert all(t.descricao for t in temas)
 

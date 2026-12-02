@@ -78,3 +78,24 @@ def test_limite(tmp_path, pdf_minimo):
     rotas = {f"https://a/{i}.pdf": httpx.Response(200, content=pdf_minimo + bytes([i])) for i in range(5)}
     resumo, _ = rodar(fila, rotas, tmp_path, limite=2, threads=2)
     assert resumo.contagens == {"gravados": 2}
+
+
+def test_servidor_bloqueado_espera_na_fila_sem_unpaywall(tmp_path):
+    fila = fila_com((cand("https://europepmc.org/articles/PMC1?pdf=render"), 0.9))
+    resumo, _ = rodar(fila, {}, tmp_path)
+    assert resumo.contagens == {} and resumo.rejeicoes == {}
+    assert fila.linhas[1]["status"] == "pendente"
+
+
+def test_servidor_bloqueado_usa_a_copia_da_revista_pelo_doi(tmp_path, pdf_minimo):
+    bloqueado = Candidato(fonte="europepmc", source_url="https://europepmc.org/articles/PMC1?pdf=render",
+                          doi="10.1/a", licenca="cc-by", metadados={"tema": "sono"})
+    sem_doi = Candidato(fonte="europepmc", source_url="https://europepmc.org/articles/PMC2?pdf=render",
+                        licenca="cc-by", metadados={"tema": "sono"})
+    fila = fila_com((bloqueado, 0.9), (sem_doi, 0.8))
+    resumo, bronze = rodar(fila, {"https://revista/a.pdf": httpx.Response(200, content=pdf_minimo)}, tmp_path,
+                           copia_pelo_doi={"10.1/a": "https://revista/a.pdf"}.get)
+    assert resumo.contagens == {"gravados": 1}
+    assert resumo.rejeicoes == {"sem_copia_fora_do_servidor_bloqueado": 1}
+    (linha,) = bronze.linhas.values()
+    assert linha["candidato"].source_url == "https://revista/a.pdf"
