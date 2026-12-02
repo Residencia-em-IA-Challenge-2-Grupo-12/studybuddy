@@ -57,5 +57,28 @@ services:
       timeout: 3s
       retries: 30
 
+  # Rotina de ingestão: busca e baixa artigos aos poucos, com pausas, e retoma sozinha se cair.
+  # Sobe com `docker compose up -d ingestao` (o banco vem junto). Ollama com bge-m3 aberto no Mac.
+  # Acompanhar: `docker compose logs -f ingestao` e `docker compose exec ingestao python -m ingestao relatorio`.
+  ingestao:
+    build:
+      context: .
+      dockerfile: ingestao/Dockerfile
+    container_name: studybuddy-ingestao
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      INGESTAO_DATABASE_URL: postgresql://studybuddy:studybuddy@db:5432/studybuddy
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./dados:/app/dados
+
 volumes:
   ingestao-db:
