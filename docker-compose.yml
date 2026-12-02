@@ -39,3 +39,23 @@ services:
     environment:
       <<: *env
       PIPELINE: agentes
+
+  # Postgres + pgvector da esteira de ingestão (arquitetura medalhão). Sobe sozinho com `make db`.
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: studybuddy-db
+    ports: ["5433:5432"]
+    environment:
+      POSTGRES_USER: studybuddy
+      POSTGRES_PASSWORD: studybuddy
+      POSTGRES_DB: studybuddy
+    volumes:
+      - ingestao-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studybuddy -d studybuddy"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  ingestao-db:
