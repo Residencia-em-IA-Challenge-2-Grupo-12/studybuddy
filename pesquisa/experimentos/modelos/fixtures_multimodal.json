@@ -1,0 +1,240 @@
+{
+  "versao": "6.1",
+  "descricao": "Fixtures visuais e PDFs (escaneados e híbridos) para avaliação de extração multimodal.",
+  "total_casos": 8,
+  "total_itens": 24,
+  "casos": [
+    {
+      "id": "tabela_calendario_provas",
+      "categoria": "tabela",
+      "descricao": "Tabela estruturada de calendário oficial de provas e entregas",
+      "imagem": "tabela_calendario_provas.png",
+      "pdf": null,
+      "tem_texto_pdf": false,
+      "texto_documento": "CALENDÁRIO OFICIAL DE AVALIAÇÕES — 2026/2\nCurso de Engenharia e Computação | Unidade Centro\nDisciplina | Tipo | Data / Prazo | Horário\nCálculo II | Prova P2 | 03/12/2026 | 19:00-21:00\nFísica I | Prova P2 | 07/12/2026 | 19:00-21:00\nAlgoritmos e Estruturas de Dados | Seminário Final | 10/12/2026 | 20:30-22:00\nBanco de Dados | Trabalho Prático | 14/12/2026 | 23:59\nObservação: Chegar com 15 minutos de antecedência. Entregas digitais encerram no horário indicado.",
+      "itens": [
+        {
+          "disciplina": "Cálculo II",
+          "tipo": "prova",
+          "prazo": "2026-12-03",
+          "horario": "19:00-21:00"
+        },
+        {
+          "disciplina": "Física I",
+          "tipo": "prova",
+          "prazo": "2026-12-07",
+          "horario": "19:00-21:00"
+        },
+        {
+          "disciplina": "Algoritmos e Estruturas de Dados",
+          "tipo": "seminario",
+          "prazo": "2026-12-10",
+          "horario": "20:30-22:00"
+        },
+        {
+          "disciplina": "Banco de Dados",
+          "tipo": "trabalho",
+          "prazo": "2026-12-14",
+          "horario": "23:59"
+        }
+      ]
+    },
+    {
+      "id": "foto_torta_quadro",
+      "categoria": "foto_torta",
+      "descricao": "Foto inclinada (6,2 graus) com ruído e desfoque leve de avisos em quadro branco",
+      "imagem": "foto_torta_quadro.png",
+      "pdf": null,
+      "tem_texto_pdf": false,
+      "texto_documento": "AVISOS NO QUADRO — TURMA NOTURNA (2026)\n1) Engenharia de Software — Entrega da Sprint 3\nPrazo: 04/12/2026 até 18:00 (repositório Git)\n2) Redes de Computadores — Prova Final\nData: 09/12/2026 | Horário: 14:00-16:00 (Sala B12)\n3) Inteligência Artificial — Trabalho de Classificação\nEnvio até 16/12/2026 às 23:59 pelo AVA",
+      "itens": [
+        {
+          "disciplina": "Engenharia de Software",
+          "tipo": "entrega",
+          "prazo": "2026-12-04",
+          "horario": "18:00"
+        },
+        {
+          "disciplina": "Redes de Computadores",
+          "tipo": "prova",
+          "prazo": "2026-12-09",
+          "horario": "14:00-16:00"
+        },
+        {
+          "disciplina": "Inteligência Artificial",
+          "tipo": "trabalho",
+          "prazo": "2026-12-16",
+          "horario": "23:59"
+        }
+      ]
+    },
+    {
+      "id": "texto_pequeno_edital",
+      "categoria": "texto_pequeno",
+      "descricao": "Documento denso em fonte pequena (13px) no formato de edital acadêmico",
+      "imagem": "texto_pequeno_edital.png",
+      "pdf": null,
+      "tem_texto_pdf": false,
+      "texto_documento": "EDITAL Nº 14/2026 — CRONOGRAMA COMPLEMENTAR DE AVALIAÇÕES, MONITORIAS E ENTREGAS\nArt. 1º O presente edital estabelece as datas oficiais de encerramento do período letivo de 2026 para as turmas de graduação.\nArt. 2º As atividades listadas abaixo possuem comparecimento ou submissão obrigatória nos horários especificados em horário de Brasília:\n2.1. Probabilidade e Estatística — Prova Substitutiva presencial em 05/12/2026, das 09:00 às 11:30, no Auditório Central.\n2.2. Álgebra Linear — Sessão de Monitoria intensiva de revisão em 08/12/2026, das 17:30 às 19:00, na Sala 204.\n2.3. Arquitetura de Computadores — Entrega do relatório final de laboratório em 11/12/2026 até 21:00 via sistema acadêmico.\nArt. 3º Não serão aceitos envios após o horário limite. Dúvidas administrativas devem ser encaminhadas à secretaria acadêmica.\nParágrafo único. O estudante deve portar documento oficial com foto nas avaliações presenciais e manter comprovante de protocolo.",
+      "itens": [
+        {
+          "disciplina": "Probabilidade e Estatística",
+          "tipo": "prova",
+          "prazo": "2026-12-05",
+          "horario": "09:00-11:30"
+        },
+        {
+          "disciplina": "Álgebra Linear",
+          "tipo": "monitoria",
+          "prazo": "2026-12-08",
+          "horario": "17:30-19:00"
+        },
+        {
+          "disciplina": "Arquitetura de Computadores",
+          "tipo": "entrega",
+          "prazo": "2026-12-11",
+          "horario": "21:00"
+        }
+      ]
+    },
+    {
+      "id": "pdf_escaneado_ementa",
+      "categoria": "pdf_escaneado",
+      "descricao": "PDF escaneado sem camada de texto selecionável com leve inclinação de scanner",
+      "imagem": "pdf_escaneado_ementa.png",
+      "pdf": "pdf_escaneado_ementa.pdf",
+      "tem_texto_pdf": false,
+      "texto_documento": "DEPARTAMENTO DE CIÊNCIAS EXATAS — SEMESTRE 2026/2\nEMENTA E CRONOGRAMA IMPRESSO (CÓPIA DIGITALIZADA)\nDisciplina: Cálculo Numérico\n- Prova P3 (Métodos Iterativos e Integração): 02/12/2026, horário 08:00-10:00.\n- Trabalho Computacional (Python/SciPy): entrega até 12/12/2026 às 23:59.\nDisciplina: Física Experimental\n- Aula Prática de Óptica em Laboratório: 04/12/2026, das 10:00 às 12:00.",
+      "itens": [
+        {
+          "disciplina": "Cálculo Numérico",
+          "tipo": "prova",
+          "prazo": "2026-12-02",
+          "horario": "08:00-10:00"
+        },
+        {
+          "disciplina": "Cálculo Numérico",
+          "tipo": "trabalho",
+          "prazo": "2026-12-12",
+          "horario": "23:59"
+        },
+        {
+          "disciplina": "Física Experimental",
+          "tipo": "aula",
+          "prazo": "2026-12-04",
+          "horario": "10:00-12:00"
+        }
+      ]
+    },
+    {
+      "id": "grade_horaria_semanal",
+      "categoria": "grade_horaria",
+      "descricao": "Matriz de grade horária semanal com datas nos cabeçalhos de coluna",
+      "imagem": "grade_horaria_semanal.png",
+      "pdf": null,
+      "tem_texto_pdf": false,
+      "texto_documento": "GRADE HORÁRIA — SEMANA DE 30/11/2026 A 05/12/2026\nSeg (30/11/2026) | 19:00-20:40 | Sistemas Operacionais (Aula expositiva)\nQua (02/12/2026) | 20:50-22:30 | Compiladores (Aula prática)\nSex (04/12/2026) | 19:00-21:00 | Sistemas Operacionais (Prova P2: 19:00-21:00)\nNota: Na sexta-feira (04/12/2026), a Prova P2 de Sistemas Operacionais estende-se das 19:00 às 21:00.",
+      "itens": [
+        {
+          "disciplina": "Sistemas Operacionais",
+          "tipo": "aula",
+          "prazo": "2026-11-30",
+          "horario": "19:00-20:40"
+        },
+        {
+          "disciplina": "Compiladores",
+          "tipo": "aula",
+          "prazo": "2026-12-02",
+          "horario": "20:50-22:30"
+        },
+        {
+          "disciplina": "Sistemas Operacionais",
+          "tipo": "prova",
+          "prazo": "2026-12-04",
+          "horario": "19:00-21:00"
+        }
+      ]
+    },
+    {
+      "id": "aviso_coordenacao_print",
+      "categoria": "comunicado_print",
+      "descricao": "Captura de tela de comunicado textual com remarcação de data de prova",
+      "imagem": "aviso_coordenacao_print.png",
+      "pdf": null,
+      "tem_texto_pdf": false,
+      "texto_documento": "Comunicado Oficial — Coordenação Acadêmica (Dezembro/2026)\nATENÇÃO — REMARCAÇÃO DE PROVA:\nA prova de Direito Constitucional foi remarcada de 06/12/2026 para 13/12/2026, das 10:00 às 12:00, na Sala 301.\nDesconsidere a data anterior publicada no portal.\nCONFIRMAÇÃO DE SEMINÁRIO:\nO seminário de Metodologia Científica mantém-se confirmado para o dia 15/12/2026 às 19:30 no Auditório B.",
+      "itens": [
+        {
+          "disciplina": "Direito Constitucional",
+          "tipo": "prova",
+          "prazo": "2026-12-13",
+          "horario": "10:00-12:00"
+        },
+        {
+          "disciplina": "Metodologia Científica",
+          "tipo": "seminario",
+          "prazo": "2026-12-15",
+          "horario": "19:30"
+        }
+      ]
+    },
+    {
+      "id": "pdf_hibrido_cronograma",
+      "categoria": "pdf_hibrido",
+      "descricao": "PDF híbrido (texto selecionável + imagem da página) com tabela compacta",
+      "imagem": "pdf_hibrido_cronograma.png",
+      "pdf": "pdf_hibrido_cronograma.pdf",
+      "tem_texto_pdf": true,
+      "texto_documento": "CRONOGRAMA INTEGRADO DE ENTREGAS E AVALIACOES - 2026/2\nFaculdade de Tecnologia | Documento PDF digital com tabela compacta\nDisciplina | Atividade | Data Limite | Horario\nProgramação Web | Entrega Projeto API | 06/12/2026 | 23:59\nBanco de Dados II | Prova Prática SQL | 11/12/2026 | 19:00-21:00\nSegurança da Informação | Seminário OWASP | 17/12/2026 | 20:00-21:30\nInstrução: Utilize o texto digital e a tabela acima para conferir os prazos oficiais da turma.",
+      "itens": [
+        {
+          "disciplina": "Programação Web",
+          "tipo": "entrega",
+          "prazo": "2026-12-06",
+          "horario": "23:59"
+        },
+        {
+          "disciplina": "Banco de Dados II",
+          "tipo": "prova",
+          "prazo": "2026-12-11",
+          "horario": "19:00-21:00"
+        },
+        {
+          "disciplina": "Segurança da Informação",
+          "tipo": "seminario",
+          "prazo": "2026-12-17",
+          "horario": "20:00-21:30"
+        }
+      ]
+    },
+    {
+      "id": "pdf_hibrido_protocolo_tcc",
+      "categoria": "pdf_hibrido",
+      "descricao": "PDF híbrido (texto selecionável + imagem da página) simulando protocolo de TCC e leitura",
+      "imagem": "pdf_hibrido_protocolo_tcc.png",
+      "pdf": "pdf_hibrido_protocolo_tcc.pdf",
+      "tem_texto_pdf": true,
+      "texto_documento": "PROTOCOLO OFICIAL DE BANCA E LEITURAS - SEMESTRE 2026/2\nCalendário de Cumprimento Obrigatório:\n1. Trabalho de Conclusão de Curso — Entrega da versão final em PDF na secretaria até 09/12/2026 às 17:00.\n2. Trabalho de Conclusão de Curso — Seminário de defesa perante banca avaliadora em 18/12/2026, das 14:00 às 15:30.\n3. Ética Profissional — Sessão de leitura dirigida e debate do código profissional em 03/12/2026, das 18:30 às 19:30.\nProtocolo nº 2026-TCC-089 | Coordenação de Graduação.",
+      "itens": [
+        {
+          "disciplina": "Trabalho de Conclusão de Curso",
+          "tipo": "entrega",
+          "prazo": "2026-12-09",
+          "horario": "17:00"
+        },
+        {
+          "disciplina": "Trabalho de Conclusão de Curso",
+          "tipo": "seminario",
+          "prazo": "2026-12-18",
+          "horario": "14:00-15:30"
+        },
+        {
+          "disciplina": "Ética Profissional",
+          "tipo": "leitura",
+          "prazo": "2026-12-03",
+          "horario": "18:30-19:30"
+        }
+      ]
+    }
+  ]
+}

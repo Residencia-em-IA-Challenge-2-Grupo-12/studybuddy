@@ -1,0 +1,35 @@
+{
+  "documento": {
+    "id": "doc-audio-completo-bem",
+    "estudante_id": "est-checkin-01",
+    "tipo": "audio",
+    "nome_arquivo": "completo_bem.wav",
+    "paginas": null,
+    "hash": "da0080c8f988399749c4cdfb3594124c171fcd42b9b70062c589cf961d045f78"
+  },
+  "transcricao": "Dormi 8 horas, estou com energia alta nota 4 e super tranquilo, estresse 1.",
+  "energia": 4,
+  "horas_sono": 8.0,
+  "estresse": 1,
+  "observacoes": null,
+  "campos_faltantes": [],
+  "evidencias": {
+    "horas_sono": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "Dormi 8 horas"
+    },
+    "energia": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "energia alta nota 4"
+    },
+    "estresse": {
+      "pagina": null,
+      "regiao": "trecho falado",
+      "trecho": "super tranquilo, estresse 1"
+    }
+  },
+  "requer_confirmacao": true,
+  "avisos": []
+}

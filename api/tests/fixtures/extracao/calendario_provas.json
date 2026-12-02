@@ -1,0 +1,129 @@
+{
+  "documento": {
+    "id": "doc-calendario-provas",
+    "estudante_id": "est-vespertino",
+    "tipo": "imagem",
+    "nome_arquivo": "calendario_provas.png",
+    "paginas": 1,
+    "hash": "4166de910f14251c1cabbeb456b5b184a5128db6dcb342dc02f3c7efbf029ef7"
+  },
+  "materiais": [
+    {
+      "id": "ext-aed-final",
+      "disciplina": "Algoritmos e Estruturas de Dados",
+      "titulo": "Prova Final (Grafos)",
+      "carga": "alta",
+      "horas_estimadas": 5.0,
+      "dificuldade": 5,
+      "prazo": "2026-12-10",
+      "evidencias": {
+        "disciplina": {
+          "pagina": null,
+          "regiao": "linha 1 da tabela",
+          "trecho": "Algoritmos e Estruturas de Dados | Prova Final (Grafos)"
+        },
+        "prazo": {
+          "pagina": null,
+          "regiao": "linha 1, coluna Data",
+          "trecho": "10/12/2026"
+        }
+      },
+      "confianca": 0.98,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-redes-p2",
+      "disciplina": "Redes de Computadores",
+      "titulo": "Prova P2 (TCP/IP)",
+      "carga": "alta",
+      "horas_estimadas": 4.0,
+      "dificuldade": 4,
+      "prazo": "2026-12-09",
+      "evidencias": {
+        "disciplina": {
+          "pagina": null,
+          "regiao": "linha 2 da tabela",
+          "trecho": "Redes de Computadores | Prova P2 (TCP/IP)"
+        },
+        "prazo": {
+          "pagina": null,
+          "regiao": "linha 2, coluna Data",
+          "trecho": "09/12/2026"
+        }
+      },
+      "confianca": 0.97,
+      "requer_confirmacao": true
+    },
+    {
+      "id": "ext-prob-sub",
+      "disciplina": "Probabilidade e Estatística",
+      "titulo": "Prova Substitutiva",
+      "carga": "alta",
+      "horas_estimadas": 4.5,
+      "dificuldade": 4,
+      "prazo": "2026-12-05",
+      "evidencias": {
+        "disciplina": {
+          "pagina": null,
+          "regiao": "linha 3 da tabela",
+          "trecho": "Probabilidade e Estatística | Prova Substitutiva"
+        },
+        "prazo": {
+          "pagina": null,
+          "regiao": "linha 3, coluna Data",
+          "trecho": "05/12/2026"
+        }
+      },
+      "confianca": 0.98,
+      "requer_confirmacao": true
+    }
+  ],
+  "janelas": [
+    {
+      "janela": {
+        "dia": "2026-12-10",
+        "inicio": "20:00:00",
+        "fim": "22:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Prova Final de Algoritmos e Estruturas de Dados",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "linha 1 da tabela",
+        "trecho": "Algoritmos e Estruturas de Dados | 10/12/2026 | 20:00-22:00"
+      },
+      "confianca": 0.99
+    },
+    {
+      "janela": {
+        "dia": "2026-12-09",
+        "inicio": "14:00:00",
+        "fim": "16:00:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Prova P2 de Redes de Computadores",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "linha 2 da tabela",
+        "trecho": "Redes de Computadores | 09/12/2026 | 14:00-16:00"
+      },
+      "confianca": 0.99
+    },
+    {
+      "janela": {
+        "dia": "2026-12-05",
+        "inicio": "09:00:00",
+        "fim": "11:30:00"
+      },
+      "tipo": "prazo",
+      "descricao": "Prova Substitutiva de Probabilidade e Estatística",
+      "evidencia": {
+        "pagina": null,
+        "regiao": "linha 3 da tabela",
+        "trecho": "Probabilidade e Estatística | 05/12/2026 | 09:00-11:30"
+      },
+      "confianca": 0.99
+    }
+  ],
+  "avisos": []
+}

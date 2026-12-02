@@ -14,7 +14,11 @@ O RAG medido é o do notebook `rag_pipeline_semana2.ipynb`: o `recuperacao/noteb
 | `recuperacao/` | Hit Rate@K, MRR, Precision@K, Recall@K | não |
 | `geracao/` | Citação válida (regex), fidelidade, completude e fidelidade à base + relevância (LLM-juiz) | parcial |
 | `comparacao/` | Os 4 modos de uso (só LLM, só busca, RAG + LLM, RAG + LLM otimizado) avaliados com as mesmas métricas | parcial |
-| `relatorios/` | Saídas das execuções (CSV/JSON), para comparar configurações | não |
+| `agentes/analysis/` | Métricas do Analysis Agent (`[3.4]`): 27 cenários rotulados e aderência às restrições | parcial |
+| `agentes/communication/` | Métricas do Communication Agent sobre as fixtures da `[0.2]` (tom e faithfulness) | parcial |
+| `agentes/validation/` | Métricas do Validation Agent (regras determinísticas sobre fixtures `[0.2]`) e Guardrails (`[4.4]`–`[4.7]`) | parcial |
+| `agentes/multimodal/` | Métricas de extração multimodal (PDFs/imagens, `[6.1]`–`[6.3]`) e perguntas sobre material (`[6.4]`) sobre 24 docs/imagens + 12 perguntas | parcial |
+| `relatorios/` | Saídas das execuções (CSV/JSON/MD), para comparar configurações | não |
 
 ## Ordem sugerida
 
@@ -31,9 +35,14 @@ O RAG medido é o do notebook `rag_pipeline_semana2.ipynb`: o `recuperacao/noteb
   Rodar: `python -m metricas.geracao.runner --nome qwen3_bge`. Usa a chain do notebook, que desde a Semana 3 tem `TOP_K=5` e o porteiro de distância (`TOP_K=3 PORTEIRO_TAU=desligado` reproduz as rodadas antigas; ver `relatorio/final/04-implementacao.md`).
 - `comparacao/`: `modos.py` gera as respostas de cada modo (`calibrar`, `llm_puro`, `so_busca`, `rag_llm`, `rag_otimizado`, `rag_llm_k3`); `avaliar.py` avalia todos e monta `relatorios/comparacao.md`.
   Rodar: `python -m metricas.comparacao.modos <modo>` e depois `python -m metricas.comparacao.avaliar <modos...>`.
-
+- `agentes/communication/`: métricas do Communication Agent sobre as fixtures da 0.2. `METRICAS.md` define cada métrica (fórmula, meta e fonte); `cenarios.json` tem 25 check-ins rotulados; `runner.py` gera e avalia; `metrics.py` é stdlib puro; `juiz_tom.py` cobre tom (rubrica) e faithfulness.
+  Rodar: `python -m metricas.agentes.communication.runner --nome qwen3_8b` (ou `--so-avaliar` depois de gerar).
 - `agentes/analysis/`: métricas do Analysis Agent ([3.4]): 27 cenários rotulados, runner e definições em `METRICAS.md`. Relatório final em [`relatorios/RELATORIO_ANALYSIS.md`](relatorios/RELATORIO_ANALYSIS.md).
   Rodar: `python -m metricas.agentes.analysis.runner --llm llama3.1:8b --juiz` (sem `--llm`, só a parte determinística).
+- `agentes/validation/`: pesquisa, definição formal (`METRICAS.md`), conjuntos versionados (`cenarios_validation.json` com 24 cenários sobre fixtures `[0.2]` e `cenarios_guardrails.json` com 64 cenários diretos, disfarçados/ofuscados, válidos e limítrofes), fórmulas (`metricas.py`), runner (`runner.py`) e testes (`test_metricas.py`). Relatório final consolidado em [`relatorios/RELATORIO_VALIDATION.md`](relatorios/RELATORIO_VALIDATION.md).
+  Rodar: `python -m metricas.agentes.validation.runner` (determinístico, sem Ollama) ou `--guardrails` (com Ollama); testes: `python -m pytest -q metricas/agentes/validation`.
+- `agentes/multimodal/`: pesquisa da literatura (DocVQA/ANLS, ANLS*, ChartQA, OCRBench, SROIE/FUNSD/CORD/DocILE, POPE/HallusionBench, FActScore/RAGAS, ALCE), definição formal (`METRICAS.md`), conjunto versionado (`dataset/casos_extracao.json` com 24 documentos e imagens rotulados + `dataset/casos_perguntas_material.json` com 12 perguntas), fórmulas (`metricas.py`), runner (`runner.py` com saída CSV/MD/JSON) e testes (`test_metricas.py`). Relatório final consolidado em [`relatorios/RELATORIO_MULTIMODAL.md`](relatorios/RELATORIO_MULTIMODAL.md).
+  Rodar: `python -m metricas.agentes.multimodal.runner` (baseline determinístico, sem Ollama) ou `--modo real --com-perguntas` (Ollama local); demonstração ponta a ponta em `api/demo_multimodal.py`; testes: `python -m pytest -q metricas/agentes/multimodal`.
 
 ## Notas sobre o gabarito
 
