@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from ingestao.rotina import Ritmo
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 
@@ -19,14 +21,34 @@ def _carregar_env(caminho: Path) -> None:
         os.environ.setdefault(chave.strip(), valor.strip())
 
 
+def _env(nome: str, padrao):
+    valor = os.environ.get(nome, "")
+    return type(padrao)(valor) if valor != "" else padrao
+
+
 @dataclass(frozen=True)
 class Config:
     database_url: str
+    pdf_dir: Path
     contato_email: str
     openalex_api_key: str
+    s2_api_key: str
+    ollama_base_url: str
+    ollama_embedding_model: str
+    corte_relevancia: float
     max_bytes: int
     timeout: float
-    intervalo: float  # segundos entre downloads, para respeitar as fontes
+    intervalo: float  # segundos entre requisições ao mesmo servidor
+    threads: int
+    ritmo: Ritmo
+    databricks_host: str
+    databricks_token: str
+    databricks_warehouse_id: str
+    databricks_catalogo: str
+
+    @property
+    def databricks_ativo(self) -> bool:
+        return bool(self.databricks_host and self.databricks_token and self.databricks_warehouse_id)
 
     @property
     def user_agent(self) -> str:
@@ -36,13 +58,32 @@ class Config:
 
 def carregar() -> Config:
     _carregar_env(RAIZ / ".env")
+    padrao = Ritmo()
     return Config(
-        database_url=os.environ.get(
-            "INGESTAO_DATABASE_URL", "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy"
+        database_url=_env("INGESTAO_DATABASE_URL", "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy"),
+        pdf_dir=Path(_env("INGESTAO_PDF_DIR", str(RAIZ / "dados" / "pdfs"))),
+        contato_email=_env("INGESTAO_CONTATO_EMAIL", ""),
+        openalex_api_key=_env("INGESTAO_OPENALEX_API_KEY", ""),
+        s2_api_key=_env("INGESTAO_S2_API_KEY", ""),
+        ollama_base_url=_env("OLLAMA_BASE_URL", "http://localhost:11434"),
+        ollama_embedding_model=_env("OLLAMA_EMBEDDING_MODEL", "bge-m3"),
+        corte_relevancia=_env("INGESTAO_CORTE_RELEVANCIA", 0.6),
+        max_bytes=_env("INGESTAO_MAX_BYTES", 25 * 1024 * 1024),
+        timeout=_env("INGESTAO_TIMEOUT", 60.0),
+        intervalo=_env("INGESTAO_INTERVALO", 1.0),
+        threads=_env("INGESTAO_THREADS", 8),
+        ritmo=Ritmo(
+            paginas_por_rodada=_env("INGESTAO_PAGINAS_POR_RODADA", padrao.paginas_por_rodada),
+            downloads_por_rodada=_env("INGESTAO_DOWNLOADS_POR_RODADA", padrao.downloads_por_rodada),
+            lote=_env("INGESTAO_LOTE", padrao.lote),
+            pausa_curta=(_env("INGESTAO_PAUSA_CURTA_MIN_S", padrao.pausa_curta[0]),
+                         _env("INGESTAO_PAUSA_CURTA_MAX_S", padrao.pausa_curta[1])),
+            pausa_longa=(_env("INGESTAO_PAUSA_LONGA_MIN_MIN", padrao.pausa_longa[0] / 60) * 60,
+                         _env("INGESTAO_PAUSA_LONGA_MAX_MIN", padrao.pausa_longa[1] / 60) * 60),
+            max_downloads_dia=_env("INGESTAO_MAX_DOWNLOADS_DIA", padrao.max_downloads_dia),
         ),
-        contato_email=os.environ.get("INGESTAO_CONTATO_EMAIL", ""),
-        openalex_api_key=os.environ.get("INGESTAO_OPENALEX_API_KEY", ""),
-        max_bytes=int(os.environ.get("INGESTAO_MAX_BYTES", 25 * 1024 * 1024)),
-        timeout=float(os.environ.get("INGESTAO_TIMEOUT", 60)),
-        intervalo=float(os.environ.get("INGESTAO_INTERVALO", 1.0)),
+        databricks_host=_env("DATABRICKS_HOST", ""),
+        databricks_token=_env("DATABRICKS_TOKEN", ""),
+        databricks_warehouse_id=_env("DATABRICKS_WAREHOUSE_ID", ""),
+        databricks_catalogo=_env("DATABRICKS_CATALOG", "workspace"),
     )
