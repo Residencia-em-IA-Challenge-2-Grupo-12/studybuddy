@@ -29,3 +29,6 @@ skills-lock.json
 
 # Saídas geradas pelo runner de métricas do Communication
 pesquisa/metricas/agentes/communication/saidas/
+
+# PDFs baixados pela ingestão (ficam no disco, o banco guarda o caminho)
+dados/
