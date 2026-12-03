@@ -1,0 +1,15 @@
+{
+  "documento": {
+    "id": "doc-foto-degradada",
+    "estudante_id": "est-noturno",
+    "tipo": "imagem",
+    "nome_arquivo": "foto_degradada.png",
+    "paginas": 1,
+    "hash": "310d19fa65d217e4f57eea8a94ebba25ee90d20440745d1a8949275cbefd0132"
+  },
+  "materiais": [],
+  "janelas": [],
+  "avisos": [
+    "Imagem com qualidade insuficiente (foto muito escura, baixo contraste, foto muito borrada/sem nitidez). Envie outra foto mais nítida e bem iluminada — nenhum horário foi estimado."
+  ]
+}

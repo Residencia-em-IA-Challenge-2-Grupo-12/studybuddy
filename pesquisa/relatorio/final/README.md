@@ -26,7 +26,7 @@
 | T2 | **Só busca** (sem LLM) | ❌ como produto: instantâneo e fiel, mas entrega trechos sem relação para 4 das 10 perguntas fora de escopo |
 | T3 | **RAG + LLM** (k=5) | ✅ Passa em tudo: completude 0,91, fidelidade 0,98, recusa 10/10 |
 | T4 | **RAG + LLM otimizado** (porteiro + prompt) | ⚠️ O porteiro funciona (6/10 recusas sem LLM), mas o prompt novo derrubou a completude para 0,76 |
-| **Escolha** | **T3 + porteiro** | ✅ A completude do T3 com a economia do porteiro do T4. Confirmado pela reavaliação do T3 (taxa de sucesso 0,93). **Já implementado no notebook** |
+| **Escolha** | **T3 + porteiro** | ✅ A completude do T3 com a economia do porteiro do T4. Confirmado pela reavaliação do T3 (taxa de sucesso 0,93); a medição posterior pelo pipeline da API (T3 + porteiro) deu 0,79, ver [Decisão](03-decisao.md). **Já implementado no notebook** |
 
 ## Ordem de leitura
 

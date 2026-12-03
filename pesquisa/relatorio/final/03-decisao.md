@@ -36,18 +36,21 @@ As duas mudanças do T4 tiveram efeitos opostos, e só uma delas fica:
 | **Porteiro de distância** | Barra 6/10 fora de escopo sem chamar o LLM (0,14 s contra 5,8 s), sem recusar nenhuma válida | **Sim** |
 | **Prompt revisado** | Corrige a q12, mas a completude cai de 0,91 para 0,76 e a fidelidade de 0,98 para 0,86 | **Não** |
 
-| | T3 | T4 | **T3 + porteiro** |
-| :-- | :-- | :-- | :-- |
-| Completude | 0,91 | 0,76 | **0,91** |
-| Fidelidade ao contexto | 0,98 | 0,86 | **0,98** |
-| Recusa correta / indevida | 10/10 · 0/18 | 10/10 · 0/18 | **10/10 · 0/18** |
-| Citação de artigo correto | 100% | 100% | **100%** |
-| Chamadas ao LLM (de 28) | 28 | 22 | **22** |
-| Tempo de uma recusa | 5,8 s | 0,14 s | **0,14 s** |
+| | T3 (notebook) | T4 | T3 + porteiro, **deduzido** | T3 + porteiro, **medido (API)** |
+| :-- | :-- | :-- | :-- | :-- |
+| Completude | 0,91 | 0,76 | 0,91 (= T3) | **0,85** |
+| Fidelidade ao contexto | 0,98 | 0,86 | 0,98 (= T3) | **0,95** |
+| Taxa de sucesso (28) | 0,93 | 0,75 | ~0,93 (= T3) | **0,79** |
+| Recusa correta / indevida | 10/10 · 0/18 | 10/10 · 0/18 | 10/10 · 0/18 | **100% · 0%** |
+| Citação de artigo correto | 100% | 100% | 100% | **100%** |
+| Chamadas ao LLM (de 28) | 28 | 22 | 22 | **22** |
+| Tempo de uma recusa | 5,8 s | 0,14 s | 0,14 s | não separado |
 
-O "T3 + porteiro" é **deduzido** de T3 e T4, não medido como um quinto teste. A dedução é válida porque o porteiro não recusou nenhuma pergunta válida: em escopo, o pipeline é idêntico ao do T3 ([Resultados › T3 + porteiro](02-resultados.md#t3--porteiro-a-combinação-que-sai-dos-dados)).
+A coluna "deduzida" foi a base da decisão original: o porteiro não recusou nenhuma pergunta válida e, em escopo, o pipeline seria idêntico ao do T3. **A coluna "medido" (`metricas/relatorios/comparacao_classico_api.json`, $\tau$ = 1,026) contradiz a parte "idêntico ao T3":** a economia do porteiro se confirma (22 chamadas, nenhuma recusa indevida, 100% de recusa correta), mas a completude (0,85), a fidelidade (0,95) e a taxa de sucesso (0,79) ficaram abaixo das do T3 do notebook. Ver [Resultados › T3 + porteiro](02-resultados.md#t3--porteiro-dedução-e-medição).
 
-Valores do T3 da reavaliação de 12/11 (mesmo juiz). Eles confirmam os da semana passada (completude ~0,9), e a escolha está fechada.
+**O que a evidência sustenta:** o porteiro funciona (barra fora de escopo sem recusar válidas). **O que passou a ser incerto:** que "T3 + porteiro" mantenha a qualidade do T3. Os números do T3 vêm de respostas reaproveitadas de outra rodada, e as do pipeline da API usam um prompt com uma regra a mais; a causa da queda (prompt, índice ou variação de geração) não foi isolada. Continua valendo que o prompt do T4 teve a completude mais baixa (0,76). Antes de tratar 0,91 como a completude esperada do produto, convém repetir o T3 pelo código da API, na mesma sessão.
+
+Valores do T3 da reavaliação de 12/11 (mesmo juiz). Eles confirmam os da semana passada (completude ~0,9) para o T3 do notebook. A escolha de **manter o prompt do T3 e adotar o porteiro** segue sendo a mais conservadora, mas a qualidade esperada do conjunto passa a ser um intervalo (0,85 medido na API a 0,91 deduzido), e não um número fechado.
 
 **E a diluição da q12?** Continua sendo um problema conhecido do k=5. Ela merece uma correção mais estreita que a do T4, por exemplo testar só a regra 3 do prompt novo, sem a regra 5, medindo de novo nas 18 perguntas.
 

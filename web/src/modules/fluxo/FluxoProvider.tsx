@@ -1,0 +1,111 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import type { CheckIn, ContextoEstudante, EscalasCheckIn, Material } from "./types";
+
+const CHAVE = "studybuddy.fluxo.v1";
+
+export type EstadoFluxo = {
+  contexto: ContextoEstudante | null;
+  checkin: CheckIn | null;
+  /** As quatro escalas da issue. `checkin` carrega os três campos do contrato; estas sobram
+   *  e ficam guardadas para não descartar o que o estudante respondeu. */
+  escalas: EscalasCheckIn | null;
+  materiais: Material[] | null;
+};
+
+const VAZIO: EstadoFluxo = { contexto: null, checkin: null, escalas: null, materiais: null };
+
+type Fluxo = EstadoFluxo & {
+  hidratado: boolean;
+  definir: (parcial: Partial<EstadoFluxo>) => void;
+  limpar: () => void;
+};
+
+function ehObjeto(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+const numero = (valor: unknown) => typeof valor === "number" && Number.isFinite(valor);
+
+/** Valida o formato lido do localStorage. Dado de versão antiga ou editado à mão é descartado
+ *  (campo a campo), em vez de entrar no estado e quebrar as telas depois. */
+function hidratar(salvo: unknown): EstadoFluxo {
+  if (!ehObjeto(salvo)) return VAZIO;
+
+  const contexto =
+    ehObjeto(salvo.contexto) &&
+    typeof salvo.contexto.cronotipo === "string" &&
+    typeof salvo.contexto.semana_inicio === "string" &&
+    ehObjeto(salvo.contexto.checkin)
+      ? (salvo.contexto as unknown as ContextoEstudante)
+      : null;
+  // Sem contexto válido o resto não tem a que se ligar: recomeça do onboarding.
+  if (!contexto) return VAZIO;
+
+  const c = salvo.checkin;
+  const checkin =
+    ehObjeto(c) && numero(c.energia) && numero(c.horas_sono) && numero(c.estresse) ? (c as unknown as CheckIn) : null;
+
+  const escalas = ehObjeto(salvo.escalas) ? (salvo.escalas as unknown as EscalasCheckIn) : null;
+
+  const materiais =
+    Array.isArray(salvo.materiais) &&
+    salvo.materiais.every(
+      (m) => ehObjeto(m) && typeof m.id === "string" && typeof m.titulo === "string" && numero(m.horas_estimadas),
+    )
+      ? (salvo.materiais as Material[])
+      : null;
+
+  return { contexto, checkin, escalas: checkin ? escalas : null, materiais };
+}
+
+const Contexto = createContext<Fluxo | null>(null);
+
+export function FluxoProvider({ children }: { children: React.ReactNode }) {
+  const [estado, setEstado] = useState<EstadoFluxo>(VAZIO);
+  const [hidratado, setHidratado] = useState(false);
+
+  // O servidor renderiza vazio e o estado vem do localStorage depois da montagem: assim a
+  // hidratação não diverge e os passos não piscam com dado de outra sessão.
+  useEffect(() => {
+    try {
+      const bruto = window.localStorage.getItem(CHAVE);
+      if (bruto) {
+        setEstado(hidratar(JSON.parse(bruto)));
+      }
+    } catch {
+      // localStorage bloqueado ou conteúdo inválido: começa do zero
+    }
+    setHidratado(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hidratado) return;
+    try {
+      window.localStorage.setItem(CHAVE, JSON.stringify(estado));
+    } catch {
+      // sem persistência, o fluxo continua funcionando nesta aba
+    }
+  }, [estado, hidratado]);
+
+  const definir = useCallback((parcial: Partial<EstadoFluxo>) => {
+    setEstado((atual) => ({ ...atual, ...parcial }));
+  }, []);
+
+  const limpar = useCallback(() => setEstado(VAZIO), []);
+
+  const valor = useMemo<Fluxo>(
+    () => ({ ...estado, hidratado, definir, limpar }),
+    [estado, hidratado, definir, limpar],
+  );
+
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+export function useFluxo(): Fluxo {
+  const valor = useContext(Contexto);
+  if (!valor) throw new Error("useFluxo precisa estar dentro de <FluxoProvider>");
+  return valor;
+}

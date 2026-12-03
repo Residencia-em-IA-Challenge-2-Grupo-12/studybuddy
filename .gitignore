@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.env.*
+!.env.example
+.pytest_cache/
 # Node / Next
 node_modules/
 .next/
@@ -21,3 +24,17 @@ chroma_db/
 
 # Progresso parcial do juiz (apagado ao terminar cada modo)
 *.parcial.json
+
+# Skills instaladas localmente (npx skills add)
+.agents/
+.claude/skills/
+skills-lock.json
+
+# Saídas geradas pelo runner de métricas do Communication
+pesquisa/metricas/agentes/communication/saidas/
+
+# PDFs baixados pela ingestão (ficam no disco, o banco guarda o caminho)
+dados/
+
+# banco SQLite do estudante (dados pessoais)
+api/data/*.db

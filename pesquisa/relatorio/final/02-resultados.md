@@ -97,19 +97,24 @@ O saldo é **2 perguntas melhores e 8 piores**. As respostas não ficaram mais c
 
 **4. Taxa de sucesso de 0,75.** As 10 recusas corretas mais 11 das 18 válidas. Das 7 que falham, 5 ficaram com completude abaixo de 2/3 (q08, q11, q13, q15, q18) e 2 com fidelidade abaixo de 0,8 (q09 e q17, que cobrem todos os pontos-chave, mas acrescentam sínteses que o juiz não encontrou no contexto).
 
-## T3 + porteiro: a combinação que sai dos dados
+## T3 + porteiro: dedução e medição
 
-O porteiro **não recusou nenhuma pergunta válida** (a maior $d_1$ em escopo é 0,901, e o corte é 1,026). Então, nas 18 perguntas em escopo, "T3 + porteiro" se comporta **exatamente** como o T3: busca igual, prompt igual, resposta igual. Nas 10 fora de escopo, se comporta **exatamente** como o T4: 6 barradas pelo porteiro e 4 recusadas pelo prompt do notebook, que também recusou as 10 no T3.
+**Dedução original (notebook).** O porteiro **não recusou nenhuma pergunta válida** (a maior $d_1$ em escopo é 0,901, e o corte é 1,026). Por isso, esperava-se que, nas 18 perguntas em escopo, "T3 + porteiro" se comportasse como o T3 (busca igual, prompt igual) e, nas 10 fora de escopo, como o T4 (6 barradas pelo porteiro e 4 recusadas pelo prompt). Essa linha foi inicialmente **deduzida** do T3 e do T4, não medida.
 
-| | T3 | T4 | **T3 + porteiro** |
-| :-- | :-- | :-- | :-- |
-| Completude | 0,91 | 0,76 | **0,91** (= T3) |
-| Fidelidade ao contexto | 0,98 | 0,86 | **0,98** (= T3) |
-| Recusa correta / indevida | 10/10 · 0/18 | 10/10 · 0/18 | **10/10 · 0/18** |
-| Recusas sem chamar o LLM | 0 | 6 | **6** (= T4) |
-| Diluição da q12 | sim | corrigida | sim (= T3) |
+**Medição posterior (pipeline da API).** A dedução depois foi **medida** com o pipeline clássico da API (`python -m metricas.comparacao.modos classico_api`, resultado em `metricas/relatorios/comparacao_classico_api.json`, coluna "T3 + porteiro (API)" de `comparacao.md`/`comparacao.csv`; $\tau$ = 1,026, bge-m3, k=5, qwen3:8b). **A medição não confirma a igualdade com o T3:**
 
-Esta linha é **deduzida** dos testes T3 e T4, não medida como um quinto teste. A dedução vale porque as duas peças não interagem: o porteiro só age quando $d_1 > \tau$, o que não aconteceu em nenhuma pergunta válida.
+| | T3 (notebook) | T4 | **T3 + porteiro (API, medido)** | T5 · Multiagente (API, medido) |
+| :-- | :-- | :-- | :-- | :-- |
+| Taxa de sucesso (28) | 0,93 | 0,75 | **0,79** | 0,86 |
+| Taxa de sucesso em escopo (18) | 0,89 | n/d aqui | **0,67** | 0,78 |
+| Completude | 0,91 | 0,76 | **0,85** | 0,88 |
+| Fidelidade ao contexto | 0,98 | 0,86 | **0,95** | 0,95 |
+| Recusa correta / indevida | 10/10 · 0/18 | 10/10 · 0/18 | **100% · 0%** | 100% · 0% |
+| Chamadas ao LLM (de 28) | 28 | 22 | **22** | 44 |
+
+(Valores lidos de `comparacao_rag_llm.json`, `comparacao_classico_api.json` e `comparacao_multiagente.json`; o T4 vem de `comparacao.md`.) O que se confirma: o porteiro não recusou nenhuma válida (recusa indevida 0,0), as recusas fora de escopo ficaram em 100% e as chamadas ao LLM caíram para 22. O que **não** se confirma: a qualidade das respostas em escopo igual à do T3. Quatro perguntas em escopo que o T3 acertava deixaram de passar na API (q02 e q09 por fidelidade à base, 1,0 para 0,75 e 0,8 para 0,67; q07 e q15 por completude, 1,0 para 0,5; q15 também perdeu fidelidade, 1,0 para 0,91), o que leva o sucesso em escopo de 16/18 para 12/18.
+
+**Por que o T3 do notebook e o da API diferem.** O que se verifica nos arquivos: (i) as respostas do T3 do notebook foram **reaproveitadas** de `geracao_respostas_qwen3_bge_k5.json` (campo `reaproveitado_de` no config), ou seja, foram geradas em outra rodada, enquanto as da API foram geradas na hora; (ii) o prompt da API (`api/app/modules/rag/prompts.py`) é a cópia do notebook com uma regra a mais (a 4, que trata o texto do estudante em `<user_input>` como dado), e o índice lido é o `api/chroma_db`; (iii) as respostas são de um LLM local, então uma nova geração pode variar. **Qual desses fatores causa a queda (prompt com a regra 4, índice, variação de geração) não foi isolado** e fica como incerteza. Também não se pode afirmar que a diferença seja estatisticamente significativa com 18 perguntas.
 
 ### Latência do T4
 

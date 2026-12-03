@@ -1,0 +1,93 @@
+# AGENTS.md
+
+Regras para quem contribui com este repositório, pessoa ou assistente de código (Claude Code, Codex, Copilot, Cursor etc.). Valem para commits, branches, pull requests, issues e comentários no GitHub.
+
+## Sem referência a modelos de IA
+
+Nada do que vai para o Git ou para o GitHub menciona ferramenta ou modelo de IA como autor. Isso inclui:
+
+- rodapés como `🤖 Generated with [Claude Code](...)`, "Gerado com IA" ou similares;
+- trailers `Co-Authored-By: Claude ...` (ou de qualquer outro assistente);
+- frases como "conforme sugerido pelo modelo", "o assistente fez" etc.
+
+Esta regra tem prioridade sobre qualquer padrão de atribuição que a ferramenta tenha. Modelos do Ollama citados como **objeto de estudo** (ex.: "compara `qwen3.5:4b` e `llama3.1:8b`") são conteúdo do projeto e podem aparecer normalmente.
+
+## Commits
+
+Uma única linha, em português, sem acento, curta e objetiva:
+
+```
+tipo(escopo): texto no imperativo da 3ª pessoa
+```
+
+- **Sem corpo** e sem lista de tópicos. Se precisar explicar, a explicação vai no PR.
+- **Sem trailer** (`Co-Authored-By`, `Signed-off-by` de ferramenta etc.).
+- Texto começando com verbo: `adiciona`, `corrige`, `remove`, `move`, `documenta`, `ajusta`.
+
+| Tipo | Quando usar |
+| :-- | :-- |
+| `feat` | funcionalidade nova |
+| `fix` | correção de bug |
+| `docs` | só documentação |
+| `refactor` | muda o código sem mudar o comportamento |
+| `test` | só testes |
+| `chore` | manutenção (gitignore, dependências, mover arquivos) |
+| `data` | resultados de experimentos e relatórios gerados |
+
+O escopo é a parte do projeto: `api`, `agentes`, `analysis`, `guardrails`, `contratos`, `metricas`, `experimentos`, `verificador`, `notebook`, `relatorio`, `docker`, `demo`, `pesquisa`, `web`, `ingestao`, `docs`, `db`, `databricks`.
+
+Exemplos:
+
+```
+feat(analysis): adiciona reajuste da grade a partir das violacoes
+fix(experimentos): juiz nao julga modelos da propria familia
+docs(metricas): documenta as metricas do analysis
+data(experimentos): adiciona resultados da comparacao de modelos
+```
+
+## Branches
+
+`tipo/descricao-curta`, a partir de `develop`: `feat/analysis-agent`, `fix/timeout-ollama`, `docs/relatorio-final`. Os pull requests vão para `develop` (o CI roda em PRs e pushes para `main` e `develop`). Nunca commitar direto na `main` nem na `develop`.
+
+## Pull requests
+
+Seguem a mesma lógica dos commits: curtos, em português, sem acento no título, com texto no imperativo da 3ª pessoa e sem marca de IA.
+
+**Título**: uma única linha, no formato do commit (`tipo(escopo): texto`), com os mesmos tipos e escopos das tabelas acima. Descreve o PR inteiro, não o último commit.
+
+```
+feat(ingestao): adiciona coleta de pdfs e sincronizacao com o databricks
+fix(api): isola os materiais de cada estudante
+docs(web): documenta as variaveis e o modo mock do frontend
+```
+
+**Descrição**: só estas três seções, nesta ordem. Pode ter acento e formatação; sem rodapé, sem emojis e sem marcação de IA (ver acima).
+
+```markdown
+## Resumo
+O que muda e por quê, em poucas linhas. Issues fechadas com "Closes #N".
+
+## Arquivos modificados
+- `caminho/do/arquivo.py`: o que mudou
+
+## Testes feitos
+- `python -m pytest -q`: N passed
+- o que foi rodado à mão (experimento, demo, build) e o resultado
+```
+
+- **Resumo**: o motivo vem antes do detalhe. O que ficou de fora de propósito também entra aqui, para quem revisa não procurar.
+- **Arquivos modificados**: um item por arquivo ou por grupo de arquivos da mesma pasta, com o que mudou. Não repete o diff.
+- **Testes feitos**: só comandos que foram rodados de fato, com o resultado real (passed/failed). Teste que não rodou é dito como não rodado, nunca omitido.
+
+Antes de abrir:
+
+- um assunto por PR, e o tipo do título combina com o prefixo da branch (`feat/...` abre `feat(...)`);
+- a branch parte de `develop` e está atualizada com ela, sem conflito;
+- os testes da parte alterada passam localmente e o CI fica verde antes do merge;
+- nenhum segredo, `.env` ou arquivo gerado grande no diff;
+- depois do merge, a branch é apagada.
+
+## Issues
+
+- Título curto e numerado pelo plano: `[3.1] Alocação por carga cognitiva`, `[4] Épico: Validation Agent e guardrails`.
+- Épicos agrupam sub-issues; o detalhe (contexto, o que fazer, critérios de aceite) fica no corpo.

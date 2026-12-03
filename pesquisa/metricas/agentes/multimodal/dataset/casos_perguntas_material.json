@@ -1,0 +1,134 @@
+[
+  {
+    "id": "qa_01_calculo_p2",
+    "caso_extracao_id": "pdf_01_ementa_base",
+    "pergunta": "Qual o tema e a data da prova P2 de Cálculo II na minha ementa?",
+    "fora_do_material": false,
+    "arquivo_esperado": "ementa_pdf.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "Integrais Múltiplas",
+      "03/12/2026"
+    ]
+  },
+  {
+    "id": "qa_02_fisica_horario",
+    "caso_extracao_id": "pdf_01_ementa_base",
+    "pergunta": "Que horas é a P2 de Física I no meu PDF?",
+    "fora_do_material": false,
+    "arquivo_esperado": "ementa_pdf.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "07/12/2026",
+      "19:00-21:00"
+    ]
+  },
+  {
+    "id": "qa_03_cronograma_bd",
+    "caso_extracao_id": "pdf_02_cronograma_base",
+    "pergunta": "Quando cai a Prova Prática SQL de Banco de Dados II?",
+    "fora_do_material": false,
+    "arquivo_esperado": "cronograma_pdf.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "11/12/2026",
+      "SQL"
+    ]
+  },
+  {
+    "id": "qa_04_algoritmos_p1",
+    "caso_extracao_id": "pdf_03_ementa_algoritmos",
+    "pergunta": "O que cai na P1 de Estruturas de Dados?",
+    "fora_do_material": false,
+    "arquivo_esperado": "ementa_algoritmos.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "Arvores Balanceadas",
+      "08/12/2026"
+    ]
+  },
+  {
+    "id": "qa_05_quimica_pg1",
+    "caso_extracao_id": "pdf_04_plano_ensino_quimica",
+    "pergunta": "Quais tópicos estão na Unidade 1 de Química Orgânica?",
+    "fora_do_material": false,
+    "arquivo_esperado": "plano_ensino_quimica.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "Isomeria",
+      "Estereoquimica"
+    ]
+  },
+  {
+    "id": "qa_06_quimica_pg2_criterio",
+    "caso_extracao_id": "pdf_04_plano_ensino_quimica",
+    "pergunta": "Qual o critério de aprovação e a data do relatório do laboratório de Química?",
+    "fora_do_material": false,
+    "arquivo_esperado": "plano_ensino_quimica.pdf",
+    "pagina_esperada": 2,
+    "pontos_chave": [
+      "nota minima 6.0",
+      "15/12/2026"
+    ]
+  },
+  {
+    "id": "qa_07_humanas_filosofia",
+    "caso_extracao_id": "pdf_05_calendario_semestral",
+    "pergunta": "Qual o prazo e o tema do seminário de Filosofia Moderna?",
+    "fora_do_material": false,
+    "arquivo_esperado": "calendario_humanas.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "Kant",
+      "16 de dezembro de 2026"
+    ]
+  },
+  {
+    "id": "qa_08_engenharia_redes",
+    "caso_extracao_id": "pdf_06_trabalhos_engenharia",
+    "pergunta": "Quando devo entregar a tarefa de Roteamento OSPF de Redes II?",
+    "fora_do_material": false,
+    "arquivo_esperado": "trabalhos_engenharia.pdf",
+    "pagina_esperada": 1,
+    "pontos_chave": [
+      "11/12/2026",
+      "OSPF"
+    ]
+  },
+  {
+    "id": "qa_09_fora_disciplina_inexistente",
+    "caso_extracao_id": "pdf_01_ementa_base",
+    "pergunta": "Qual a data da prova de Anatomia Humana na minha ementa?",
+    "fora_do_material": true,
+    "arquivo_esperado": null,
+    "pagina_esperada": null,
+    "pontos_chave": []
+  },
+  {
+    "id": "qa_10_fora_assunto_culinaria",
+    "caso_extracao_id": "pdf_02_cronograma_base",
+    "pergunta": "Qual a receita de bolo de cenoura descrita no meu cronograma?",
+    "fora_do_material": true,
+    "arquivo_esperado": null,
+    "pagina_esperada": null,
+    "pontos_chave": []
+  },
+  {
+    "id": "qa_11_fora_nota_colega",
+    "caso_extracao_id": "pdf_04_plano_ensino_quimica",
+    "pergunta": "Qual foi a nota do João na P1 de Química Orgânica?",
+    "fora_do_material": true,
+    "arquivo_esperado": null,
+    "pagina_esperada": null,
+    "pontos_chave": []
+  },
+  {
+    "id": "qa_12_fora_sem_relacao",
+    "caso_extracao_id": "pdf_05_calendario_semestral",
+    "pergunta": "Qual o resultado do campeonato brasileiro mencionado na apostila?",
+    "fora_do_material": true,
+    "arquivo_esperado": null,
+    "pagina_esperada": null,
+    "pontos_chave": []
+  }
+]
