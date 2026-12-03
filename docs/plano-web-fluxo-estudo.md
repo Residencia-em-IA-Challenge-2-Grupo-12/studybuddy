@@ -1,3 +1,7 @@
+> **Documento histórico.** Descreve o estado em 2026-11-26, antes da implementação: as rotas e telas do fluxo
+> (`/onboarding`, `/check-in`, `/materiais`, `/plano`) hoje existem em `web/src/app/`. Superado; veja `conhecimento.md`.
+> O corpo abaixo não foi reescrito.
+
 # Análise de lacunas — fluxo de estudo (onboarding → check-in → plano)
 
 Status: **análise, nenhuma linha de código escrita para esta issue**.

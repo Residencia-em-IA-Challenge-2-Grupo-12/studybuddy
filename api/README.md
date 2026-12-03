@@ -10,7 +10,8 @@ Arquitetura em camadas, organizada por módulos em `app/modules/<modulo>/`:
 ## Rodar
 ```
 python -m venv .venv
-.venv\Scripts\activate
+source .venv/bin/activate      # Linux/macOS
+.venv\Scripts\activate         # Windows
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
@@ -19,7 +20,7 @@ Docs: http://localhost:8000/docs
 ## Dados e índice vetorial
 - `data/` → base de conhecimento (documentos-fonte `.txt`/`.pdf`), versionada.
 - `chroma_db/` → índice ChromaDB, **não versionado**. Gere/atualize rodando `pesquisa/rag_pipeline_semana2.ipynb`.
-- Variáveis de ambiente (`OPENAI_API_KEY` ou `GOOGLE_API_KEY`) ficam em `api/.env` (veja `.env.example`).
+- Variáveis de ambiente ficam em `api/.env`; copie `api/.env.example` e ajuste. A lista completa e os padrões estão em `app/core/config.py`.
 
 ## Módulos do assistente
 - `app/modules/rag/` → núcleo compartilhado: busca no ChromaDB, porteiro, prompts e o pipeline clássico (T3 + porteiro).
@@ -45,6 +46,8 @@ Precisa do Ollama com `bge-m3` e `qwen3:8b`. Detalhes em `pesquisa/Entrega4.md`.
 Fixtures de exemplo ficam em `tests/fixtures/<contrato>/`, e `tests/test_contratos.py` valida todas. `esquema(Modelo)` gera o JSON Schema para o `format` do Ollama.
 
 ## Guardrails e Validation
+Nem tudo abaixo está ligado ao endpoint: hoje `POST /assistente/perguntar` aplica só o filtro de injection (`guardrails/injection.py`), o porteiro, o pipeline e o verificador de citações. `AgenteGuardrails`, `HATE_SPEECH`, o limite clínico e o Validation existem como módulos com testes, mas não são chamados por esse endpoint.
+
 Camadas determinísticas por regra, sem LLM:
 
 | Guardrail / Regra | Onde | O que faz |

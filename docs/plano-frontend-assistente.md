@@ -1,3 +1,6 @@
+> **Documento histórico.** Plano executado em 2026-11-26 (estado daquela data); está superado pelo código atual.
+> Para o estado vigente, veja `conhecimento.md` e o README da raiz. O texto abaixo não foi atualizado.
+
 # Plano — tela do assistente (StudyBuddy)
 
 Status: **executado** em 2026-11-26, fases 0 a 7, na branch `feat/tela-assistente` (criada a partir de `origin/develop`).
@@ -16,15 +19,14 @@ do código e dois probes de runtime refutam. As correções, com a evidência de
 |---|---|---|
 | 1 | `d1` não-finito chega ao cliente como **`null`**, não como `Infinity`. O caso "busca vazia" é uma resposta **200** com `d1: null`, `barrada_pelo_porteiro: true` e `resposta` = frase padrão — não uma falha de parse. A "falha de parse por `Infinity`" da Fase 6 sai; o parse tolerante fica, mas por outro motivo (ver #2). | Probe: FastAPI serializa `float("inf")` em modo JSON como `null` (pydantic v2). `{"d1":null,"resposta":"recusa"}`, status 200. |
 | 2 | O corpo de erro tem **três formatos**: `503`/`504` → `{"detail": string}`; `422` → `{"detail": [ {...} ]}` (array de objetos); `500` → **`text/plain` "Internal Server Error"**. O `ApiError` precisa tolerar os três. | Probe com `TestClient`: 422 devolve `detail` como array; exceção não tratada devolve `content-type: text/plain`. |
-| 3 | `verificacao.citadas` e `verificacao.fora_do_contexto` contêm **IDs** (`artigo_05`), **não nomes de arquivo**. Só `fontes` traz os nomes completos (`artigo_05_sleep_consolidation_walker.txt`). A UI não pode tratar `citadas` como arquivo. | `api/app/modules/rag/verificador.py:84` — `destino.append(f"artigo_{n}")`. |
-| 4 | Existe uma **segunda recusa**, além do porteiro: `verificacao.recusa = true` significa que o próprio modelo recusou pela regra 2 do prompt, depois de chamar o LLM. É diferente de `barrada_pelo_porteiro` (que barra antes de qualquer LLM). A tela precisa distinguir as duas. | `api/app/modules/rag/verificador.py:32-33,63-64`; frase em `api/app/modules/rag/prompts.py:3`, regra 2 em `prompts.py:11`. |
-| 5 | `diagnostico.restricoes` chega **cru** no JSON. O filtro "só o que o estudante disse" (`_NAO_DITO`) existe só em Python (`restricoes_ditas()`), não vai no payload — a UI precisa do filtro equivalente em TS, senão mostra "não especificado" como restrição. | `api/app/modules/agentes/triagem.py:69,85-87,99-100`. |
-| 6 | **O backend não sobe neste ambiente.** `.venv` não tem `ollama` nem `langchain_ollama` → `from app.main import app` quebra em `router.py:3`; `api/chroma_db/` não existe; o Ollama está fora do ar em :11434. | `api/app/modules/assistente/router.py:3`; import testado; `curl :11434` sem resposta; `api/chroma_db/` ausente (gitignored). |
-| 7 | "Selo do pipeline" **virou metadado tipográfico** (texto secundário, sem borda nem cápsula). A skill proíbe chip/badge não interativo acima de título ou dentro de card. | `gemini-frontend-design/SKILL.md` §4. |
-| 8 | O contador de caracteres saiu de `0.8125rem` para `0.875rem`: texto abaixo de 13px não pode ficar acima da dobra, e o contador fica ao lado do campo. | `gemini-frontend-design/SKILL.md` §1 e checklist §5. |
-| 9 | "Evidence before claims" **não existe** no pstack-skill; "Show me your work" é **skill**, não princípio. As citações da tabela §3 foram corrigidas para os nomes reais (24 princípios em `references/principles.md`, 38 skills em `references/skills/`). | `grep` em `.claude/skills/pstack-skill/`. |
-| 10 | As capturas agora incluem **desktop rolado**, não só a abertura. | `gemini-frontend-design/SKILL.md` §5. |
-| 11 | A **Fase 0** (ambiente de prova com stub) é nova, e cada fase ganhou as três caixas que o playbook exige: **unidade**, **live** e **perf**. A revisão 1 tinha um único "critério de verificação". | `pstack-skill/playbooks/multi-phase-plan.md` §4. |
+| 3 | `verificacao.citadas` e `verificacao.fora_do_contexto` contêm **IDs** (`artigo_05`), **não nomes de arquivo**. Só `fontes` traz os nomes completos (`artigo_05_sleep_consolidation_walker.txt`). A UI não pode tratar `citadas` como arquivo. | `api/app/modules/rag/verificador.py` — `destino.append(f"artigo_{n}")`. |
+| 4 | Existe uma **segunda recusa**, além do porteiro: `verificacao.recusa = true` significa que o próprio modelo recusou pela regra 2 do prompt, depois de chamar o LLM. É diferente de `barrada_pelo_porteiro` (que barra antes de qualquer LLM). A tela precisa distinguir as duas. | `api/app/modules/rag/verificador.py`; frase em `api/app/modules/rag/prompts.py`, regra 2 em `prompts.py`. |
+| 5 | `diagnostico.restricoes` chega **cru** no JSON. O filtro "só o que o estudante disse" (`_NAO_DITO`) existe só em Python (`restricoes_ditas()`), não vai no payload — a UI precisa do filtro equivalente em TS, senão mostra "não especificado" como restrição. | `api/app/modules/agentes/triagem.py`. |
+| 6 | **O backend não sobe neste ambiente.** `.venv` não tem `ollama` nem `langchain_ollama` → `from app.main import app` quebra em `router.py`; `api/chroma_db/` não existe; o Ollama está fora do ar em :11434. | `api/app/modules/assistente/router.py`; import testado; `curl :11434` sem resposta; `api/chroma_db/` ausente (gitignored). |
+| 7 | "Selo do pipeline" **virou metadado tipográfico** (texto secundário, sem borda nem cápsula). O plano proíbe chip/badge não interativo acima de título ou dentro de card. | decisão de design do plano. |
+| 8 | O contador de caracteres saiu de `0.8125rem` para `0.875rem`: texto abaixo de 13px não pode ficar acima da dobra, e o contador fica ao lado do campo. | decisão de design do plano. |
+| 10 | As capturas agora incluem **desktop rolado**, não só a abertura. | decisão de verificação do plano. |
+| 11 | A **Fase 0** (ambiente de prova com stub) é nova, e cada fase ganhou as três caixas de verificação: **unidade**, **live** e **perf**. A revisão 1 tinha um único "critério de verificação". | estrutura do plano. |
 
 Decisão do operador sobre o item 6: **provar tudo contra um servidor stub local; a prova com a API real
 fica declarada como pendente**, com os comandos de desbloqueio em §7.3.
@@ -50,9 +52,9 @@ importa o CSS global.
 - `POST /assistente/perguntar` — body `{ pergunta: string (3..1000), pipeline?: "classico" | "agentes" }`.
   O `pipeline` do corpo **sobrescreve** o do ambiente, o que permite forçar o outro pipeline no mesmo
   servidor (útil contra os dois containers do `docker-compose`).
-  — `api/app/modules/assistente/schemas.py:12-15`
+  — `api/app/modules/assistente/schemas.py`
 - Resposta: `{ pipeline, pergunta, resposta, fontes, d1, barrada_pelo_porteiro, chamadas_llm,
-  diagnostico, verificacao, veredito, latencia_s, rastro[] }` — `api/app/modules/assistente/schemas.py:25-40`
+  diagnostico, verificacao, veredito, latencia_s, rastro[] }` — `api/app/modules/assistente/schemas.py`
   (`veredito` veio da `develop`, com a barreira de prompt injection; num servidor anterior ao guardrail o
   campo não vem, e o tipo o trata como opcional).
 - `veredito`: resultado da barreira de guardrails. **Dois formatos convivem na develop**: o de
@@ -65,7 +67,7 @@ importa o CSS global.
   qualquer `categoria` diferente de `"OK"` bloqueia. Assim uma categoria futura bloqueia por padrão em vez
   de aparecer como resposta. É uma **terceira recusa**, diferente do porteiro e do modelo.
 - `fontes` são os **arquivos dos trechos consultados** (`artigo_NN_*.txt`), deduplicados e em ordem de
-  aparição — `api/app/modules/rag/resultado.py:34-41`.
+  aparição — `api/app/modules/rag/resultado.py`.
 - `d1` é a distância L2 do primeiro trecho. **Não finito vira `null` no JSON**, e a UI exibe "—".
 - `barrada_pelo_porteiro: true` significa recusa **antes de qualquer LLM**: `resposta` é a frase padrão,
   `chamadas_llm` é 0, `verificacao` é `null`, e `fontes` ainda lista o que foi consultado.
@@ -75,31 +77,19 @@ importa o CSS global.
 - `verificacao`: `recusa`, `citadas[]`, `fora_do_contexto[]`, `sem_citacao`, `alterou`. As listas contêm
   **IDs** `artigo_NN`, não nomes de arquivo (§0 item 3).
 - `rastro[]`: `{ agente, acao, detalhe, segundos }`; `detalhe` **pode conter quebras de linha**
-  (`api/app/modules/agentes/orquestrador.py:54-56`).
+  (`api/app/modules/agentes/orquestrador.py`).
 - `GET /assistente/info` — `{ pipeline, llm, triagem, embedding, top_k, porteiro_tau }`.
 - Erros: `503` = índice ausente / Ollama fora do ar / modelo não baixado (`{"detail": string}`);
   `504` = modelo local não respondeu a tempo (`{"detail": string}`); `422` = validação
   (`{"detail": [ {...} ]}`); `500` = exceção não tratada (**corpo `text/plain`**).
   **API fora do ar não é 503**: é `TypeError` do `fetch`, e precisa de estado próprio.
-- CORS libera `http://localhost:3000` (`api/app/core/config.py:12`).
+- CORS libera `http://localhost:3000` (`api/app/core/config.py`).
 
-### 1.3 O ambiente real (conferido em 2026-11-26)
+### 1.3 O ambiente real (2026-11-26)
 
-Isto não é premissa herdada: é o estado medido. O plano da revisão 1 assumia "backend no ar".
-
-| Item | Estado | Impacto no plano |
-|---|---|---|
-| `web/node_modules` | ausente | `npm ci` é obrigatório antes de `tsc`/`build` (registry.npmjs.org respondeu 200) |
-| CI do frontend | `npm ci` → `npx tsc --noEmit` → `npm run build` (Node 22) — `.github/workflows/ci.yml` | A Fase 7 **é** esse job, mais a conferência visual |
-| `.venv` do backend | sem `ollama` e sem `langchain_ollama`; `fastapi 0.163.2` contra `0.163.1` pinado em `requirements.txt` (drift) | `from app.main import app` **falha** em `router.py:3` — a API não sobe |
-| `api/chroma_db/` | ausente (gitignored) | Se a API subisse, `/perguntar` daria 503 "Índice não encontrado" (`repository.py:23-24`) |
-| Ollama em `:11434` | sem resposta | Sem modelo local, sem embedding, sem resposta real |
-| Containers | `docker compose up` sobe clássico em `:8001` e multiagente em `:8002`; o Ollama roda **fora** do Docker (Metal); o volume `./api/chroma_db` precisa existir | O seletor de pipeline cobre os dois; o caminho real depende do índice e do Ollama |
-| `api/.env` (gitignored) | sem `PIPELINE` → default `classico`; `porteiro_tau` vazio → corte calibrado do bge-m3 = **1.026** | O corte do porteiro no ambiente é 1.026 (`repository.py:14`) |
-| Playwright | sem browser em cache | `npx playwright install chromium` (rede) |
-
-**Consequência:** a Fase 0 cria o substituto do backend — um servidor stub local com os payloads reais —
-e a prova de ponta a ponta fica como pendência declarada (§7.3), não como item falho.
+Na data do plano o backend não subia no ambiente de desenvolvimento (dependências e índice `chroma_db`
+ausentes, Ollama fora do ar), por isso a Fase 0 usa um servidor stub local e a prova ponta a ponta ficou
+pendente (§7.3). Para rodar o backend hoje, veja o README da raiz.
 
 ### 1.4 Escopo de arquivos permitido
 
@@ -147,12 +137,9 @@ Construir a tela principal do assistente, substituindo o conteúdo de `web/src/a
    citações e rastro por agente.
 6. Layout responsivo até 390×844, sem overflow horizontal.
 
-### 1.7 Skills e precedência
+### 1.7 Precedência
 
-`pstack-skill` e `gemini-frontend-design` existem em `.claude/skills/`, mas não estão invocáveis nesta
-sessão; ler `pstack-skill/playbooks/multi-phase-plan.md` e `gemini-frontend-design/SKILL.md` diretamente.
-
-Precedência em conflito: contrato da API e coerência com o restante do `web/` > `gemini-frontend-design` >
+Em conflito: contrato da API e coerência com o restante do `web/` > decisões visuais deste plano >
 preferência estética. Ferramenta de produtividade: abertura direta no conteúdo, sem hero.
 
 ## 2. Direção visual
@@ -163,7 +150,7 @@ atenção `#8A5A00`, erro `#A32B23`, recusa `#4B4E6D`.
 
 Uma família (`system-ui`) com pesos diferentes, três tamanhos de corpo (1rem, 0.875rem, 0.8125rem) e um `h1`
 acima da escala com `-0.02em`. Coluna única de 46rem, alinhada à esquerda, cabeçalho compacto e conteúdo
-imediatamente abaixo. O texto da resposta tem coluna própria de **34rem** (≈65ch, o teto da skill); o
+imediatamente abaixo. O texto da resposta tem coluna própria de **34rem** (≈65ch); o
 formulário usa os 46rem.
 
 Movimento só na entrada do resultado (150–200ms, opacidade e 4px), desligado sob `prefers-reduced-motion`.
@@ -172,35 +159,12 @@ fechada, sem ícone decorativo**.
 
 O contador de caracteres fica em `0.875rem` (§0 item 8), e o texto de `0.8125rem` só aparece abaixo da dobra.
 
-## 3. Skills aplicadas por fase
-
-As duas skills são governantes, não anexos: cada fase nomeia a disciplina da `pstack-skill` e a decisão da
-`gemini-frontend-design` que estão em jogo. Todas foram lidas do disco em
-`.claude/skills/pstack-skill/playbooks/multi-phase-plan.md`, `.claude/skills/pstack-skill/references/principles.md`,
-`.claude/skills/pstack-skill/references/skills/` e `.claude/skills/gemini-frontend-design/SKILL.md`.
-
-| Fase | pstack-skill | gemini-frontend-design |
-|---|---|---|
-| 0. Ambiente de prova | Prove It Works: verificar a coisa real, não um proxy | Nenhuma decisão visual |
-| 1. Fundação | Foundational Thinking: tokens e erro de API antes de qualquer tela. Laziness Protocol: nenhuma abstração nova | Tokens em `:root`, uma família (`system-ui`), três tamanhos de corpo, contraste AA, foco visível |
-| 2. Tipos e serviço | Model the Domain: o tipo espelha o contrato, sem camada de tradução. Type System Discipline | Nenhuma decisão visual |
-| 3. Pergunta | Sequence-verifiable-units: o formulário fecha e se verifica sozinho | Abertura direta no conteúdo, sem hero; `h1` fora da escala de corpo |
-| 4. Resultado | Prove It Works + Test Behavior Not Implementation: só exibe citação que o verificador confirmou | Prosa ≤ 65ch (34rem), metadado em texto, **sem chip/badge** |
-| 5. Detalhes | Minimize Reader Load: detalhe sob demanda, uma seção por dado | Hierarquia por peso e cor, sem inventar tamanho intermediário |
-| 6. Erros e a11y | Attack the Premise: erro não é um só, cada causa tem estado próprio. Boundary Discipline: o que é do backend é do backend | Cores semânticas, `prefers-reduced-motion`, alvos ≥ 44px, WCAG AA |
-| 7. Verificação | Explain the Number: a métrica tem nome, sonda, base e limite. Skill `show-me-your-work` | Conferência visual real em 1440 (abertura e rolado) e 390×844, não só build |
-
-Estrutura que o playbook `multi-phase-plan` pede e como este plano a cumpre:
+## 3. Estrutura das fases
 
 - **Grafo de dependências:** linear, `0 → 1 → 2 → 3 → 4 → 5 → 6 → 7`. Nenhuma fase é paralelizável: todas
   tocam o mesmo módulo e a mesma página.
-- **PRs:** nenhum. A entrega é uma mudança única no working tree, porque o briefing proíbe commit. O
-  playbook de execução é **manual, fase a fase**, com o "ok" antes da Fase 0; `autopilot-full.md` e
-  `autopilot-stack.md` não se aplicam porque pressupõem fila de PRs com push e merge.
-- **Uma mudança por fase**, com os arquivos que toca e o critério que a fecha, no lugar dos checkboxes do
-  playbook — mas **com as caixas do playbook**, agora em §4: dependência, arquivos, mudança, resultado
-  observável e as três caixas de verificação (unidade, live, perf). Onde uma dimensão não se aplica, ela
-  fica marcada `n/a:` com o motivo, como pede `playbooks/feature.md`.
+- **Uma mudança por fase**, com os arquivos que toca, o resultado observável e as três caixas de
+  verificação (unidade, live, perf), em §4. Onde uma dimensão não se aplica, fica marcada `n/a:` com o motivo.
 
 ## 4. Fases
 
@@ -466,7 +430,7 @@ O que a fixture prova é o que a UI faz com `null` — que é "—".
 
 Bloqueada por três fatos, todos externos ao frontend:
 
-1. `.venv` sem `ollama` e `langchain_ollama` → `from app.main import app` falha em `router.py:3`.
+1. `.venv` sem `ollama` e `langchain_ollama` → `from app.main import app` falha em `router.py`.
    Desbloqueio: `cd api && pip install -r requirements.txt` (o `ollama` vem transitivo do
    `langchain-ollama`; é por isso que o CI do backend passa).
 2. `api/chroma_db/` não existe → `/perguntar` daria 503 "Índice não encontrado".

@@ -34,7 +34,7 @@ tipo(escopo): texto no imperativo da 3ª pessoa
 | `chore` | manutenção (gitignore, dependências, mover arquivos) |
 | `data` | resultados de experimentos e relatórios gerados |
 
-O escopo é a parte do projeto: `api`, `agentes`, `analysis`, `guardrails`, `contratos`, `metricas`, `experimentos`, `verificador`, `notebook`, `relatorio`, `docker`, `demo`, `pesquisa`.
+O escopo é a parte do projeto: `api`, `agentes`, `analysis`, `guardrails`, `contratos`, `metricas`, `experimentos`, `verificador`, `notebook`, `relatorio`, `docker`, `demo`, `pesquisa`, `web`, `ingestao`, `docs`, `db`, `databricks`.
 
 Exemplos:
 
@@ -47,11 +47,21 @@ data(experimentos): adiciona resultados da comparacao de modelos
 
 ## Branches
 
-`tipo/descricao-curta`, a partir de `main`: `feat/analysis-agent`, `fix/timeout-ollama`, `docs/relatorio-final`. Nunca commitar direto na `main`.
+`tipo/descricao-curta`, a partir de `develop`: `feat/analysis-agent`, `fix/timeout-ollama`, `docs/relatorio-final`. Os pull requests vão para `develop` (o CI roda em PRs e pushes para `main` e `develop`). Nunca commitar direto na `main` nem na `develop`.
 
 ## Pull requests
 
-Título no mesmo formato do commit. A descrição tem **só** estas três seções:
+Seguem a mesma lógica dos commits: curtos, em português, sem acento no título, com texto no imperativo da 3ª pessoa e sem marca de IA.
+
+**Título**: uma única linha, no formato do commit (`tipo(escopo): texto`), com os mesmos tipos e escopos das tabelas acima. Descreve o PR inteiro, não o último commit.
+
+```
+feat(ingestao): adiciona coleta de pdfs e sincronizacao com o databricks
+fix(api): isola os materiais de cada estudante
+docs(web): documenta as variaveis e o modo mock do frontend
+```
+
+**Descrição**: só estas três seções, nesta ordem. Pode ter acento e formatação; sem rodapé, sem emojis e sem marcação de IA (ver acima).
 
 ```markdown
 ## Resumo
@@ -61,11 +71,21 @@ O que muda e por quê, em poucas linhas. Issues fechadas com "Closes #N".
 - `caminho/do/arquivo.py`: o que mudou
 
 ## Testes feitos
-- `python -m pytest -q tests/...`: N passed
-- o que foi rodado à mão (experimento, demo) e o resultado
+- `python -m pytest -q`: N passed
+- o que foi rodado à mão (experimento, demo, build) e o resultado
 ```
 
-Sem rodapé e sem marcação de IA (ver acima).
+- **Resumo**: o motivo vem antes do detalhe. O que ficou de fora de propósito também entra aqui, para quem revisa não procurar.
+- **Arquivos modificados**: um item por arquivo ou por grupo de arquivos da mesma pasta, com o que mudou. Não repete o diff.
+- **Testes feitos**: só comandos que foram rodados de fato, com o resultado real (passed/failed). Teste que não rodou é dito como não rodado, nunca omitido.
+
+Antes de abrir:
+
+- um assunto por PR, e o tipo do título combina com o prefixo da branch (`feat/...` abre `feat(...)`);
+- a branch parte de `develop` e está atualizada com ela, sem conflito;
+- os testes da parte alterada passam localmente e o CI fica verde antes do merge;
+- nenhum segredo, `.env` ou arquivo gerado grande no diff;
+- depois do merge, a branch é apagada.
 
 ## Issues
 
