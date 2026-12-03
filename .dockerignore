@@ -1,0 +1,6 @@
+# Só vale para builds com contexto na raiz (serviço ingestao); a API usa api/.dockerignore
+*
+!ingestao
+!scripts
+ingestao/tests
+**/__pycache__

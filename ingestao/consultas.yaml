@@ -1,0 +1,153 @@
+# Temas da coleta (seção 4 do plano medalhão).
+# - termos: consultados em cada fonte, uma página por rodada; termos curtos e amplos trazem volume e o
+#   filtro de relevância separa o que serve;
+# - descricao: o que é um artigo adequado. O filtro (bge-m3) compara título + resumo de cada candidato
+#   com nome + descrição; só os de nota >= INGESTAO_CORTE_RELEVANCIA entram na fila de download;
+# - meta: quantos candidatos relevantes buscar. Soma acima de 10 mil, com folga para as rejeições.
+temas:
+  - id: sono
+    nome: sono e desempenho cognitivo
+    descricao: >-
+      Como a quantidade e a qualidade do sono afetam a memória, a atenção, a aprendizagem e o
+      desempenho acadêmico de estudantes; privação de sono, consolidação da memória e higiene do sono.
+    meta: 2500
+    fontes: [europepmc, openalex, semanticscholar, doaj]
+    termos:
+      - sleep deprivation cognition
+      - sleep memory consolidation
+      - sleep quality students
+      - sleep academic performance
+      - daytime sleepiness attention
+      - napping learning
+      - circadian rhythm students
+      - qualidade do sono estudantes
+      - privação de sono
+
+  - id: procrastinacao
+    nome: procrastinação e autorregulação
+    descricao: >-
+      Procrastinação acadêmica em estudantes, suas causas e intervenções; autorregulação,
+      autocontrole, motivação e gestão do próprio estudo.
+    meta: 2500
+    fontes: [openalex, semanticscholar, doaj, europepmc]
+    termos:
+      - academic procrastination
+      - procrastination students
+      - self-regulation learning
+      - self-control academic
+      - academic motivation students
+      - goal setting students
+      - procrastinação acadêmica
+      - autorregulação da aprendizagem
+      - motivação acadêmica
+
+  - id: pausas
+    nome: técnica pomodoro, pausas e fadiga mental
+    descricao: >-
+      Pausas durante o estudo e o trabalho intelectual, técnica pomodoro, blocos de tempo,
+      fadiga mental, atenção sustentada e recuperação entre sessões de estudo.
+    meta: 2000
+    fontes: [openalex, semanticscholar, europepmc, doaj]
+    termos:
+      - pomodoro technique
+      - rest breaks performance
+      - mental fatigue cognitive
+      - sustained attention
+      - microbreaks
+      - attention span learning
+      - cognitive load students
+      - fadiga mental
+      - atenção sustentada
+
+  - id: repeticao_espacada
+    nome: repetição espaçada e prática de recuperação
+    descricao: >-
+      Repetição espaçada, prática de recuperação (testing effect), prática distribuída e intercalada
+      e seus efeitos na retenção de longo prazo e na aprendizagem de estudantes.
+    meta: 1000
+    fontes: [openalex, semanticscholar, europepmc, doaj]
+    termos:
+      - spaced repetition
+      - spacing effect
+      - retrieval practice
+      - testing effect
+      - distributed practice
+      - interleaved practice
+      - long-term retention learning
+      - flashcards learning
+      - prática de recuperação
+
+  - id: planejamento
+    nome: planejamento de estudos e estudo para concursos
+    descricao: >-
+      Planejamento e organização dos estudos, gestão do tempo, estratégias de estudo e
+      aprendizagem autorregulada, inclusive preparação para provas, vestibulares e concursos públicos.
+    meta: 2500
+    fontes: [doaj, openalex, semanticscholar, europepmc]
+    termos:
+      - study strategies
+      - time management students
+      - learning strategies university
+      - study habits
+      - exam preparation
+      - metacognition students
+      - estratégias de estudo
+      - gestão do tempo estudantes
+      - concursos públicos
+      - hábitos de estudo
+
+  - id: esgotamento
+    nome: produtividade sustentável e prevenção de esgotamento
+    descricao: >-
+      Esgotamento (burnout) e estresse em estudantes, carga de estudo, bem-estar e saúde mental
+      no contexto acadêmico, e formas de manter a produtividade sem adoecer.
+    meta: 2500
+    fontes: [europepmc, openalex, semanticscholar, doaj]
+    termos:
+      - student burnout
+      - academic stress
+      - student wellbeing
+      - test anxiety
+      - workload students
+      - mental health university students
+      - burnout estudantes
+      - estresse acadêmico
+      - saúde mental universitários
+
+  - id: humor
+    nome: humor, emoções e bem-estar nos estudos
+    descricao: >-
+      Como o humor e as emoções dos estudantes (ansiedade, tédio, frustração, emoções positivas)
+      influenciam a atenção, a motivação e o desempenho nos estudos, e estratégias de regulação
+      emocional e bem-estar durante a rotina de estudo.
+    meta: 1500
+    fontes: [europepmc, semanticscholar, doaj, openalex]
+    termos:
+      - academic emotions
+      - mood learning students
+      - emotion regulation students
+      - achievement emotions
+      - positive emotions learning
+      - boredom academic
+      - emoções acadêmicas
+      - bem-estar estudantes
+      - regulação emocional estudantes
+
+  - id: trabalho_estudo
+    nome: trabalhar e estudar ao mesmo tempo
+    descricao: >-
+      Estudantes que trabalham, dupla jornada de trabalho e estudo, conciliação entre emprego,
+      faculdade e vida pessoal, efeitos no desempenho acadêmico, no sono e na saúde mental, e
+      estratégias de gestão do tempo para quem estuda e trabalha.
+    meta: 1500
+    fontes: [doaj, semanticscholar, europepmc, openalex]
+    termos:
+      - working students
+      - student employment academic performance
+      - work-study balance
+      - part-time work university students
+      - work-family-school conflict
+      - estudante trabalhador
+      - trabalho e estudo
+      - dupla jornada estudantes
+      - conciliação trabalho estudo
