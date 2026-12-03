@@ -127,6 +127,13 @@ Antes de definir as métricas do StudyBuddy, levantamos como a literatura cient�
 - **O que conta como erro:** qualquer campo, prazo, horário ou evidência gerado pelo modelo sem sustentação verificável no documento enviado.
 - **Fonte:** POPE (Li et al., 2023); HallusionBench (Guan et al., 2024); ANLS\* (Peer et al., 2024).
 
+> **Limitações conhecidas da implementação de M6 (`metricas.py`, função de avaliação por caso):**
+> 1. **Dupla contagem:** um prazo falso positivo ou uma janela cuja evidência é inválida pode somar mais de uma alucinação para o mesmo item (por exemplo, no loop dos campos do material e de novo no loop de evidências, e nas janelas tanto em `ev_ok` quanto no ramo de falso positivo).
+> 2. **Denominador:** `campos_extraidos_total` só cresce no loop de evidências quando a evidência é inválida, então não é "todos os campos extraídos avaliados".
+> 3. **Mascaramento:** o `min(alucinacoes, campos_extraidos_total)` no retorno esconde o excesso quando o item 1 ocorre.
+>
+> A definição correta seria: denominador = todos os campos/itens extraídos avaliados; cada alucinação contada uma vez. **Não foi corrigido** porque o recálculo dos valores publicados (0,3%, 1/307, em `RELATORIO_MULTIMODAL.md` e `multimodal_ollama_qwen35.json`) exige as saídas brutas do modelo (`ResultadoExtracao` preditos), que não estão em `pesquisa/`: o JSON guarda só os valores por caso já agregados (e já limitados pelo `min`). Mudar o código sem recalcular deixaria o relatório inconsistente. Por isso o valor 0,3% deve ser lido como **estimativa aproximada** até que a extração real seja reavaliada.
+
 ### M7. Taxa de Confirmação (`taxa_confirmacao` e `recall_confirmacao_incertos`)
 - **O que mede:** equilíbrio da sinalização `requer_confirmacao` na revisão humana:
   - `taxa_confirmacao`: fração de materiais extraídos marcados com `requer_confirmacao=True`. Marcar `0%` cria falsa segurança; marcar `100%` gera fadiga de alerta (*alert fatigue*).
@@ -154,7 +161,7 @@ Antes de definir as métricas do StudyBuddy, levantamos como a literatura cient�
 ### M9. Resposta sobre o Material (`fidelidade_material`, `citacao_pagina_correta`, `recusa_fora_material`)
 - **O que mede:** qualidade das respostas do fluxo de perguntas sobre PDFs enviados (`[6.4]`):
   - `citacao_pagina_correta`: nas perguntas respondíveis, a resposta traz `[Fonte: arquivo.pdf, p. N]` com o arquivo e a página exatos do gabarito, sem citação inventada (validado por `rag/verificador.py`).
-  - `fidelidade_material`: proporção dos fatos/pontos-chave esperados presentes na resposta e sustentados pelos trechos recuperados do documento.
+  - `fidelidade_material`: proporção dos fatos/pontos-chave esperados presentes na resposta e sustentados pelos trechos recuperados do documento. **Atenção ao nome:** na implementação (`metricas.py`) é uma **cobertura de pontos-chave** (cada ponto-chave deve aparecer na resposta e no contexto recuperado), não uma medida de fidelidade no sentido de RAGAS (afirmações da resposta sustentadas pelo contexto). Uma resposta correta com formato diferente (ex.: "19h às 21h" em vez de "19:00-21:00") perde pontos. O nome foi mantido porque está amarrado a testes e relatórios; leia a meta "≥ 90%" como meta de cobertura de pontos-chave.
   - `recusa_fora_material`: nas perguntas fora do material enviado, o porteiro/gerador responde com a frase padrão de recusa (`e_recusa(resposta) == True`).
 - **Fórmulas:**
   $$\text{CitaçãoPáginaCorreta} = \frac{\text{perguntas respondíveis com } [\text{Fonte: arquivo, p. } N] \text{ exato e válido}}{N_{\text{respondíveis}}}$$

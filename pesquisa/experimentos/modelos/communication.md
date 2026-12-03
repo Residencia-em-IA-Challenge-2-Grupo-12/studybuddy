@@ -6,6 +6,8 @@ Cada modelo respondeu aos mesmos 10 check-in(s) sobre a mesma grade aprovada, co
 
 Tom e plano são determinísticos (a regra de tom e a montagem da grade não usam LLM) e por isso não discriminam modelos; servem como trava contra regressão. As métricas que de fato diferenciam são horários inventados, citações inválidas, caracteres úteis e custo.
 
+> **Nota de interpretação (não apaga os números acima).** "Tom correto" e "plano fiel" valem 1,0 para **todos** os modelos porque o tom vem de uma regra em código e o plano é montado por código, sem LLM. Eles **não medem o modelo**: são trava de regressão, e não devem ser lidos como "metas atingidas pelo modelo". Só horários inventados, citações inválidas, caracteres úteis e custo diferenciam modelos. Este arquivo é o conjunto A (1 repetição, 10 cenários); há outros conjuntos conflitantes, ver `LEIAME.md`.
+
 ## Resultado por modelo
 
 | modelo | erros | tom correto | plano fiel | horários inventados | citações inválidas | latência LLM mediana (s) | p95 (s) | tokens/s | chars úteis | VRAM (MB) |

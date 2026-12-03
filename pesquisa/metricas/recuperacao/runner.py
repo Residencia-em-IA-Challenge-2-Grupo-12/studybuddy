@@ -9,7 +9,7 @@ executado até a célula do índice, então esta execução já reindexa o Chrom
 
 Fluxo, passo a passo:
   0. Executa as células de índice do notebook e obtém o `vectorstore`.
-  1. Carrega o gabarito (20 perguntas).
+  1. Carrega o gabarito (28 perguntas, 18 em escopo).
   2. Para cada pergunta, busca os `max(ks)` chunks mais próximos UMA vez (com distância L2).
   3. Reduz cada chunk ao nome do arquivo de origem (`nome_fonte`).
   4. Calcula as métricas para cada k usando só os k primeiros (um prefixo do mesmo ranking).

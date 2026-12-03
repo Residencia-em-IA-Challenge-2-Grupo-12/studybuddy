@@ -16,7 +16,7 @@ Para medir acerto, precisamos saber de antemão o que é "certo". O **gabarito**
 - os **pontos-chave**: o que uma boa resposta precisa dizer;
 - o **tipo**: direta, parafraseada, multi-fonte ou fora de escopo.
 
-No projeto, o gabarito tem 20 perguntas (`pesquisa/metricas/dataset/gabarito.json`). **Toda métrica é tão boa quanto o gabarito**: se a fonte esperada estiver errada, o número também estará.
+No projeto, o gabarito tem 28 perguntas, 18 em escopo e 10 fora de escopo (`pesquisa/metricas/dataset/gabarito.json`). **Toda métrica é tão boa quanto o gabarito**: se a fonte esperada estiver errada, o número também estará.
 
 ### Os tipos de pergunta e o que cada um testa
 
