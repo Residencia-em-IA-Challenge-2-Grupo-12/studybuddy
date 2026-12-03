@@ -114,3 +114,16 @@ def test_erro_inesperado_num_candidato_nao_derruba_o_lote(tmp_path, pdf_minimo):
     for _ in range(2):  # limitado: depois de 3 tentativas sai da fila
         rodar(fila, rotas, tmp_path)
     assert fila.linhas[1]["status"] == "rejeitado"
+
+
+def test_pagina_indisponivel_volta_para_a_fila_em_vez_de_rejeitar(tmp_path):
+    from ingestao.fontes.pagina import PaginaIndisponivel
+
+    fila = fila_com((cand("https://rev.br/artigo", pdf_pendente=True), 0.9))
+
+    def pagina_fora_do_ar(url):
+        raise PaginaIndisponivel("503")
+
+    resumo, _ = rodar(fila, {}, tmp_path, pdf_da_pagina=pagina_fora_do_ar)
+    assert fila.linhas[1]["status"] == "pendente" and fila.linhas[1]["tentativas"] == 1
+    assert resumo.rejeicoes == {"fonte_indisponivel (vai tentar de novo)": 1}

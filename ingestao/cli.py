@@ -70,7 +70,8 @@ class Esteira:
         try:
             avaliador.verificar()
         except ErroRelevancia as erro:
-            print(f"aviso: {erro}. Os candidatos ficam sem nota até o Ollama voltar.")
+            print(f"aviso: {erro}. Os candidatos ficam sem nota (e sem download) até o Ollama voltar; "
+                  "no Docker, confira se ele escuta em 0.0.0.0 (OLLAMA_HOST) e se OLLAMA_BASE_URL aponta para o host.")
             return None
         return avaliador
 
@@ -95,6 +96,15 @@ class Esteira:
             return None
 
     def baixar(self, limite: int | None) -> dict:
+        if not db.obter_trava_download(self.conexao):
+            print("  outro download já está rodando neste banco (a rotina ou um `baixar` manual); pulando")
+            return {"contagens": {}, "rejeicoes": {}}
+        try:
+            return self._baixar_fila(limite)
+        finally:
+            db.soltar_trava_download(self.conexao)
+
+    def _baixar_fila(self, limite: int | None) -> dict:
         with db.Execucao(self.conexao, "baixar") as execucao:
             resumo = download.baixar_fila(
                 self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,

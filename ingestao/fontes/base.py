@@ -4,12 +4,16 @@ import time
 
 import httpx
 
-from ingestao.bronze import STATUS_REPETIR
+from ingestao import rede
+from ingestao.bronze import STATUS_REPETIR, normalizar_doi  # noqa: F401 (normalizar_doi é reexportado)
 from ingestao.ritmo import Espacador, espera_nova_tentativa
 
 
 class ErroFonte(Exception):
     pass
+
+
+LIMITE_PADRAO = 32 * 1024 * 1024  # teto de memória por resposta de API
 
 
 class ClienteFonte:
@@ -21,14 +25,22 @@ class ClienteFonte:
         self.espera_base = espera_base
 
     def get(
-        self, url: str, params: dict | None = None, headers: dict | None = None, aceitar: tuple[int, ...] = ()
+        self, url: str, params: dict | None = None, headers: dict | None = None, aceitar: tuple[int, ...] = (),
+        max_bytes: int | None = None, truncar: bool = False,
     ) -> httpx.Response | None:
-        """GET com intervalo por servidor e nova tentativa. Devolve None para os status em `aceitar`."""
+        """GET com intervalo por servidor e nova tentativa. Devolve None para os status em `aceitar`.
+
+        Lê em streaming, com teto de memória (`max_bytes`, padrão 32 MiB): passou do teto, `truncar` corta
+        o corpo ali (páginas HTML, robots.txt); sem ele é erro. Destinos não públicos são recusados.
+        """
+        limite = max_bytes or LIMITE_PADRAO
         for tentativa in range(1, self.tentativas + 1):
             self.espacador.esperar(url)
             retry_after = None
             try:
-                resposta = self.cliente.get(url, params=params, headers=headers, follow_redirects=True)
+                resposta = self._baixar(url, params, headers, limite, truncar)
+            except (rede.DestinoBloqueado, httpx.TooManyRedirects) as erro:
+                raise ErroFonte(f"{url}: {erro}") from erro
             except httpx.TransportError as erro:
                 if tentativa == self.tentativas:
                     raise ErroFonte(f"{url}: {type(erro).__name__}") from erro
@@ -42,6 +54,22 @@ class ClienteFonte:
                 retry_after = resposta.headers.get("retry-after")
             time.sleep(espera_nova_tentativa(retry_after, tentativa, self.espera_base))
         raise ErroFonte(f"{url}: falhou após {self.tentativas} tentativas")
+
+    def _baixar(self, url, params, headers, limite: int, truncar: bool) -> httpx.Response:
+        with rede.abrir(self.cliente, url, params, headers) as resposta:
+            corpo = bytearray()
+            for parte in resposta.iter_bytes():
+                corpo += parte
+                if len(corpo) > limite:
+                    if not truncar:
+                        raise ErroFonte(f"{url}: resposta maior que {limite} bytes")
+                    corpo = corpo[:limite]
+                    break
+            # iter_bytes já descomprimiu: os cabeçalhos de codificação não valem mais para o corpo guardado
+            cabecalhos = {k: v for k, v in resposta.headers.items()
+                          if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")}
+            return httpx.Response(resposta.status_code, headers=cabecalhos, content=bytes(corpo),
+                                  request=resposta.request)
 
     def get_json(
         self, url: str, params: dict | None = None, aceitar_404: bool = False, headers: dict | None = None
@@ -58,16 +86,6 @@ def licenca_aberta(licenca: str | None) -> str | None:
     if normal.startswith("cc") or normal in {"public-domain", "pd"}:
         return normal
     return None
-
-
-def normalizar_doi(doi: str | None) -> str | None:
-    if not doi:
-        return None
-    doi = doi.strip().lower()
-    for prefixo in ("https://doi.org/", "http://doi.org/", "doi:"):
-        if doi.startswith(prefixo):
-            doi = doi[len(prefixo):]
-    return doi or None
 
 
 def fonte_pela_url(url: str, padrao: str) -> str:

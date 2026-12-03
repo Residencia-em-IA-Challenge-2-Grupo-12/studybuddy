@@ -5,6 +5,7 @@ silver e gold serão processadas. Usa a REST API (Files API + SQL Statement Exec
 """
 
 import json
+import re
 import time
 import uuid
 
@@ -33,6 +34,8 @@ class Databricks:
         self.host = host.rstrip("/")
         self.cabecalho = {"Authorization": f"Bearer {token}"}
         self.warehouse_id = warehouse_id
+        if not re.fullmatch(r"[\w-]+", catalogo):  # entra em SQL por f-string: só letras, dígitos, _ e -
+            raise ValueError(f"nome de catálogo inválido: {catalogo!r}")
         self.catalogo = catalogo
         self.tentativas = tentativas
         self.espera_base = espera_base
@@ -105,6 +108,17 @@ class Databricks:
         self.sql(f"CREATE TABLE IF NOT EXISTS {self.tabela} (\n  {colunas},\n  sincronizado_em TIMESTAMP\n)"
                  " USING DELTA COMMENT 'PDFs brutos coletados pela ingestão local (arquitetura medalhão)'")
 
+    def _merge_com_nova_tentativa(self, comando: str, tentativas: int = 3) -> None:
+        """Várias máquinas fazendo MERGE na mesma Delta podem colidir (escrita concorrente): tenta de novo."""
+        for tentativa in range(1, tentativas + 1):
+            try:
+                self.sql(comando)
+                return
+            except ErroDatabricks as erro:
+                if tentativa == tentativas or "CONCURRENT" not in str(erro).upper():
+                    raise
+                time.sleep(espera_nova_tentativa(None, tentativa, self.espera_base))
+
     def carregar_lote(self, linhas: list[dict]) -> None:
         """Sobe o lote como JSON no Volume e faz um MERGE só. Casa pelo hash: o mesmo PDF vindo por outra URL,
         de outra máquina ou no mesmo lote, não vira outra linha (fica a primeira URL)."""
@@ -115,7 +129,7 @@ class Databricks:
         selecao = ", ".join(f"to_timestamp({nome}) AS {nome}" if tipo == "TIMESTAMP" else nome for nome, tipo in COLUNAS)
         nomes = ", ".join(nome for nome, _ in COLUNAS)
         try:
-            self.sql(f"""
+            self._merge_com_nova_tentativa(f"""
                 MERGE INTO {self.tabela} AS t
                 USING (SELECT {selecao}, current_timestamp() AS sincronizado_em
                        FROM read_files('{manifesto}', format => 'json', schema => '{esquema}')

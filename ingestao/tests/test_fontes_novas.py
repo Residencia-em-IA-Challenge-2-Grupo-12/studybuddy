@@ -1,8 +1,9 @@
 import httpx
+import pytest
 
 from ingestao.fontes import doaj, openalex, semanticscholar
 from ingestao.fontes.base import ClienteFonte
-from ingestao.fontes.pagina import LeitorPaginas, citation_pdf_url
+from ingestao.fontes.pagina import LeitorPaginas, PaginaIndisponivel, citation_pdf_url
 
 
 def http_falso(rotas):
@@ -124,15 +125,17 @@ def test_registro_malformado_nao_derruba_a_pagina():
     assert [c.source_url for c in candidatos] == ["https://rev.br/a", "https://rev.br/article/view/10"]
 
 
-def test_robots_fora_do_ar_conta_como_proibido():
+def test_robots_fora_do_ar_nao_rejeita_para_sempre():
     http = http_falso({
         "https://rev.br/robots.txt": httpx.Response(503),
         "https://rev.br/artigo": httpx.Response(
             200, text='<meta name="citation_pdf_url" content="a.pdf">', headers={"content-type": "text/html"}),
     })
     leitor = LeitorPaginas(http)
-    assert leitor.pdf_da_pagina("https://rev.br/artigo") is None
+    with pytest.raises(PaginaIndisponivel):  # não rastreia agora, mas o candidato volta para a fila
+        leitor.pdf_da_pagina("https://rev.br/artigo")
     assert "https://rev.br/artigo" not in http.chamadas
+    assert "https://rev.br" not in leitor._robots  # nada fica guardado: a próxima tentativa pergunta de novo
 
 
 def test_erro_da_consulta_auxiliar_descarta_so_o_registro():

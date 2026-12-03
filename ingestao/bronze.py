@@ -12,11 +12,22 @@ from typing import Iterator
 
 import httpx
 
+from ingestao import rede
 from ingestao.ritmo import Espacador, espera_nova_tentativa
 
 FONTES = {"openalex", "arxiv", "europepmc", "unpaywall", "doaj", "semanticscholar", "curada"}
 ORIGENS = {"curada", "automatica"}
 STATUS_REPETIR = {429, 500, 502, 503, 504}
+
+
+def normalizar_doi(doi: str | None) -> str | None:
+    if not doi:
+        return None
+    doi = doi.strip().lower()
+    for prefixo in ("https://doi.org/", "http://doi.org/", "doi:"):
+        if doi.startswith(prefixo):
+            doi = doi[len(prefixo):]
+    return doi or None
 
 
 class PdfInvalido(Exception):
@@ -49,6 +60,7 @@ class Candidato:
             raise ValueError(f"origem desconhecida: {self.origem!r}")
         if not self.source_url.startswith(("http://", "https://")):
             raise ValueError(f"source_url não é http(s): {self.source_url!r}")
+        object.__setattr__(self, "doi", normalizar_doi(self.doi))  # 10.1/ABC e 10.1/abc são o mesmo artigo
 
     @property
     def tema(self) -> str | None:
@@ -114,7 +126,7 @@ def baixar(
         if espacador:
             espacador.esperar(url)
         try:
-            with cliente.stream("GET", url, follow_redirects=True) as resposta:
+            with rede.abrir(cliente, url) as resposta:
                 if resposta.status_code in STATUS_REPETIR and tentativa < tentativas:
                     retry_after = resposta.headers.get("retry-after")
                     time.sleep(espera_nova_tentativa(retry_after, tentativa, espera_base))
@@ -136,6 +148,8 @@ def baixar(
                     partes.append(parte)
                 conteudo = b"".join(partes)
                 content_type = resposta.headers.get("content-type")
+        except (rede.DestinoBloqueado, httpx.TooManyRedirects) as erro:
+            raise PdfInvalido("destino_bloqueado", str(erro)) from erro  # definitivo: não adianta repetir
         except httpx.TransportError as erro:
             if tentativa < tentativas:
                 time.sleep(espera_base * 2 ** (tentativa - 1))

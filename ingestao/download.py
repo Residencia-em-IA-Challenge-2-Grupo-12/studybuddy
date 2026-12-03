@@ -14,6 +14,8 @@ import httpx
 
 from ingestao.armazem import ArmazemPdf
 from ingestao.bronze import Candidato, PdfBaixado, PdfInvalido, baixar
+from ingestao.fontes.base import ErroFonte
+from ingestao.fontes.pagina import PaginaIndisponivel
 from ingestao.ritmo import Espacador
 
 
@@ -51,14 +53,17 @@ def _trabalho(
     copia_pelo_doi: Callable[[str], str | None] | None = None,
 ) -> PdfBaixado:
     url = candidato.source_url
-    if candidato.pdf_pendente:
-        url = pdf_da_pagina(url) if pdf_da_pagina else None
-        if not url:
-            raise PdfInvalido("sem_pdf_na_pagina")
-    if (urlsplit(url).hostname or "") in HOSTS_BLOQUEADOS:
-        url = copia_pelo_doi(candidato.doi) if copia_pelo_doi and candidato.doi else None
-        if not url:
-            raise PdfInvalido("sem_copia_fora_do_servidor_bloqueado")
+    try:
+        if candidato.pdf_pendente:
+            url = pdf_da_pagina(url) if pdf_da_pagina else None
+            if not url:
+                raise PdfInvalido("sem_pdf_na_pagina")
+        if (urlsplit(url).hostname or "") in HOSTS_BLOQUEADOS:
+            url = copia_pelo_doi(candidato.doi) if copia_pelo_doi and candidato.doi else None
+            if not url:
+                raise PdfInvalido("sem_copia_fora_do_servidor_bloqueado")
+    except (PaginaIndisponivel, ErroFonte) as erro:  # servidor fora do ar agora: volta para a fila
+        raise PdfInvalido("fonte_indisponivel", str(erro)[:120], transitorio=True) from erro
     return baixar(cliente, url, max_bytes, espacador=espacador)
 
 

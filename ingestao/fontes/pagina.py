@@ -14,6 +14,13 @@ AGENTE = "studybuddy-ingestao"
 MAX_HTML = 2 * 1024 * 1024
 
 
+MAX_ROBOTS = 512 * 1024
+
+
+class PaginaIndisponivel(Exception):
+    """Não deu para ler a página ou o robots.txt agora (5xx, rede): vale tentar de novo depois."""
+
+
 class _MetaPdf(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -47,9 +54,11 @@ class LeitorPaginas:
         raiz = f"{partes.scheme}://{partes.netloc}"
         if raiz not in self._robots:
             try:
-                resposta = self.http.get(raiz + "/robots.txt", aceitar=(401, 403, 404, 410))
-            except ErroFonte:
-                return False  # RFC 9309: robots.txt inalcançável (5xx/rede) = não rastrear; tenta de novo depois
+                resposta = self.http.get(raiz + "/robots.txt", aceitar=(401, 403, 404, 410),
+                                         max_bytes=MAX_ROBOTS, truncar=True)
+            except ErroFonte as erro:
+                # RFC 9309: robots.txt inalcançável (5xx/rede) = não rastrear por ora. Não guarda nada: tenta de novo
+                raise PaginaIndisponivel(f"robots.txt de {raiz}: {erro}") from erro
             if resposta is None:
                 self._robots[raiz] = None  # sem robots.txt: liberado
             else:
@@ -63,9 +72,9 @@ class LeitorPaginas:
         if not self.permitido(url):
             return None
         try:
-            resposta = self.http.get(url, aceitar=(401, 403, 404, 410))
-        except ErroFonte:
-            return None
+            resposta = self.http.get(url, aceitar=(401, 403, 404, 410), max_bytes=MAX_HTML, truncar=True)
+        except ErroFonte as erro:
+            raise PaginaIndisponivel(f"{url}: {erro}") from erro
         if resposta is None or "html" not in resposta.headers.get("content-type", "html"):
             return None
         return citation_pdf_url(resposta.text[:MAX_HTML], str(resposta.url))

@@ -12,6 +12,8 @@ from ingestao.ritmo import Espacador
 
 URL_TESTE = os.environ.get("INGESTAO_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL_TESTE, reason="sem INGESTAO_TEST_DATABASE_URL")
+if URL_TESTE and not URL_TESTE.split("?")[0].rstrip("/").endswith("_test"):
+    raise RuntimeError("INGESTAO_TEST_DATABASE_URL deve apontar para um banco *_test: os testes dão TRUNCATE nele")
 
 
 @pytest.fixture
@@ -95,8 +97,8 @@ def test_coleta_e_download_de_ponta_a_ponta(conexao, tmp_path, pdf_minimo):
         {"contagens": {}, "rejeicoes": {}}
 
     relatorio = db.relatorio(conexao, 0.5)
-    assert relatorio["por_tema"]["sono"] == {"candidatos": 2, "avaliados": 2, "relevantes": 2, "baixados": 2,
-                                             "rejeitados": 0, "na_fila": 0}
+    assert relatorio["por_tema"]["sono"] == {"candidatos": 2, "avaliados": 2, "sem_nota": 0, "relevantes": 2,
+                                             "baixados": 2, "rejeitados": 0, "na_fila": 0}
     assert relatorio["notas_de_relevancia"] == {"0.9": 2}
 
 
@@ -176,3 +178,42 @@ def test_sincronizar_ignora_pdf_que_sumiu_do_disco(conexao, tmp_path, pdf_minimo
     assert resultado == {"enviados": 1, "ignorados": 1}  # não trava nem repete em laço
     assert conexao.execute(
         "SELECT count(*) FROM bronze.documentos_brutos WHERE sincronizado_em IS NULL").fetchone()[0] == 1
+
+
+def test_migrar_registra_e_so_aplica_o_novo(conexao, tmp_path):
+    aplicadas = {a for (a,) in conexao.execute("SELECT arquivo FROM bronze.migracoes").fetchall()}
+    assert {"001_schema.sql", "007_status_interrompida.sql"} <= aplicadas
+    (tmp_path / "999_teste.sql").write_text("CREATE TABLE IF NOT EXISTS bronze.so_um_teste (x int);")
+    db.migrar(conexao, tmp_path)
+    db.migrar(conexao, tmp_path)  # a segunda não reaplica
+    assert conexao.execute("SELECT count(*) FROM bronze.migracoes WHERE arquivo = '999_teste.sql'").fetchone()[0] == 1
+    conexao.execute("DROP TABLE bronze.so_um_teste")
+    conexao.execute("DELETE FROM bronze.migracoes WHERE arquivo = '999_teste.sql'")
+
+
+def test_um_download_por_vez_no_banco(conexao):
+    com_outra_sessao = db.conectar(URL_TESTE)
+    try:
+        assert db.obter_trava_download(conexao) is True
+        assert db.obter_trava_download(com_outra_sessao) is False  # outro processo é recusado
+        db.soltar_trava_download(conexao)
+        assert db.obter_trava_download(com_outra_sessao) is True
+    finally:
+        com_outra_sessao.close()
+
+
+def test_curada_nao_se_perde_quando_ja_havia_o_automatico(conexao):
+    fila = db.RepositorioCandidatos(conexao)
+    fila.inserir([cand("https://a.org/1.pdf", "10.1/abc")], "sono")
+    curado = Candidato(fonte="curada", source_url="https://b.org/outra.pdf", doi="10.1/ABC", origem="curada")
+    assert fila.inserir([curado], "sono") == 0  # mesmo DOI (caixa diferente): não entra de novo
+    (origem,) = conexao.execute("SELECT origem FROM bronze.candidatos").fetchone()
+    assert origem == "curada"
+
+
+def test_relatorio_conta_candidatos_sem_nota(conexao):
+    fila = db.RepositorioCandidatos(conexao)
+    fila.inserir([cand("https://a.org/1.pdf"), cand("https://a.org/2.pdf")], "sono")
+    fila.salvar_notas([(1, 0.9)])
+    rel = db.relatorio(conexao, 0.6)
+    assert rel["por_tema"]["sono"]["sem_nota"] == 1 and rel["sem_nota_total"] == 1
