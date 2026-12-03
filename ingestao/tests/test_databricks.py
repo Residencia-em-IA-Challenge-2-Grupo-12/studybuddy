@@ -83,7 +83,8 @@ def test_carregar_lote_faz_um_merge_e_apaga_o_manifesto():
     dbx(falso).carregar_lote([{"id": 1, "source_url": "https://a"}, {"id": 2, "source_url": "https://b"}])
     (merge,) = falso.comandos
     assert merge.strip().startswith("MERGE INTO `workspace`.bronze.documentos_brutos")
-    assert "ON t.source_url = s.source_url AND t.content_sha256 = s.content_sha256" in merge
+    assert "ON t.content_sha256 = s.content_sha256" in merge and "t.source_url" not in merge
+    assert "PARTITION BY content_sha256" in merge  # duas URLs com o mesmo PDF no mesmo lote: uma linha só
     (manifesto,) = falso.apagados
     assert manifesto.startswith("/Volumes/workspace/bronze/pdfs/_manifestos/") and f"read_files('{manifesto}'" in merge
     assert manifesto not in falso.arquivos
