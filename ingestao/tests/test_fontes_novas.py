@@ -122,3 +122,25 @@ def test_registro_malformado_nao_derruba_a_pagina():
     http = http_falso({doaj.URL_ARTIGOS: httpx.Response(200, json={"results": [ruim, espacos, ARTIGO_DOAJ]})})
     candidatos, _ = doaj.pagina(http, "x", "t", None, lambda issns: "cc-by")
     assert [c.source_url for c in candidatos] == ["https://rev.br/a", "https://rev.br/article/view/10"]
+
+
+def test_robots_fora_do_ar_conta_como_proibido():
+    http = http_falso({
+        "https://rev.br/robots.txt": httpx.Response(503),
+        "https://rev.br/artigo": httpx.Response(
+            200, text='<meta name="citation_pdf_url" content="a.pdf">', headers={"content-type": "text/html"}),
+    })
+    leitor = LeitorPaginas(http)
+    assert leitor.pdf_da_pagina("https://rev.br/artigo") is None
+    assert "https://rev.br/artigo" not in http.chamadas
+
+
+def test_erro_da_consulta_auxiliar_descarta_so_o_registro():
+    from ingestao.fontes.base import ErroFonte, converter
+
+    def conversor(registro):
+        if registro == "ruim":
+            raise ErroFonte("unpaywall 422")
+        return registro
+
+    assert converter(conversor, ["a", "ruim", "b"]) == ["a", "b"]

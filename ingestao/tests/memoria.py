@@ -33,7 +33,8 @@ class FilaMemoria:
 
     def contar(self, tema, corte):
         do_tema = [l for l in self.linhas.values() if l["tema"] == tema]
-        return len(do_tema), sum(1 for l in do_tema if l["nota"] is not None and l["nota"] >= corte)
+        return len(do_tema), sum(1 for l in do_tema
+                                 if l["nota"] is not None and l["nota"] >= corte and l["status"] != "rejeitado")
 
     def proximos(self, corte, limite, excluir_hosts=()):
         fila = [(i, l) for i, l in self.linhas.items()

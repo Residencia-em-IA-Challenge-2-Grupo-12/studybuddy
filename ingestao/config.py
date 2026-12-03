@@ -18,7 +18,10 @@ def _carregar_env(caminho: Path) -> None:
         if not linha or linha.startswith("#") or "=" not in linha:
             continue
         chave, valor = linha.split("=", 1)
-        os.environ.setdefault(chave.strip(), valor.strip())
+        valor = valor.strip()
+        if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+            valor = valor[1:-1]  # CHAVE="valor" e CHAVE='valor'
+        os.environ.setdefault(chave.strip(), valor)
 
 
 def _env(nome: str, padrao):

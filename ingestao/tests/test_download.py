@@ -99,3 +99,18 @@ def test_servidor_bloqueado_usa_a_copia_da_revista_pelo_doi(tmp_path, pdf_minimo
     assert resumo.rejeicoes == {"sem_copia_fora_do_servidor_bloqueado": 1}
     (linha,) = bronze.linhas.values()
     assert linha["candidato"].source_url == "https://revista/a.pdf"
+
+
+def test_erro_inesperado_num_candidato_nao_derruba_o_lote(tmp_path, pdf_minimo):
+    fila = fila_com((cand("https://a/1.pdf"), 0.9), (cand("https://a/2.pdf"), 0.8))
+
+    rotas = {"https://a/2.pdf": httpx.Response(200, content=pdf_minimo)}
+    resumo, _ = rodar(fila, rotas, tmp_path, copia_pelo_doi=None,
+                      pdf_da_pagina=None)  # a 1ª URL não tem rota: o MockTransport levanta KeyError
+    assert resumo.contagens == {"gravados": 1}
+    assert fila.linhas[1]["status"] == "pendente" and fila.linhas[1]["tentativas"] == 1
+    assert fila.linhas[1]["motivo"] == "erro_inesperado: KeyError"
+    assert any("erro_inesperado" in motivo for motivo in resumo.rejeicoes)
+    for _ in range(2):  # limitado: depois de 3 tentativas sai da fila
+        rodar(fila, rotas, tmp_path)
+    assert fila.linhas[1]["status"] == "rejeitado"

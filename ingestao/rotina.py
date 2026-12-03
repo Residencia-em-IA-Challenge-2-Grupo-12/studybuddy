@@ -39,6 +39,7 @@ def rodar(
     agora: Callable[[], datetime] = datetime.now,
     sortear: Callable[[float, float], float] = random.uniform,
     log=print,
+    fatais: tuple[type[BaseException], ...] = (),   # erros que não passam na próxima rodada (ex.: banco caiu)
 ) -> None:
     rodada = 0
     while rodadas is None or rodada < rodadas:
@@ -48,6 +49,9 @@ def rodar(
             _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log)
             if sincronizar:
                 sincronizar()
+        except fatais:  # sem recuperação dentro do processo: sai, e o Docker (restart) sobe de novo
+            log("  erro fatal (conexão perdida?); encerrando para o container reiniciar:\n" + traceback.format_exc())
+            raise
         except Exception:  # um erro numa rodada não derruba a rotina: registra e tenta na próxima
             log("  rodada falhou:\n" + traceback.format_exc())
 

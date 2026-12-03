@@ -9,6 +9,7 @@ import yaml
 
 from ingestao.bronze import Candidato
 from ingestao.fontes.base import ErroFonte
+from ingestao.relevancia import ErroRelevancia
 
 # (termo, tema, cursor) -> (candidatos da página, cursor da próxima ou None se acabou)
 Paginador = Callable[[str, str, str | None], tuple[list[Candidato], str | None]]
@@ -87,7 +88,11 @@ def coletar(
 
         while True:
             if avaliador:
-                resumo["avaliados"] += avaliar_pendentes(tema, fila, avaliador)
+                try:
+                    resumo["avaliados"] += avaliar_pendentes(tema, fila, avaliador)
+                except ErroRelevancia as erro:  # Ollama caiu no meio: segue sem nota, o download não perde a rodada
+                    log(f"  {tema.id}: {erro}; seguindo sem nota até a próxima execução")
+                    avaliador = None
             total, relevantes = fila.contar(tema.id, corte)
             if relevantes >= tema.meta or total >= tema.meta * fator:
                 break

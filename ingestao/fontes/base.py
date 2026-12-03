@@ -13,9 +13,10 @@ class ErroFonte(Exception):
 
 
 class ClienteFonte:
-    def __init__(self, cliente: httpx.Client, intervalo: float = 1.0, tentativas: int = 4, espera_base: float = 2.0):
+    def __init__(self, cliente: httpx.Client, intervalo: float = 1.0, tentativas: int = 4, espera_base: float = 2.0,
+                 espacador: Espacador | None = None):
         self.cliente = cliente
-        self.espacador = Espacador(intervalo)
+        self.espacador = espacador or Espacador(intervalo)  # compartilhável: um intervalo por servidor para tudo
         self.tentativas = tentativas
         self.espera_base = espera_base
 
@@ -79,8 +80,8 @@ def converter(conversor, registros, *args) -> list:
     for registro in registros:
         try:
             candidato = conversor(registro, *args)
-        except (ValueError, TypeError, KeyError, AttributeError):
-            continue
+        except (ValueError, TypeError, KeyError, AttributeError, ErroFonte):
+            continue  # inclui falha da consulta auxiliar (Unpaywall, DOAJ) daquele registro
         if candidato:
             convertidos.append(candidato)
     return convertidos

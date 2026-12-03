@@ -18,6 +18,7 @@ from functools import partial
 from pathlib import Path
 
 import httpx
+import psycopg
 
 from ingestao import bronze, busca, config, dados, databricks, db, download, rotina
 from ingestao.armazem import ArmazemPdf
@@ -38,8 +39,8 @@ class Esteira:
         self.cliente = cliente
         self.fila = db.RepositorioCandidatos(conexao)
         self.bronze = db.RepositorioBronze(conexao)
-        self.http = ClienteFonte(cliente, intervalo=cfg.intervalo)
-        self.espacador = Espacador(cfg.intervalo)
+        self.espacador = Espacador(cfg.intervalo)  # um só: busca, páginas e download dividem o intervalo por servidor
+        self.http = ClienteFonte(cliente, intervalo=cfg.intervalo, espacador=self.espacador)
         self.leitor = LeitorPaginas(self.http)
 
         completar = partial(unpaywall.pdf_aberto, self.http, email=cfg.contato_email) if cfg.contato_email else None
@@ -157,7 +158,8 @@ def _rotina(args, cfg) -> int:
         if not cfg.databricks_ativo:
             print("aviso: DATABRICKS_HOST/TOKEN/WAREHOUSE_ID vazios: a bronze fica só local")
         rotina.rodar(cfg.ritmo, esteira.coletar, esteira.baixar, esteira.bronze.baixados_hoje, rodadas=args.rodadas,
-                     sincronizar=esteira.sincronizar if cfg.databricks_ativo else None)
+                     sincronizar=esteira.sincronizar if cfg.databricks_ativo else None,
+                     fatais=(psycopg.OperationalError, psycopg.InterfaceError))
     return 0
 
 

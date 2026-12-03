@@ -81,7 +81,8 @@ def baixar_fila(
     # sem como achar outra cópia, os candidatos de servidores bloqueados esperam na fila
     pendentes = fila.proximos(corte, limite, excluir_hosts=() if copia_pelo_doi else HOSTS_BLOQUEADOS)
     log(f"  {len(pendentes)} candidatos na fila")
-    with ThreadPoolExecutor(max_workers=threads) as executor:
+    executor = ThreadPoolExecutor(max_workers=threads)
+    try:
         tarefas = {
             executor.submit(_trabalho, c, cliente, max_bytes, espacador, pdf_da_pagina, copia_pelo_doi): (i, c)
             for i, c in pendentes
@@ -93,6 +94,11 @@ def baixar_fila(
             except PdfInvalido as erro:
                 fila.marcar(candidato_id, "transitorio" if erro.transitorio else "rejeitado", str(erro))
                 resumo.rejeicoes[erro.motivo + (" (vai tentar de novo)" if erro.transitorio else "")] += 1
+                continue
+            except Exception as erro:  # um candidato com problema não derruba o lote nem trava a fila
+                motivo = f"erro_inesperado: {type(erro).__name__}"
+                fila.marcar(candidato_id, "transitorio", motivo)  # tenta até o limite e depois rejeita
+                resumo.rejeicoes[motivo + " (vai tentar de novo)"] += 1
                 continue
             caminho = armazem.salvar(pdf)
             metadados = {k: v for k, v in (candidato.metadados or {}).items() if k != "pdf_pendente"}
@@ -106,4 +112,8 @@ def baixar_fila(
             resumo.contagens["gravados" if gravado else "ja_na_bronze"] += 1
             if feita % 100 == 0:
                 log(f"  {feita}/{len(pendentes)}: {dict(resumo.contagens)} rejeicoes {dict(resumo.rejeicoes)}")
+    except BaseException:  # Ctrl+C ou SIGTERM: cancela o que ainda não começou, em vez de esperar a fila toda
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    executor.shutdown(wait=True)
     return resumo
