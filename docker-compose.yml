@@ -44,6 +44,7 @@ services:
   db:
     image: pgvector/pgvector:pg17
     container_name: studybuddy-db
+    restart: unless-stopped
     ports: ["5433:5432"]
     environment:
       POSTGRES_USER: studybuddy

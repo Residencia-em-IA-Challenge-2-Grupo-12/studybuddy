@@ -149,3 +149,28 @@ def test_max_paginas_e_dividido_entre_os_temas():
     busca.coletar(temas, {"openalex": pagina}, FilaMemoria(), nota_do_metadado, corte=0.5, max_paginas=6,
                   log=lambda *_: None)
     assert chamadas == ["x", "x", "y", "y", "z", "z"]
+
+
+def test_ollama_que_cai_no_meio_nao_aborta_a_coleta():
+    from ingestao.relevancia import ErroRelevancia
+
+    chamadas = []
+
+    def avaliador(tema, candidatos):
+        chamadas.append(len(candidatos))
+        raise ErroRelevancia("Ollama indisponível")
+
+    fila = FilaMemoria()
+    resumo = busca.coletar([tema(meta=3)], {"openalex": paginador([[cand("https://a/1"), cand("https://a/2")]])},
+                           fila, avaliador, corte=0.6, log=lambda *_: None)
+    assert resumo["novos"] == 2 and chamadas == [2]  # tentou uma vez e seguiu sem avaliador
+    assert resumo["por_tema"]["sono"]["candidatos"] == 2
+
+
+def test_rejeitado_no_download_nao_conta_para_a_meta():
+    fila = FilaMemoria()
+    fila.inserir([cand("https://a/1"), cand("https://a/2")], "sono")
+    fila.salvar_notas([(1, 0.9), (2, 0.9)])
+    assert fila.contar("sono", 0.6) == (2, 2)
+    fila.marcar(1, "rejeitado", "http_erro")
+    assert fila.contar("sono", 0.6) == (2, 1)

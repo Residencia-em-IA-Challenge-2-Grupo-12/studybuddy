@@ -232,8 +232,8 @@ async function gravar() {
   const lote = pendentes; pendentes = {};
   const ref = db.doc("rotulos/" + uid);
   try {
-    if (docExiste) await ref.update({ itens: lote, atualizado: Date.now() });
-    else { await ref.set({ itens: { ...meus }, atualizado: Date.now() }); docExiste = true; }
+    // sempre o conjunto inteiro: update com só o lote novo trocaria o mapa e apagaria os rótulos antigos
+    await ref.set({ itens: { ...meus }, atualizado: Date.now() }); docExiste = true;
     $("salvo").textContent = "Salvo";
   } catch (e) {
     pendentes = { ...lote, ...pendentes };

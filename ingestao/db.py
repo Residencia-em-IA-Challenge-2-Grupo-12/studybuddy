@@ -28,6 +28,12 @@ def migrar(conexao: psycopg.Connection, sql_dir: Path = SQL_DIR) -> None:
         conexao.execute("SELECT pg_advisory_unlock(%s)", (TRAVA_MIGRACAO,))
 
 
+def _status(erro: BaseException | None) -> str:
+    if erro is None:
+        return "concluida"
+    return "interrompida" if isinstance(erro, KeyboardInterrupt) else "falhou"
+
+
 class Execucao:
     """Registra uma execução em bronze.execucoes e devolve o run_id que marca as linhas gravadas."""
 
@@ -46,7 +52,7 @@ class Execucao:
     def __exit__(self, tipo, erro, rastro) -> None:
         self.conexao.execute(
             "UPDATE bronze.execucoes SET finalizada_em = now(), status = %s, resumo = %s WHERE run_id = %s",
-            ("falhou" if erro else "concluida", json.dumps(self.resumo), self.run_id),
+            (_status(erro), json.dumps(self.resumo), self.run_id),
         )
 
 
@@ -116,9 +122,12 @@ class RepositorioCandidatos:
             )
 
     def contar(self, tema: str, corte: float) -> tuple[int, int]:
-        """(total do tema, relevantes: nota >= corte)."""
+        """(total do tema, relevantes: nota >= corte e ainda não rejeitados no download).
+
+        Rejeitado não conta para a meta: senão o tema "fecha" com menos PDFs do que o planejado."""
         return self.conexao.execute(
-            "SELECT count(*), count(*) FILTER (WHERE relevancia >= %s) FROM bronze.candidatos WHERE tema = %s",
+            "SELECT count(*), count(*) FILTER (WHERE relevancia >= %s AND status <> 'rejeitado')"
+            " FROM bronze.candidatos WHERE tema = %s",
             (corte, tema),
         ).fetchone()
 

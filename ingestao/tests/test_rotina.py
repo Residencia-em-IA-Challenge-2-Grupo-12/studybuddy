@@ -73,3 +73,28 @@ def test_erro_numa_rodada_nao_derruba_a_rotina():
     assert len(chamadas) == 2
     assert any("API fora do ar" in linha for linha in logs)
     assert mundo.downloads == [50, 50, 20]  # a segunda rodada baixou normalmente
+
+
+def test_erro_fatal_sai_em_vez_de_repetir_rodadas_falhando():
+    import pytest
+
+    class ConexaoPerdida(Exception):
+        pass
+
+    def coletar(max_paginas):
+        raise ConexaoPerdida("banco caiu")
+
+    with pytest.raises(ConexaoPerdida):
+        rodar(Ritmo(), coletar, lambda n: {}, lambda: 0, rodadas=3, dormir=lambda s: None,
+              log=lambda *_: None, fatais=(ConexaoPerdida,))
+
+
+def test_outros_erros_so_registram_e_seguem():
+    logs = []
+
+    def coletar(max_paginas):
+        raise RuntimeError("falha qualquer")
+
+    rodar(Ritmo(), coletar, lambda n: {}, lambda: 0, rodadas=2, dormir=lambda s: None, log=logs.append,
+          fatais=(KeyError,))
+    assert sum("rodada falhou" in l for l in logs) == 2

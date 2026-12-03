@@ -49,7 +49,7 @@ class LeitorPaginas:
             try:
                 resposta = self.http.get(raiz + "/robots.txt", aceitar=(401, 403, 404, 410))
             except ErroFonte:
-                resposta = None
+                return False  # RFC 9309: robots.txt inalcançável (5xx/rede) = não rastrear; tenta de novo depois
             if resposta is None:
                 self._robots[raiz] = None  # sem robots.txt: liberado
             else:

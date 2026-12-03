@@ -145,6 +145,7 @@ def sincronizar(conexao, armazem, dbx: Databricks, lote: int = 200, max_lotes: i
     """Envia ao Databricks as linhas da bronze local que ainda não foram (sincronizado_em IS NULL)."""
     dbx.preparar()
     enviados = lotes = 0
+    ignorados: list[int] = []  # PDF sumiu do disco: não trava os demais, e fica para o relatório
     while max_lotes is None or lotes < max_lotes:
         cursor = conexao.execute(
             """
@@ -152,9 +153,9 @@ def sincronizar(conexao, armazem, dbx: Databricks, lote: int = 200, max_lotes: i
                    d.tamanho_bytes, d.content_sha256, d.run_id, d.received_at, d.caminho, d.pdf,
                    c.tema, c.relevancia
             FROM bronze.documentos_brutos d LEFT JOIN bronze.candidatos c ON c.id = d.candidato_id
-            WHERE d.sincronizado_em IS NULL ORDER BY d.id LIMIT %s
+            WHERE d.sincronizado_em IS NULL AND NOT (d.id = ANY(%s)) ORDER BY d.id LIMIT %s
             """,
-            (lote,),
+            (ignorados, lote),
         )
         nomes = [coluna.name for coluna in cursor.description]
         linhas = [dict(zip(nomes, valores)) for valores in cursor.fetchall()]
@@ -164,13 +165,22 @@ def sincronizar(conexao, armazem, dbx: Databricks, lote: int = 200, max_lotes: i
         for linha in linhas:
             sha = linha["content_sha256"]
             caminho_volume = f"{dbx.volume}/{sha[:2]}/{sha}.pdf"
-            conteudo = armazem.ler(linha["caminho"]) if linha["caminho"] else bytes(linha["pdf"])
+            try:
+                conteudo = armazem.ler(linha["caminho"]) if linha["caminho"] else bytes(linha["pdf"])
+            except OSError as erro:
+                ignorados.append(linha["id"])
+                log(f"  databricks: documento {linha['id']} sem PDF em disco ({erro}); ignorado")
+                continue
             dbx.enviar_arquivo(caminho_volume, conteudo)
             para_delta.append(linha_para_delta(linha, caminho_volume))
-        dbx.carregar_lote(para_delta)
-        conexao.execute("UPDATE bronze.documentos_brutos SET sincronizado_em = now() WHERE id = ANY(%s)",
-                        ([linha["id"] for linha in linhas],))
-        enviados += len(linhas)
+        if para_delta:
+            dbx.carregar_lote(para_delta)
+            conexao.execute("UPDATE bronze.documentos_brutos SET sincronizado_em = now() WHERE id = ANY(%s)",
+                            ([linha["id"] for linha in linhas if linha["id"] not in ignorados],))
+        enviados += len(para_delta)
         lotes += 1
         log(f"  databricks: {enviados} documentos enviados")
-    return {"enviados": enviados}
+    resultado = {"enviados": enviados}
+    if ignorados:
+        resultado["ignorados"] = len(ignorados)
+    return resultado

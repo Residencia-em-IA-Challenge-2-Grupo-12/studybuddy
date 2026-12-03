@@ -143,3 +143,36 @@ def test_marcar_ja_coletados_por_url_ou_doi(conexao):
     status = dict(conexao.execute("SELECT source_url, status FROM bronze.candidatos").fetchall())
     assert status == {"https://a.org/1.pdf": "baixado", "https://b.org/2.pdf": "baixado",
                       "https://c.org/3.pdf": "pendente"}
+
+
+def test_interrupcao_nao_e_falha(conexao):
+    with pytest.raises(KeyboardInterrupt):
+        with db.Execucao(conexao, "baixar"):
+            raise KeyboardInterrupt
+    with pytest.raises(RuntimeError):
+        with db.Execucao(conexao, "baixar"):
+            raise RuntimeError("x")
+    status = [s for (s,) in conexao.execute("SELECT status FROM bronze.execucoes ORDER BY iniciada_em")]
+    assert status == ["interrompida", "falhou"]
+
+
+def test_sincronizar_ignora_pdf_que_sumiu_do_disco(conexao, tmp_path, pdf_minimo):
+    from ingestao import databricks
+    from ingestao.bronze import PdfBaixado
+    from ingestao.tests.test_databricks import DatabricksFalso, dbx
+
+    armazem = ArmazemPdf(tmp_path)
+    bronze = db.RepositorioBronze(conexao)
+    caminhos = []
+    with db.Execucao(conexao, "teste") as execucao:
+        for i in range(2):
+            pdf = PdfBaixado(pdf_minimo + bytes([i]), "application/pdf", f"https://a/{i}.pdf")
+            caminhos.append(armazem.salvar(pdf))
+            bronze.gravar(cand(f"https://a/{i}.pdf"), pdf, execucao.run_id, caminho=caminhos[-1])
+    (tmp_path / caminhos[0]).unlink()  # o primeiro sumiu
+
+    falso = DatabricksFalso(estados=["SUCCEEDED"] * 20)
+    resultado = databricks.sincronizar(conexao, armazem, dbx(falso), lote=2, log=lambda *_: None)
+    assert resultado == {"enviados": 1, "ignorados": 1}  # não trava nem repete em laço
+    assert conexao.execute(
+        "SELECT count(*) FROM bronze.documentos_brutos WHERE sincronizado_em IS NULL").fetchone()[0] == 1
