@@ -106,7 +106,8 @@ class Databricks:
                  " USING DELTA COMMENT 'PDFs brutos coletados pela ingestão local (arquitetura medalhão)'")
 
     def carregar_lote(self, linhas: list[dict]) -> None:
-        """Sobe o lote como JSON no Volume e faz um MERGE só (mesma (url, hash) não duplica)."""
+        """Sobe o lote como JSON no Volume e faz um MERGE só. Casa pelo hash: o mesmo PDF vindo por outra URL,
+        de outra máquina ou no mesmo lote, não vira outra linha (fica a primeira URL)."""
         manifesto = f"{self.volume}/_manifestos/{uuid.uuid4()}.json"
         corpo = "\n".join(json.dumps(linha, ensure_ascii=False) for linha in linhas).encode("utf-8")
         self.enviar_arquivo(manifesto, corpo)
@@ -117,8 +118,9 @@ class Databricks:
             self.sql(f"""
                 MERGE INTO {self.tabela} AS t
                 USING (SELECT {selecao}, current_timestamp() AS sincronizado_em
-                       FROM read_files('{manifesto}', format => 'json', schema => '{esquema}')) AS s
-                ON t.source_url = s.source_url AND t.content_sha256 = s.content_sha256
+                       FROM read_files('{manifesto}', format => 'json', schema => '{esquema}')
+                       QUALIFY row_number() OVER (PARTITION BY content_sha256 ORDER BY id) = 1) AS s
+                ON t.content_sha256 = s.content_sha256
                 WHEN NOT MATCHED THEN INSERT ({nomes}, sincronizado_em) VALUES ({nomes}, sincronizado_em)
             """)
         finally:
