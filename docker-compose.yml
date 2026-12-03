@@ -45,7 +45,8 @@ services:
     image: pgvector/pgvector:pg17
     container_name: studybuddy-db
     restart: unless-stopped
-    ports: ["5433:5432"]
+    # só no localhost (a senha é de desenvolvimento); INGESTAO_DB_PORT muda a porta se a 5433 estiver ocupada
+    ports: ["127.0.0.1:${INGESTAO_DB_PORT:-5433}:5432"]
     environment:
       POSTGRES_USER: studybuddy
       POSTGRES_PASSWORD: studybuddy
@@ -67,6 +68,7 @@ services:
       dockerfile: ingestao/Dockerfile
     container_name: studybuddy-ingestao
     restart: unless-stopped
+    stop_grace_period: 60s  # deixa os downloads em voo terminarem antes do SIGKILL
     depends_on:
       db:
         condition: service_healthy
