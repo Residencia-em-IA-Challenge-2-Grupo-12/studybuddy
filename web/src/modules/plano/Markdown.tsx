@@ -5,6 +5,16 @@ import type { ReactNode } from "react";
  *  negrito e link. */
 const TOKEN = /(\*\*([^*]+)\*\*)|(\[([^\]]+)\]\(([^)]+)\))/g;
 
+/** Só http(s) e mailto viram link; qualquer outro esquema (javascript:, data:…) vira texto. */
+function hrefSeguro(url: string): string | null {
+  try {
+    const { protocol } = new URL(url.trim());
+    return ["http:", "https:", "mailto:"].includes(protocol) ? url.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function emLinha(texto: string): ReactNode[] {
   const nos: ReactNode[] = [];
   let ultimo = 0;
@@ -16,10 +26,15 @@ function emLinha(texto: string): ReactNode[] {
     if (achado[2]) {
       nos.push(<strong key={inicio}>{achado[2]}</strong>);
     } else if (achado[4]) {
+      const href = hrefSeguro(achado[5]);
       nos.push(
-        <a key={inicio} href={achado[5]} target="_blank" rel="noreferrer">
-          {achado[4]}
-        </a>,
+        href ? (
+          <a key={inicio} href={href} target="_blank" rel="noreferrer">
+            {achado[4]}
+          </a>
+        ) : (
+          achado[4]
+        ),
       );
     }
     ultimo = inicio + achado[0].length;

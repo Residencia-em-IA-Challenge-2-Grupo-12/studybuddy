@@ -8,7 +8,14 @@ import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/Esta
 import { carregarPlano, confirmarPlano } from "@/modules/fluxo/service";
 import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
 
+import { MODO } from "@/lib/modo";
+
 import { Markdown } from "../Markdown";
+
+/** "08:00:00" (pydantic) vira "08:00". */
+function formatarHora(hora: string): string {
+  return hora.length >= 5 ? hora.slice(0, 5) : hora;
+}
 
 const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -38,6 +45,8 @@ export function PlanoSemana() {
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
   const [sincronizado, setSincronizado] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
+  const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
+  const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -92,21 +101,34 @@ export function PlanoSemana() {
     porDia.set(bloco.dia, [...(porDia.get(bloco.dia) ?? []), bloco]);
   }
 
-  const tituloDoMaterial = (id: string) => materiais?.find((material) => material.id === id)?.titulo ?? id;
+  // Id que não está nos materiais do estudante (ex.: fixture do mock) não aparece cru na tela.
+  const tituloDoMaterial = (id: string) =>
+    materiais?.find((material) => material.id === id)?.titulo ?? "Material que não está na sua lista";
 
   async function confirmar() {
     if (reprovado || confirmando) return;
     setConfirmando(true);
+    setErroConfirmacao(null);
+    setBloqueioConfirmacao(null);
     try {
       const resultado = await confirmarPlano();
-      setSincronizado(resultado.sincronizado);
-    } catch {
+      if (resultado.sincronizado) setSincronizado(true);
+      else setErroConfirmacao("O plano não foi sincronizado. Tente confirmar de novo.");
+    } catch (exc) {
+      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
+      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
+    } finally {
       setConfirmando(false);
     }
   }
 
   return (
     <div className="plano">
+      {MODO === "mock" ? (
+        <p className="texto-menor secundario" role="note">
+          Plano de exemplo (modo mock): a grade não é calculada a partir do que você informou.
+        </p>
+      ) : null}
       {mensagem ? (
         <section className="plano__mensagem" aria-labelledby="titulo-mensagem">
           <h2 id="titulo-mensagem" className="plano__subtitulo">
@@ -141,7 +163,7 @@ export function PlanoSemana() {
                     {blocos.map((bloco) => (
                       <li key={bloco.id} className="bloco">
                         <p className="bloco__hora">
-                          {bloco.inicio}–{bloco.fim}
+                          {formatarHora(bloco.inicio)}–{formatarHora(bloco.fim)}
                         </p>
                         <p className="bloco__disciplina">{bloco.disciplina}</p>
                         <p className="bloco__tecnica texto-menor secundario">{bloco.tecnica}</p>
@@ -184,6 +206,19 @@ export function PlanoSemana() {
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {bloqueioConfirmacao ? (
+        <EstadoBloqueio
+          frase={bloqueioConfirmacao.mensagem}
+          causa={causaDoBloqueio(bloqueioConfirmacao.categoria, "pedido")}
+        />
+      ) : null}
+
+      {erroConfirmacao ? (
+        <p className="falha" role="alert">
+          {erroConfirmacao}
+        </p>
       ) : null}
 
       <div className="acoes">

@@ -49,7 +49,8 @@ export function OnboardingForm() {
         refeicoes: { cafe, almoco, jantar },
         agendaConectada: agenda,
       });
-      definir({ contexto });
+      // Refazer o onboarding invalida o que dependia dele: o guard de /plano volta a exigir os passos.
+      definir({ contexto, checkin: null, escalas: null, materiais: null });
       router.push("/check-in");
     } catch (exc) {
       if (exc instanceof BloqueioError) setBloqueio(exc);

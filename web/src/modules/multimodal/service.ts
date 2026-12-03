@@ -5,14 +5,14 @@ import cronogramaPdfFixture from "./mocks/cronograma_pdf.json";
 import ementaPdfFixture from "./mocks/ementa_pdf.json";
 import fotoDegradadaFixture from "./mocks/foto_degradada.json";
 import quadroHorariosFixture from "./mocks/quadro_horarios.json";
+import { api } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import type { Material, MaterialExtraido, ResultadoExtracao } from "./types";
 
 export type ModoApi = "mock" | "real";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 export function modoApiAtual(): ModoApi {
-  return process.env.NEXT_PUBLIC_API_MODE === "real" ? "real" : "mock";
+  return MODO;
 }
 
 export interface FixtureExemplo {
@@ -113,22 +113,8 @@ export async function extrairDocumento(
     form.append("pedido", pedido.trim());
   }
 
-  const res = await fetch(`${API_URL}/multimodal/extrair`, {
-    method: "POST",
-    body: form,
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    let detalhe = `Erro HTTP ${res.status}`;
-    try {
-      const corpo = (await res.json()) as { detail?: string };
-      if (corpo.detail) detalhe = corpo.detail;
-    } catch {
-      // mantém mensagem HTTP padrão
-    }
-    throw new Error(detalhe);
-  }
-  return (await res.json()) as ResultadoExtracao;
+  // `api()` já normaliza o erro do FastAPI (422 com lista de {loc, msg}, 503/504 com string).
+  return api<ResultadoExtracao>("/multimodal/extrair", { method: "POST", body: form });
 }
 
 /** Converte `MaterialExtraido` confirmado em `Material` sem perder nenhum campo ([6.1]). */
