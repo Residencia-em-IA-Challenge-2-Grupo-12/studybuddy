@@ -28,7 +28,7 @@ export function AcervoConfirmadoView({
           <div>
             <h2 className="sb-item-title">Acervo confirmado ({acervo.materiais.length} materiais)</h2>
             <p className="sb-subtitle">
-              Somente os itens revisados e aceitos por você entram no acervo e na grade semanal.
+              Somente os itens revisados e aceitos por você ficam neste acervo. Ele é guardado à parte e ainda não alimenta a grade semanal; para montar o plano, cadastre os materiais no fluxo principal.
             </p>
           </div>
           <div className="sb-actions-left">

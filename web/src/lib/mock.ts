@@ -78,7 +78,9 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     return (cronotipo && CONTEXTO[cronotipo]) || CONTEXTO.matutino;
   },
   // Check-in e materiais ecoam o que a tela enviou: quem normaliza é o backend, não a tela.
-  "POST /fluxo/checkin": (corpo) => corpo ?? CONTEXTO.matutino.checkin,
+  // O check-in devolvido preenche só os campos do contrato (energia, horas_sono, estresse); o que
+  // faltar vem de contexto.checkin, em vez de ser descartado.
+  "POST /fluxo/checkin": (corpo) => ({ ...CONTEXTO.matutino.checkin, ...(corpo ?? {}) }),
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
   "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),

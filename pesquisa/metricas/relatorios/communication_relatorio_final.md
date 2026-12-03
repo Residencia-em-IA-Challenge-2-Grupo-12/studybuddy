@@ -10,7 +10,7 @@ Fechamento da issue [#52](https://github.com/Residencia-em-IA-Challenge-2-Grupo-
 | Juiz | `gemma3:12b` (modelo diferente do gerador) |
 | Cenários | 25 |
 | Grade | 3 blocos (segunda 19:00–20:00, quarta 20:00–21:00, sexta 19:30–21:00) |
-| Evidências | `artigo_05_sleep.txt`, `artigo_19_clt.txt` |
+| Evidências | `artigo_05_sleep.txt`, `artigo_19_clt.txt` (nomes usados na rodada; não existem em `api/data/`. A fixture `fixtures/communication/evidencias.json` foi corrigida depois para `artigo_05_sleep_consolidation_walker.txt` e `artigo_19_dual_burden_clt_martins.txt`) |
 | Máquina | Darwin 27.0.0, arm64, 24 GB de RAM, Ollama local |
 | Data | 2026-11-25 |
 
@@ -37,7 +37,9 @@ Arquivos desta rodada:
 | Clareza (Flesch-PT) | ≥ 50 | **69,5** (mediana) | sim |
 | Latência p95 | ≤ 30 s | **7,995 s** | sim |
 
-**Resumo:** 9 de 10 métricas bateram a meta. A única abaixo é a faithfulness (0,77 contra 0,90), e a análise mostra que a causa é majoritariamente de escopo da métrica, não invenção de fato (ver seção 8).
+> **Nota de interpretação.** "Fidelidade ao plano", "Planos fiéis" e "Tom pela regra" valem 1,0 por construção: o plano é montado por código e o tom é escolhido por uma regra, sem LLM, então valeriam 1,0 para qualquer modelo. Elas contam como metas atingidas, mas **não discriminam modelo**: funcionam como teste de regressão do código, não como evidência de qualidade do `qwen3:8b`. Das 10 métricas, só as que dependem do LLM (horários inventados, citações, adequação do tom pelo juiz, faithfulness, clareza e latência) informam sobre o modelo.
+
+**Resumo:** 9 de 10 métricas bateram a meta (3 delas, por construção, não discriminam modelo). A única abaixo é a faithfulness (0,77 contra 0,90), e a análise mostra que a causa é majoritariamente de escopo da métrica, não invenção de fato (ver seção 8).
 
 ## 1. Fidelidade ao plano
 

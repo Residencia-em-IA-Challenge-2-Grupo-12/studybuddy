@@ -12,6 +12,7 @@ from ingestao.bronze import Candidato, PdfBaixado
 
 SQL_DIR = Path(__file__).resolve().parents[1] / "scripts" / "sql" / "bronze"
 TRAVA_MIGRACAO = 4_510_001  # pg_advisory_lock: duas execuções ao mesmo tempo não migram juntas
+TRAVA_DOWNLOAD = 4_510_002  # um download por vez no banco: a fila não tem reserva por linha
 
 
 def conectar(database_url: str) -> psycopg.Connection:
@@ -19,13 +20,35 @@ def conectar(database_url: str) -> psycopg.Connection:
 
 
 def migrar(conexao: psycopg.Connection, sql_dir: Path = SQL_DIR) -> None:
-    """Aplica todos os scripts da bronze, em ordem. Todos podem rodar de novo sem efeito."""
+    """Aplica os scripts da bronze que ainda não foram, em ordem (bronze.migracoes guarda os já aplicados).
+
+    Todos continuam idempotentes. Só o que é novo roda, então um `relatorio` não pega lock de DDL nas tabelas
+    em uso; e `lock_timeout` impede esperar para sempre atrás de uma transação aberta de outra pessoa.
+    """
     conexao.execute("SELECT pg_advisory_lock(%s)", (TRAVA_MIGRACAO,))
     try:
+        conexao.execute("CREATE SCHEMA IF NOT EXISTS bronze")
+        conexao.execute("CREATE TABLE IF NOT EXISTS bronze.migracoes ("
+                        "arquivo TEXT PRIMARY KEY, aplicada_em TIMESTAMPTZ NOT NULL DEFAULT now())")
+        feitas = {arquivo for (arquivo,) in conexao.execute("SELECT arquivo FROM bronze.migracoes").fetchall()}
+        conexao.execute("SET lock_timeout = '15s'")
         for arquivo in sorted(sql_dir.glob("*.sql")):
+            if arquivo.name in feitas:
+                continue
             conexao.execute(arquivo.read_text(encoding="utf-8"))
+            conexao.execute("INSERT INTO bronze.migracoes (arquivo) VALUES (%s) ON CONFLICT DO NOTHING", (arquivo.name,))
     finally:
+        conexao.execute("RESET lock_timeout")
         conexao.execute("SELECT pg_advisory_unlock(%s)", (TRAVA_MIGRACAO,))
+
+
+def obter_trava_download(conexao: psycopg.Connection) -> bool:
+    """False se outro processo (a rotina, um `baixar` manual) já está baixando neste banco."""
+    return bool(conexao.execute("SELECT pg_try_advisory_lock(%s)", (TRAVA_DOWNLOAD,)).fetchone()[0])
+
+
+def soltar_trava_download(conexao: psycopg.Connection) -> None:
+    conexao.execute("SELECT pg_advisory_unlock(%s)", (TRAVA_DOWNLOAD,))
 
 
 def _status(erro: BaseException | None) -> str:
@@ -84,6 +107,13 @@ class RepositorioCandidatos:
                  Jsonb(c.metadados) if c.metadados else None, c.pdf_pendente, run_id),
             ).fetchone()
             novos += linha is not None
+            if linha is None and c.origem == "curada":
+                # já estava na fila como automático: a curadoria não se perde (passa na fila sem nota de corte)
+                self.conexao.execute(
+                    "UPDATE bronze.candidatos SET origem = 'curada', atualizado_em = now()"
+                    " WHERE status = 'pendente' AND origem <> 'curada' AND (source_url = %s OR doi = %s)",
+                    (c.source_url, c.doi),
+                )
         return novos
 
     def cursor(self, fonte: str, tema: str, termo: str) -> Cursor:
@@ -245,7 +275,7 @@ class RepositorioBronze:
 def relatorio(conexao: psycopg.Connection, corte: float) -> dict:
     """Visão geral para acompanhar a coleta em grande quantidade."""
     por_tema = {
-        tema: {"candidatos": total, "avaliados": avaliados, "relevantes": relevantes,
+        tema: {"candidatos": total, "avaliados": avaliados, "sem_nota": total - avaliados, "relevantes": relevantes,
                "baixados": baixados, "rejeitados": rejeitados, "na_fila": fila}
         for tema, total, avaliados, relevantes, baixados, rejeitados, fila in conexao.execute(
             """
@@ -284,6 +314,8 @@ def relatorio(conexao: psycopg.Connection, corte: float) -> dict:
     return {
         "corte": corte,
         "por_tema": por_tema,
+        # candidatos sem nota não são baixados: número alto aqui costuma ser o Ollama fora do ar ou inacessível
+        "sem_nota_total": sum(t["sem_nota"] for t in por_tema.values()),
         "rejeicoes_por_motivo": rejeicoes,
         "notas_de_relevancia": notas,
         "buscas": {"total": buscas[0], "esgotadas": buscas[1], "paginas": buscas[2]},

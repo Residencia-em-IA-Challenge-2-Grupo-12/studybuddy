@@ -137,9 +137,19 @@ export function RevisaoExtracao({
     );
   }
 
+  /** Aceita em lote só o que não exige conferência individual; itens com requer_confirmacao ou
+   *  confiança baixa continuam pendentes até o usuário aceitar (ou editar) um a um. */
   function aceitarTodos() {
-    setMateriais((prev) => prev.map((it) => (it.status === "descartado" ? it : { ...it, status: "aceito" })));
-    setJanelas((prev) => prev.map((it) => (it.status === "descartado" ? it : { ...it, status: "aceito" })));
+    setMateriais((prev) =>
+      prev.map((it) => (it.status !== "pendente" || precisaAtencao(it.dados) ? it : { ...it, status: "aceito" }))
+    );
+    setJanelas((prev) => 
+      prev.map((it) =>
+        it.status === "pendente" && it.dados.confianca >= LIMITES_ARQUIVO.limiarConfiancaBaixa
+          ? { ...it, status: "aceito" }
+          : it
+      )
+    );
   }
 
   function confirmarEnvio() {
@@ -166,7 +176,7 @@ export function RevisaoExtracao({
             </button>
             {!semItens && (
               <button type="button" className="sb-btn sb-btn-sm sb-btn-success" onClick={aceitarTodos}>
-                Aceitar pendentes
+                Aceitar pendentes sem alerta
               </button>
             )}
           </div>
@@ -284,8 +294,15 @@ export function RevisaoExtracao({
                           min={0.5}
                           step={0.5}
                           className="sb-input"
-                          value={m.horas_estimadas}
+                          value={Number.isNaN(m.horas_estimadas) ? "" : m.horas_estimadas}
                           onChange={(e) =>
+                            atualizarCampoMaterial(
+                              idx,
+                              "horas_estimadas",
+                              e.target.value === "" ? Number.NaN : Number(e.target.value)
+                            )
+                          }
+                          onBlur={(e) =>
                             atualizarCampoMaterial(
                               idx,
                               "horas_estimadas",
@@ -304,8 +321,15 @@ export function RevisaoExtracao({
                           min={1}
                           max={5}
                           className="sb-input"
-                          value={m.dificuldade}
+                          value={Number.isNaN(m.dificuldade) ? "" : m.dificuldade}
                           onChange={(e) =>
+                            atualizarCampoMaterial(
+                              idx,
+                              "dificuldade",
+                              e.target.value === "" ? Number.NaN : Number(e.target.value)
+                            )
+                          }
+                          onBlur={(e) =>
                             atualizarCampoMaterial(
                               idx,
                               "dificuldade",

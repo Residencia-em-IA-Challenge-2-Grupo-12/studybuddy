@@ -43,6 +43,11 @@ function normalizarDetalhe(detalhe: unknown, corpo: string, status: number): str
   return texto.length > TETO_DO_CORPO ? `${texto.slice(0, TETO_DO_CORPO)}…` : texto;
 }
 
+/** Rotas que o frontend usa mas o backend ainda não registra (api/app/main.py só tem example e assistente). */
+function ehRecursoProvisorio(path: string): boolean {
+  return path.startsWith("/fluxo/") || path.startsWith("/multimodal/");
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // No modo mock, o caminho registrado responde local; o que não está registrado segue para a rede,
   // para que a tela do assistente continue funcionando contra a API real no mesmo servidor.
@@ -63,6 +68,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 404 && ehRecursoProvisorio(path)) {
+      throw new ApiError(
+        404,
+        "Este recurso ainda não está disponível no backend; use o modo mock (NEXT_PUBLIC_API_MODE=mock).",
+        corpo,
+      );
+    }
     const detalhe = (dados as { detail?: unknown } | undefined)?.detail;
     throw new ApiError(res.status, normalizarDetalhe(detalhe, corpo, res.status), corpo);
   }

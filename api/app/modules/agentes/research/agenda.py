@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -32,6 +33,18 @@ from app.modules.agentes.contratos import BlocoEstudo, Contrato, Janela, Provedo
 logger = logging.getLogger("studybuddy.research.agenda")
 
 FIM_DIA_MIN = 23 * 60 + 59
+MAX_PAGINAS_EVENTOS = 100
+
+
+class ErroAgenda(RuntimeError):
+    """Falha na API de agenda. Em gravação parcial, `ids_criados` lista o que ficou e `desfeito` diz se foi revertido."""
+
+    def __init__(self, mensagem: str, *, status: int | None = None, ids_criados: list[str] | None = None,
+                 desfeito: bool = False) -> None:
+        super().__init__(mensagem)
+        self.status = status
+        self.ids_criados = list(ids_criados or [])
+        self.desfeito = desfeito
 
 
 class DataHoraCalendar(Contrato):
@@ -289,27 +302,54 @@ class GoogleCalendarProvedor(ProvedorAgenda):
     ) -> dict[str, Any]:
         dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
         req = urllib.request.Request(url, data=dados, headers=headers, method=metodo)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            conteudo = resp.read().decode("utf-8")
-            return json.loads(conteudo) if conteudo else {}
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                conteudo = resp.read().decode("utf-8")
+                return json.loads(conteudo) if conteudo else {}
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                msg = "Google Calendar recusou a credencial (401): token ausente, inválido ou expirado."
+            elif exc.code == 403:
+                msg = "Google Calendar negou o acesso (403): permissão ou cota insuficiente."
+            else:
+                msg = f"Google Calendar respondeu HTTP {exc.code} em {metodo}."
+            raise ErroAgenda(msg, status=exc.code) from exc
+        except urllib.error.URLError as exc:
+            raise ErroAgenda(f"Não foi possível alcançar o Google Calendar: {exc.reason}") from exc
+        except json.JSONDecodeError as exc:
+            raise ErroAgenda("Resposta inválida (não JSON) do Google Calendar.") from exc
 
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
         """Consulta eventos no Google Calendar entre `inicio` e `fim` e devolve `(livres, ocupados)`."""
         time_min = f"{inicio.isoformat()}T00:00:00{self.offset_iso}"
         time_max = f"{fim.isoformat()}T23:59:59{self.offset_iso}"
-        params = urllib.parse.urlencode(
-            {
-                "timeMin": time_min,
-                "timeMax": time_max,
-                "singleEvents": "true",
-                "orderBy": "startTime",
-            }
-        )
         cal_encoded = urllib.parse.quote(self.calendar_id, safe="")
-        url = f"{self.BASE_URL}/calendars/{cal_encoded}/events?{params}"
+        base = {
+            "timeMin": time_min,
+            "timeMax": time_max,
+            "singleEvents": "true",
+            "orderBy": "startTime",
+            "maxResults": "250",
+        }
 
-        resposta = self._http_client("GET", url, None, self._headers())
-        itens = resposta.get("items", [])
+        itens: list[dict[str, Any]] = []
+        page_token: str | None = None
+        vistos: set[str] = set()
+        for _ in range(MAX_PAGINAS_EVENTOS):
+            params = dict(base)
+            if page_token:
+                params["pageToken"] = page_token
+            url = f"{self.BASE_URL}/calendars/{cal_encoded}/events?{urllib.parse.urlencode(params)}"
+            resposta = self._http_client("GET", url, None, self._headers())
+            itens.extend(resposta.get("items", []))
+            page_token = resposta.get("nextPageToken")
+            if not page_token:
+                break
+            if page_token in vistos:
+                raise ErroAgenda("Google Calendar devolveu nextPageToken repetido; paginação abortada.")
+            vistos.add(page_token)
+        else:
+            raise ErroAgenda(f"Mais de {MAX_PAGINAS_EVENTOS} páginas de eventos; paginação abortada.")
 
         ocupados: list[Janela] = []
         for item in itens:
@@ -337,13 +377,39 @@ class GoogleCalendarProvedor(ProvedorAgenda):
                 fuso_horario=self.fuso_horario,
                 offset_iso=self.offset_iso,
             )
-            resposta = self._http_client(
-                "POST",
-                url,
-                payload.model_dump(exclude_none=True),
-                self._headers(),
-            )
+            try:
+                resposta = self._http_client(
+                    "POST",
+                    url,
+                    payload.model_dump(exclude_none=True),
+                    self._headers(),
+                )
+            except Exception as exc:
+                # Gravação atômica na prática: desfaz o que já foi criado para o retry não duplicar.
+                desfeito = self._desfazer(url, ids_criados)
+                restantes = [] if desfeito else ids_criados
+                status = getattr(exc, "status", None)
+                raise ErroAgenda(
+                    f"Falha ao gravar o bloco {bloco.id} ({len(ids_criados)} de {len(blocos)} já criados; "
+                    f"{'revertidos' if desfeito else 'NÃO revertidos: ids em ids_criados'}): {exc}",
+                    status=status,
+                    ids_criados=restantes,
+                    desfeito=desfeito,
+                ) from exc
             evento_id = str(resposta.get("id") or f"gcal-{bloco.id}")
             ids_criados.append(evento_id)
 
         return ids_criados
+
+    def _desfazer(self, url_eventos: str, ids: list[str]) -> bool:
+        """Apaga os eventos criados. Devolve True se todos foram removidos."""
+        todos = True
+        for evento_id in ids:
+            try:
+                self._http_client(
+                    "DELETE", f"{url_eventos}/{urllib.parse.quote(evento_id, safe='')}", None, self._headers()
+                )
+            except Exception:
+                logger.warning("Não foi possível apagar o evento %s ao reverter a gravação", evento_id)
+                todos = False
+        return todos

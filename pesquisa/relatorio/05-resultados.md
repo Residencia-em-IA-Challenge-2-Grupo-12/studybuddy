@@ -30,6 +30,8 @@ python -m metricas.recuperacao.comparar --modelos bge-m3 qwen3-embedding:0.6b --
 
 ## Passo 1: o salto em relação ao baseline
 
+> **Aviso sobre o gabarito:** a linha "Offline (hash)" (Hit@3 0,44) vem de `metricas/relatorios/recuperacao_baseline.json`, gerado com o **gabarito antigo (20 perguntas: 18 em escopo e 2 fora de escopo)**. As demais linhas vêm dos arquivos `recuperacao_<modelo>_c<chunk>.json`, com o gabarito atual de 28 perguntas (18 em escopo e 10 fora de escopo). As 18 perguntas em escopo são as mesmas, então Hit@k, MRR e Recall não mudam; muda apenas a quantidade de perguntas fora de escopo, ou seja, as métricas de recusa e a margem. Ver `metricas/relatorios/LEIAME.md`.
+
 Configuração do notebook (chunk 500, k=3):
 
 | Modelo | Hit@1 | Hit@3 | MRR@3 | Recall@3 |
@@ -44,14 +46,14 @@ Configuração do notebook (chunk 500, k=3):
 
 | Modelo | Chunk | Nº de chunks | Hit@1 | Hit@3 | MRR@3 | Prec@3 | Recall@3 | Recall@3 multi_fonte | Recall@5 | Margem* |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| bge-m3 | 300 | 69 | 0,83 | 1,00 | 0,92 | 0,52 | 0,93 | 0,73 | 0,98 | +0,03 |
-| **bge-m3** | **500** | **49** | **0,94** | **1,00** | **0,97** | 0,48 | **0,93** | **0,73** | **0,98** | +0,03 |
-| bge-m3 | 800 | 22 | 0,83 | 1,00 | 0,91 | 0,39 | 0,93 | 0,73 | 0,93 | +0,03 |
-| qwen3-emb | 300 | 69 | 0,89 | 0,94 | 0,91 | **0,56** | 0,87 | 0,73 | 0,94 | +0,11 |
-| qwen3-emb | 500 | 49 | 0,94 | 0,94 | 0,94 | 0,48 | 0,84 | 0,63 | 0,95 | **+0,15** |
-| qwen3-emb | 800 | 22 | 0,78 | 1,00 | 0,88 | 0,39 | 0,88 | 0,57 | 0,88 | −0,02 |
+| bge-m3 | 300 | 69 | 0,83 | 1,00 | 0,92 | 0,52 | 0,93 | 0,73 | 0,98 | +0,012 |
+| **bge-m3** | **500** | **49** | **0,94** | **1,00** | **0,97** | 0,48 | **0,93** | **0,73** | **0,98** | +0,014 |
+| bge-m3 | 800 | 22 | 0,83 | 1,00 | 0,91 | 0,39 | 0,93 | 0,73 | 0,93 | +0,003 |
+| qwen3-emb | 300 | 69 | 0,89 | 0,94 | 0,91 | **0,56** | 0,87 | 0,73 | 0,94 | +0,030 |
+| qwen3-emb | 500 | 49 | 0,94 | 0,94 | 0,94 | 0,48 | 0,84 | 0,63 | 0,95 | **+0,071** |
+| qwen3-emb | 800 | 22 | 0,78 | 1,00 | 0,88 | 0,39 | 0,88 | 0,57 | 0,88 | −0,090 |
 
-\*Margem = menor distância entre as perguntas fora de escopo − maior distância entre as perguntas em escopo (sempre do 1º chunk). Se for positiva, um corte de distância consegue recusar as perguntas fora de escopo sem recusar nenhuma válida.
+\*Margem (recalculada dos `recuperacao_*_c*.json`, 28 perguntas) = menor distância entre as perguntas fora de escopo − maior distância entre as perguntas em escopo (sempre do 1º chunk). Se for positiva, um corte de distância consegue recusar as perguntas fora de escopo sem recusar nenhuma válida.
 
 ## Passo 3: o que cada métrica mostrou
 
@@ -204,7 +206,7 @@ Para reproduzir: `python -m metricas.recuperacao.comparar` (a partir de `pesquis
 | Qual embedding usar? | **bge-m3**, ainda: melhor MRR e nDCG nas perguntas originais, recall estável e imune a ruído. **Ressalva:** nas paráfrases, o qwen ordena melhor (MRR 0,76 contra 0,68). A vantagem do bge-m3 é menor do que parecia no primeiro comparativo |
 | Qual chunking usar? | **500 / overlap 50**: melhor MRR e a melhor cobertura por token. 300 deixa metade dos pontos-chave de fora; 800 cobre mais, mas com o dobro de tokens e diluindo os assuntos |
 | Qual K usar? | **3** nas perguntas simples. Nas multi-fonte, **k=5** sobe a cobertura de 0,79 para 0,89, com ~65% mais tokens. Vale testar na geração |
-| O qwen3-embedding tem utilidade? | Sim: **5 vezes mais margem** para recusar pela distância, **~30% menos latência** e melhor ordenação em paráfrases |
+| O qwen3-embedding tem utilidade? | Sim: **~5 vezes mais margem no chunk 500** (+0,071 contra +0,014; no chunk 800 a margem do qwen fica negativa, −0,090) para recusar pela distância, **~30% menos latência** e melhor ordenação em paráfrases |
 | A busca sozinha recusa perguntas fora da base? | No gabarito atual, sim (AUC 1,0), mas com o bge-m3 a margem é frágil demais para virar regra. A recusa precisa continuar garantida e medida no LLM |
 
 ## Limitações

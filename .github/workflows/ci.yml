@@ -17,6 +17,7 @@ jobs:
   backend:
     name: Backend (FastAPI)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: api
@@ -39,6 +40,7 @@ jobs:
   ingestao:
     name: Ingestao (bronze)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       db:
         image: pgvector/pgvector:pg17
@@ -63,12 +65,34 @@ jobs:
         run: pip install -r ingestao/requirements.txt
       - name: Apply bronze migrations
         run: for f in scripts/sql/bronze/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Lint (erros e pyflakes)
+        run: pip install ruff && ruff check --isolated --select E9,F ingestao
       - name: Unit and integration tests
         run: python -m pytest -q ingestao/tests
+      - name: Compose valido
+        run: docker compose config -q
+      - name: Imagem da ingestao builda
+        run: docker build -f ingestao/Dockerfile -t ingestao-ci .
+
+  pesquisa:
+    name: Pesquisa (metricas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pytest
+      # Só os módulos de métricas que não dependem do app (sem pydantic/langchain nem Ollama)
+      - name: Testes das metricas
+        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication
 
   frontend:
     name: Frontend (Next.js)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web

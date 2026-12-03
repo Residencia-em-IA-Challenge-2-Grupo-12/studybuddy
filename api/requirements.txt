@@ -3,6 +3,10 @@ fastapi==0.163.1
 uvicorn[standard]==0.54.0
 pydantic-settings==2.16.2
 
+# Usados direto em app/modules/assistente/router.py
+httpx==0.29.0
+ollama==0.6.4
+
 # RAG (mesmas versões do .venv que gerou o índice em chroma_db/)
 langchain-core==1.7.6
 langchain-chroma==1.1.0

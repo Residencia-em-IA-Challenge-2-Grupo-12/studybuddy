@@ -9,3 +9,10 @@ PDF_MINIMO = (
 @pytest.fixture
 def pdf_minimo() -> bytes:
     return PDF_MINIMO
+
+
+@pytest.fixture(autouse=True)
+def dns_publico(monkeypatch):
+    """Todo nome resolve para um IP público fixo: os testes não consultam DNS de verdade."""
+    from ingestao import rede
+    monkeypatch.setattr(rede, "_resolver", lambda host: ["93.184.216.34"])

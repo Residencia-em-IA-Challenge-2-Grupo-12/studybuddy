@@ -98,3 +98,9 @@ def test_outros_erros_so_registram_e_seguem():
     rodar(Ritmo(), coletar, lambda n: {}, lambda: 0, rodadas=2, dormir=lambda s: None, log=logs.append,
           fatais=(KeyError,))
     assert sum("rodada falhou" in l for l in logs) == 2
+
+
+def test_depois_do_teto_diario_nao_soma_a_pausa_longa():
+    mundo = Mundo(hoje=1000)  # teto do dia já batido
+    mundo.rodar(RITMO, rodadas=2)
+    assert all(s != 3600 for s in mundo.sonos)  # dormiu até amanhã, sem a pausa longa por cima

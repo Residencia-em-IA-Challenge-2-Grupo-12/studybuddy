@@ -1,3 +1,5 @@
+> **Aviso: documento histórico.** Este é o plano de execução escrito antes da implementação. Os checkboxes ficaram todos em aberto e **não refletem o estado real** do trabalho, e ele cita caminhos que não existem no repositório atual (por exemplo, `api/app/modules/contratos/schemas`). Para o que foi de fato feito e medido, ver `metricas/relatorios/communication_relatorio_final.md` e `metricas/agentes/communication/METRICAS.md`.
+
 # Plano de execução: Communication, web e barreira de prompt injection
 
 **Objetivo.** Entregar a parte de Eliane nas issues do épico 5 e na 4.4, na ordem que reduz bloqueio e produz evidência por etapa.

@@ -46,7 +46,7 @@ def rodar(
         rodada += 1
         log(f"[{agora():%Y-%m-%d %H:%M}] rodada {rodada}")
         try:
-            _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log)
+            dormiu_ate_amanha = _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log)
             if sincronizar:
                 sincronizar()
         except fatais:  # sem recuperação dentro do processo: sai, e o Docker (restart) sobe de novo
@@ -54,15 +54,19 @@ def rodar(
             raise
         except Exception:  # um erro numa rodada não derruba a rotina: registra e tenta na próxima
             log("  rodada falhou:\n" + traceback.format_exc())
+            dormiu_ate_amanha = False
 
         if rodadas is not None and rodada >= rodadas:
             break
+        if dormiu_ate_amanha:  # já esperou a virada do dia: a pausa longa só atrasaria o novo dia
+            continue
         espera = sortear(*ritmo.pausa_longa)
         log(f"  próxima rodada em {espera / 60:.0f} min")
         dormir(espera)
 
 
-def _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log) -> None:
+def _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log) -> bool:
+    """Roda uma rodada. Devolve True se parou no teto diário e já dormiu até a virada do dia."""
     coletar(ritmo.paginas_por_rodada)
     restante = ritmo.downloads_por_rodada
     while restante > 0:
@@ -71,7 +75,7 @@ def _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log) 
             espera = ate_amanha(agora())
             log(f"  teto de {ritmo.max_downloads_dia} PDFs no dia; dormindo {espera / 3600:.1f} h")
             dormir(espera)
-            break
+            return True
         pedidos = min(ritmo.lote, restante, folga_dia)
         resumo = baixar(pedidos)
         processados = sum(resumo["contagens"].values()) + sum(resumo["rejeicoes"].values())
@@ -80,3 +84,4 @@ def _rodada(ritmo, coletar, baixar, baixados_hoje, dormir, agora, sortear, log) 
             break
         if restante > 0:
             dormir(sortear(*ritmo.pausa_curta))
+    return False

@@ -1,6 +1,6 @@
 """Repositório ChromaDB separado por estudante para perguntas sobre materiais enviados ([6.4]).
 
-Cada estudante possui sua própria coleção (`materiais_<estudante_id>`), fisicamente separada da
+Cada estudante possui sua própria coleção (`materiais_<slug>_<hash do estudante_id>`), fisicamente separada da
 base de artigos científicos (`residencia_ia_semana2`) e isolada dos demais estudantes.
 Cada trecho guarda metadados de `estudante_id`, `documento_id`, `arquivo`, `source`, `pagina` e `chunk_id`.
 Apagar um documento remove todos os seus trechos da coleção do estudante.
@@ -8,6 +8,7 @@ Apagar um documento remove todos os seus trechos da coleção do estudante.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -41,11 +42,16 @@ class RegistroIndexacao:
 
 
 def nome_colecao_estudante(estudante_id: str) -> str:
-    """Gera nome válido de coleção Chroma isolada por estudante (`materiais_<estudante_id>`)."""
-    limpo = _CARACTERES_COLECAO.sub("_", estudante_id.strip()).strip("_-")
-    if not limpo:
+    """Gera nome válido e INJETIVO de coleção Chroma por estudante.
+
+    Formato: `materiais_<slug legível até 20 chars>_<sha256(estudante_id)[:32]>` (máx. 63 chars).
+    O hash do id exato impede que "ana.silva", "ana_silva" e ids longos colidam.
+    """
+    if not estudante_id or not estudante_id.strip():
         raise ValueError("estudante_id inválido para nome de coleção.")
-    nome = f"materiais_{limpo}"[:63].rstrip("_-")
+    slug = _CARACTERES_COLECAO.sub("_", estudante_id.strip()).strip("_-")[:20].strip("_-")
+    digest = hashlib.sha256(estudante_id.encode("utf-8")).hexdigest()[:32]
+    nome = f"materiais_{slug}_{digest}" if slug else f"materiais_{digest}"
     if nome == settings.chroma_collection:
         raise ValueError("A coleção de materiais do estudante não pode coincidir com a base de artigos.")
     return nome
@@ -164,7 +170,7 @@ class RepositorioMateriaisChroma:
         col = self._colecao(estudante_id)
 
         # Remove versão anterior do mesmo documento para evitar trechos duplicados
-        col.delete(where={"documento_id": documento_id})
+        col.delete(where={"$and": [{"estudante_id": estudante_id}, {"documento_id": documento_id}]})
 
         docs = segmentar_paginas(
             paginas,
@@ -268,7 +274,9 @@ class RepositorioMateriaisChroma:
     def apagar_documento(self, estudante_id: str, documento_id: str) -> int:
         """Remove todos os trechos do documento na coleção do estudante. Retorna quantos foram apagados."""
         col = self._colecao(estudante_id)
-        existentes = col.get(where={"documento_id": documento_id}, include=[])
+        existentes = col.get(
+            where={"$and": [{"estudante_id": estudante_id}, {"documento_id": documento_id}]}, include=[]
+        )
         ids = existentes.get("ids") or []
         if not ids:
             return 0
@@ -277,12 +285,11 @@ class RepositorioMateriaisChroma:
         return len(ids)
 
     def contar_trechos(self, estudante_id: str) -> int:
-        return int(self._colecao(estudante_id).count())
+        col = self._colecao(estudante_id)
+        return len(col.get(where={"estudante_id": estudante_id}, include=[]).get("ids") or [])
 
     def listar_documentos(self, estudante_id: str) -> list[str]:
         col = self._colecao(estudante_id)
-        if col.count() == 0:
-            return []
-        dados = col.get(include=["metadatas"])
+        dados = col.get(where={"estudante_id": estudante_id}, include=["metadatas"])
         ids = {m["documento_id"] for m in (dados.get("metadatas") or []) if m and m.get("documento_id")}
         return sorted(ids)

@@ -22,7 +22,12 @@ class ArmazemPdf:
             destino.parent.mkdir(parents=True, exist_ok=True)
             # grava num temporário e renomeia: um arquivo pela metade nunca fica com o nome final
             with tempfile.NamedTemporaryFile(dir=destino.parent, delete=False, suffix=".tmp") as tmp:
-                tmp.write(pdf.conteudo)
+                try:
+                    tmp.write(pdf.conteudo)
+                except BaseException:  # disco cheio, interrupção: não deixa .tmp órfão
+                    tmp.close()
+                    os.unlink(tmp.name)
+                    raise
             os.replace(tmp.name, destino)
         return relativo
 

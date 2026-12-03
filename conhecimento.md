@@ -3,8 +3,8 @@ type: Project Knowledge
 title: StudyBuddy
 description: Assistente de estudos em RAG sobre 20 artigos científicos, com backend FastAPI, frontend Next.js e fluxo de planejamento semanal.
 tags: [studybuddy, rag, fastapi, nextjs, agente, okf]
-status: draft
-generated: { by: process:claude-code, at: 2026-11-26T00:00:00Z }
+status: reviewed
+generated: { by: process:claude-code, at: 2026-12-03T00:00:00Z }
 sources:
   - id: contratos
     resource: api/app/modules/agentes/contratos.py
@@ -61,10 +61,11 @@ Definidos em pydantic, com `extra="forbid"`.[^contratos]
 onboarding → check-in → materiais → plano → confirmar e sincronizar
 ```
 
-Cinco telas em `web/src/app/`, cada uma com o seu módulo em `web/src/modules/<passo>/`. O estado do
+Quatro telas do fluxo (`/onboarding`, `/check-in`, `/materiais`, `/plano`) em `web/src/app/`, cada uma com o seu módulo em `web/src/modules/<passo>/`. O estado do
 fluxo (`modules/fluxo/FluxoProvider.tsx`) guarda contexto, check-in, escalas e materiais em contexto
 React + `localStorage`; cada passo só abre com o anterior preenchido, e o que falta aparece nomeado, não
-como tela quebrada.[^plano-fluxo]
+como tela quebrada.[^plano-fluxo] O assistente fica em `/` (perguntas sobre estudo, com fontes e citações)[^plano-assistente]
+e o envio de PDF ou imagem de material em `/upload`.
 
 | Tela | Rota | O que faz | Contrato envolvido |
 |---|---|---|---|
@@ -85,7 +86,7 @@ O que vale saber antes de mexer:
 - **Bloqueio de guardrail não é erro de sistema.** `EstadoBloqueio` é a marcação única — tom de recusa, sem
   `role="alert"` — e a decisão é default-deny: qualquer categoria diferente de `OK` bloqueia, inclusive
   uma que a tela ainda não conheça.
-- **O mock responde os cinco passos.** Com `NEXT_PUBLIC_API_MODE=mock` (o padrão), `web/src/mocks` serve as
+- **O mock responde os passos do fluxo.** Com `NEXT_PUBLIC_API_MODE=mock` (o padrão), `web/src/mocks` serve as
   fixtures da [0.2]; `localStorage["studybuddy.cenario"]` escolhe o plano (`valida`, `reprovado`,
   `reducao_danos`, `sobrecarga`) e os bloqueios (`bloqueio`, `bloqueio_clinico`).
 
@@ -96,10 +97,12 @@ O que vale saber antes de mexer:
   [0.2], copiadas por `web/scripts/sincronizar-mocks.mjs` e validadas por `web/scripts/validar-mocks.py`.
 - Modo real: `NEXT_PUBLIC_API_MODE=real` e `NEXT_PUBLIC_API_URL` apontando para a API.
 - Backend: `cd api && uvicorn app.main:app --reload`, com Ollama (`bge-m3`, `qwen3:8b`) e o índice gerado.
+  Passo a passo completo no `README.md` da raiz.
 
 # Lacunas conhecidas
 
-- As rotas HTTP do fluxo (`/fluxo/*`) **não existem** no backend; hoje só o mock responde.
+- As rotas HTTP do fluxo (`/fluxo/*`) e as de `/multimodal/*` (usadas por `/upload`) **não existem** no
+  backend (`api/app/main.py` só registra `/assistente/*` e o exemplo); hoje só o mock responde.
 - `MensagemFinal` não tem fixture na [0.2]; o mock sintetiza o texto do mentor, marcado como sintético.
 - `CheckIn` tem três campos, mas a issue do check-in pede quatro escalas (humor, estresse, sono,
   fadiga); a tela mapeia e guarda as duas que sobram no cliente.

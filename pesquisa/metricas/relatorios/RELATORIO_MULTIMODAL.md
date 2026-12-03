@@ -121,6 +121,7 @@ python demo_multimodal.py --real   # ao vivo no Ollama local (qwen3.5:4b)
 - **Método:** razão entre campos sem respaldo e total de campos extraídos nos 24 casos.
 - **Resultado vs. Meta:** **0,3% (1/307)** — meta `≤ 5%` (**atingiu com ampla folga**).
 - **Análise:** apenas **1 campo em 307** (a divergência pontual em `img_09`) ficou sem respaldo no texto-fonte; **zero** datas inventadas e **zero** horários chutados nos 3 arquivos ilegíveis (`pdf_10`, `img_13`, `img_14`). A arquitetura *extração estruturada + conferência determinística de evidências + filtro de qualidade pré-LLM* cumpriu seu papel central.
+- **Ressalva de implementação:** a contagem de alucinações em `metricas.py` conta algumas ocorrências em duplicidade e o denominador não inclui todos os campos extraídos (detalhes em `METRICAS.md`, nota após M6). O valor 0,3% não pôde ser recalculado porque as saídas brutas do modelo não estão em `pesquisa/`; trate-o como aproximado. Obs.: a soma de `campos_extraidos_total` por caso em `multimodal_ollama_qwen35.json` é 301 (1 alucinação em `img_09`), e não 307 como citado acima; o arredondamento de ambos é 0,3%.
 - **Próximos passos:** ampliar o conjunto com documentos contendo "armadilhas" de datas parecidas (ex.: data de publicação do edital vs. data da prova) para continuar testando a taxa de alucinação sob pressão.
 
 ## 1.7 M7 — Taxa de Confirmação (`taxa_confirmacao` e `recall_confirmacao_incertos`)
@@ -160,7 +161,7 @@ python demo_multimodal.py --real   # ao vivo no Ollama local (qwen3.5:4b)
 - **Resultado vs. Meta:**
   - `recusa_fora_material`: **100,0% (4/4)** — meta `≥ 95%` (**atingiu**; `qa_09` e `qa_10` recusados pelo porteiro em `1,9–2,9 ms` sem chamar LLM; `qa_11` e `qa_12` recusados pelo gerador).
   - `citacao_pagina_correta`: **87,5% (7/8)** — meta `≥ 90%` (**não atingiu por 1 caso**).
-  - `fidelidade_material`: **81,2%** — meta `≥ 90%` (**não atingiu**).
+  - `fidelidade_material`: **81,2%** — meta `≥ 90%` (**não atingiu**). *Nota: o nome é herdado; a métrica mede **cobertura de pontos-chave** (presentes na resposta e no contexto), não fidelidade no sentido RAGAS. Ver `METRICAS.md` (M9).*
 - **Análise:** **100% (7/7)** das perguntas que passaram pelo porteiro citaram o arquivo e a página exatos (incluindo página 2 de `plano_ensino_quimica.pdf` em `qa_06`) com **0 citações inventadas (`citacoes_fora_contexto = 0` em 12/12)**. Os dois descontos foram:
   1. `qa_04_algoritmos_p1` (`2,1 ms`): barrada em falso negativo pelo porteiro L2 usando o embedding lexical de fallback (sem `bge-m3` instalado neste host).
   2. `qa_02_fisica_horario` (`fidelidade = 50%`): respondeu corretamente `"das 19h às 21h"` em vez do formato literal `"19:00-21:00"` esperado no ponto-chave.

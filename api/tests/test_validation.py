@@ -570,3 +570,11 @@ def test_validation_faz_zero_chamadas_a_llm(monkeypatch):
     assert validar(carregar_proposta("violacoes"), ctx_mat).status == "REPROVADO"
     assert validar(proposta_com(ctx_fad, *_blocos_200min_com_pausas(date(2026, 11, 30))), ctx_fad).status == "REPROVADO"
     assert chamadas == []
+
+
+def test_sobrecarga_usa_intervalo_real_quando_foco_min_subdeclara():
+    ctx = carregar_contexto("matutino")  # limite normal: 240 min/dia, 90 min contínuo
+    dia = date(2026, 11, 30)
+    b = bloco("b1", dia, time(8, 0), time(12, 0), carga="baixa")  # 240 min reais
+    b = b.model_copy(update={"foco_min": 25})  # declara só 25 min de foco
+    assert verificar_sobrecarga(proposta_com(ctx, b), ctx), "08:00-12:00 com foco_min=25 deve contar 240 min"

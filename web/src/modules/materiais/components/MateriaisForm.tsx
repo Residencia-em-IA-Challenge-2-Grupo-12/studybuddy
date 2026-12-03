@@ -19,6 +19,12 @@ const CARGAS: { valor: CargaCognitiva; rotulo: string }[] = [
 
 const DIFICULDADES = [1, 2, 3, 4, 5].map((nota) => ({ valor: nota, rotulo: String(nota) }));
 
+/** `crypto.randomUUID` só existe em contexto seguro (https/localhost); em http://IP-da-LAN cai no fallback. */
+function novoId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function MateriaisForm() {
   const { materiais, definir } = useFluxo();
   const router = useRouter();
@@ -68,7 +74,7 @@ export function MateriaisForm() {
     if (editando) {
       setItens((atual) => atual.map((item) => (item.id === editando ? montarMaterial(campos, editando) : item)));
     } else {
-      setItens((atual) => [...atual, montarMaterial(campos, crypto.randomUUID())]);
+      setItens((atual) => [...atual, montarMaterial(campos, novoId())]);
     }
     limpar();
   }

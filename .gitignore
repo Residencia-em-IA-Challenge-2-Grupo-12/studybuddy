@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.env.*
+!.env.example
+.pytest_cache/
 # Node / Next
 node_modules/
 .next/

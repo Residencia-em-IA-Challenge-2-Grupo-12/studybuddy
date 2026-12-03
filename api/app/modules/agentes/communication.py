@@ -5,6 +5,7 @@ uma tabela ordenada de regras; a grade nunca é alterada pelo agente.
 """
 
 import re
+from urllib.parse import urlparse
 
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -44,12 +45,24 @@ def limpar_raciocinio(texto: str) -> str:
     return texto.strip()
 
 
+def _eh_link_seguro(material: str) -> bool:
+    """Só http/https sem espaços nem caracteres que quebrem o Markdown viram link (bloqueia javascript:, data:...)."""
+    if re.search(r"[\s()<>\[\]]", material):
+        return False
+    partes = urlparse(material)
+    return partes.scheme.lower() in ("http", "https") and bool(partes.netloc)
+
+
 def montar_plano_markdown(grade: PropostaGrade) -> str:
     linhas = ["## Seu plano da semana"]
     for bloco in grade.blocos:
         linha = f"- {bloco.dia}, {bloco.inicio}-{bloco.fim}: {bloco.disciplina}"
         if bloco.material is not None:
-            linha += f". Material: [Material]({bloco.material})"
+            if _eh_link_seguro(bloco.material):
+                linha += f". Material: [Material]({bloco.material})"
+            else:
+                texto = re.sub(r"[\[\]()<>\r\n]+", " ", bloco.material).strip()
+                linha += f". Material: {texto}" if texto else "."
         else:
             linha += "."
         linhas.append(linha)
@@ -57,7 +70,7 @@ def montar_plano_markdown(grade: PropostaGrade) -> str:
 
 
 def links_da_grade(grade: PropostaGrade) -> list[str]:
-    return list(dict.fromkeys(b.material for b in grade.blocos if b.material))
+    return list(dict.fromkeys(b.material for b in grade.blocos if b.material and _eh_link_seguro(b.material)))
 
 
 def formatar_checkin(checkin: CheckIn) -> str:

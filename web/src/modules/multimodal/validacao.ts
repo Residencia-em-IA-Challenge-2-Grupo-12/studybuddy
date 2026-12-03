@@ -20,13 +20,14 @@ function comecaCom(bytes: Uint8Array, assinatura: number[]): boolean {
   return true;
 }
 
-function contemAscii(bytes: Uint8Array, alvo: string): boolean {
-  const texto = new TextDecoder("latin1").decode(bytes);
-  return texto.includes(alvo);
+/** A especificação do PDF tolera poucos bytes antes de "%PDF-"; aceitamos só os primeiros 8. */
+function pdfNoInicio(bytes: Uint8Array): boolean {
+  const texto = new TextDecoder("latin1").decode(bytes.subarray(0, 8));
+  return texto.includes("%PDF-");
 }
 
 function detectarTipoMagicBytes(bytes: Uint8Array): "pdf" | "imagem" | null {
-  if (contemAscii(bytes, "%PDF-")) return "pdf";
+  if (pdfNoInicio(bytes)) return "pdf";
   // PNG
   if (comecaCom(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "imagem";
   // JPEG
