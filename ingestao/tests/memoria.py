@@ -42,6 +42,14 @@ class FilaMemoria:
         fila.sort(key=lambda par: -par[1]["nota"])
         return [(i, l["c"]) for i, l in fila][:limite]
 
+    def marcar_ja_coletados(self, urls, dois):
+        marcados = 0
+        for linha in self.linhas.values():
+            if linha["status"] == "pendente" and (linha["c"].source_url in urls or linha["c"].doi in dois):
+                linha["status"], linha["motivo"] = "baixado", "ja_no_databricks"
+                marcados += 1
+        return marcados
+
     def marcar(self, candidato_id, status, motivo=None, max_tentativas=3):
         linha = self.linhas[candidato_id]
         linha["tentativas"] += 1

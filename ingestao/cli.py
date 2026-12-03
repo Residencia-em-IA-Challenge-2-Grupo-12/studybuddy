@@ -3,6 +3,7 @@
 - `rotina`: roda para sempre, buscando e baixando aos poucos (é o que o serviço do Docker executa);
 - `buscar`: uma coleta de candidatos (APIs abertas + nota de relevância) para bronze.candidatos;
 - `baixar`: baixa os candidatos pendentes mais relevantes para a bronze;
+- `reconciliar`: tira da fila o que o Databricks já tem (coletado por outra máquina);
 - `sincronizar`: envia ao Databricks (Volume + tabela Delta) o que ainda não foi;
 - `relatorio`: acompanhamento por tema, rejeições, notas e execuções;
 - `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL).
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from ingestao import bronze, busca, config, databricks, db, download, rotina
+from ingestao import bronze, busca, config, dados, databricks, db, download, rotina
 from ingestao.armazem import ArmazemPdf
 from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
 from ingestao.fontes.base import ClienteFonte
@@ -78,7 +79,19 @@ class Esteira:
                 self.temas, self.paginadores, self.fila, self.avaliador(), self.corte,
                 max_paginas=max_paginas, run_id=execucao.run_id,
             )
+        self.reconciliar()  # o que as outras máquinas já baixaram sai da fila antes do download
         return execucao.resumo
+
+    def reconciliar(self) -> dict | None:
+        """Sem Databricks configurado, ou com ele fora do ar, segue sem reconciliar (a bronze dedup pelo hash)."""
+        if not self.cfg.databricks_ativo:
+            return None
+        try:
+            with dados.conectar(self.cfg) as dbx:
+                return dados.reconciliar(self.fila, dbx)
+        except databricks.ErroDatabricks as erro:
+            print(f"aviso: não reconciliei com o Databricks ({erro})")
+            return None
 
     def baixar(self, limite: int | None) -> dict:
         with db.Execucao(self.conexao, "baixar") as execucao:
@@ -123,7 +136,18 @@ def _buscar(args, cfg) -> int:
 def _baixar(args, cfg) -> int:
     conexao, cliente, esteira = _abrir(args, cfg)
     with conexao, cliente:
+        esteira.reconciliar()
         esteira.baixar(args.limite)
+    return 0
+
+
+def _reconciliar(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    conexao, cliente, esteira = _abrir(args, cfg)
+    with conexao, cliente:
+        with dados.conectar(cfg) as dbx:
+            print(json.dumps(dados.reconciliar(esteira.fila, dbx), ensure_ascii=False))
     return 0
 
 
@@ -189,6 +213,9 @@ def main(argv: list[str] | None = None) -> int:
     comuns(p)
     p.add_argument("--limite", type=int, help="máximo de candidatos nesta execução")
     p.set_defaults(func=_baixar)
+
+    p = sub.add_parser("reconciliar", help="marca como baixado o que o Databricks já tem")
+    p.set_defaults(func=_reconciliar)
 
     p = sub.add_parser("sincronizar", help="envia ao Databricks a bronze que ainda não foi")
     p.set_defaults(func=_sincronizar)

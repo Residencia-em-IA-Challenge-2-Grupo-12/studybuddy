@@ -132,3 +132,14 @@ def test_fila_alterna_entre_temas_e_exclui_hosts(conexao):
         fila.salvar_notas([(i, nota) for i, _ in fila.sem_nota(tema)])
     urls = [c.source_url for _, c in fila.proximos(0.5, 4, excluir_hosts=("europepmc.org",))]
     assert urls == ["https://a/sono0", "https://a/humor0", "https://a/sono1", "https://a/humor1"]
+
+
+def test_marcar_ja_coletados_por_url_ou_doi(conexao):
+    fila = db.RepositorioCandidatos(conexao)
+    fila.inserir([cand("https://a.org/1.pdf", "10.1/a"), cand("https://b.org/2.pdf"),
+                  cand("https://c.org/3.pdf", "10.1/c")], "sono")
+    assert fila.marcar_ja_coletados(["https://b.org/2.pdf"], ["10.1/a"]) == 2
+    assert fila.marcar_ja_coletados(["https://b.org/2.pdf"], ["10.1/a"]) == 0  # só pendentes
+    status = dict(conexao.execute("SELECT source_url, status FROM bronze.candidatos").fetchall())
+    assert status == {"https://a.org/1.pdf": "baixado", "https://b.org/2.pdf": "baixado",
+                      "https://c.org/3.pdf": "pendente"}
