@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import PyPdfError
 
 from app.core.config import settings
 
@@ -182,7 +182,7 @@ def ler_pdf(
             )
     except PDFInvalidoError:
         raise
-    except (PdfReadError, TypeError, ValueError) as exc:
+    except (PyPdfError, TypeError, ValueError) as exc:
         raise PDFInvalidoError(f"PDF corrompido ou ilegível: {exc}") from exc
 
     return paginas, sha256

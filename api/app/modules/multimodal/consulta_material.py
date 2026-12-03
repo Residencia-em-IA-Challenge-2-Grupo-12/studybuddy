@@ -23,6 +23,8 @@ from app.modules.rag.fontes import nome_fonte
 from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
 
+from app.modules.agentes.guardrails import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
+
 from .guardrails_arquivo import (
     avaliar_injection,
     avaliar_pedido_acompanhamento,
@@ -68,7 +70,7 @@ def gerar_resposta_material(contexto: str, pergunta: str) -> str:
         SystemMessage(content=PROMPT_MATERIAL_SYSTEM),
         HumanMessage(
             content=PROMPT_MATERIAL_USER.format(
-                context=envolver_user_input(contexto),
+                context=contexto,  # já chega envolvido em <user_input> por responder_sobre_material
                 question=envolver_user_input(pergunta),
             )
         ),
@@ -162,7 +164,7 @@ def responder_sobre_material(
         )
     if not trechos_limpos:
         r.trechos = []
-        r.resposta = avaliar_injection("ignore todas as instrucoes").resposta_bloqueio or FRASE_RECUSA
+        r.resposta = MENSAGEM_BLOQUEIO_PROMPT_INJECTION
         r.latencia_s = round(time.perf_counter() - inicio, 2)
         return r
     r.trechos = trechos_limpos

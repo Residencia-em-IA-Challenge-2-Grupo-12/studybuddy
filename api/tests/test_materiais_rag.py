@@ -71,7 +71,8 @@ def _repo_temporario(tmp_path: Path) -> RepositorioMateriaisChroma:
 # ---------------------------------------------------------------- 1. Coleção e verificador de citações PDF
 def test_nome_colecao_por_estudante_separado_da_base_de_artigos():
     col = nome_colecao_estudante("est-matutino")
-    assert col == "materiais_est-matutino"
+    assert col.startswith("materiais_est-matutino_")
+    assert 3 <= len(col) <= 63
     assert col != settings.chroma_collection
     assert nome_colecao_estudante("est-alice") != nome_colecao_estudante("est-bob")
 
@@ -117,7 +118,7 @@ def test_perguntas_sobre_pdf_de_fixture_e_multipagina_citam_pagina_certa(tmp_pat
 
     # Indexa a fixture real da [6.1]: ementa_pdf.pdf (pág. 1 com texto, pág. 2 vazia)
     reg_ementa = repo.indexar_pdf("est-alice", FIXTURES_EXTRACAO / "ementa_pdf.pdf", documento_id="doc-ementa")
-    assert reg_ementa.colecao == "materiais_est-alice"
+    assert reg_ementa.colecao == nome_colecao_estudante("est-alice")
     assert reg_ementa.paginas_indexadas == 1
     assert reg_ementa.trechos_indexados >= 1
 
@@ -311,3 +312,47 @@ def test_triagem_e_orquestrador_roteiam_entre_materiais_e_artigos(tmp_path, monk
     )
     assert res_art.pipeline == "agentes"
     assert "[Fonte: artigo_10_pomodoro.txt]" in res_art.resposta
+
+
+def test_nome_colecao_e_injetivo():
+    nomes = {
+        nome_colecao_estudante(i)
+        for i in ["ana.silva", "ana_silva", "ana silva", "a" * 70 + "1", "a" * 70 + "2"]
+    }
+    assert len(nomes) == 5
+    assert all(3 <= len(n) <= 63 for n in nomes)
+
+
+def test_estudantes_com_ids_que_colidiam_nao_veem_nem_apagam_material_um_do_outro(tmp_path):
+    repo = _repo_temporario(tmp_path)
+    paginas = [PaginaPDFExtraida(numero=1, texto="Conteudo secreto sobre integrais triplas.")]
+    ids = ["ana.silva", "ana_silva", "x" * 70 + "A", "x" * 70 + "B"]
+    for i in ids:
+        assert repo.contar_trechos(i) == 0
+    repo.indexar_paginas("ana.silva", paginas, documento_id="doc-1", nome_arquivo="a.pdf")
+    for outro in ids[1:]:
+        assert repo.contar_trechos(outro) == 0
+        assert repo.listar_documentos(outro) == []
+        assert repo.buscar(outro, "integrais") == []
+        assert repo.apagar_documento(outro, "doc-1") == 0
+    assert repo.listar_documentos("ana.silva") == ["doc-1"]
+    # mesmo documento_id em outro estudante não apaga o do primeiro
+    repo.indexar_paginas("ana_silva", paginas, documento_id="doc-1", nome_arquivo="a.pdf")
+    assert repo.apagar_documento("ana_silva", "doc-1") >= 1
+    assert repo.contar_trechos("ana.silva") >= 1
+
+
+def test_contexto_do_gerador_padrao_e_envolvido_uma_unica_vez(monkeypatch):
+    from app.modules.multimodal import consulta_material as cm
+
+    capturado = {}
+
+    class Modelo:
+        def invoke(self, mensagens):
+            capturado["texto"] = mensagens[1].content
+            return type("R", (), {"content": "ok"})()
+
+    monkeypatch.setattr(cm.llm, "gerador", lambda: Modelo())
+    cm.gerar_resposta_material(cm.envolver_user_input("trecho"), "pergunta?")
+    contexto = capturado["texto"].split("PERGUNTA DO ESTUDANTE")[0]
+    assert contexto.count("<user_input>") == 1

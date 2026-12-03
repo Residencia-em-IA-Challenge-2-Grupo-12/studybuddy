@@ -376,6 +376,17 @@ def verificar_integridade_circadiana(
     return violacoes
 
 
+def _carga_min(bloco: BlocoEstudo) -> int:
+    """Minutos de carga de um bloco para a regra SOBRECARGA.
+
+    Decisão: não validar `foco_min <= duração` em contratos.py porque fixtures existentes (ex.:
+    23:00-23:59 com foco_min=60) quebrariam. Em vez disso a regra usa o maior entre `foco_min` e o
+    intervalo real [inicio, fim): um bloco 08:00-12:00 com foco_min=25 conta 240 min, não 25.
+    """
+    intervalo = (_para_segundos(bloco.fim) - _para_segundos(bloco.inicio)) // 60
+    return max(bloco.foco_min, intervalo)
+
+
 def _sequencias_continuas(blocos_do_dia: list[BlocoEstudo]) -> list[list[BlocoEstudo]]:
     """Agrupa blocos do mesmo dia sem intervalo de pausa entre o fim de um e o início do próximo."""
     ordenados = sorted(blocos_do_dia, key=lambda b: (_para_segundos(b.inicio), _para_segundos(b.fim)))
@@ -427,7 +438,7 @@ def verificar_sobrecarga(
         blocos_dia = blocos_por_dia[dia]
         dia_txt = _nome_dia(dia)
 
-        total_dia = sum(b.foco_min for b in blocos_dia)
+        total_dia = sum(_carga_min(b) for b in blocos_dia)
         if total_dia > limiares.carga_max_diaria_min:
             excesso_dia = total_dia - limiares.carga_max_diaria_min
             violacoes.append(
@@ -445,7 +456,7 @@ def verificar_sobrecarga(
             )
 
         for seq in _sequencias_continuas(blocos_dia):
-            duracao_seq = sum(b.foco_min for b in seq)
+            duracao_seq = sum(_carga_min(b) for b in seq)
             if duracao_seq > limiares.bloco_continuo_max_min:
                 excesso_seq = duracao_seq - limiares.bloco_continuo_max_min
                 ini_txt = _formatar_hora(seq[0].inicio)

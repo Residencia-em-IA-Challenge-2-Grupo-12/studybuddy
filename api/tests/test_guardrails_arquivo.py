@@ -347,3 +347,28 @@ def test_extrator_pdf_normal_passa_e_envolve_conteudo_em_user_input():
     )
     assert len(res.materiais) == 1
     assert prompts_vistos and "<user_input>" in prompts_vistos[0] and "</user_input>" in prompts_vistos[0]
+
+
+def test_pdf_javascript_com_escape_hexadecimal_de_nome_e_detectado():
+    assert "javascript" in detectar_conteudo_ativo_pdf(b"%PDF-1.4\n1 0 obj << /S /#4Aava#53cript /JS (x) >> endobj")
+    assert "javascript" in detectar_conteudo_ativo_pdf(b"%PDF-1.4\n<< /#4A#53 (app.alert(1)) >>")
+    assert "launch_action" in detectar_conteudo_ativo_pdf(b"%PDF-1.4\n<< /#4Caunch >>")
+
+
+def test_pypdf_limit_reached_vira_arquivo_invalido(monkeypatch):
+    from pypdf.errors import LimitReachedError
+
+    import app.modules.multimodal.guardrails_arquivo as ga
+    from app.modules.multimodal import leitor_pdf
+
+    def explode(*a, **k):
+        raise LimitReachedError("limite")
+
+    monkeypatch.setattr(ga, "PdfReader", explode)
+    with pytest.raises(ga.ArquivoBloqueadoError) as exc:
+        ga.validar_arquivo(b"%PDF-1.4\n%%EOF", tipo_esperado="pdf")
+    assert "pdf_corrompido" in exc.value.motivos
+
+    monkeypatch.setattr(leitor_pdf, "PdfReader", explode)
+    with pytest.raises(leitor_pdf.PDFInvalidoError):
+        leitor_pdf.ler_pdf(b"%PDF-1.4\n%%EOF")

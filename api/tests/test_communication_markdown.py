@@ -98,3 +98,16 @@ def test_verificador_nao_remove_nada_na_saida_final(monkeypatch):
     documentos = [Document(page_content=e.trecho, metadata={"source": e.fonte}) for e in EVIDENCIAS]
     _, verificacao = verificar(markdown, documentos)
     assert verificacao.fora_do_contexto == []
+
+
+def test_plano_markdown_so_linka_http_e_https():
+    bloco = lambda m: {"dia": "2026-11-30", "inicio": "09:00", "fim": "10:00", "disciplina": "Cálculo", "material": m}
+    grade = PropostaGrade.model_validate({"blocos": [
+        bloco("javascript:alert(1)"), bloco("data:text/html,x"), bloco("https://ok.example/a"),
+        bloco("apostila p.3"), bloco("http://x.com/a)[b](javascript:x"),
+    ]})
+    md = communication.montar_plano_markdown(grade)
+    assert "](javascript" not in md and "](data" not in md
+    assert "[Material](https://ok.example/a)" in md
+    assert "Material: apostila p.3" in md
+    assert communication.links_da_grade(grade) == ["https://ok.example/a"]

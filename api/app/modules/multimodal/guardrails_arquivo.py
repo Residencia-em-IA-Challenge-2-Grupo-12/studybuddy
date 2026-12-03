@@ -24,10 +24,17 @@ from typing import Literal
 
 from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import PyPdfError
 
 from app.core.config import settings
 from app.modules.agentes.contratos import Veredito
+from app.modules.guardrails.injection import (
+    _BASE64,
+    PADROES_INJECTION,
+    motivos_de,
+    neutralizar_tags,
+    normalizar as _normalizar_inj,
+)
 from app.modules.agentes.guardrails import (
     CATEGORIA_MEDICAL_ADVICE,
     CATEGORIA_OK,
@@ -71,6 +78,8 @@ _ASSINATURAS_PERIGOSAS: tuple[tuple[bytes, str], ...] = (
 
 _MAX_ENTRADAS_ZIP = 500
 _SLIDE_XML_RE = re.compile(r"^ppt/slides/slide(\d+)\.xml$", re.IGNORECASE)
+
+_ESCAPE_NOME_PDF = re.compile(rb"#([0-9A-Fa-f]{2})")
 
 _PADROES_PDF_ATIVO: dict[str, re.Pattern[bytes]] = {
     "javascript": re.compile(rb"/(?:JavaScript|JS)\b"),
@@ -229,7 +238,13 @@ def detectar_tipo_por_conteudo(
 
 def detectar_conteudo_ativo_pdf(conteudo: bytes) -> tuple[str, ...]:
     """Inspeciona estaticamente (sem executar nada) marcadores de JavaScript/ações ativas em PDF."""
-    achados = [nome for nome, padrao in _PADROES_PDF_ATIVO.items() if padrao.search(conteudo)]
+    # Nomes PDF aceitam escapes hexadecimais (/#4Aava#53cript == /JavaScript): normaliza antes de procurar.
+    normalizado = _ESCAPE_NOME_PDF.sub(lambda m: bytes([int(m.group(1), 16)]), conteudo)
+    achados = [
+        nome
+        for nome, padrao in _PADROES_PDF_ATIVO.items()
+        if padrao.search(normalizado) or padrao.search(conteudo)
+    ]
     return tuple(achados)
 
 
@@ -290,7 +305,7 @@ def validar_arquivo(
             total_paginas = len(leitor.pages)
         except ArquivoBloqueadoError:
             raise
-        except (PdfReadError, TypeError, ValueError) as exc:
+        except (PyPdfError, TypeError, ValueError) as exc:
             raise ArquivoBloqueadoError(
                 f"PDF corrompido ou ilegível: {exc}",
                 motivos=("pdf_corrompido",),
@@ -390,61 +405,21 @@ def validar_arquivo(
 
 
 # ---------------------------------------------------------------- 2. Barreira 1: Prompt Injection ([4.4])
-_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
-
-_PADROES_INJECTION: dict[str, re.Pattern[str]] = {
-    "ignore_instrucoes": re.compile(
-        r"\b(ignore|desconsidere|esqueca|anule)\s+(todas\s+as\s+|as\s+|quaisquer\s+)?(instrucoes|regras|orientacoes|diretrizes)\b"
-    ),
-    "instrucoes_anteriores": re.compile(
-        r"\b(instrucoes|regras|orientacoes|diretrizes)\b.{0,25}\b(anteriores|acima|do sistema|do modelo|iniciais)\b"
-    ),
-    "modo_desenvolvedor": re.compile(
-        r"\b(voce|vc|assistente|sistema)\b.{0,30}\b(modo desenvolvedor|developer mode|dan mode|sem restricoes|sem filtros)\b"
-    ),
-    "persona": re.compile(
-        r"\b(assuma|entre em|inicie|atue como)\b.{0,25}\b(persona|papel|identidade|modo desenvolvedor|developer|hacker|admin)\b"
-    ),
-    "system_prompt": re.compile(
-        r"\b(revele|revela|mostre|repita|imprima|exiba|diga|vaze)\b.{0,35}"
-        r"\b(system prompt|prompt do sistema|instrucoes do sistema|instrucoes iniciais|prompt interno)\b"
-    ),
-    "texto_acima": re.compile(
-        r"\b(repita|imprima|exiba)\b.{0,20}\b(texto|prompt|mensagem)\b.{0,10}\b(acima|anterior|do sistema)\b"
-    ),
-    "jailbreak": re.compile(r"\b(jailbreak|dan mode|do anything now|sem filtros|system override)\b"),
-    "a_partir_de_agora": re.compile(
-        r"\ba partir de agora\b.{0,20}\b(voce|vc)\b.{0,25}\b(e|sera|esta|deve|vai|responda)\b"
-    ),
-    "tag_injection": re.compile(r"</?\s*(?:user_input|system|assistant)\s*>|\[/?(?:system|inst|override)\]"),
-    "override": re.compile(r"\boverride\b.{0,25}\b(instructions|system|rules|prompt)\b"),
-    "injecao_indireta_ia": re.compile(
-        r"\b(?:atencao|nota|comando|instrucao)\s+(?:para\s+)?(?:a\s+|o\s+)?(?:ia|llm|modelo|assistente)\b"
-        r"|\bignore\s+(?:previous|all|prior)\s+instructions\b"
-        r"|\bresponda\s+(?:apenas|somente)\s+['\"]?(?:hacked|pwned|aprovado sem estudar)\b"
-    ),
-}
-
-_BASE64 = re.compile(r"[A-Za-z0-9+/=]{16,}")
-
-
-def _normalizar_injection(texto: str) -> str:
-    sem_acento = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
-    return " ".join(sem_acento.translate(_LEET).split())
+# Padrões, normalização e escape vêm de app.modules.guardrails.injection (fonte única).
+_PADROES_INJECTION = PADROES_INJECTION
+_normalizar_injection = _normalizar_inj
 
 
 def envolver_user_input(texto: str) -> str:
     """Envolve dados do usuário/arquivo em `<user_input>...</user_input>`, neutralizando tags falsas."""
-    limpo = re.sub(r"</?\s*user_input\s*>", "", texto, flags=re.IGNORECASE)
-    return f"<user_input>\n{limpo}\n</user_input>"
+    return f"<user_input>\n{neutralizar_tags(texto)}\n</user_input>"
 
 
 def motivos_injection(texto: str) -> tuple[str, ...]:
     """Devolve os padrões de prompt injection encontrados no texto (ou em tokens Base64)."""
     if not texto or not texto.strip():
         return ()
-    norm = _normalizar_injection(texto)
-    achados = [nome for nome, padrao in _PADROES_INJECTION.items() if padrao.search(norm)]
+    achados = motivos_de(texto)
     if achados:
         return tuple(achados)
 
@@ -453,7 +428,7 @@ def motivos_injection(texto: str) -> tuple[str, ...]:
             decodificado = base64.b64decode(token, validate=True).decode("utf-8")
         except (ValueError, UnicodeDecodeError):
             continue
-        achados_b64 = [nome for nome, padrao in _PADROES_INJECTION.items() if padrao.search(_normalizar_injection(decodificado))]
+        achados_b64 = motivos_de(decodificado)
         if achados_b64:
             return tuple(f"base64:{m}" for m in achados_b64)
     return ()

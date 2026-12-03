@@ -121,6 +121,106 @@ def test_google_calendar_provedor_leitura_e_escrita_mock_http():
     assert "[StudyBuddy]" in chamadas[-1][2]["summary"]
 
 
+def _evento(i: int) -> dict[str, Any]:
+    return {
+        "id": f"e{i}", "summary": f"Aula {i}", "status": "confirmed",
+        "start": {"dateTime": f"2026-11-30T{7 + i:02d}:00:00-03:00"},
+        "end": {"dateTime": f"2026-11-30T{7 + i:02d}:30:00-03:00"},
+    }
+
+
+def test_google_calendar_ler_janelas_segue_next_page_token():
+    urls: list[str] = []
+
+    def http_fake(metodo, url, corpo, headers):
+        urls.append(url)
+        if "pageToken=p2" in url:
+            return {"items": [_evento(2)]}
+        if "pageToken=p1" in url:
+            return {"items": [_evento(1)], "nextPageToken": "p2"}
+        return {"items": [_evento(0)], "nextPageToken": "p1"}
+
+    provedor = GoogleCalendarProvedor(http_client=http_fake)
+    _, ocupados = provedor.ler_janelas(date(2026, 11, 30), date(2026, 11, 30))
+    assert len(urls) == 3
+    assert [j.inicio for j in ocupados] == [time(7, 0), time(8, 0), time(9, 0)]
+
+
+def test_google_calendar_paginacao_com_token_repetido_aborta():
+    from app.modules.agentes.research.agenda import ErroAgenda
+
+    provedor = GoogleCalendarProvedor(http_client=lambda *a: {"items": [], "nextPageToken": "loop"})
+    with pytest.raises(ErroAgenda):
+        provedor.ler_janelas(date(2026, 11, 30), date(2026, 11, 30))
+
+
+def _blocos_validos(n: int):
+    from app.modules.agentes.contratos import PropostaGrade
+
+    grade = PropostaGrade.model_validate_json((FIXTURES_PROPOSTA / "valida.json").read_text(encoding="utf-8"))
+    return (grade.blocos * n)[:n]
+
+
+def test_google_calendar_gravar_blocos_desfaz_em_falha_parcial():
+    from app.modules.agentes.research.agenda import ErroAgenda
+
+    criados: list[str] = []
+    apagados: list[str] = []
+
+    def http_fake(metodo, url, corpo, headers):
+        if metodo == "POST":
+            if len(criados) == 2:
+                raise ErroAgenda("boom", status=500)
+            criados.append(f"ev{len(criados)}")
+            return {"id": criados[-1]}
+        assert metodo == "DELETE"
+        apagados.append(url.rsplit("/", 1)[1])
+        return {}
+
+    provedor = GoogleCalendarProvedor(http_client=http_fake)
+    with pytest.raises(ErroAgenda) as exc:
+        provedor.gravar_blocos(_blocos_validos(4))
+    assert apagados == ["ev0", "ev1"]
+    assert exc.value.desfeito is True
+    assert exc.value.ids_criados == []
+
+
+def test_google_calendar_gravar_blocos_devolve_ids_se_nao_conseguir_desfazer():
+    from app.modules.agentes.research.agenda import ErroAgenda
+
+    n = {"post": 0}
+
+    def http_fake(metodo, url, corpo, headers):
+        if metodo == "POST":
+            n["post"] += 1
+            if n["post"] == 2:
+                raise ErroAgenda("401", status=401)
+            return {"id": "ev0"}
+        raise ErroAgenda("sem rede")
+
+    with pytest.raises(ErroAgenda) as exc:
+        GoogleCalendarProvedor(http_client=http_fake).gravar_blocos(_blocos_validos(3))
+    assert exc.value.desfeito is False
+    assert exc.value.ids_criados == ["ev0"]
+    assert exc.value.status == 401
+
+
+def test_requisicao_padrao_traduz_http_401(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    from app.modules.agentes.research.agenda import ErroAgenda
+
+    def falha(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b"{}"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", falha)
+    with pytest.raises(ErroAgenda) as exc:
+        GoogleCalendarProvedor._requisicao_padrao("GET", "https://x", None, {})
+    assert exc.value.status == 401 and "401" in str(exc.value)
+
+
 # ==============================================================================
 # [2.5] Testes do AgenteResearch (Issue #16)
 # ==============================================================================
