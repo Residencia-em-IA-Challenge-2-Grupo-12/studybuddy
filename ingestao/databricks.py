@@ -69,6 +69,14 @@ class Databricks:
                     params={"overwrite": "false"}, content=conteudo,
                     headers={"Content-Type": "application/octet-stream"})
 
+    def ler_arquivo(self, caminho_volume: str) -> bytes:
+        """Files API: baixa um arquivo do Volume."""
+        return self._pedir("GET", f"/api/2.0/fs/files{caminho_volume}").content
+
+    def pagina_de_resultado(self, link: str) -> dict:
+        """Próximo pedaço de um resultado SQL grande (`next_chunk_internal_link`)."""
+        return self._pedir("GET", link).json()
+
     def apagar_arquivo(self, caminho_volume: str) -> None:
         self._pedir("DELETE", f"/api/2.0/fs/files{caminho_volume}", aceitar=(404,))
 

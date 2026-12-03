@@ -140,6 +140,18 @@ class RepositorioCandidatos:
         ).fetchall()
         return [(i, Candidato(f, u, d, lic, o, m)) for i, f, u, d, lic, o, m in linhas]
 
+    def marcar_ja_coletados(self, urls: list[str], dois: list[str]) -> int:
+        """Pendentes cuja URL ou DOI já está na bronze do Databricks viram 'baixado' (não baixa de novo).
+        Devolve quantos foram marcados."""
+        return self.conexao.execute(
+            """
+            UPDATE bronze.candidatos
+               SET status = 'baixado', motivo = 'ja_no_databricks', atualizado_em = now()
+             WHERE status = 'pendente' AND (source_url = ANY(%s) OR doi = ANY(%s))
+            """,
+            (urls, dois),
+        ).rowcount
+
     def marcar(self, candidato_id: int, status: str, motivo: str | None = None, max_tentativas: int = 3) -> None:
         """status 'baixado' ou 'rejeitado'; 'transitorio' volta para a fila até `max_tentativas`."""
         if status == "transitorio":
