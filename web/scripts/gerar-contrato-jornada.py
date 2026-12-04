@@ -101,10 +101,10 @@ def main():
     destino = WEB / "src" / "lib" / "contrato-jornada.ts"
     conteudo = gerar()
     if args.check:
-        if not destino.exists() or destino.read_text() != conteudo:
+        if not destino.exists() or destino.read_text(encoding="utf-8") != conteudo:
             sys.exit("contrato-jornada.ts diverge do OpenAPI. Rode scripts/gerar-contrato-jornada.py.")
     else:
-        destino.write_text(conteudo)
+        destino.write_text(conteudo, encoding="utf-8")
 
 
 if __name__ == "__main__":

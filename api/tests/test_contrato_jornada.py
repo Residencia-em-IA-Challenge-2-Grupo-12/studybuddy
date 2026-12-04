@@ -1,7 +1,7 @@
 """Testes do contrato HTTP em memória, com relógio e identificadores controlados."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from io import BytesIO
 from itertools import count
 
@@ -11,6 +11,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
+from app.modules.agentes.contratos import Evidencia, Janela
 from app.modules.assistente import service as assistente
 from app.modules.jornada import schemas as s
 from app.modules.jornada.router import obter_servico
@@ -480,3 +481,51 @@ def test_servico_deriva_sinais_deterministicamente_e_upsert_e_estavel():
     assert atualizado.checkin_id == primeiro.checkin_id
     assert atualizado.sinais.energia_baixa is False and atualizado.sinais.fadiga_alta is True
     assert estudante.revisao == 2
+
+
+def test_confirmar_extracao_preserva_evidencia_de_janela(ambiente):
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    estudante = servico.estudantes[sessao["estudante_id"]]
+    revisao_inicial = estudante.revisao
+
+    extracao = req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+        "arquivo": ("edital.txt", b"Cronograma da disciplina", "text/plain"),
+    }).json()
+    estudante.extracoes[extracao["extracao_id"]].janelas.append(
+        s.JanelaExtraida(
+            janela=Janela(dia=date.fromisoformat(SEMANA), inicio=time(14, 0), fim=time(15, 0)),
+            tipo="ocupado",
+            descricao="Plantão inicial",
+            evidencia=Evidencia(pagina=1, trecho="14:00 Plantão inicial"),
+            confianca=0.9,
+        )
+    )
+
+    resposta = req(cliente, "POST", "/materiais/confirmar", sessao=sessao, json={
+        "extracao_id": extracao["extracao_id"],
+        "aprovado": True,
+        "materiais": [],
+        "janelas": [{
+            "indice": 0,
+            "janela": {"dia": SEMANA, "inicio": "14:00", "fim": "15:00"},
+            "tipo": "ocupado",
+            "descricao": "Plantão revisado",
+        }],
+    })
+    assert resposta.status_code == 200, resposta.text
+    confirmada = s.ExtracaoConfirmadaOut.model_validate(resposta.json())
+    assert len(confirmada.janelas) == 1
+    assert confirmada.janelas[0].evidencia.pagina == 1
+    assert confirmada.janelas[0].evidencia.trecho == "14:00 Plantão inicial"
+    assert confirmada.janelas[0].confianca == pytest.approx(0.9)
+    assert confirmada.janelas[0].descricao == "Plantão revisado"
+    assert estudante.revisao == revisao_inicial + 1
+
+    cal = req(cliente, "GET", f"/calendario?de={SEMANA}&ate={ATE}", sessao=sessao)
+    assert cal.status_code == 200, cal.text
+    intervalo = s.CalendarioIntervaloOut.model_validate(cal.json())
+    assert any(
+        j.dia == date.fromisoformat(SEMANA) and j.inicio == time(14, 0) and j.fim == time(15, 0)
+        for j in intervalo.ocupados
+    )

@@ -308,7 +308,7 @@ class ServicoJornada:
             raise FalhaJornada(409, "MATERIAL_JA_CADASTRADO", "Um candidato já existe no acervo.")
 
         revisadas = [
-            JanelaExtraida(
+            s.JanelaExtraida(
                 **j.model_dump(exclude={"indice"}),
                 evidencia=extracao.janelas[j.indice].evidencia,
                 confianca=extracao.janelas[j.indice].confianca,
