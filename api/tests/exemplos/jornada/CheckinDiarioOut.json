@@ -1,0 +1,21 @@
+{
+  "humor": 3,
+  "estresse": 2,
+  "qualidade_sono": 4,
+  "fadiga": 2,
+  "horas_sono": 8.0,
+  "energia": 4,
+  "nota_opcional": null,
+  "pulado": false,
+  "checkin_id": "dia_93a349dbcbfe8352e93977a374cbf829",
+  "data": "2026-11-30",
+  "sinais": {
+    "energia_baixa": false,
+    "estresse_alto": false,
+    "sono_insuficiente": false,
+    "humor_baixo": false,
+    "qualidade_sono_baixa": false,
+    "fadiga_alta": false
+  },
+  "chamadas_llm": 0
+}
