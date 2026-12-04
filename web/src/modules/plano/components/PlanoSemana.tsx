@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import { ApiError } from "@/lib/api";
+import type { ConfirmarPlanoOut, PreviaPlanoOut } from "@/lib/contrato-jornada";
 import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarPlano, confirmarPlano } from "@/modules/fluxo/service";
-import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
+import { carregarPlano, confirmarPlano, novoIdentificador, recalcularPlano } from "@/modules/fluxo/service";
+import type { BlocoEstudo } from "@/modules/fluxo/types";
 
 import { MODO } from "@/lib/modo";
 
@@ -38,19 +40,21 @@ type Estado =
   | { tipo: "carregando" }
   | { tipo: "erro"; mensagem: string }
   | { tipo: "bloqueado"; bloqueio: BloqueioError }
-  | { tipo: "pronto"; dados: PlanoResposta };
+  | { tipo: "pronto"; dados: PreviaPlanoOut };
 
 export function PlanoSemana() {
-  const { materiais } = useFluxo();
+  const { materiais, contexto } = useFluxo();
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
-  const [sincronizado, setSincronizado] = useState(false);
+  const [confirmacao, setConfirmacao] = useState<ConfirmarPlanoOut | null>(null);
+  const [clientRequestId, setClientRequestId] = useState("");
+  const [desatualizado, setDesatualizado] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
 
   useEffect(() => {
     let ativo = true;
-    carregarPlano()
+    carregarPlano(contexto?.fuso_horario)
       .then((dados) => {
         if (ativo) setEstado({ tipo: "pronto", dados });
       })
@@ -66,7 +70,7 @@ export function PlanoSemana() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [contexto?.fuso_horario]);
 
   if (estado.tipo === "carregando") {
     return (
@@ -94,6 +98,7 @@ export function PlanoSemana() {
   }
 
   const { proposta, validacao, mensagem } = estado.dados;
+  const sincronizar = MODO === "mock" || Boolean(contexto?.agenda_conectada);
   const reprovado = validacao.status === "REPROVADO";
   const dias = diasDaSemana(proposta.semana_inicio);
   const porDia = new Map<string, BlocoEstudo[]>();
@@ -105,22 +110,43 @@ export function PlanoSemana() {
   const tituloDoMaterial = (id: string) =>
     materiais?.find((material) => material.id === id)?.titulo ?? "Material que não está na sua lista";
 
-  async function confirmar() {
+  async function confirmar(previa: PreviaPlanoOut) {
     if (reprovado || confirmando) return;
     setConfirmando(true);
     setErroConfirmacao(null);
     setBloqueioConfirmacao(null);
     try {
-      const resultado = await confirmarPlano();
-      if (resultado.sincronizado) setSincronizado(true);
-      else setErroConfirmacao("O plano não foi sincronizado. Tente confirmar de novo.");
+      const chave = clientRequestId || novoIdentificador();
+      setClientRequestId(chave);
+      setConfirmacao(await confirmarPlano(previa, chave, sincronizar));
     } catch (exc) {
       if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
+      else {
+        setDesatualizado(exc instanceof ApiError && exc.erro?.codigo === "CONFLITO_VERSAO_AGENDA");
+        setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
+      }
     } finally {
       setConfirmando(false);
     }
   }
+
+  async function recalcular(previaId: string) {
+    setConfirmando(true);
+    try {
+      const dados = await recalcularPlano(previaId);
+      setEstado({ tipo: "pronto", dados });
+      setClientRequestId("");
+      setDesatualizado(false);
+      setErroConfirmacao(null);
+    } catch (exc) {
+      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
+      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível recalcular o plano.");
+    } finally {
+      setConfirmando(false);
+    }
+  }
+
+  const escrita = confirmacao?.reivindicacao_escrita.status;
 
   return (
     <div className="plano">
@@ -222,18 +248,24 @@ export function PlanoSemana() {
       ) : null}
 
       <div className="acoes">
-        {sincronizado ? (
+        {confirmacao?.confirmado ? (
           <p className="texto-menor" role="status">
-            Plano confirmado e sincronizado (simulado neste modo).
+            {escrita === "sincronizado"
+              ? `Plano confirmado e sincronizado${MODO === "mock" ? " (simulado neste modo)" : ""}.`
+              : escrita === "nao_solicitada"
+                ? "Plano confirmado no app."
+                : "Plano confirmado no app. A agenda não foi atualizada."}
           </p>
         ) : (
           <button
             type="button"
             className="botao botao--principal"
             disabled={reprovado || confirmando}
-            onClick={confirmar}
+            onClick={() => desatualizado ? recalcular(estado.dados.previa_id) : confirmar(estado.dados)}
           >
-            {confirmando ? "Sincronizando…" : "Confirmar e sincronizar"}
+            {desatualizado
+              ? (confirmando ? "Recalculando…" : "Recalcular prévia")
+              : (confirmando ? "Confirmando…" : sincronizar ? "Confirmar e sincronizar" : "Confirmar plano")}
           </button>
         )}
       </div>

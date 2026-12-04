@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { MODO } from "@/lib/modo";
 import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EscolhaUnica } from "@/modules/fluxo/components/EscolhaUnica";
@@ -125,21 +126,23 @@ export function OnboardingForm() {
         </div>
       </fieldset>
 
-      <div className="campo">
-        <button
-          type="button"
-          className="botao botao--secundario"
-          aria-pressed={agenda}
-          onClick={() => setAgenda((conectada) => !conectada)}
-        >
-          {agenda ? "Desconectar Google Calendar" : "Conectar Google Calendar"}
-        </button>
-        <p className="texto-menor secundario" role="status">
-          {agenda
-            ? "Agenda conectada (simulada neste modo): nada é lido do seu calendário."
-            : "Nenhuma agenda conectada."}
-        </p>
-      </div>
+      {MODO === "mock" && (
+        <div className="campo">
+          <button
+            type="button"
+            className="botao botao--secundario"
+            aria-pressed={agenda}
+            onClick={() => setAgenda((conectada) => !conectada)}
+          >
+            {agenda ? "Desconectar Google Calendar" : "Conectar Google Calendar"}
+          </button>
+          <p className="texto-menor secundario" role="status">
+            {agenda
+              ? "Agenda conectada (simulada neste modo): nada é lido do seu calendário."
+              : "Nenhuma agenda conectada."}
+          </p>
+        </div>
+      )}
 
       {bloqueio ? (
         <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />

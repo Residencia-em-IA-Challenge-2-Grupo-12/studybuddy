@@ -1,5 +1,7 @@
 import { respostaMock } from "./mock";
 import { MODO } from "./modo";
+import type { ErroDetalhe } from "./contrato-jornada";
+import { guardarSessao, sessaoAtual } from "./sessao-jornada";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -12,12 +14,15 @@ export class ApiError extends Error {
   readonly detail: string;
   readonly body: string;
 
-  constructor(status: number, detail: string, body = "") {
+  readonly erro?: ErroDetalhe;
+
+  constructor(status: number, detail: string, body = "", erro?: ErroDetalhe) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
     this.body = body;
+    this.erro = erro;
   }
 }
 
@@ -43,10 +48,7 @@ function normalizarDetalhe(detalhe: unknown, corpo: string, status: number): str
   return texto.length > TETO_DO_CORPO ? `${texto.slice(0, TETO_DO_CORPO)}…` : texto;
 }
 
-/** Rotas que o frontend usa mas o backend ainda não registra (api/app/main.py só tem example e assistente). */
-function ehRecursoProvisorio(path: string): boolean {
-  return path.startsWith("/fluxo/") || path.startsWith("/multimodal/");
-}
+const ehJornada = (path: string) => path.startsWith("/api/v1/");
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // No modo mock, o caminho registrado responde local; o que não está registrado segue para a rede,
@@ -54,9 +56,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (MODO === "mock") {
     const mock = respostaMock(init?.method ?? "GET", path, init?.body);
     if (mock.encontrada) return mock.corpo as T;
+    if (ehJornada(path)) throw new ApiError(404, "Rota indisponível no modo mock.");
   }
 
-  const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+  const headers = new Headers(init?.headers);
+  const sessao = ehJornada(path) ? sessaoAtual() : null;
+  if (sessao && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${sessao.token}`);
+  const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init, headers });
 
   // Sempre texto primeiro: o 500 do FastAPI é text/plain e não tem JSON para ler.
   const corpo = await res.text();
@@ -68,16 +74,20 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    if (res.status === 404 && ehRecursoProvisorio(path)) {
-      throw new ApiError(
-        404,
-        "Este recurso ainda não está disponível no backend; use o modo mock (NEXT_PUBLIC_API_MODE=mock).",
-        corpo,
-      );
+    if (res.status === 401 && sessao && !path.startsWith("/api/v1/auth/") && sessaoAtual()?.token === sessao.token) {
+      guardarSessao(null);
     }
-    const detalhe = (dados as { detail?: unknown } | undefined)?.detail;
-    throw new ApiError(res.status, normalizarDetalhe(detalhe, corpo, res.status), corpo);
+    const falha = dados as { erro?: ErroDetalhe; detail?: unknown } | undefined;
+    if (typeof falha?.erro?.mensagem === "string") {
+      throw new ApiError(res.status, falha.erro.mensagem, corpo, falha.erro);
+    }
+    if (res.status === 404 && ehJornada(path)) {
+      throw new ApiError(404, "Este servidor ainda não disponibiliza o contrato da jornada.", corpo);
+    }
+    throw new ApiError(res.status, normalizarDetalhe(falha?.detail, corpo, res.status), corpo);
   }
+
+  if (res.status === 204) return undefined as T;
 
   if (dados === undefined) {
     throw new ApiError(res.status, normalizarDetalhe(undefined, corpo, res.status), corpo);

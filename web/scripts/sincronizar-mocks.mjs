@@ -24,6 +24,7 @@ const FONTES = [
   { de: join(REPO, "api", "tests", "fixtures", "contexto"), para: "contexto", exporta: "CONTEXTO", tipo: "ContextoEstudante" },
   { de: join(REPO, "api", "tests", "fixtures", "proposta"), para: "proposta", exporta: "PROPOSTA", tipo: "PropostaGrade" },
   { de: join(REPO, "api", "tests", "fixtures", "resultado"), para: "resultado", exporta: "RESULTADO", tipo: "ResultadoValidacao" },
+  { de: join(REPO, "api", "tests", "exemplos", "jornada"), para: "jornada", exporta: "JORNADA", tipo: null },
   // communication é outra família: não tem tipo de contrato para afirmar.
   { de: join(REPO, "pesquisa", "fixtures", "communication"), para: "communication", exporta: "COMMUNICATION", tipo: null },
 ];
@@ -113,7 +114,7 @@ function gerarIndice() {
   const tipos = [...new Set(grupos.map((grupo) => grupo.tipo).filter(Boolean))];
   const linhas = [
     "// GERADO por scripts/sincronizar-mocks.mjs — não editar à mão.",
-    "// Fonte: api/tests/fixtures (contratos da [0.2]) e pesquisa/fixtures/communication.",
+    "// Fontes: api/tests/fixtures, api/tests/exemplos/jornada e pesquisa/fixtures/communication.",
     "//",
     "// O `as Tipo` é ponte, não check: o TypeScript infere JSON como `string` e perde as uniões",
     '// (`modo: "normal" | "reducao_danos"`, `status: "APROVADO" | "REPROVADO"`). Quem confere o mock',

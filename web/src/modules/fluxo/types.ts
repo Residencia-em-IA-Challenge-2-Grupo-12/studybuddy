@@ -96,20 +96,15 @@ export type EntradaOnboarding = {
   agendaConectada: boolean;
 };
 
-/** As quatro escalas que a issue pede. O contrato `CheckIn` carrega só três campos (energia,
- *  horas de sono e estresse); humor e qualidade do sono ficam no cliente até o épico 0 decidir
- *  se entram lá. A conversão está em `modules/checkin/mapeamento.ts`, com a regra explícita. */
+/** Escalas coletadas pela tela e enviadas ao check-in diário. */
 export type EscalasCheckIn = {
-  humor: number; // 1..5
-  estresse: number; // 1..5
-  sono: number; // 1..5 (qualidade)
-  fadiga: number; // 1..5
+  humor: number;
+  estresse: number;
+  sono: number;
+  fadiga: number;
 };
 
-/** Resposta do passo do plano. `mensagem` é opcional porque a [0.2] não tem fixture de
- *  `MensagemFinal`; enquanto não houver, o mock devolve só proposta e validação. */
-export type PlanoResposta = {
-  proposta: PropostaGrade;
-  validacao: ResultadoValidacao;
-  mensagem?: MensagemFinal;
+export type ContextoFluxo = Pick<ContextoEstudante, "estudante_id" | "cronotipo" | "semana_inicio"> & {
+  agenda_conectada?: boolean;
+  fuso_horario?: string;
 };

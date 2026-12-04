@@ -32,6 +32,8 @@ from app.modules.agentes.contratos import (  # noqa: E402
     ResultadoValidacao,
 )
 
+from app.modules.jornada import schemas as jornada  # noqa: E402
+
 GRUPOS = [
     ("contexto", ContextoEstudante),
     ("proposta", PropostaGrade),
@@ -55,6 +57,21 @@ for pasta, modelo in GRUPOS:
         except Exception as exc:  # pydantic.ValidationError, JSON inválido
             falhas += 1
             print(f"FALHA  {pasta}/{arquivo.name}: {str(exc).splitlines()[0]}")
+
+# Os exemplos HTTP são nomeados pelo DTO para usar a mesma validação da API.
+EXEMPLOS_JORNADA = (
+    jornada.CheckinDiarioOut, jornada.ConfirmarPlanoOut, jornada.PerfilProntidaoOut,
+    jornada.PreviaPlanoOut, jornada.TurnoRecusaOut,
+)
+for modelo in EXEMPLOS_JORNADA:
+    arquivo = MOCKS / "jornada" / f"{modelo.__name__}.json"
+    total += 1
+    try:
+        modelo.model_validate_json(arquivo.read_text(encoding="utf-8"))
+        print(f"ok     jornada/{arquivo.name} -> {modelo.__name__}")
+    except (OSError, ValueError) as exc:
+        falhas += 1
+        print(f"FALHA  jornada/{arquivo.name}: {str(exc).splitlines()[0]}")
 
 # --- família distinta: comunicação ---------------------------------------------------------
 comunicacao = sorted((MOCKS / "communication").glob("*.json"))

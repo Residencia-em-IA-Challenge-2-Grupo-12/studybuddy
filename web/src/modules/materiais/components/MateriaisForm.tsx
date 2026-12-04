@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { MODO } from "@/lib/modo";
 import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EscolhaUnica } from "@/modules/fluxo/components/EscolhaUnica";
 import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { enviarMateriais } from "@/modules/fluxo/service";
+import { enviarMateriais, listarMateriais } from "@/modules/fluxo/service";
 import type { CargaCognitiva, Material } from "@/modules/fluxo/types";
 
 import { montarMaterial, prazoCurto, type CamposMaterial } from "../montagem";
@@ -30,6 +31,8 @@ export function MateriaisForm() {
   const router = useRouter();
 
   const [itens, setItens] = useState<Material[]>(materiais ?? []);
+  const [removidos, setRemovidos] = useState<string[]>([]);
+  const [carregando, setCarregando] = useState(MODO === "real");
   const [editando, setEditando] = useState<string | null>(null);
 
   const [disciplina, setDisciplina] = useState("");
@@ -43,9 +46,21 @@ export function MateriaisForm() {
   const [erro, setErro] = useState<string | null>(null);
   const [bloqueio, setBloqueio] = useState<BloqueioError | null>(null);
 
+  useEffect(() => {
+    if (MODO === "mock") return;
+    let ativo = true;
+    listarMateriais()
+      .then((lista) => { if (ativo) setItens(lista); })
+      .catch((exc: unknown) => {
+        if (ativo) setErro(exc instanceof Error ? exc.message : "Não foi possível carregar os materiais.");
+      })
+      .finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, []);
+
   const horasNumero = Number(horas);
   const horasOk = horas !== "" && Number.isFinite(horasNumero) && horasNumero > 0 && horasNumero <= 100;
-  const podeSalvar =
+  const podeSalvar = !carregando &&
     disciplina.trim() !== "" && titulo.trim() !== "" && carga !== null && horasOk && dificuldade !== null;
 
   function limpar() {
@@ -91,16 +106,17 @@ export function MateriaisForm() {
 
   function remover(id: string) {
     setItens((atual) => atual.filter((item) => item.id !== id));
+    setRemovidos((atual) => [...atual, id]);
     if (editando === id) limpar();
   }
 
   async function continuar() {
-    if (itens.length === 0 || enviando) return;
+    if (itens.length === 0 || enviando || carregando) return;
     setEnviando(true);
     setErro(null);
     setBloqueio(null);
     try {
-      const devolvido = await enviarMateriais(itens);
+      const devolvido = await enviarMateriais(itens, removidos);
       definir({ materiais: devolvido });
       router.push("/plano");
     } catch (exc) {
@@ -227,7 +243,7 @@ export function MateriaisForm() {
         <button
           type="button"
           className="botao botao--principal"
-          disabled={itens.length === 0 || enviando}
+          disabled={itens.length === 0 || enviando || carregando}
           onClick={continuar}
         >
           {enviando ? "Salvando…" : "Continuar para o plano"}
