@@ -6,9 +6,11 @@
 - `reconciliar`: tira da fila o que o Databricks já tem (coletado por outra máquina);
 - `sincronizar`: envia ao Databricks (Volume + tabela Delta) o que ainda não foi;
 - `relatorio`: acompanhamento por tema, rejeições, notas e execuções;
-- `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL).
+- `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL);
+- `publicar`: baixa a versão aprovada da ouro no Databricks e grava numa coleção nova do Chroma local;
+- `rollback`: volta a coleção ativa do índice local para a versão anterior sem reiniciar os dados.
 
-Todo comando aplica as migrações antes de começar.
+Os comandos da bronze aplicam as migrações antes de começar; `publicar` e `rollback` não usam Postgres.
 """
 
 import argparse
@@ -18,23 +20,24 @@ from functools import partial
 from pathlib import Path
 
 import httpx
-import psycopg
 
-from ingestao import bronze, busca, config, dados, databricks, db, download, rotina
-from ingestao.armazem import ArmazemPdf
-from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
-from ingestao.fontes.base import ClienteFonte
-from ingestao.fontes.pagina import LeitorPaginas
-from ingestao.relevancia import AvaliadorOllama, ErroRelevancia
-from ingestao.ritmo import Espacador
+from ingestao import bronze, config, dados, databricks
+from ingestao import publicar as modulo_publicar
 
 CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
+CHROMA_DIR_PADRAO = config.RAIZ / "api" / "chroma_db"
 
 
 class Esteira:
     """Monta clientes, fontes e repositórios uma vez e expõe as duas etapas."""
 
-    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list[busca.Tema], corte: float):
+    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list, corte: float):
+        from ingestao import db
+        from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
+        from ingestao.fontes.base import ClienteFonte
+        from ingestao.fontes.pagina import LeitorPaginas
+        from ingestao.ritmo import Espacador
+
         self.cfg, self.conexao, self.temas, self.corte = cfg, conexao, temas, corte
         self.cliente = cliente
         self.fila = db.RepositorioCandidatos(conexao)
@@ -65,7 +68,9 @@ class Esteira:
             if falta:
                 print("aviso:", aviso)
 
-    def avaliador(self) -> AvaliadorOllama | None:
+    def avaliador(self):
+        from ingestao.relevancia import AvaliadorOllama, ErroRelevancia
+
         avaliador = AvaliadorOllama(self.cliente, self.cfg.ollama_base_url, self.cfg.ollama_embedding_model)
         try:
             avaliador.verificar()
@@ -76,6 +81,8 @@ class Esteira:
         return avaliador
 
     def coletar(self, max_paginas: int | None) -> dict:
+        from ingestao import busca, db
+
         with db.Execucao(self.conexao, "buscar") as execucao:
             execucao.resumo = busca.coletar(
                 self.temas, self.paginadores, self.fila, self.avaliador(), self.corte,
@@ -96,6 +103,8 @@ class Esteira:
             return None
 
     def baixar(self, limite: int | None) -> dict:
+        from ingestao import db
+
         if not db.obter_trava_download(self.conexao):
             print("  outro download já está rodando neste banco (a rotina ou um `baixar` manual); pulando")
             return {"contagens": {}, "rejeicoes": {}}
@@ -105,6 +114,9 @@ class Esteira:
             db.soltar_trava_download(self.conexao)
 
     def _baixar_fila(self, limite: int | None) -> dict:
+        from ingestao import db, download
+        from ingestao.armazem import ArmazemPdf
+
         with db.Execucao(self.conexao, "baixar") as execucao:
             resumo = download.baixar_fila(
                 self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,
@@ -117,6 +129,9 @@ class Esteira:
         return execucao.resumo
 
     def sincronizar(self) -> dict:
+        from ingestao import db
+        from ingestao.armazem import ArmazemPdf
+
         dbx = databricks.Databricks(self.cliente, self.cfg.databricks_host, self.cfg.databricks_token,
                                     self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo)
         with db.Execucao(self.conexao, "sincronizar") as execucao:
@@ -125,6 +140,8 @@ class Esteira:
 
 
 def _abrir(args: argparse.Namespace, cfg: config.Config):
+    from ingestao import busca, db
+
     conexao = db.conectar(cfg.database_url)
     db.migrar(conexao)
     temas = busca.carregar_consultas(getattr(args, "consultas", CONSULTAS))
@@ -163,6 +180,9 @@ def _reconciliar(args, cfg) -> int:
 
 
 def _rotina(args, cfg) -> int:
+    import psycopg
+    from ingestao import rotina
+
     conexao, cliente, esteira = _abrir(args, cfg)
     with conexao, cliente:
         if not cfg.databricks_ativo:
@@ -183,6 +203,8 @@ def _sincronizar(args, cfg) -> int:
 
 
 def _relatorio(args, cfg) -> int:
+    from ingestao import db
+
     corte = cfg.corte_relevancia if args.corte is None else args.corte
     with db.conectar(cfg.database_url) as conexao:
         db.migrar(conexao)
@@ -191,11 +213,43 @@ def _relatorio(args, cfg) -> int:
 
 
 def _importar(args, cfg) -> int:
+    from ingestao import db
+
     with db.conectar(cfg.database_url) as conexao:
         db.migrar(conexao)
         candidatos = list(bronze.ler_candidatos(args.arquivo))
         novos = db.RepositorioCandidatos(conexao).inserir(candidatos, args.tema)
         print(f"{novos} de {len(candidatos)} candidatos novos na fila (tema {args.tema})")
+    return 0
+
+
+def _publicar(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    try:
+        with dados.conectar(cfg) as dbx:
+            resumo = modulo_publicar.publicar(
+                dbx,
+                args.chroma_dir,
+                versao=args.versao,
+                colecao=args.colecao,
+                limite=args.limite,
+                ativar=not args.nao_ativar,
+                sobrescrever=args.sobrescrever,
+                ollama_base_url=cfg.ollama_base_url,
+            )
+    except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
+        raise SystemExit(f"erro ao publicar: {erro}") from erro
+    print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _rollback(args, cfg) -> int:
+    try:
+        estado = modulo_publicar.rollback(args.chroma_dir)
+    except modulo_publicar.ErroPublicacao as erro:
+        raise SystemExit(f"erro no rollback: {erro}") from erro
+    print(json.dumps(estado, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -240,6 +294,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("arquivo", type=Path)
     p.add_argument("--tema", required=True)
     p.set_defaults(func=_importar)
+
+    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava numa coleção nova do Chroma local")
+    p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
+    p.add_argument("--colecao", help="nome da nova coleção Chroma (padrão: artigos_<versao>)")
+    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
+    p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
+    p.add_argument("--nao-ativar", action="store_true", help="grava a coleção nova sem trocar a coleção ativa")
+    p.add_argument("--sobrescrever", action="store_true", help="recria a coleção de destino se ela já existir (nunca se for a ativa)")
+    p.set_defaults(func=_publicar)
+
+    p = sub.add_parser("rollback", help="volta a coleção ativa do Chroma local para a versão anterior")
+    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
+    p.set_defaults(func=_rollback)
 
     args = parser.parse_args(argv)
     try:
