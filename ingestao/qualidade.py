@@ -7,7 +7,9 @@ Lê `studybuddy.bronze.documentos_brutos` e devolve, num dict só:
     estimada pela amostra rotulada (saída de `pesquisa/metricas/relevancia/analisar.py`);
   - distribuições por fonte, licença e dia (as mesmas consultas de `ingestao/sql/dashboard.sql`).
 
-As checagens da prata (PDF sem texto, seções vazias) ficam nos notebooks do Databricks.
+  - prata (`silver.documentos`): hash duplicado, licença fora de CC entre os aprovados, PDF aprovado sem texto
+    (menos de `MIN_CARACTERES`), quantos o portão da prata reprovou e por quê;
+  - documentos por camada (bronze, prata aprovada, ouro publicada).
 """
 
 from ingestao import dados
@@ -18,6 +20,57 @@ from ingestao.fontes.base import licenca_aberta
 
 def _int(valor) -> int:
     return int(valor) if valor not in (None, "") else 0
+
+
+MIN_CARACTERES = 1000  # menos que isso num PDF aprovado: extração falhou (PDF escaneado, só imagem)
+
+
+def consultas_prata(catalogo: str) -> dict[str, str]:
+    prata, ouro, bronze = f"`{catalogo}`.silver.documentos", f"`{catalogo}`.gold", f"`{catalogo}`.bronze.documentos_brutos"
+    return {
+        "prata_totais": f"""
+            SELECT count(*) AS documentos, count(DISTINCT content_sha256) AS distintos,
+                   count_if(status_portao = 'aprovado') AS aprovados,
+                   count_if(status_portao = 'aprovado' AND coalesce(num_caracteres, 0) < {MIN_CARACTERES}) AS aprovados_sem_texto,
+                   count_if(coalesce(num_caracteres, 0) < {MIN_CARACTERES}) AS sem_texto
+            FROM {prata}""",
+        "prata_duplicados": f"""
+            SELECT content_sha256 AS sha_prata, count(*) AS linhas FROM {prata}
+            GROUP BY content_sha256 HAVING count(*) > 1""",
+        "prata_licencas_aprovadas": f"""
+            SELECT licenca AS licenca_prata, count(*) AS n FROM {prata} WHERE status_portao = 'aprovado' GROUP BY licenca""",
+        "prata_motivos": f"""
+            SELECT motivo, count(*) AS n FROM {prata} LATERAL VIEW explode(motivos_portao) m AS motivo
+            WHERE status_portao <> 'aprovado' GROUP BY motivo ORDER BY n DESC""",
+        "camadas": f"""
+            SELECT 'bronze' AS camada, count(DISTINCT content_sha256) AS documentos FROM {bronze}
+            UNION ALL SELECT 'prata', count_if(status_portao = 'aprovado') FROM {prata}
+            UNION ALL SELECT 'ouro', count(DISTINCT content_sha256) FROM {ouro}.chunks
+            WHERE versao_publicacao = (SELECT max_by(versao_publicacao, publicado_em) FROM {ouro}.manifestos
+                                       WHERE aprovado_portao)""",
+    }
+
+
+def montar_prata(r: dict[str, list[dict]]) -> tuple[dict, list[str]]:
+    t = r["prata_totais"][0] if r["prata_totais"] else {}
+    licencas = {(l["licenca_prata"] or "sem_licenca"): _int(l["n"]) for l in r["prata_licencas_aprovadas"]}
+    fora_de_cc = {lic: n for lic, n in licencas.items() if lic == "sem_licenca" or licenca_aberta(lic) != lic}
+    prata = {
+        "documentos": _int(t.get("documentos")), "aprovados": _int(t.get("aprovados")),
+        "sem_texto": _int(t.get("sem_texto")), "aprovados_sem_texto": _int(t.get("aprovados_sem_texto")),
+        "duplicados": [d["sha_prata"] for d in r["prata_duplicados"]],
+        "licencas_fora_de_cc_aprovadas": fora_de_cc,
+        "reprovados_por_motivo": {m["motivo"]: _int(m["n"]) for m in r["prata_motivos"]},
+        "camadas": {c["camada"]: _int(c["documentos"]) for c in r["camadas"]},
+    }
+    problemas = []
+    if prata["duplicados"]:
+        problemas.append(f"prata: {len(prata['duplicados'])} hash(es) duplicado(s)")
+    if fora_de_cc:
+        problemas.append(f"prata: {sum(fora_de_cc.values())} aprovado(s) com licença fora de CC/domínio público")
+    if prata["aprovados_sem_texto"]:
+        problemas.append(f"prata: {prata['aprovados_sem_texto']} PDF(s) aprovado(s) sem texto extraído")
+    return prata, problemas
 
 
 def consultas(tabela: str) -> dict[str, str]:
@@ -38,10 +91,16 @@ def consultas(tabela: str) -> dict[str, str]:
     }
 
 
-def avaliar(dbx: Databricks, temas: list[Tema], relevancia: dict | None = None) -> dict:
-    """Roda as consultas na bronze do Databricks e monta o relatório de qualidade."""
+def avaliar(dbx: Databricks, temas: list[Tema], relevancia: dict | None = None, prata: bool = True) -> dict:
+    """Roda as consultas na bronze (e na prata) do Databricks e monta o relatório de qualidade."""
     r = {nome: dados.consultar(dbx, sql) for nome, sql in consultas(dbx.tabela).items()}
-    return montar(r, temas, relevancia)
+    relatorio = montar(r, temas, relevancia)
+    if prata:
+        rp = {nome: dados.consultar(dbx, sql) for nome, sql in consultas_prata(dbx.catalogo).items()}
+        relatorio["prata"], problemas = montar_prata(rp)
+        relatorio["problemas"] += problemas
+        relatorio["ok"] = not relatorio["problemas"]
+    return relatorio
 
 
 def montar(r: dict[str, list[dict]], temas: list[Tema], relevancia: dict | None = None) -> dict:

@@ -31,8 +31,15 @@ class WarehouseBronzeFalso:
         })
 
 
-def _respostas(duplicados=(), licencas=(("cc-by", "8"), ("cc-by-nc-nd", "2"))):
-    return {
+def _respostas(duplicados=(), licencas=(("cc-by", "8"), ("cc-by-nc-nd", "2")), prata_sem_texto="0",
+               prata_licencas=(("cc-by", "7"),)):
+    return {  # as consultas da prata vêm primeiro: o falso responde pela primeira chave contida no SQL
+        "AS sha_prata": (["sha_prata", "linhas"], []),
+        "aprovados_sem_texto": (["documentos", "distintos", "aprovados", "aprovados_sem_texto", "sem_texto"],
+                                [["9", "9", "7", prata_sem_texto, "2"]]),
+        "licenca_prata": (["licenca_prata", "n"], [list(l) for l in prata_licencas]),
+        "explode(motivos_portao)": (["motivo", "n"], [["sem_texto", "2"]]),
+        "'bronze' AS camada": (["camada", "documentos"], [["bronze", "10"], ["prata", "7"], ["ouro", "7"]]),
         "sum(tamanho_bytes)": (["linhas", "pdfs", "bytes"], [["10", str(10 - len(duplicados)), str(5 * 1024 ** 2)]]),
         "HAVING": (["content_sha256", "linhas", "urls"], [list(d) for d in duplicados]),
         "GROUP BY licenca": (["licenca", "n"], [list(l) for l in licencas]),
@@ -56,7 +63,9 @@ def test_bronze_sem_problema_mostra_metas_e_tema_sem_documento():
     assert r["temas_sem_documento"] == ["pausas"]
     assert r["totais"] == {"linhas": 10, "pdfs": 10, "megabytes": 5.0, "meta": 150, "percentual_meta": 6.7}
     assert r["por_fonte"] == {"doaj": 6, "europepmc": 4} and r["por_dia"]["2026-12-02"] == 7
-    assert all("`studybuddy`.bronze.documentos_brutos" in c for c in falso.comandos)
+    assert all("`studybuddy`.bronze.documentos_brutos" in c for c in falso.comandos[:6])
+    assert r["prata"]["camadas"] == {"bronze": 10, "prata": 7, "ouro": 7}
+    assert r["prata"]["reprovados_por_motivo"] == {"sem_texto": 2}
 
 
 def test_hash_duplicado_e_licenca_fora_de_cc_sao_problemas():
@@ -95,3 +104,17 @@ class _ContextoFixo:
 
     def __exit__(self, *exc):
         return False
+
+
+def test_prata_aprovada_sem_texto_ou_com_licenca_fechada_e_problema():
+    falso = WarehouseBronzeFalso(_respostas(prata_sem_texto="1", prata_licencas=[("cc-by", "6"), ("all-rights-reserved", "1")]))
+    r = qualidade.avaliar(_dbx(falso), TEMAS)
+    assert not r["ok"] and len(r["problemas"]) == 2
+    assert r["prata"]["aprovados_sem_texto"] == 1
+    assert r["prata"]["licencas_fora_de_cc_aprovadas"] == {"all-rights-reserved": 1}
+
+
+def test_sem_prata_so_consulta_a_bronze():
+    falso = WarehouseBronzeFalso(_respostas())
+    r = qualidade.avaliar(_dbx(falso), TEMAS, prata=False)
+    assert "prata" not in r and len(falso.comandos) == 6

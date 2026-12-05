@@ -34,3 +34,27 @@ FROM studybuddy.bronze.documentos_brutos GROUP BY content_sha256 HAVING count(*)
 SELECT licenca, count(*) AS documentos FROM studybuddy.bronze.documentos_brutos
 WHERE licenca IS NULL OR NOT (lower(licenca) LIKE 'cc%' OR lower(licenca) IN ('public-domain', 'pd'))
 GROUP BY licenca;
+
+-- Prata: reprovados pelo portão, por motivo
+SELECT motivo, count(*) AS documentos
+FROM studybuddy.silver.documentos LATERAL VIEW explode(motivos_portao) m AS motivo
+WHERE status_portao <> 'aprovado' GROUP BY motivo ORDER BY documentos DESC;
+
+-- Checagem: PDF aprovado na prata sem texto extraído (deve voltar vazio)
+SELECT content_sha256, titulo, num_caracteres FROM studybuddy.silver.documentos
+WHERE status_portao = 'aprovado' AND coalesce(num_caracteres, 0) < 1000;
+
+-- Checagem: hash duplicado na prata (deve voltar vazio)
+SELECT content_sha256, count(*) AS linhas FROM studybuddy.silver.documentos GROUP BY 1 HAVING count(*) > 1;
+
+-- Metas por tema contra o coletado (VALUES gerado de ingestao/consultas.yaml pelo `python -m ingestao dashboard`)
+SELECT b.tema, count(DISTINCT b.content_sha256) AS coletados, m.meta,
+       round(100 * count(DISTINCT b.content_sha256) / m.meta, 1) AS percentual_meta
+FROM studybuddy.bronze.documentos_brutos b
+JOIN (VALUES ('sono', 2500), ('procrastinacao', 2500), ('pausas', 2000), ('repeticao_espacada', 1000), ('planejamento', 2500), ('esgotamento', 2500), ('humor', 1500), ('trabalho_estudo', 1500)) AS m(tema, meta)
+  ON b.tema = m.tema
+GROUP BY b.tema, m.meta ORDER BY percentual_meta;
+
+-- Portão de recuperação de cada publicação (gold.portao_recuperacao, escrito pelo `publicar`)
+SELECT versao_publicacao, colecao, aprovado, ativada, tau_calibrado, motivos, avaliado_em
+FROM studybuddy.gold.portao_recuperacao ORDER BY avaliado_em DESC;

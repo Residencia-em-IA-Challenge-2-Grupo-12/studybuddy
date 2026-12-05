@@ -16,6 +16,7 @@ Os comandos da bronze aplicam as migrações antes de começar; `publicar` e `ro
 import argparse
 import json
 import signal
+import sys
 from functools import partial
 from pathlib import Path
 
@@ -262,6 +263,18 @@ def _qualidade(args, cfg) -> int:
     return 0 if resultado["ok"] else 1
 
 
+def _dashboard(args, cfg) -> int:
+    from ingestao import busca, dashboard
+
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = dashboard.publicar(dbx, busca.carregar_consultas(args.consultas), log=lambda m: print(m, file=sys.stderr))
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao montar o dashboard: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _rollback(args, cfg) -> int:
     try:
         estado = modulo_publicar.rollback(args.chroma_dir)
@@ -333,6 +346,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--relevancia", type=Path,
                    help="JSON de pesquisa/metricas/relevancia/analisar.py, para a precisão estimada por tema")
     p.set_defaults(func=_qualidade)
+
+    p = sub.add_parser("dashboard", help="cria ou atualiza o dashboard da base no Databricks SQL e compartilha com a equipe")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.set_defaults(func=_dashboard)
 
     p = sub.add_parser("rollback", help="volta a coleção ativa do Chroma local para a versão anterior")
     p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
