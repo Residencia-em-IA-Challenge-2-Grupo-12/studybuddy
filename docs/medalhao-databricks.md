@@ -2,7 +2,7 @@
 
 Documentação de referência das camadas **Prata** (`studybuddy.silver`) e **Ouro** (`studybuddy.gold`) no Unity Catalog do Databricks, construídas sobre a camada **Bronze** (`studybuddy.bronze`) entregue na esteira de ingestão ([ingestao/README.md](../ingestao/README.md)).
 
-Neste repositório ficam apenas a camada bronze, a conexão com o Databricks ([ingestao/dados.py](../ingestao/dados.py)) e esta documentação. Todo o processamento de prata e ouro roda em notebooks diretamente no Databricks — sem arquivos Parquet em `dados/` nem DuckDB.
+Neste repositório ficam apenas a camada bronze, a conexão com o Databricks ([ingestao/dados.py](../ingestao/dados.py)) e esta documentação. Todo o processamento de prata e ouro (incluindo a comparação de extratores e a limpeza científica) roda em notebooks diretamente no Databricks — sem arquivos Parquet em `dados/` nem DuckDB.
 
 ## Notebooks no Databricks
 
@@ -11,9 +11,26 @@ Todos os notebooks ficam em `/Workspace/Shared/studybuddy/` no workspace do grup
 | Notebook | Linguagem | Papel |
 | :--- | :--- | :--- |
 | `01_ddl_silver_gold` | SQL | Cria e documenta os schemas `studybuddy.silver` e `studybuddy.gold` e todas as tabelas/colunas (`IF NOT EXISTS`) |
-| `02_bronze_para_silver` | Python | Deduplica a bronze por `content_sha256`, extrai texto por página dos PDFs no Volume e aplica o portão `bronze → silver` |
+| `02a_comparacao_grobid_docling` | Python | Compara GROBID × Docling nos mesmos 10 artigos reais do Volume da bronze e documenta a escolha justificada do Docling |
+| `02_bronze_para_silver` | Python | Deduplica a bronze por `content_sha256`, extrai texto por seção/página com Docling + limpeza científica, aplica o portão `bronze → silver` e suporta reprocessamento incremental por `versao_extrator` lendo apenas `/Volumes/studybuddy/bronze/pdfs/` |
 | `03_silver_para_gold` | Python | Faz o chunking versionado, aplica o portão `silver → gold`, audita documentos barrados e publica `gold.chunks` + `gold.manifestos` |
 | `04_consultas_linhagem_e_exemplos` | SQL | Consultas de linhagem ponta a ponta, artigos por tema/licença, funil completo, casos barrados e exclusão em cascata (LGPD) |
+
+## Comparação GROBID × Docling (`02a_comparacao_grobid_docling`)
+
+Avaliação executada sobre **10 artigos científicos reais** do Volume `/Volumes/studybuddy/bronze/pdfs/` (6 temas — `esgotamento`, `humor`, `planejamento`, `procrastinacao`, `repeticao_espacada` e `sono` —, fontes DOAJ e OpenAlex, inglês e português, 4 a 12 páginas, todos com licença aberta):
+
+| Critério | GROBID (API TEI-XML) | Docling (Python in-process no Databricks) |
+| :--- | :--- | :--- |
+| **Taxa de sucesso** | 10 / 10 | **10 / 10** |
+| **Seções científicas** | Bom em inglês; fraco em PT-BR (`3` seções / `1` padrão no artigo #10) | **Mais completo** em EN e PT-BR (`12` seções / `2` padrão no artigo #10; até `5` padrão nos artigos #1, #6 e #9) |
+| **Tabelas detectadas** | `10` tabelas (artigos #2–#10; perdeu tabelas nos artigos #5 e #9) | **`26` tabelas** (`23` nos #2–#10 + `3` no #1 — mais que o dobro) |
+| **Referências separadas** | `9 / 10` (falhou no artigo em português `#10`) | **`10 / 10` (100%)**, inclusive em português |
+| **Tempo** | **Mais rápido** (`1,6s–5,7s`/artigo; média `~3,5s`) | Mais pesado em CPU (`7,7s–55,5s`/artigo; média `25,1s`, total `250,8s` nos 10) |
+| **Operação no Databricks Serverless** | Exige serviço Java/Docker externo (servidor público tem limite de taxa e risco de indisponibilidade) | **100% in-process em Python** dentro do notebook, sem infraestrutura externa |
+
+### Escolha justificada: **Docling**
+O **Docling** superou o GROBID nos critérios de maior impacto para o RAG (**mais que o dobro de tabelas estruturadas**, **100% de separação de referências** e **melhor cobertura de seções em inglês e português**) e roda nativamente dentro do Databricks Serverless. Para compensar o tempo maior em CPU, `02_bronze_para_silver` v2 grava em **micro-lotes incrementais** no Delta e pula documentos já atualizados na `versao_extrator` corrente.
 
 ## Identidade e linhagem (`content_sha256`)
 
@@ -21,9 +38,9 @@ A chave única de documento (`doc_id`) nas três camadas é `content_sha256` (ha
 
 ```text
 studybuddy.bronze.documentos_brutos (+ Volume /Volumes/studybuddy/bronze/pdfs/<2chars>/<content_sha256>.pdf)
-    │  portão bronze → silver (deduplicação, extração, metadados, idioma, licença)
+    │  portão bronze → silver (deduplicação, Docling, limpeza científica, metadados, idioma, licença)
     ▼
-studybuddy.silver.documentos  ──  studybuddy.silver.secoes (pagina, secao_id, versao_extrator)
+studybuddy.silver.documentos  ──  studybuddy.silver.secoes (pagina, secao_id, titulo_secao, versao_extrator)
     │  portão silver → gold (qualidade textual, segmentação, duplicação, linhagem, manifesto)
     ▼
 studybuddy.gold.chunks (chunk_id, versao_publicacao, versao_chunker)  ──  studybuddy.gold.manifestos
@@ -39,7 +56,7 @@ Qualquer chunk publicado na camada Ouro pode ser rastreado até a seção/págin
 
 ### `studybuddy.silver` (Prata)
 * **`studybuddy.silver.documentos`** *(20 colunas)*: catálogo deduplicado (1 linha por `content_sha256`) com metadados normalizados, `licenca_permite_texto_completo`, `idioma`, `num_paginas`, `num_caracteres`, resultado do portão (`status_portao`: `aprovado`, `somente_resumo` ou `revisao`), `motivos_portao`, `versao_extrator` e `processado_em`.
-* **`studybuddy.silver.secoes`** *(10 colunas)*: texto limpo extraído por página/seção (`secao_id`, `content_sha256`, `pagina`, `ordem_secao`, `titulo_secao`, `texto`, `num_caracteres`, `origem_texto`: `texto_completo` ou `resumo`, `versao_extrator`, `processado_em`). Documentos em `revisao` não geram linhas nesta tabela.
+* **`studybuddy.silver.secoes`** *(10 colunas)*: texto limpo extraído por seção e página (`secao_id`, `content_sha256`, `pagina`, `ordem_secao`, `titulo_secao`, `texto`, `num_caracteres`, `origem_texto`, `versao_extrator`, `processado_em`). Apenas artigos `aprovado` (licença aberta) geram linhas nesta tabela.
 * **`studybuddy.silver.estudante_extracoes`** *(8 colunas)*: tabela reservada para os materiais enviados pelo estudante (`content_sha256`, `estudante_id`, `documento_id`, `nome_arquivo`, `tipo_arquivo`, `resultado_extracao_json`, `versao_extrator`, `extraido_em`).
 
 ### `studybuddy.gold` (Ouro)
@@ -50,15 +67,16 @@ Qualquer chunk publicado na camada Ouro pode ser rastreado até a seção/págin
 
 Todas as tabelas e 100% das 87 colunas em `silver` e `gold` possuem `COMMENT` no Unity Catalog.
 
-## Portões entre camadas e resultados reais (`v1`)
+## Portões, limpeza científica e reprocessamento
 
-### Portão `bronze → silver` (`02_bronze_para_silver`)
-* **Deduplicação:** `QUALIFY row_number() OVER (PARTITION BY content_sha256 ORDER BY received_at ASC, id ASC) = 1`.
-* **Regras verificadas:**
-  * **Licença:** `cc-by`, `cc-by-nc`, `cc-by-sa`, `cc-by-nc-sa`, `public-domain` permitem extração do texto completo. Licenças com cláusula `-nd` (`cc-by-nd`, `cc-by-nc-nd`) não fatiam o PDF — vão como `somente_resumo` quando possuem resumo válido (`>= 80` chars) e passam nas demais regras, ou `revisao` caso contrário.
-  * **Metadados obrigatórios:** `titulo`, `ano` (1900–2100) e `doi`.
-  * **Texto não vazio:** pelo menos `200` caracteres úteis extraídos do PDF (detecta escaneados/corrompidos).
-  * **Idioma:** aceitos `en`, `pt` e `es` (`langdetect` determinístico).
+### Portão `bronze → silver` e limpeza (`02_bronze_para_silver` v2)
+* **Reprocessamento sem download externo:** o notebook lê exclusivamente `studybuddy.bronze.documentos_brutos` e `/Volumes/studybuddy/bronze/pdfs/`, sem realizar nenhuma requisição às fontes originais. Trocar `versao_extrator` (de `pypdf-7.2.0-v1` para `docling-2.156.0-v2`) atualiza a Prata incrementalmente em micro-lotes via `MERGE`.
+* **Regra de licença (estrita):** texto completo só é extraído com licença aberta sem cláusula `-nd` (`cc-by`, `cc-by-nc`, `cc-by-sa`, `cc-by-nc-sa`, `public-domain`). Artigos sem licença aberta (incluindo os 48 artigos `cc-by-nc-nd`/`cc-by-nd` na base e teste unitário com `all-rights-reserved`) **nunca abrem o PDF** (`num_paginas = 0`) e ficam **somente com título, resumo e metadados em `silver.documentos`** (**`0` linhas em `silver.secoes`** e `0` chunks em `gold.chunks`).
+* **Limpeza científica aplicada no texto extraído:**
+  * descarte de cabeçalhos/rodapés repetidos (labels nativos `PAGE_HEADER`/`PAGE_FOOTER` do Docling + filtro de linhas repetidas em `>= 40%` das páginas e números de página soltos);
+  * separação e remoção da seção de **Referências / Bibliografia** (`0` seções de referências vazadas em `silver.secoes`);
+  * remoção de **hifenização de quebra de linha** (`pro-\ncrastination` → `procrastination`);
+  * detecção determinística de **idioma** (`en`, `pt`, `es`).
 * **Exemplos reais barrados (`status_portao = 'revisao'`, `0` seções em `silver.secoes`):**
   * `1fa4e0c3b8eb7194c2d5895f48fc1414a922442bbc40136152ef0469522ceeda` — `sem_doi; idioma_nao_suportado:fa`
   * `35dc2640aa488aa156d06f6c65308e1fc9c0d2e403c260c448f7e1fa893451db` — `sem_doi; idioma_nao_suportado:id`
@@ -66,34 +84,28 @@ Todas as tabelas e 100% das 87 colunas em `silver` e `gold` possuem `COMMENT` no
 
 ### Portão `silver → gold` (`03_silver_para_gold`)
 * **Parâmetros da publicação `v1`:** `versao_chunker = sliding-window-char-v1`, `chunk_size = 1000`, `chunk_overlap = 150`, `embedding_model = bge-m3`, `tau = 1.026`.
-* **Regras verificadas por documento (`gold.portao_auditoria`):**
-  * `razao_letras_latinas >= 0.55` (barra PDFs com encoding/CMap quebrado ou corpo fora do alfabeto latino).
-  * `3.5 <= media_chars_palavra <= 12.0` (barra extração com palavras coladas sem espaço ou fragmentadas).
-  * `total_chars >= 200` e pelo menos 1 chunk gerado.
-  * `taxa_chunks_unicos >= 0.70` (barra documentos dominados por cabeçalhos/rodapés repetitivos).
-  * Linhagem confirmada em `bronze.documentos_brutos` e metadados de citação preenchidos.
+* **Regras por documento (`gold.portao_auditoria`):** `razao_letras_latinas >= 0.55`, `3.5 <= media_chars_palavra <= 12.0`, `total_chars >= 200` com `>= 1` chunk, `taxa_chunks_unicos >= 0.70`, linhagem confirmada na Bronze e metadados de citação preenchidos.
 * **Regras do lote (`gold.manifestos`):** taxa de aprovação `>= 80%`, cobertura `>= 5` temas e `100%` de linhagem válida com a Bronze antes de publicar `gold.chunks`.
-* **Exemplos reais barrados (`aprovado = false`, `0` chunks em `gold.chunks`):**
+* **Exemplos reais barrados por qualidade textual (`aprovado = false`, `0` chunks em `gold.chunks`):**
   * `89b70b1b9814d0fcb5fed9977b145ecc4f70708e9fc2fab259c40c4eb6864cad` — `baixa_razao_letras_latinas:0.0605` (encoding corrompido)
   * `7fd4bd6f89e998cd1da6a346f7ce643e2a361249d4c643568ed99a855f2ca36e` — `segmentacao_palavras_anomala:16.09` (palavras coladas sem espaço)
   * `166a89e577fb64911ba03bd6f540ee00395d4d21108d48a743a6a44faac69395` — `alta_duplicacao_chunks:0.6364` (alta repetição)
-  * `e2da946731ab5a38956fc2154dfccff78681a2d729de9d943032ae92735c3007` — `texto_insuficiente:159_chars`
 
-### Funil consolidado da rodada `v1`
+### Funil consolidado atual
 
 | Etapa | Documentos | Unidades de texto |
 | :--- | ---: | ---: |
 | 1. Bronze (`documentos_brutos` — linhas totais) | 623 | — |
 | 2. Bronze (`content_sha256` únicos) | 622 | — |
-| 3. Silver — `aprovado` (texto completo) | 527 | 6.646 seções |
-| 4. Silver — `somente_resumo` (`-nd` com resumo) | 42 | 42 seções |
+| 3. Silver — `aprovado` (texto completo: `503` `pypdf-7.2.0-v1` + `24` `docling-2.156.0-v2`) | 527 | 6.733 seções |
+| 4. Silver — `somente_resumo` (licença `-nd`: só título, resumo e metadados em `silver.documentos`) | 42 | 0 seções |
 | 5. Silver — `revisao` (barrados no portão `bronze → silver`) | 53 | 0 seções |
-| 6. Gold `v1` — barrados no portão `silver → gold` | 11 | 0 chunks |
-| 7. **Gold `v1` — publicados (`gold.chunks`)** | **558** | **28.780 chunks** |
+| 6. Gold `v1` — barrados no portão `silver → gold` (`10` qualidade textual + `42` `somente_resumo`) | 52 | 0 chunks |
+| 7. **Gold `v1` — publicados (`gold.chunks`, 100% licença aberta / texto completo)** | **517** | **28.642 chunks** |
 
 Distribuição publicada em `gold.chunks` (`v1`):
-* **Por tema:** `sono` (412 artigos / 20.699 chunks), `procrastinacao` (95 / 5.028), `humor` (22 / 1.327), `esgotamento` (10 / 775), `trabalho_estudo` (9 / 493), `repeticao_espacada` (6 / 221), `planejamento` (3 / 180), `pausas` (1 / 57).
-* **Por licença e origem:** `cc-by` texto completo (369 / 20.849), `cc-by-nc` texto completo (99 / 5.227), `cc-by-nc-nd` resumo (40 / 87), `cc-by-sa` texto completo (30 / 1.208), `cc-by-nc-sa` texto completo (18 / 951), `public-domain` texto completo (1 / 457), `cc-by-nd` resumo (1 / 1).
+* **Por tema:** `sono` (384 artigos / 20.593 chunks), `procrastinacao` (85 / 5.004), `humor` (21 / 1.326), `esgotamento` (10 / 775), `trabalho_estudo` (8 / 491), `repeticao_espacada` (5 / 216), `planejamento` (3 / 180), `pausas` (1 / 57).
+* **Por licença:** `cc-by` (369 / 20.811), `cc-by-nc` (99 / 5.220), `cc-by-sa` (30 / 1.208), `cc-by-nc-sa` (18 / 946), `public-domain` (1 / 457).
 
 ## Consultas SQL de exemplo
 
@@ -112,6 +124,7 @@ SELECT
   g.pagina,
   g.origem_texto,
   s.secao_id,
+  s.titulo_secao,
   s.versao_extrator,
   b.licenca AS licenca_bronze,
   b.caminho_volume AS pdf_volume_bronze
