@@ -2,25 +2,34 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 
 from app.core.config import settings
-from app.modules.agentes.contratos import ContextoEstudante, Material
+from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
+from app.modules.agentes.research.agenda import ErroAgenda
 from app.modules.agentes.research.banco import (
     CompromissoFixo,
     PerfilEstudante,
+    PlanoConfirmado,
     RegistroCheckIn,
     RepositorioEstudante,
 )
 
 from . import service
 from .schemas import (
+    AgendaConectarIn,
+    AgendaOAuthUrlOut,
+    AgendaStatusOut,
     CheckInIn,
     CheckInOut,
     CompromissoCreateIn,
     CompromissoUpdateIn,
+    ConfirmarPlanoIn,
+    ConfirmarPlanoOut,
     EntradaOnboardingIn,
     MateriaisLoteIn,
     MaterialCreateIn,
@@ -39,6 +48,16 @@ def get_repositorio() -> RepositorioEstudante:
     return RepositorioEstudante(settings.estudantes_db_path)
 
 
+def get_provedor_agenda() -> ProvedorAgenda | None:
+    """Dependência injetável de `ProvedorAgenda` somente leitura (sobrescrevível com `AgendaFake` nos testes)."""
+    return None
+
+
+def get_oauth_token_client() -> Callable[[str, dict[str, str]], dict[str, Any]] | None:
+    """Dependência injetável do cliente de troca de código OAuth (sobrescrevível nos testes)."""
+    return None
+
+
 def get_estudante_id(
     estudante_id: str | None = Query(default=None, min_length=1, max_length=120),
     x_estudante_id: str | None = Header(default=None, alias="X-Estudante-Id"),
@@ -54,9 +73,10 @@ def criar_contexto_onboarding(
     dados: EntradaOnboardingIn,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
 ):
     """Salva o perfil circadiano do onboarding e devolve o `ContextoEstudante` completo."""
-    return service.salvar_onboarding(repo, estudante_id, dados)
+    return service.salvar_onboarding(repo, estudante_id, dados, provedor_agenda=provedor_agenda)
 
 
 @router.get("/perfil", response_model=PerfilEstudante)
@@ -242,3 +262,93 @@ def prazos_proximos(
 ):
     """Lista prazos dos próximos N dias (padrão: 7), ordenados da data mais próxima para a mais distante."""
     return service.listar_prazos(repo, estudante_id, dias=dias, data_referencia=data_referencia)
+
+
+# ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
+@router.get("/agenda/oauth-url", response_model=AgendaOAuthUrlOut)
+def obter_url_oauth_agenda(
+    state: str = Query(default="", max_length=200),
+    login_hint: str | None = Query(default=None, max_length=200),
+):
+    """Devolve a URL OAuth 2.0 do Google Calendar restrita ao escopo `calendar.readonly`."""
+    return service.obter_url_oauth_agenda(state=state, login_hint=login_hint)
+
+
+@router.get("/agenda/callback", response_model=AgendaStatusOut)
+def callback_oauth_agenda(
+    code: str | None = Query(default=None, min_length=1),
+    error: str | None = Query(default=None, max_length=200),
+    state: str | None = Query(default=None, max_length=200),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = Depends(get_oauth_token_client),
+):
+    """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status."""
+    _ = state
+    if error:
+        raise HTTPException(status_code=400, detail=f"Autorização Google OAuth cancelada ou negada ({error}).")
+    if not code:
+        raise HTTPException(status_code=400, detail="Parâmetro 'code' ausente no callback OAuth.")
+    try:
+        return service.finalizar_oauth_agenda(repo, estudante_id, code, token_client=token_client)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        if isinstance(exc, ErroAgenda):
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/agenda/status", response_model=AgendaStatusOut)
+def status_agenda(
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Consulta o status da integração somente leitura com o Google Calendar (sem expor tokens)."""
+    return service.obter_status_agenda(repo, estudante_id)
+
+
+@router.post("/agenda/conectar", response_model=AgendaStatusOut)
+def conectar_agenda(
+    dados: AgendaConectarIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Salva a credencial OAuth `calendar.readonly` no banco local do estudante (nunca em log/prompt)."""
+    return service.conectar_agenda_somente_leitura(repo, estudante_id, dados)
+
+
+@router.delete("/agenda", status_code=status.HTTP_204_NO_CONTENT)
+def desconectar_agenda(
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Remove a credencial OAuth armazenada e desconecta a agenda do perfil."""
+    service.desconectar_agenda(repo, estudante_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- Confirmação do plano (só no produto)
+@router.post("/confirmar", response_model=ConfirmarPlanoOut)
+def confirmar_plano(
+    dados: ConfirmarPlanoIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+):
+    """Confirma e salva o plano semanal apenas no produto; nenhuma escrita é enviada ao Google Calendar."""
+    carga = dados or ConfirmarPlanoIn()
+    return service.confirmar_plano(repo, estudante_id, carga, provedor_agenda=provedor_agenda)
+
+
+@router.get("/plano/confirmado", response_model=PlanoConfirmado)
+def obter_plano_confirmado(
+    semana_inicio: date | None = Query(default=None),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Consulta o plano semanal confirmado e salvo no banco do produto."""
+    salvo = service.obter_plano_confirmado(repo, estudante_id, semana_inicio=semana_inicio)
+    if salvo is None:
+        raise HTTPException(status_code=404, detail=f"Nenhum plano confirmado para {estudante_id!r}.")
+    return salvo

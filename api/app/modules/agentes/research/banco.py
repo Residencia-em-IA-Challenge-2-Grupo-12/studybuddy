@@ -27,6 +27,11 @@ from app.modules.agentes.contratos import (
     Cronotipo,
     Janela,
     Material,
+    PropostaGrade,
+)
+from app.modules.agentes.research.agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    validar_escopo_somente_leitura,
 )
 
 DEFAULT_DB_PATH = API_DIR / "data" / "estudantes.db"
@@ -135,6 +140,40 @@ def expandir_compromissos_em_janelas(
     return sorted(janelas, key=lambda j: (j.dia, j.inicio, j.fim))
 
 
+class CredencialAgenda(Contrato):
+    """Credencial OAuth somente leitura (`calendar.readonly`) persistida localmente no banco (RNF09)."""
+
+    estudante_id: str = Field(min_length=1)
+    access_token: str = Field(min_length=1)
+    refresh_token: str | None = None
+    escopo: str = GOOGLE_CALENDAR_SCOPE_READONLY
+    calendar_id: str = Field(default="primary", min_length=1)
+    expira_em: str | None = None
+
+    @model_validator(mode="after")
+    def _validar_escopo(self):
+        object.__setattr__(self, "escopo", validar_escopo_somente_leitura(self.escopo))
+        return self
+
+    def __repr__(self) -> str:
+        return (
+            f"CredencialAgenda(estudante_id={self.estudante_id!r}, "
+            f"calendar_id={self.calendar_id!r}, escopo={self.escopo!r}, access_token='***')"
+        )
+
+    def __str__(self) -> str:
+        return self.__repr__()
+
+
+class PlanoConfirmado(Contrato):
+    """Plano semanal confirmado pelo estudante e salvo exclusivamente no produto (ADR-0007)."""
+
+    estudante_id: str = Field(min_length=1)
+    semana_inicio: date
+    proposta: PropostaGrade
+    confirmado_em: str
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS estudantes (
     estudante_id TEXT PRIMARY KEY,
@@ -224,6 +263,26 @@ CREATE TABLE IF NOT EXISTS contextos_snapshot (
     contexto_json TEXT NOT NULL,
     atualizado_em TEXT NOT NULL,
     PRIMARY KEY (estudante_id, semana_inicio)
+);
+
+CREATE TABLE IF NOT EXISTS credenciais_agenda (
+    estudante_id TEXT PRIMARY KEY,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    escopo TEXT NOT NULL,
+    calendar_id TEXT NOT NULL DEFAULT 'primary',
+    expira_em TEXT,
+    atualizado_em TEXT NOT NULL,
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS planos_confirmados (
+    estudante_id TEXT NOT NULL,
+    semana_inicio TEXT NOT NULL,
+    proposta_json TEXT NOT NULL,
+    confirmado_em TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, semana_inicio),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
 );
 """
 
@@ -801,5 +860,168 @@ class RepositorioEstudante:
             if row is None:
                 return None
             return ContextoEstudante.model_validate_json(row["contexto_json"])
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Credenciais OAuth Agenda (somente leitura)
+    def salvar_credencial_agenda(self, credencial: CredencialAgenda) -> None:
+        """Persiste credencial OAuth `calendar.readonly` apenas no banco local (nunca em log/prompt)."""
+        if self.obter_perfil(credencial.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=credencial.estudante_id, agenda_conectada=True))
+
+        agora = datetime.now(timezone.utc).isoformat()
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO credenciais_agenda (
+                        estudante_id, access_token, refresh_token, escopo,
+                        calendar_id, expira_em, atualizado_em
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(estudante_id) DO UPDATE SET
+                        access_token = excluded.access_token,
+                        refresh_token = excluded.refresh_token,
+                        escopo = excluded.escopo,
+                        calendar_id = excluded.calendar_id,
+                        expira_em = excluded.expira_em,
+                        atualizado_em = excluded.atualizado_em
+                    """,
+                    (
+                        credencial.estudante_id,
+                        credencial.access_token,
+                        credencial.refresh_token,
+                        credencial.escopo,
+                        credencial.calendar_id,
+                        credencial.expira_em,
+                        agora,
+                    ),
+                )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_credencial_agenda(self, estudante_id: str) -> CredencialAgenda | None:
+        conn = self._conectar()
+        try:
+            row = conn.execute(
+                "SELECT * FROM credenciais_agenda WHERE estudante_id = ?",
+                (estudante_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return CredencialAgenda(
+                estudante_id=row["estudante_id"],
+                access_token=row["access_token"],
+                refresh_token=row["refresh_token"],
+                escopo=row["escopo"],
+                calendar_id=row["calendar_id"],
+                expira_em=row["expira_em"],
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def remover_credencial_agenda(self, estudante_id: str) -> bool:
+        conn = self._conectar()
+        try:
+            with conn:
+                cur = conn.execute(
+                    "DELETE FROM credenciais_agenda WHERE estudante_id = ?",
+                    (estudante_id,),
+                )
+                return cur.rowcount > 0
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Planos Confirmados (apenas no produto)
+    def salvar_plano_confirmado(self, proposta: PropostaGrade) -> PlanoConfirmado:
+        """Persiste o plano confirmado exclusivamente no banco do produto (ADR-0007)."""
+        if self.obter_perfil(proposta.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=proposta.estudante_id))
+
+        agora = datetime.now(timezone.utc).isoformat()
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO planos_confirmados (
+                        estudante_id, semana_inicio, proposta_json, confirmado_em
+                    ) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(estudante_id, semana_inicio) DO UPDATE SET
+                        proposta_json = excluded.proposta_json,
+                        confirmado_em = excluded.confirmado_em
+                    """,
+                    (
+                        proposta.estudante_id,
+                        proposta.semana_inicio.isoformat(),
+                        proposta.model_dump_json(),
+                        agora,
+                    ),
+                )
+            return PlanoConfirmado(
+                estudante_id=proposta.estudante_id,
+                semana_inicio=proposta.semana_inicio,
+                proposta=proposta,
+                confirmado_em=agora,
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_plano_confirmado(
+        self,
+        estudante_id: str,
+        semana_inicio: date | None = None,
+    ) -> PlanoConfirmado | None:
+        conn = self._conectar()
+        try:
+            if semana_inicio is not None:
+                row = conn.execute(
+                    """
+                    SELECT * FROM planos_confirmados
+                    WHERE estudante_id = ? AND semana_inicio = ?
+                    """,
+                    (estudante_id, semana_inicio.isoformat()),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT * FROM planos_confirmados
+                    WHERE estudante_id = ?
+                    ORDER BY confirmado_em DESC, semana_inicio DESC
+                    LIMIT 1
+                    """,
+                    (estudante_id,),
+                ).fetchone()
+            if row is None:
+                return None
+            return PlanoConfirmado(
+                estudante_id=row["estudante_id"],
+                semana_inicio=date.fromisoformat(row["semana_inicio"]),
+                proposta=PropostaGrade.model_validate_json(row["proposta_json"]),
+                confirmado_em=row["confirmado_em"],
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def listar_planos_confirmados(self, estudante_id: str) -> list[PlanoConfirmado]:
+        conn = self._conectar()
+        try:
+            rows = conn.execute(
+                """
+                SELECT * FROM planos_confirmados
+                WHERE estudante_id = ?
+                ORDER BY semana_inicio DESC, confirmado_em DESC
+                """,
+                (estudante_id,),
+            ).fetchall()
+            return [
+                PlanoConfirmado(
+                    estudante_id=r["estudante_id"],
+                    semana_inicio=date.fromisoformat(r["semana_inicio"]),
+                    proposta=PropostaGrade.model_validate_json(r["proposta_json"]),
+                    confirmado_em=r["confirmado_em"],
+                )
+                for r in rows
+            ]
         finally:
             self._fechar_se_arquivo(conn)

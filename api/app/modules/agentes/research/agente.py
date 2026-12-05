@@ -523,15 +523,3 @@ class AgenteResearch:
         relato.fontes_citadas = _fontes_resolvidas(ver.citadas, trechos_docs)
         relato.segundos = round(time_mod.perf_counter() - inicio, 2)
         return relato
-
-    def sincronizar_agenda(
-        self,
-        blocos: list[BlocoEstudo],
-        *,
-        provedor_agenda: ProvedorAgenda | None = None,
-    ) -> list[str]:
-        """Grava os blocos de estudo aprovados pelo Validation no Google Calendar (`ProvedorAgenda`)."""
-        agenda = provedor_agenda or self.provedor_agenda
-        if agenda is None:
-            raise ValueError("Nenhum ProvedorAgenda configurado para sincronizar os blocos de estudo.")
-        return agenda.gravar_blocos(blocos)

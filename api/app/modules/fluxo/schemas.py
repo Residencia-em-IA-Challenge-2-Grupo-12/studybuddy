@@ -7,7 +7,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.agentes.contratos import CargaCognitiva, Cronotipo, Material
+from app.modules.agentes.contratos import CargaCognitiva, Cronotipo, Material, PropostaGrade
+from app.modules.agentes.research.agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    validar_escopo_somente_leitura,
+)
 from app.modules.agentes.research.banco import HorarioSono, HorariosRefeicoes
 
 
@@ -245,3 +249,58 @@ class PrazoItemOut(BaseModel):
     dificuldade: int | None = None
     carga: CargaCognitiva | None = None
     horas_estimadas: float | None = None
+
+
+class AgendaOAuthUrlOut(BaseModel):
+    """URL de consentimento OAuth 2.0 restrita ao escopo `calendar.readonly` (ADR-0007)."""
+
+    url: str | None = None
+    escopo: str = GOOGLE_CALENDAR_SCOPE_READONLY
+    configurado: bool
+
+
+class AgendaStatusOut(BaseModel):
+    """Status público da conexão com o Google Calendar — nunca expõe tokens (RNF09)."""
+
+    conectada: bool
+    modo: Literal["somente_leitura"] = "somente_leitura"
+    escopo: str = GOOGLE_CALENDAR_SCOPE_READONLY
+    calendar_id: str = "primary"
+    origem: Literal["banco", "env", "nenhuma"] = "nenhuma"
+
+
+class AgendaConectarIn(BaseModel):
+    """Armazena credencial OAuth somente leitura no banco local do estudante (`POST /fluxo/agenda/conectar`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    access_token: str = Field(min_length=1)
+    refresh_token: str | None = None
+    escopo: str = GOOGLE_CALENDAR_SCOPE_READONLY
+    calendar_id: str = Field(default="primary", min_length=1, max_length=200)
+    expira_em: str | None = None
+
+    @field_validator("escopo")
+    @classmethod
+    def _somente_leitura(cls, valor: str) -> str:
+        return validar_escopo_somente_leitura(valor)
+
+
+class ConfirmarPlanoIn(BaseModel):
+    """Confirmação de plano semanal (`POST /fluxo/confirmar`) — salvo exclusivamente no produto."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    proposta: PropostaGrade | None = None
+    semana_inicio: date | None = None
+
+
+class ConfirmarPlanoOut(BaseModel):
+    """Retorno da confirmação do plano no produto (ADR-0007: zero escrita no Google Calendar)."""
+
+    confirmado: bool = True
+    destino: Literal["produto"] = "produto"
+    escrito_no_google_calendar: Literal[False] = False
+    semana_inicio: date
+    blocos_salvos: int = Field(ge=0)
+    confirmado_em: str

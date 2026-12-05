@@ -6,28 +6,48 @@ Nenhuma consulta SQL direta: toda persistência passa exclusivamente por `Reposi
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
+from typing import Any
 from uuid import uuid4
 
-from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material
+from app.core.config import settings
+from app.modules.agentes.analysis import AgenteAnalysis
+from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
+from app.modules.agentes.research.agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    GoogleCalendarProvedor,
+    montar_url_oauth_google,
+    trocar_codigo_oauth_google,
+)
 from app.modules.agentes.research.agente import AgenteResearch
 from app.modules.agentes.research.banco import (
     CompromissoFixo,
+    CredencialAgenda,
     PerfilEstudante,
+    PlanoConfirmado,
     RegistroCheckIn,
     RepositorioEstudante,
 )
 from app.modules.agentes.research.circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
+    dias_da_semana,
+    expandir_janelas_refeicoes,
+    expandir_janelas_sono,
     mapear_escalas_para_checkin,
 )
 
 from .schemas import (
+    AgendaConectarIn,
+    AgendaOAuthUrlOut,
+    AgendaStatusOut,
     CheckInIn,
     CheckInOut,
     CompromissoCreateIn,
     CompromissoUpdateIn,
+    ConfirmarPlanoIn,
+    ConfirmarPlanoOut,
     EntradaOnboardingIn,
     MaterialCreateIn,
     MaterialUpdateIn,
@@ -41,10 +61,50 @@ def _segunda_da_semana(referencia: date | None = None) -> date:
     return hoje - timedelta(days=hoje.weekday())
 
 
+def resolver_provedor_agenda(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    perfil: PerfilEstudante,
+    semana_inicio: date,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
+) -> ProvedorAgenda | None:
+    """Resolve o provedor somente leitura (injetado nos testes ou Google Calendar via banco/`.env`)."""
+    if provedor_agenda is not None:
+        return provedor_agenda
+    if not perfil.agenda_conectada:
+        return None
+
+    cred = repo.obter_credencial_agenda(estudante_id)
+    token = cred.access_token if cred is not None else settings.google_calendar_access_token.strip()
+    if not token:
+        return None
+
+    calendar_id = cred.calendar_id if cred is not None else (settings.google_calendar_id.strip() or "primary")
+    dias = dias_da_semana(semana_inicio, num_dias=5)
+    janelas_sono = expandir_janelas_sono(dias, perfil.sono.inicio, perfil.sono.fim)
+    janelas_refeicoes = expandir_janelas_refeicoes(
+        dias,
+        almoco=perfil.refeicoes.almoco,
+        jantar=perfil.refeicoes.jantar,
+        cafe=perfil.refeicoes.cafe if perfil.refeicoes.incluir_cafe else None,
+        duracao_min=perfil.refeicoes.duracao_min,
+    )
+    return GoogleCalendarProvedor(
+        calendar_id=calendar_id,
+        access_token=token,
+        expediente_estudo=(perfil.expediente_inicio, perfil.expediente_fim),
+        sono=janelas_sono,
+        refeicoes=janelas_refeicoes,
+    )
+
+
 def salvar_onboarding(
     repo: RepositorioEstudante,
     estudante_id: str,
     entrada: EntradaOnboardingIn,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
 ) -> ContextoEstudante:
     """Persiste o perfil do onboarding no banco do Research e monta o `ContextoEstudante`."""
     existente = repo.obter_perfil(estudante_id)
@@ -62,7 +122,14 @@ def salvar_onboarding(
     repo.salvar_perfil(perfil)
 
     semana = entrada.semana_inicio or _segunda_da_semana()
-    research = AgenteResearch(repositorio=repo)
+    agenda = resolver_provedor_agenda(
+        repo,
+        estudante_id,
+        perfil,
+        semana,
+        provedor_agenda=provedor_agenda,
+    )
+    research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
     return research.montar_contexto(
         estudante_id=estudante_id,
         semana_inicio=semana,
@@ -310,3 +377,157 @@ def listar_prazos(
         itens,
         key=lambda item: (item.prazo, -(item.dificuldade or 0), item.titulo.lower(), item.id),
     )
+
+
+# ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
+def obter_url_oauth_agenda(state: str = "", login_hint: str | None = None) -> AgendaOAuthUrlOut:
+    """Gera a URL OAuth 2.0 com escopo `calendar.readonly`, sem expor segredos."""
+    client_id = settings.google_calendar_client_id.strip()
+    if not client_id:
+        return AgendaOAuthUrlOut(url=None, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=False)
+    url = montar_url_oauth_google(
+        client_id=client_id,
+        redirect_uri=settings.google_calendar_redirect_uri,
+        state=state,
+        login_hint=login_hint,
+    )
+    return AgendaOAuthUrlOut(url=url, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=True)
+
+
+def obter_status_agenda(repo: RepositorioEstudante, estudante_id: str) -> AgendaStatusOut:
+    """Informa o estado da conexão somente leitura sem nunca retornar tokens."""
+    cred = repo.obter_credencial_agenda(estudante_id)
+    if cred is not None:
+        return AgendaStatusOut(
+            conectada=True,
+            modo="somente_leitura",
+            escopo=cred.escopo,
+            calendar_id=cred.calendar_id,
+            origem="banco",
+        )
+    if settings.google_calendar_access_token.strip():
+        return AgendaStatusOut(
+            conectada=True,
+            modo="somente_leitura",
+            escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+            calendar_id=settings.google_calendar_id.strip() or "primary",
+            origem="env",
+        )
+    return AgendaStatusOut(
+        conectada=False,
+        modo="somente_leitura",
+        escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+        calendar_id=settings.google_calendar_id.strip() or "primary",
+        origem="nenhuma",
+    )
+
+
+def conectar_agenda_somente_leitura(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: AgendaConectarIn,
+) -> AgendaStatusOut:
+    """Salva o token OAuth somente leitura no banco do Research e marca a agenda como conectada."""
+    cred = CredencialAgenda(
+        estudante_id=estudante_id,
+        access_token=dados.access_token.strip(),
+        refresh_token=dados.refresh_token.strip() if dados.refresh_token else None,
+        escopo=dados.escopo,
+        calendar_id=dados.calendar_id.strip(),
+        expira_em=dados.expira_em,
+    )
+    repo.salvar_credencial_agenda(cred)
+    perfil = repo.obter_perfil(estudante_id)
+    if perfil is not None and not perfil.agenda_conectada:
+        repo.salvar_perfil(perfil.model_copy(update={"agenda_conectada": True}))
+    return obter_status_agenda(repo, estudante_id)
+
+
+def desconectar_agenda(repo: RepositorioEstudante, estudante_id: str) -> None:
+    """Remove a credencial OAuth salva no banco e desmarca a conexão no perfil."""
+    repo.remover_credencial_agenda(estudante_id)
+    perfil = repo.obter_perfil(estudante_id)
+    if perfil is not None and perfil.agenda_conectada:
+        repo.salvar_perfil(perfil.model_copy(update={"agenda_conectada": False}))
+
+
+def finalizar_oauth_agenda(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    code: str,
+    *,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> AgendaStatusOut:
+    """Troca o `code` OAuth pelo token `calendar.readonly`, salva no banco e devolve apenas o status."""
+    client_id = settings.google_calendar_client_id.strip()
+    client_secret = settings.google_calendar_client_secret.strip()
+    if not client_id or not client_secret:
+        raise RuntimeError("OAuth do Google Calendar não está configurado no servidor.")
+
+    trocado = trocar_codigo_oauth_google(
+        code=code,
+        client_id=client_id,
+        client_secret=client_secret,
+        redirect_uri=settings.google_calendar_redirect_uri,
+        token_client=token_client,
+    )
+    return conectar_agenda_somente_leitura(
+        repo,
+        estudante_id,
+        AgendaConectarIn(
+            access_token=trocado["access_token"],
+            refresh_token=trocado["refresh_token"],
+            escopo=trocado["escopo"],
+            calendar_id=settings.google_calendar_id.strip() or "primary",
+            expira_em=trocado["expira_em"],
+        ),
+    )
+
+
+# ---------------------------------------------------------------- Confirmação local do plano (ADR-0007)
+def confirmar_plano(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: ConfirmarPlanoIn,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
+) -> ConfirmarPlanoOut:
+    """Salva o plano semanal confirmado exclusivamente no produto — nunca grava no Google Calendar."""
+    if dados.proposta is not None:
+        proposta = dados.proposta.model_copy(update={"estudante_id": estudante_id})
+    else:
+        semana = dados.semana_inicio or _segunda_da_semana()
+        perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
+        agenda = resolver_provedor_agenda(
+            repo,
+            estudante_id,
+            perfil,
+            semana,
+            provedor_agenda=provedor_agenda,
+        )
+        research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+        ctx = research.montar_contexto(
+            estudante_id=estudante_id,
+            semana_inicio=semana,
+            persistir=False,
+        )
+        proposta = AgenteAnalysis().propor(ctx)
+
+    salvo = repo.salvar_plano_confirmado(proposta)
+    return ConfirmarPlanoOut(
+        confirmado=True,
+        destino="produto",
+        escrito_no_google_calendar=False,
+        semana_inicio=salvo.semana_inicio,
+        blocos_salvos=len(salvo.proposta.blocos),
+        confirmado_em=salvo.confirmado_em,
+    )
+
+
+def obter_plano_confirmado(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    semana_inicio: date | None = None,
+) -> PlanoConfirmado | None:
+    return repo.obter_plano_confirmado(estudante_id, semana_inicio=semana_inicio)
