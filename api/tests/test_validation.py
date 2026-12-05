@@ -90,9 +90,6 @@ class AgendaGoogleFake:
         filtrados = [j for j in self.ocupados if inicio <= j.dia <= fim]
         return [], filtrados
 
-    def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
-        return [f"gcal-{b.id}" for b in blocos]
-
 
 # ---------------------------------------------------------------- fixtures principais (aprova / reprova)
 def test_fixture_valida_aprovada_em_todas_as_regras():

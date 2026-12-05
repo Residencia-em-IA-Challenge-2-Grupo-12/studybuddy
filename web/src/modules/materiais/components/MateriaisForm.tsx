@@ -26,10 +26,10 @@ function novoId(): string {
 }
 
 export function MateriaisForm() {
-  const { materiais, definir } = useFluxo();
+  const { contexto, materiais, definir } = useFluxo();
   const router = useRouter();
 
-  const [itens, setItens] = useState<Material[]>(materiais ?? []);
+  const [itens, setItens] = useState<Material[]>(materiais ?? contexto?.materiais ?? []);
   const [editando, setEditando] = useState<string | null>(null);
 
   const [disciplina, setDisciplina] = useState("");

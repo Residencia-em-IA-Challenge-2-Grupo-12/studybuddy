@@ -48,8 +48,8 @@ def _abrir_vectorstore(chroma_dir_str: str, colecao: str, embedding_model: str, 
     chroma_dir = Path(chroma_dir_str)
     if not chroma_dir.exists():
         raise RuntimeError(
-            f"Índice não encontrado em {chroma_dir}. Publique com `python -m ingestao publicar` "
-            "ou rode o notebook pesquisa/rag_pipeline_semana2.ipynb."
+            f"Índice não encontrado em {chroma_dir}. Gere localmente com `make indice` "
+            "(ou `python -m app.modules.rag.indice`) ou publique com `python -m ingestao publicar`."
         )
     emb = OllamaEmbeddings(
         model=embedding_model,
@@ -80,6 +80,57 @@ def vectorstore():
 
 def limpar_cache_vectorstore() -> None:
     _abrir_vectorstore.cache_clear()
+
+
+def status_indice() -> dict[str, object]:
+    """Inspeciona o índice ChromaDB ativo em modo somente leitura (sem acionar Ollama nem criar diretórios)."""
+    chroma_dir = Path(settings.chroma_dir)
+    colecao = colecao_ativa()
+    aviso_base = (
+        f"Índice vetorial não encontrado ou vazio em {chroma_dir} (coleção '{colecao}'). "
+        "Execute 'make indice' (ou 'python -m app.modules.rag.indice') ou 'python -m ingestao publicar'."
+    )
+
+    if not chroma_dir.is_dir() or not (chroma_dir / "chroma.sqlite3").is_file():
+        return {
+            "existe": False,
+            "colecao": colecao,
+            "trechos": 0,
+            "caminho": str(chroma_dir),
+            "aviso": aviso_base,
+        }
+
+    try:
+        import chromadb
+
+        client = chromadb.PersistentClient(path=str(chroma_dir))
+        col = client.get_collection(name=colecao)
+        total = int(col.count())
+    except Exception:
+        return {
+            "existe": False,
+            "colecao": colecao,
+            "trechos": 0,
+            "caminho": str(chroma_dir),
+            "aviso": aviso_base,
+        }
+
+    if total <= 0:
+        return {
+            "existe": False,
+            "colecao": colecao,
+            "trechos": 0,
+            "caminho": str(chroma_dir),
+            "aviso": aviso_base,
+        }
+
+    return {
+        "existe": True,
+        "colecao": colecao,
+        "trechos": total,
+        "caminho": str(chroma_dir),
+        "aviso": None,
+    }
 
 
 def buscar(consulta: str, k: int | None = None) -> list[tuple[Document, float]]:

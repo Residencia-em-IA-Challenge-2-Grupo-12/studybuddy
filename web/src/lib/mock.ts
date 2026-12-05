@@ -84,7 +84,17 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
   "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
-  "POST /fluxo/confirmar": () => ({ sincronizado: true }),
+  "POST /fluxo/confirmar": (corpo) => {
+    const proposta = (corpo?.proposta as { semana_inicio?: string; blocos?: unknown[] } | undefined) ?? PROPOSTA.valida;
+    return {
+      confirmado: true,
+      destino: "produto",
+      escrito_no_google_calendar: false,
+      semana_inicio: proposta.semana_inicio ?? PROPOSTA.valida.semana_inicio,
+      blocos_salvos: Array.isArray(proposta.blocos) ? proposta.blocos.length : PROPOSTA.valida.blocos.length,
+      confirmado_em: new Date().toISOString(),
+    };
+  },
 };
 
 function corpoDecodificado(corpo: BodyInit | null | undefined): Record<string, unknown> | undefined {

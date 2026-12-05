@@ -2,6 +2,7 @@
  *  (api/app/modules/assistente/schemas.py), sem camada de tradução. */
 
 export type Pipeline = "classico" | "agentes";
+export type OrigemFonte = "base_artigos" | "material_estudante" | "nenhuma";
 
 /** Uma linha do rastro. `detalhe` pode conter quebras de linha (orquestrador.py:54-56). */
 export type Evento = {
@@ -55,10 +56,12 @@ export type Resposta = {
   pipeline: Pipeline;
   pergunta: string;
   resposta: string;
-  /** Identificadores das fontes consultadas (`artigo_<hash>` na ouro, `artigo_NN_*.txt` no índice antigo), sem repetir. */
+  /** Identificadores das fontes consultadas (`artigo_<hash>` na ouro ou PDF enviado pelo estudante), sem repetir. */
   fontes: string[];
   /** Uma por fonte, na ordem de `fontes`. Opcional: um servidor anterior não manda o campo. */
   referencias?: Referencia[];
+  /** Indica se a resposta veio da base científica de artigos ou do material enviado pelo estudante. */
+  origem_fonte?: OrigemFonte;
   /** Distância L2 do primeiro trecho. Não finito chega como `null` no JSON. */
   d1: number | null;
   barrada_pelo_porteiro: boolean;

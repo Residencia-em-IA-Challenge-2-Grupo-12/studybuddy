@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Pipeline = Literal["classico", "agentes"]
+OrigemFonte = Literal["base_artigos", "material_estudante", "nenhuma"]
 
 # Teto da pergunta: as maiores do gabarito têm ~150 caracteres. Uma pergunta enorme iria inteira para a
 # busca e para os dois LLMs (Triagem e Planejador), e pode carregar instruções para o modelo.
@@ -41,6 +42,7 @@ class RespostaOut(BaseModel):
     fontes: list[str]
     # Título, autores, ano, revista, DOI e URL de cada fonte, na ordem de `fontes` (vazio no índice antigo)
     referencias: list[ReferenciaOut] = []
+    origem_fonte: OrigemFonte = "base_artigos"
     d1: float | None
     barrada_pelo_porteiro: bool  # só a rota de materiais do estudante recusa por distância
     # Porteiro rebaixado ([4.7]): a pergunta ficou longe da base de artigos (a resposta vem sem evidência)

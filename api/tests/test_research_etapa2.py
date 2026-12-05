@@ -14,13 +14,14 @@ from langchain_core.documents import Document
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import BlocoEstudo, CheckIn, ContextoEstudante, Janela, Material
 from app.modules.agentes.research import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
     AgendaFake,
     AgenteResearch,
+    ErroAgenda,
     EscalasCheckIn,
     GoogleCalendarProvedor,
     RepositorioEstudante,
     SaidaResearchLLM,
-    montar_payload_bloco,
     parse_evento_google,
     quebrar_evento_em_janelas,
 )
@@ -48,7 +49,7 @@ class _ChatFake:
 
 
 # ==============================================================================
-# [2.4] Testes do Google Calendar: Leitura e Escrita (Issue #15)
+# [2.4] Testes do Google Calendar: Somente Leitura (Issue #15 / ADR-0007)
 # ==============================================================================
 def test_quebrar_evento_em_janelas_cruzando_meia_noite():
     tz = timezone.utc
@@ -62,7 +63,7 @@ def test_quebrar_evento_em_janelas_cruzando_meia_noite():
     ]
 
 
-def test_google_calendar_provedor_leitura_e_escrita_mock_http():
+def test_google_calendar_provedor_somente_leitura_mock_http():
     chamadas: list[tuple[str, str, dict[str, Any] | None]] = []
 
     def http_fake(
@@ -72,27 +73,27 @@ def test_google_calendar_provedor_leitura_e_escrita_mock_http():
         headers: dict[str, str],
     ) -> dict[str, Any]:
         chamadas.append((metodo, url, corpo))
+        assert metodo == "GET"
+        assert corpo is None
         assert headers.get("Authorization") == "Bearer token-teste-123"
-        if metodo == "GET":
-            return {
-                "items": [
-                    {
-                        "id": "evt-aula-1",
-                        "summary": "Aula de Cálculo",
-                        "status": "confirmed",
-                        "start": {"dateTime": "2026-11-30T09:00:00-03:00"},
-                        "end": {"dateTime": "2026-11-30T10:00:00-03:00"},
-                    },
-                    {
-                        "id": "evt-cancelado",
-                        "summary": "Reunião cancelada",
-                        "status": "cancelled",
-                        "start": {"dateTime": "2026-11-30T14:00:00-03:00"},
-                        "end": {"dateTime": "2026-11-30T15:00:00-03:00"},
-                    },
-                ]
-            }
-        return {"id": f"created-{len(chamadas)}"}
+        return {
+            "items": [
+                {
+                    "id": "evt-aula-1",
+                    "summary": "Aula de Cálculo",
+                    "status": "confirmed",
+                    "start": {"dateTime": "2026-11-30T09:00:00-03:00"},
+                    "end": {"dateTime": "2026-11-30T10:00:00-03:00"},
+                },
+                {
+                    "id": "evt-cancelado",
+                    "summary": "Reunião cancelada",
+                    "status": "cancelled",
+                    "start": {"dateTime": "2026-11-30T14:00:00-03:00"},
+                    "end": {"dateTime": "2026-11-30T15:00:00-03:00"},
+                },
+            ]
+        }
 
     provedor = GoogleCalendarProvedor(
         calendar_id="estudante@usp.br",
@@ -109,16 +110,9 @@ def test_google_calendar_provedor_leitura_e_escrita_mock_http():
         Janela(dia=date(2026, 11, 30), inicio=time(10, 0), fim=time(12, 0)),
         Janela(dia=date(2026, 11, 30), inicio=time(13, 0), fim=time(18, 0)),
     ]
-
-    proposta_valida = (FIXTURES_PROPOSTA / "valida.json").read_text(encoding="utf-8")
-    from app.modules.agentes.contratos import PropostaGrade
-
-    grade = PropostaGrade.model_validate_json(proposta_valida)
-    ids = provedor.gravar_blocos(grade.blocos[:2])
-    assert len(ids) == 2
-    assert ids[0].startswith("created-")
-    assert chamadas[-1][0] == "POST"
-    assert "[StudyBuddy]" in chamadas[-1][2]["summary"]
+    assert provedor.ESCOPO == GOOGLE_CALENDAR_SCOPE_READONLY
+    assert all(m == "GET" for m, _, _ in chamadas)
+    assert not hasattr(provedor, "gravar_blocos")
 
 
 def _evento(i: int) -> dict[str, Any]:
@@ -133,6 +127,7 @@ def test_google_calendar_ler_janelas_segue_next_page_token():
     urls: list[str] = []
 
     def http_fake(metodo, url, corpo, headers):
+        assert metodo == "GET"
         urls.append(url)
         if "pageToken=p2" in url:
             return {"items": [_evento(2)]}
@@ -147,62 +142,15 @@ def test_google_calendar_ler_janelas_segue_next_page_token():
 
 
 def test_google_calendar_paginacao_com_token_repetido_aborta():
-    from app.modules.agentes.research.agenda import ErroAgenda
-
     provedor = GoogleCalendarProvedor(http_client=lambda *a: {"items": [], "nextPageToken": "loop"})
     with pytest.raises(ErroAgenda):
         provedor.ler_janelas(date(2026, 11, 30), date(2026, 11, 30))
 
 
-def _blocos_validos(n: int):
-    from app.modules.agentes.contratos import PropostaGrade
-
-    grade = PropostaGrade.model_validate_json((FIXTURES_PROPOSTA / "valida.json").read_text(encoding="utf-8"))
-    return (grade.blocos * n)[:n]
-
-
-def test_google_calendar_gravar_blocos_desfaz_em_falha_parcial():
-    from app.modules.agentes.research.agenda import ErroAgenda
-
-    criados: list[str] = []
-    apagados: list[str] = []
-
-    def http_fake(metodo, url, corpo, headers):
-        if metodo == "POST":
-            if len(criados) == 2:
-                raise ErroAgenda("boom", status=500)
-            criados.append(f"ev{len(criados)}")
-            return {"id": criados[-1]}
-        assert metodo == "DELETE"
-        apagados.append(url.rsplit("/", 1)[1])
-        return {}
-
-    provedor = GoogleCalendarProvedor(http_client=http_fake)
-    with pytest.raises(ErroAgenda) as exc:
-        provedor.gravar_blocos(_blocos_validos(4))
-    assert apagados == ["ev0", "ev1"]
-    assert exc.value.desfeito is True
-    assert exc.value.ids_criados == []
-
-
-def test_google_calendar_gravar_blocos_devolve_ids_se_nao_conseguir_desfazer():
-    from app.modules.agentes.research.agenda import ErroAgenda
-
-    n = {"post": 0}
-
-    def http_fake(metodo, url, corpo, headers):
-        if metodo == "POST":
-            n["post"] += 1
-            if n["post"] == 2:
-                raise ErroAgenda("401", status=401)
-            return {"id": "ev0"}
-        raise ErroAgenda("sem rede")
-
-    with pytest.raises(ErroAgenda) as exc:
-        GoogleCalendarProvedor(http_client=http_fake).gravar_blocos(_blocos_validos(3))
-    assert exc.value.desfeito is False
-    assert exc.value.ids_criados == ["ev0"]
-    assert exc.value.status == 401
+@pytest.mark.parametrize("metodo", ["POST", "PUT", "PATCH", "DELETE"])
+def test_google_calendar_bloqueia_qualquer_escrita_http(metodo: str):
+    with pytest.raises(ErroAgenda, match="somente leitura"):
+        GoogleCalendarProvedor._requisicao_padrao(metodo, "https://www.googleapis.com/calendar/v3/x", None, {})
 
 
 def test_requisicao_padrao_traduz_http_401(monkeypatch):
@@ -265,9 +213,11 @@ def test_agente_research_fluxo_completo_com_analysis_e_validation():
     resultado_val = AgenteValidation(provedor_agenda=agenda).validar(proposta, ctx)
     assert resultado_val.status == "APROVADO"
 
-    ids_gravados = research.sincronizar_agenda(proposta.blocos)
-    assert len(ids_gravados) == len(proposta.blocos)
-    assert len(agenda.blocos_gravados) == len(proposta.blocos)
+    # ADR-0007: plano confirmado é salvo apenas no produto, nunca escrito na agenda externa
+    salvo = research.repositorio.salvar_plano_confirmado(proposta)
+    assert salvo.proposta == proposta
+    assert not hasattr(research, "sincronizar_agenda")
+    assert not hasattr(agenda, "gravar_blocos")
 
 
 def test_agente_research_curar_recomendacao_com_llm_e_verificador_citacoes():

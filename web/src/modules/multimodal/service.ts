@@ -7,7 +7,14 @@ import fotoDegradadaFixture from "./mocks/foto_degradada.json";
 import quadroHorariosFixture from "./mocks/quadro_horarios.json";
 import { api } from "@/lib/api";
 import { MODO } from "@/lib/modo";
-import type { Material, MaterialExtraido, ResultadoExtracao } from "./types";
+import type {
+  ConfirmacaoExtracaoResposta,
+  DocumentoEnviado,
+  JanelaExtraida,
+  Material,
+  MaterialExtraido,
+  ResultadoExtracao,
+} from "./types";
 
 export type ModoApi = "mock" | "real";
 
@@ -115,6 +122,33 @@ export async function extrairDocumento(
 
   // `api()` já normaliza o erro do FastAPI (422 com lista de {loc, msg}, 503/504 com string).
   return api<ResultadoExtracao>("/multimodal/extrair", { method: "POST", body: form });
+}
+
+export async function confirmarExtracao(
+  documento: DocumentoEnviado,
+  materiais: Material[],
+  janelas: JanelaExtraida[]
+): Promise<ConfirmacaoExtracaoResposta> {
+  if (modoApiAtual() === "mock") {
+    return {
+      documento_id: documento.id,
+      materiais_salvos: materiais.length,
+      prazos_salvos:
+        materiais.filter((m) => Boolean(m.prazo)).length +
+        janelas.filter((j) => j.tipo === "prazo").length,
+      compromissos_salvos: janelas.filter((j) => j.tipo === "ocupado").length,
+      colecao_vetorial: "mock",
+      trechos_indexados: 0,
+      tempo_processamento_s: 0,
+      materiais,
+    };
+  }
+
+  return api<ConfirmacaoExtracaoResposta>("/multimodal/confirmar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ documento, materiais, janelas }),
+  });
 }
 
 /** Converte `MaterialExtraido` confirmado em `Material` sem perder nenhum campo ([6.1]). */

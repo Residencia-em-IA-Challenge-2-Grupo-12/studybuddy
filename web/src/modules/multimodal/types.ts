@@ -83,3 +83,14 @@ export interface AcervoConfirmado {
   janelas: JanelaExtraida[];
   documentos: DocumentoEnviado[];
 }
+
+export interface ConfirmacaoExtracaoResposta {
+  documento_id: string;
+  materiais_salvos: number;
+  prazos_salvos: number;
+  compromissos_salvos: number;
+  colecao_vetorial: string;
+  trechos_indexados: number;
+  tempo_processamento_s: number;
+  materiais: Material[];
+}

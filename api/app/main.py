@@ -5,6 +5,9 @@ from app.core import rastreio
 from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
 from app.modules.example.router import router as example_router
+from app.modules.fluxo.router import router as fluxo_router
+from app.modules.multimodal.router import router as multimodal_router
+from app.modules.rag import repository as rag_repository
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
 
@@ -35,15 +38,18 @@ async def com_request_id(request: Request, call_next):
 
 app.include_router(example_router)
 app.include_router(assistente_router)
+app.include_router(fluxo_router)
+app.include_router(multimodal_router)
 
 
 @app.get("/health")
 def health():
-    """A API responde mesmo sem Ollama (o healthcheck do compose não depende dele); `ollama` avisa o estado."""
+    """A API responde mesmo sem Ollama (o healthcheck do compose não depende dele); `ollama` e `indice` avisam o estado."""
     import httpx
 
     try:
         ollama = "ok" if httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0).is_success else "erro"
     except httpx.HTTPError:
         ollama = "indisponivel"
-    return {"status": "ok", "ollama": ollama}
+    indice = rag_repository.status_indice()
+    return {"status": "ok" if indice["existe"] else "degraded", "ollama": ollama, "indice": indice}

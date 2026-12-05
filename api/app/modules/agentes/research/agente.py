@@ -41,9 +41,17 @@ from app.modules.rag import repository as rag_repo
 from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
-from .acervo import EvidenciaRecuperada, buscar_evidencias
+from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
+from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
 from .agenda import AgendaFake
-from .banco import HorarioSono, HorariosRefeicoes, PerfilEstudante, RegistroCheckIn, RepositorioEstudante
+from .banco import (
+    HorarioSono,
+    HorariosRefeicoes,
+    PerfilEstudante,
+    RegistroCheckIn,
+    RepositorioEstudante,
+    expandir_compromissos_em_janelas,
+)
 from .circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -322,18 +330,50 @@ class AgenteResearch:
             duracao_min=perfil.refeicoes.duracao_min,
         )
 
-        # 4. Leitura da Agenda (Google Calendar / ProvedorAgenda)
+        # 4. Leitura da Agenda (Google Calendar / ProvedorAgenda) + Compromissos Fixos do Estudante
+        compromissos_fixos = self.repositorio.listar_compromissos(estudante_id)
+        janelas_compromissos = expandir_compromissos_em_janelas(compromissos_fixos, dias)
+        ocupados_base = [*(ocupados_override or []), *janelas_compromissos]
+
         agenda = provedor_agenda or self.provedor_agenda
         if livres_override is not None:
             janelas_livres = list(livres_override)
-            janelas_ocupadas = list(ocupados_override or [])
+            janelas_ocupadas = list(ocupados_base)
+            if janelas_compromissos:
+                livres_por_dia = por_dia(janelas_livres)
+                comp_por_dia = por_dia(janelas_compromissos)
+                janelas_livres = [
+                    Janela(dia=d, inicio=hora(ini), fim=hora(fim))
+                    for d in sorted(livres_por_dia)
+                    for ini, fim in subtrair(
+                        [(minutos(j.inicio), minutos(j.fim)) for j in livres_por_dia[d]],
+                        [(minutos(j.inicio), minutos(j.fim)) for j in comp_por_dia.get(d, [])],
+                    )
+                    if ini < fim
+                ]
         elif agenda is not None:
             janelas_livres, janelas_ocupadas = agenda.ler_janelas(dias[0], dias[-1])
             if ocupados_override is not None:
                 janelas_ocupadas = list(ocupados_override)
+            if janelas_compromissos:
+                janelas_ocupadas = sorted(
+                    [*janelas_ocupadas, *janelas_compromissos],
+                    key=lambda j: (j.dia, j.inicio, j.fim),
+                )
+                livres_por_dia = por_dia(janelas_livres)
+                comp_por_dia = por_dia(janelas_compromissos)
+                janelas_livres = [
+                    Janela(dia=d, inicio=hora(ini), fim=hora(fim))
+                    for d in sorted(livres_por_dia)
+                    for ini, fim in subtrair(
+                        [(minutos(j.inicio), minutos(j.fim)) for j in livres_por_dia[d]],
+                        [(minutos(j.inicio), minutos(j.fim)) for j in comp_por_dia.get(d, [])],
+                    )
+                    if ini < fim
+                ]
         else:
             agenda_padrao = AgendaFake(
-                ocupados=list(ocupados_override or []),
+                ocupados=ocupados_base,
                 sono=janelas_sono,
                 refeicoes=janelas_refeicoes,
                 expediente_estudo=(perfil.expediente_inicio, perfil.expediente_fim),
@@ -476,15 +516,3 @@ class AgenteResearch:
         relato.fontes_citadas = _fontes_resolvidas(ver.citadas, trechos_docs)
         relato.segundos = round(time_mod.perf_counter() - inicio, 2)
         return relato
-
-    def sincronizar_agenda(
-        self,
-        blocos: list[BlocoEstudo],
-        *,
-        provedor_agenda: ProvedorAgenda | None = None,
-    ) -> list[str]:
-        """Grava os blocos de estudo aprovados pelo Validation no Google Calendar (`ProvedorAgenda`)."""
-        agenda = provedor_agenda or self.provedor_agenda
-        if agenda is None:
-            raise ValueError("Nenhum ProvedorAgenda configurado para sincronizar os blocos de estudo.")
-        return agenda.gravar_blocos(blocos)

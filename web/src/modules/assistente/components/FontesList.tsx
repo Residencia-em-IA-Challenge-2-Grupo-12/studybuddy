@@ -3,24 +3,32 @@
 import { useId } from "react";
 
 import { linkDaReferencia } from "../referencias";
-import type { Referencia } from "../types";
+import type { OrigemFonte, Referencia } from "../types";
 
 type Props = {
   fontes: string[];
   referencias?: Referencia[];
+  origem_fonte?: OrigemFonte;
+};
+
+const TITULO_ORIGEM: Record<OrigemFonte, string> = {
+  base_artigos: "Fontes consultadas (base de artigos)",
+  material_estudante: "Fontes consultadas (material do estudante)",
+  nenhuma: "Fontes consultadas",
 };
 
 /**
  * As fontes consultadas. Com a base da camada ouro, cada uma mostra título, autores, ano, revista e o link
- * do DOI; no índice antigo, só o nome do arquivo. Nomes longos quebram linha em vez de estourar a coluna.
+ * do DOI; material do estudante e índice antigo mostram só o nome. Nomes longos quebram linha.
  */
-export function FontesList({ fontes, referencias = [] }: Props) {
+export function FontesList({ fontes, referencias = [], origem_fonte }: Props) {
   const id = useId();
   const porFonte = new Map(referencias.map((r) => [r.fonte, r]));
+  const titulo = origem_fonte ? TITULO_ORIGEM[origem_fonte] : "Fontes consultadas";
 
   return (
     <section className="fontes" aria-labelledby={id}>
-      <h3 id={id}>Fontes consultadas</h3>
+      <h3 id={id}>{titulo}</h3>
       {fontes.length === 0 ? (
         <p className="texto-menor secundario">Nenhuma fonte consultada.</p>
       ) : (
