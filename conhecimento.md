@@ -13,10 +13,10 @@ sources:
     resource: api/app/modules/assistente/schemas.py
     title: Contrato da API do assistente
   - id: plano-assistente
-    resource: docs/plano-frontend-assistente.md
+    resource: https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-frontend-assistente.md
     title: Plano da tela do assistente
   - id: plano-fluxo
-    resource: docs/plano-web-fluxo-estudo.md
+    resource: https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-web-fluxo-estudo.md
     title: Plano do fluxo de estudo
 ---
 
@@ -110,10 +110,10 @@ O que vale saber antes de mexer:
 
 # Relacionados
 
-- [Plano da tela do assistente](./docs/plano-frontend-assistente.md)
-- [Plano do fluxo de estudo](./docs/plano-web-fluxo-estudo.md)
+- [Plano da tela do assistente](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-frontend-assistente.md)
+- [Plano do fluxo de estudo](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-web-fluxo-estudo.md)
 
 [^contratos]: Contratos JSON entre o Maestro e as skills — `api/app/modules/agentes/contratos.py`
 [^schemas]: Contrato da API do assistente — `api/app/modules/assistente/schemas.py`
-[^plano-assistente]: Plano da tela do assistente — `docs/plano-frontend-assistente.md`
-[^plano-fluxo]: Plano do fluxo de estudo — `docs/plano-web-fluxo-estudo.md`
+[^plano-assistente]: Plano da tela do assistente — `docs/plataforma/plano-frontend-assistente.md` (repositório de documentação)
+[^plano-fluxo]: Plano do fluxo de estudo — `docs/plataforma/plano-web-fluxo-estudo.md` (repositório de documentação)

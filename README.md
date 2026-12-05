@@ -61,6 +61,6 @@ cd web && npx tsc --noEmit && npm run build
 
 ## Mais detalhes
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
-- [docs/](docs/): planos e relatórios (alguns são históricos)
+- [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
 - [pesquisa/](pesquisa/): notebooks, experimentos e relatórios
