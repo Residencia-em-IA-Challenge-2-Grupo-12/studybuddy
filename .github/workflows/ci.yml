@@ -73,6 +73,8 @@ jobs:
         run: docker compose config -q
       - name: Imagem da ingestao builda
         run: docker build -f ingestao/Dockerfile -t ingestao-ci .
+      - name: Imagens da api e da web buildam
+        run: docker compose build api web
 
   pesquisa:
     name: Pesquisa (metricas)

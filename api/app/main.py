@@ -20,4 +20,11 @@ app.include_router(assistente_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    """A API responde mesmo sem Ollama (o healthcheck do compose não depende dele); `ollama` avisa o estado."""
+    import httpx
+
+    try:
+        ollama = "ok" if httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0).is_success else "erro"
+    except httpx.HTTPError:
+        ollama = "indisponivel"
+    return {"status": "ok", "ollama": ollama}

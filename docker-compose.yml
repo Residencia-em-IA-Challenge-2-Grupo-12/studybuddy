@@ -1,31 +1,78 @@
-# Dois ambientes da mesma imagem, para comparar os pipelines lado a lado:
-#   http://localhost:8001/docs  -> clássico (T3 + porteiro)
-#   http://localhost:8002/docs  -> multiagente (Triagem + Planejador)
+# Aplicação completa ([0.5]): `make up` sobe api + web + banco; a web fica em http://localhost:3000.
 #
-# O Ollama roda no Mac, FORA do Docker: dentro de container ele não usa a GPU (Metal) e fica lento demais.
-# Antes de subir: Ollama aberto com bge-m3 e qwen3:8b, e o índice gerado em api/chroma_db
-# (pesquisa/rag_pipeline_semana2.ipynb).
+# O Ollama roda no host, FORA do Docker (no Mac, dentro de container ele não usa a GPU Metal e fica lento demais).
+# No Linux, o Ollama precisa escutar fora do localhost para o container alcançá-lo (OLLAMA_HOST=0.0.0.0);
+# sem ele a API sobe assim mesmo e o /health mostra "ollama": "indisponivel".
+# Antes de subir: Ollama aberto com bge-m3 e os modelos do .env, e um índice em api/chroma_db
+# (`python -m ingestao publicar` ou o notebook pesquisa/rag_pipeline_semana2.ipynb).
 #
-# Atenção ao medir latência: os dois containers dividem o mesmo Ollama. Rode as perguntas em um de cada vez.
+# api/chroma_db e api/data entram montados COM escrita: o `publicar` troca a coleção ativa pelo ativa.json
+# sem reiniciar o container, e o SQLite do estudante sobrevive a `docker compose down && up`.
+#
+# Comparar os pipelines lado a lado (cada um com a própria cópia do índice, como antes):
+#   docker compose --profile comparacao up -d api-classico api-agentes   # :8001 clássico, :8002 agentes
+# Atenção ao medir latência: os dois dividem o mesmo Ollama. Rode as perguntas em um de cada vez.
 
 x-api: &api
   build: ./api
-  volumes:
-    - ./api/chroma_db:/indice:ro
   extra_hosts:
     - "host.docker.internal:host-gateway"
+  env_file:
+    - path: .env
+      required: false
   environment: &env
     OLLAMA_BASE_URL: http://host.docker.internal:11434
-    OLLAMA_EMBEDDING_MODEL: bge-m3
-    OLLAMA_LLM_MODEL: qwen3:8b
-    OLLAMA_TRIAGEM_MODEL: qwen3:8b
-    OLLAMA_ANALYSIS_MODEL: llama3.1:8b
+    OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+    OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen3:8b}
+    OLLAMA_TRIAGEM_MODEL: ${OLLAMA_TRIAGEM_MODEL:-qwen3:8b}
+    OLLAMA_ANALYSIS_MODEL: ${OLLAMA_ANALYSIS_MODEL:-llama3.1:8b}
+    OLLAMA_GUARDRAILS_MODEL: ${OLLAMA_GUARDRAILS_MODEL:-qwen3:4b-q8_0}
+    OLLAMA_COMMUNICATION_MODEL: ${OLLAMA_COMMUNICATION_MODEL:-qwen3:8b}
     TOP_K: "5"
     CORS_ORIGINS: '["http://localhost:3000"]'
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 20s
+
+x-api-comparacao: &api-comparacao
+  <<: *api
+  profiles: [comparacao]
+  volumes:
+    - ./api/chroma_db:/indice:ro
+  # Cada ambiente com a sua cópia do índice: dois processos não abrem o mesmo SQLite do Chroma
+  command: ["sh", "-c", "cp -r /indice/. /app/chroma_db/ && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
 
 services:
-  api-classico:
+  api:
     <<: *api
+    container_name: studybuddy-api
+    restart: unless-stopped
+    ports: ["8000:8000"]
+    environment:
+      <<: *env
+      PIPELINE: ${PIPELINE:-agentes}
+    volumes:
+      - ./api/chroma_db:/app/chroma_db
+      - ./api/data:/app/data
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Embutida no bundle no build: é o endereço da API visto pelo navegador, não pelo container
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    container_name: studybuddy-web
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api-classico:
+    <<: *api-comparacao
     container_name: studybuddy-classico
     ports: ["8001:8000"]
     environment:
@@ -33,7 +80,7 @@ services:
       PIPELINE: classico
 
   api-agentes:
-    <<: *api
+    <<: *api-comparacao
     container_name: studybuddy-agentes
     ports: ["8002:8000"]
     environment:
