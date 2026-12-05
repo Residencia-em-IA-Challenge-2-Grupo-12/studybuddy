@@ -1,5 +1,7 @@
 # Ingestão de PDFs (arquitetura medalhão)
 
+Documentação completa (fontes, licenças, qualidade, portão de publicação e versões da base) no [repositório de documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/ingestao.md).
+
 Coleta PDFs científicos de acesso aberto (licença Creative Commons) para uma base de mais de 10 mil documentos. Este repositório cuida só da **bronze** (o PDF como veio da fonte, com SHA-256) e da conexão com o Databricks. A silver (texto e chunks) e a gold (vetores) são feitas em notebooks no Databricks; o repositório apenas lê o que estiver pronto.
 
 Uma rotina roda em segundo plano e, a cada rodada:
@@ -43,7 +45,8 @@ As migrações (`scripts/sql/bronze/`) são aplicadas sozinhas a cada comando; s
 | `sincronizar` | envia ao Databricks o que ainda não foi |
 | `relatorio` | acompanhamento por tema, rejeições, notas e execuções |
 | `importar ARQUIVO --tema ID` | põe na fila uma lista de candidatos escrita à mão (JSONL) |
-| `publicar` | baixa a versão aprovada da camada ouro no Databricks, gera embeddings `bge-m3` no Ollama, grava em uma coleção nova do Chroma (`api/chroma_db`) e troca `ativa.json` atomicamente (não precisa de Postgres) |
+| `publicar` | baixa a versão aprovada da camada ouro no Databricks, gera embeddings `bge-m3` no Ollama, grava em uma coleção nova do Chroma (`api/chroma_db`) e passa pelo portão de regressão (gabarito na coleção nova contra a ativa, `--tolerancia`) e só então troca `ativa.json` atomicamente, com o tau recalibrado (não precisa de Postgres) |
+| `qualidade` | checagens e metas da bronze no Databricks: hash duplicado, licença fora de CC, temas sem documento, coletado contra a meta (`--relevancia` traz a precisão por tema); sai com 1 se houver problema |
 | `rollback` | volta `api/chroma_db/ativa.json` atomicamente para a coleção anterior sem reiniciar os dados |
 
 Testes: `make ingestao-test` (unitários e de integração, com o Postgres do compose).
