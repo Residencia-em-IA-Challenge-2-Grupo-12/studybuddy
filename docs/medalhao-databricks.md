@@ -114,6 +114,34 @@ A leitura da camada Ouro aprovada e a publicação no índice ChromaDB da API s�
 * A API ([api/app/modules/rag/repository.py](../api/app/modules/rag/repository.py)) lê a coleção ativa e o `tau` de `api/chroma_db/ativa.json` (com fallback para `CHROMA_COLLECTION` quando o arquivo não existe), refletindo publicação e rollback imediatamente sem reiniciar os dados.
 * O verificador de citações ([api/app/modules/rag/verificador.py](../api/app/modules/rag/verificador.py)) valida tanto os IDs legados (`artigo_01`..`artigo_20`) quanto os novos IDs da camada Ouro (`artigo_<sha256[:12]>`, ex.: `[Fonte: artigo_e5bf26a01a4f]`).
 
+## Jobs da Prata e do Ouro no Databricks
+
+Conforme a decisão de escopo, o repositório não inclui pasta `databricks/` nem `databricks.yml` (Asset Bundles): o workflow é mantido direto no Databricks (**Jobs & Pipelines**).
+
+### Job `studybuddy_medalhao_silver_gold` (`job_id: 743557092036959`)
+* **Encadeamento de tasks (Serverless):**
+  1. `prata_bronze_para_silver` → executa `/Workspace/Shared/studybuddy/02_bronze_para_silver` em modo incremental (`pular_ja_na_versao = true`, `limite_docs_docling = 50`, `tamanho_micro_lote = 10`, timeout `45 min`).
+  2. `ouro_silver_para_gold` (`depends_on: prata_bronze_para_silver`) → executa `/Workspace/Shared/studybuddy/03_silver_para_gold` (`versao_publicacao = v2`, timeout `15 min`) **somente após a Prata concluir com sucesso**.
+* **Agendamento:** diário às **03:00 (`America/Sao_Paulo`)** (`0 0 3 * * ?`), após a janela diária de sincronização da Bronze, com `max_concurrent_runs = 1` e timeout global de `60 min`.
+* **Aviso de falha:** notificação por e-mail configurada em `email_notifications.on_failure`.
+* **Por que a coleta (bronze) não vira job:** na Free Edition o compute Serverless restringe saída HTTP a domínios permitidos (os artigos vêm de centenas de sites de revistas), o filtro de relevância usa `bge-m3` no Ollama local e a rotina de coleta tem pausas longas que consumiriam a cota diária de computação.
+
+### Decisão de onde gerar os embeddings (`bge-m3`)
+Verificação dos Serving Endpoints disponíveis na Free Edition (`/api/2.0/serving-endpoints`): apenas `databricks-gte-large-en` (inglês), `databricks-bge-large-en` (inglês) e `databricks-qwen3-embedding-0-6b`. **Não há `bge-m3` servido na Free Edition.**
+
+| Opção | Compatibilidade (`bge-m3` + `tau=1.026`) | Custo na cota Free Edition | Tempo |
+| :--- | :---: | :---: | :--- |
+| Model Serving da Free Edition | Incompatível (sem `bge-m3`; 2 modelos só em inglês) | Baixo | Rápido |
+| `BAAI/bge-m3` em notebook Serverless | Compatível | Alto (~2,3 GB de modelo + transfere ~85 MB de floats pela API SQL) | Alto em CPU |
+| **Ollama local no `python -m ingestao publicar` (escolhida)** | **100% compatível** (mesmo `bge-m3` da consulta e do porteiro) | **Zero DBUs** de inferência no Databricks | ~3–8 min (GPU) / ~20–30 min (CPU) para ~20.715 chunks |
+
+A coluna `embedding ARRAY<FLOAT>` segue pronta em `studybuddy.gold.chunks` caso o projeto adote Databricks Vector Search no futuro (com troca coordenada do modelo de consulta e recalibração de `tau`).
+
+### Medição de tempo e cota diária da Free Edition (por 100 PDFs)
+* **Prata com Docling (`docling-2.156.0-v2`, com detecção de tabelas):** `17s–25s`/PDF → **`~28 a 42 min` por 100 PDFs** em Serverless CPU *(alternativa leve já medida: `pypdf-7.2.0-v1` levou `~39s` por 100 PDFs)*.
+* **Ouro (`03_silver_para_gold` v2 — chunking por sentença + portão + manifesto):** `~15s` para 527 artigos → **`~3s` por 100 PDFs**.
+* **Operação dentro da cota diária:** com `pular_ja_na_versao = true` e `limite_docs_docling = 50` por execução diária (`~14–21 min/dia`), o job absorve incrementalmente os novos PDFs da bronze sem estourar a cota da Free Edition; quando não há novos arquivos, finaliza em menos de 1 minuto.
+
 ### Funil consolidado atual
 
 | Etapa | Documentos | Unidades de texto |
