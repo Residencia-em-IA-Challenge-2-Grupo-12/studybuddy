@@ -77,6 +77,15 @@ class Settings(BaseSettings):
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
 
+    # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
+    auditoria_ativa: bool = True
+    auditoria_db: Path = API_DIR / "data" / "auditoria.db"
+    auditoria_retencao_dias: int = 90
+    auditoria_sal: str = ""  # vazio: sal aleatório guardado em api/data/.sal_auditoria na primeira vez
+    # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga
+    mlflow_tracking_uri: str = ""
+    mlflow_experimento: str = "/Shared/studybuddy/api_traces"
+
     # .env de api/, de onde quer que o processo seja iniciado.
     # extra="ignore": o api/.env também guarda chaves do notebook (OPENAI_API_KEY, LLM_PROVIDER...)
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")

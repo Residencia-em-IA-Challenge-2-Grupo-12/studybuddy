@@ -16,3 +16,4 @@ chromadb==1.5.9
 # Multimodal (leitura de PDF e redimensionamento de imagens — [6.0]/[6.2])
 pypdf==7.2.0
 pillow==13.0.0
+mlflow-tracing==3.18.0

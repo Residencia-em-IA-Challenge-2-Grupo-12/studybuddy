@@ -1,6 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core import rastreio
 from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
 from app.modules.example.router import router as example_router
@@ -12,7 +13,25 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+
+rastreio.iniciar_mlflow()
+
+
+@app.middleware("http")
+async def com_request_id(request: Request, call_next):
+    """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela chamada_llm."""
+    rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
+    token = rastreio.request_id.set(rid)
+    estudante = rastreio.estudante.set(request.headers.get("X-Estudante-Id"))
+    try:
+        resposta = await call_next(request)
+    finally:
+        rastreio.request_id.reset(token)
+        rastreio.estudante.reset(estudante)
+    resposta.headers["X-Request-ID"] = rid
+    return resposta
 
 app.include_router(example_router)
 app.include_router(assistente_router)

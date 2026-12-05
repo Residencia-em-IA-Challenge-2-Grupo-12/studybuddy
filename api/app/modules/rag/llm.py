@@ -3,9 +3,11 @@
 from functools import lru_cache
 
 from app.core.config import settings
+from app.core.rastreio import rastreado
 
 
 @lru_cache
+@rastreado("gerador")
 def gerador():
     """O mesmo gerador do notebook: qwen3:8b, temperatura 0, sem o modo <think>."""
     from langchain_ollama import ChatOllama
@@ -15,6 +17,7 @@ def gerador():
 
 
 @lru_cache
+@rastreado("communication")
 def communication():
     """Modelo que escreve a abertura do Communication, configurável em OLLAMA_COMMUNICATION_MODEL."""
     from langchain_ollama import ChatOllama
@@ -24,6 +27,7 @@ def communication():
 
 
 @lru_cache
+@rastreado("triagem")
 def triagem():
     """Modelo da Triagem, com saída JSON de esquema fixo (structured output do Ollama)."""
     from langchain_ollama import ChatOllama
@@ -36,6 +40,7 @@ def triagem():
 
 
 @lru_cache
+@rastreado("analysis")
 def analysis(modelo: str | None = None):
     """Modelo do Analysis: técnica + justificativa em JSON de esquema fixo. `modelo` troca o do config.py
     (usado na comparação de modelos da [3.0])."""
@@ -49,6 +54,7 @@ def analysis(modelo: str | None = None):
 
 
 @lru_cache
+@rastreado("research")
 def research(modelo: str | None = None):
     """Modelo do Research: síntese bibliotecária de evidências científicas em JSON de esquema fixo."""
     from langchain_ollama import ChatOllama
@@ -61,6 +67,7 @@ def research(modelo: str | None = None):
 
 
 @lru_cache
+@rastreado("guardrails")
 def guardrails():
     """Modelo classificador principal dos Guardrails (barreiras 4.4 a 4.7), com saída JSON estruturada."""
     from langchain_ollama import ChatOllama
@@ -78,6 +85,7 @@ def guardrails():
 
 
 @lru_cache
+@rastreado("guardrails_fallback")
 def guardrails_fallback():
     """Alternativa mais leve para os Guardrails (menor RAM e latência)."""
     from langchain_ollama import ChatOllama
@@ -95,6 +103,7 @@ def guardrails_fallback():
 
 
 @lru_cache
+@rastreado("guardrails_veredito")
 def guardrails_veredito():
     """Gatekeeper unificado das barreiras 4.4 a 4.7 no contrato `Veredito` (esquema JSON compacto)."""
     from langchain_ollama import ChatOllama
@@ -113,6 +122,7 @@ def guardrails_veredito():
 
 
 @lru_cache
+@rastreado("moderacao")
 def moderacao():
     """Classificador da barreira 4.5 (HATE_SPEECH): qwen3:4b-q8_0 com esquema JSON compacto.
 
@@ -143,6 +153,7 @@ def moderacao():
 
 
 @lru_cache
+@rastreado("multimodal")
 def multimodal():
     """Modelo multimodal principal (visão em PDFs escaneados e imagens), com saída JSON estruturada."""
     from langchain_ollama import ChatOllama
@@ -161,6 +172,7 @@ def multimodal():
 
 
 @lru_cache
+@rastreado("multimodal_fallback")
 def multimodal_fallback():
     """Alternativa multimodal de menor latência (visão + áudio nativo no Ollama)."""
     from langchain_ollama import ChatOllama
