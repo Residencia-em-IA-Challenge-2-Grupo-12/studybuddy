@@ -5,6 +5,7 @@ from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
 from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
+from app.modules.multimodal.router import router as multimodal_router
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
 
@@ -18,6 +19,7 @@ app.add_middleware(
 app.include_router(example_router)
 app.include_router(assistente_router)
 app.include_router(fluxo_router)
+app.include_router(multimodal_router)
 
 
 @app.get("/health")

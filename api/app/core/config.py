@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
     # Guardrails de arquivo ([6.5]: tipo por conteúdo, tamanho, páginas, pixels e bloqueio de conteúdo ativo)
     arquivo_max_bytes: int = 10 * 1024 * 1024        # 10 MiB
-    arquivo_pdf_max_paginas: int = 20                # limite máximo de páginas por PDF
+    arquivo_pdf_max_paginas: int = 50                # limite máximo de páginas por PDF (RNF06: até 50 páginas)
     arquivo_imagem_min_lado_px: int = 200            # lado mínimo da imagem (recusa miniaturas)
     arquivo_imagem_max_pixels: int = 25_000_000      # 25 MP (proteção contra decompression bomb)
     arquivo_audio_max_segundos: int = 600            # 10 min de áudio (para WAV/áudio)

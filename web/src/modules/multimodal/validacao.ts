@@ -2,7 +2,7 @@
 
 export const LIMITES_ARQUIVO = {
   maxBytes: 10 * 1024 * 1024, // 10 MiB (ARQUIVO_MAX_BYTES)
-  maxPaginasPdf: 20, // ARQUIVO_PDF_MAX_PAGINAS
+  maxPaginasPdf: 50, // ARQUIVO_PDF_MAX_PAGINAS (RNF06)
   minLadoPx: 200, // ARQUIVO_IMAGEM_MIN_LADO_PX
   maxPixels: 25_000_000, // 25 MP (ARQUIVO_IMAGEM_MAX_PIXELS)
   limiarConfiancaBaixa: 0.85,
