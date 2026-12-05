@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     ollama_guardrails_fallback_model: str = "phi4-mini"
     ollama_moderacao_model: str = "qwen3:4b-q8_0"
     ollama_timeout_guardrails: float = 30.0
+    # Pipeline de guardrails ([4.8], app/modules/guardrails/pipeline.py): regras sempre; o LLM só se ligado.
+    # Em falha ou timeout do classificador: "bloquear" (padrão, só o ódio disfarçado depende do LLM) ou "liberar"
+    guardrails_llm: bool = True
+    guardrails_em_falha: Literal["bloquear", "liberar"] = "bloquear"
     # Multimodal (extração de PDFs escaneados, imagens e áudio — escolha em pesquisa/experimentos/modelos/multimodal.md)
     ollama_multimodal_model: str = "qwen3.5:4b"
     ollama_multimodal_fallback_model: str = "gemma4:e4b"

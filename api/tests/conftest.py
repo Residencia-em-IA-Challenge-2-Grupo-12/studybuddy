@@ -9,3 +9,5 @@ def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "auditoria_db", tmp_path / "auditoria.db")
     monkeypatch.setattr(settings, "auditoria_sal", "sal-de-teste")
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")
+    # Guardrails ([4.8]) só com as regras: os testes que precisam do gatekeeper passam um classificador falso
+    monkeypatch.setattr(settings, "guardrails_llm", False)
