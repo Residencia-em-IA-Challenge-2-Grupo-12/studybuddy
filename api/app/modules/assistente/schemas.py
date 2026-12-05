@@ -22,11 +22,25 @@ class EventoOut(BaseModel):
     segundos: float
 
 
+class ReferenciaOut(BaseModel):
+    """Como mostrar uma fonte: `fonte` é o identificador citado no texto ([Fonte: <fonte>])."""
+    fonte: str
+    titulo: str | None = None
+    autores: str | None = None
+    ano: int | None = None
+    revista: str | None = None
+    doi: str | None = None
+    url: str | None = None
+    licenca: str | None = None
+
+
 class RespostaOut(BaseModel):
     pipeline: Pipeline
     pergunta: str
     resposta: str
     fontes: list[str]
+    # Título, autores, ano, revista, DOI e URL de cada fonte, na ordem de `fontes` (vazio no índice antigo)
+    referencias: list[ReferenciaOut] = []
     d1: float | None
     barrada_pelo_porteiro: bool
     chamadas_llm: int

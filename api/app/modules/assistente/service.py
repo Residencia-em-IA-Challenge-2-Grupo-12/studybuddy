@@ -8,7 +8,7 @@ from app.modules.guardrails import Categoria, FRASE_BLOQUEIO, avaliar
 from app.modules.rag import classico, repository
 from app.modules.rag.resultado import Resultado
 
-from .schemas import EventoOut, InfoOut, RespostaOut
+from .schemas import EventoOut, InfoOut, ReferenciaOut, RespostaOut
 
 PIPELINES = {"classico": classico.responder, "agentes": orquestrador.responder}
 
@@ -39,7 +39,8 @@ def responder(pergunta: str, pipeline: str | None = None) -> RespostaOut:
     r: Resultado = PIPELINES[nome](pergunta)
     r.veredito = veredito.para_dict()
     return RespostaOut(
-        pipeline=r.pipeline, pergunta=r.pergunta, resposta=r.resposta, fontes=r.fontes, d1=r.d1,
+        pipeline=r.pipeline, pergunta=r.pergunta, resposta=r.resposta, fontes=r.fontes,
+        referencias=[ReferenciaOut(**ref) for ref in r.referencias], d1=r.d1,
         barrada_pelo_porteiro=r.barrada_pelo_porteiro, chamadas_llm=r.chamadas_llm, diagnostico=r.diagnostico, verificacao=r.verificacao,
         veredito=r.veredito, latencia_s=r.latencia_s, rastro=[EventoOut(**asdict(e)) for e in r.rastro],
     )
