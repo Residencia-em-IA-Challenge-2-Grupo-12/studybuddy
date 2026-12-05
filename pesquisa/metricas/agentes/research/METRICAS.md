@@ -1,6 +1,6 @@
 # Métricas do Research Agent: Pesquisa e Definição ([2.6] Issue #41)
 
-> Documento espelhado em [`docs/research_metrics.md`](../../../../docs/research_metrics.md).
+> Documento espelhado em [`docs/plataforma/research-metrics.md` (repositório de documentação)](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/research-metrics.md).
 
 O **Research Agent** é o agente bibliotecário e montador de contexto do sistema multiagente. Ele possui duas frentes:
 
@@ -15,4 +15,4 @@ python -m metricas.agentes.research.runner --llm llama3.1:8b --juiz # + fidelida
 python -m pytest -q metricas/agentes/research                       # testes unitários das métricas
 ```
 
-Consulte [`docs/research_metrics.md`](../../../../docs/research_metrics.md) para as fórmulas detalhadas, faixas, metas (`metricas.METAS`) e referências bibliográficas completas.
+Consulte [`docs/plataforma/research-metrics.md` (repositório de documentação)](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/research-metrics.md) para as fórmulas detalhadas, faixas, metas (`metricas.METAS`) e referências bibliográficas completas.

@@ -11,7 +11,7 @@ from app.modules.assistente import service
 from app.modules.assistente.schemas import MAX_PERGUNTA
 from app.modules.rag import classico, repository
 from app.modules.rag.prompts import FRASE_RECUSA
-from app.modules.rag.verificador import NOTA_SEM_CITACAO, verificar
+from app.modules.rag.verificador import NOTA_SEM_CITACAO, NOTA_SEM_EVIDENCIA, verificar
 
 
 def doc(artigo: str) -> Document:
@@ -105,10 +105,14 @@ def test_pipeline_classico_passa_pelo_verificador(monkeypatch):
     assert r.rastro[-1].agente == "Verificador" and r.rastro[-1].acao == "corrigiu as citações"
 
 
-def test_porteiro_barra_sem_passar_pelo_verificador(monkeypatch):
+def test_porteiro_rebaixado_nao_recusa_e_marca_sem_evidencia(monkeypatch):
+    # [4.7]: longe da base de artigos não é fora de escopo; o LLM responde e o verificador confere
     monkeypatch.setattr(repository, "buscar", lambda q, k=None: [(d, 1.4) for d in TRECHOS])
-    r = classico.responder("Como investir em ações?")
-    assert r.resposta == FRASE_RECUSA and r.verificacao is None
+    monkeypatch.setattr(classico, "gerar", lambda ctx, q, *a, **kw: "Monte blocos de manhã.")
+    r = classico.responder("Organize minha semana de estudos")
+    assert r.sem_evidencia and r.chamadas_llm == 1
+    assert r.resposta == f"Monte blocos de manhã.\n\n{NOTA_SEM_EVIDENCIA}"  # sem listar trechos que não sustentam
+    assert r.verificacao is not None and r.rastro[0].acao == "buscou (sem evidência na base)"
 
 
 # ---------------------------------------------------------------- tamanho da pergunta

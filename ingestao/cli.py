@@ -16,12 +16,14 @@ Os comandos da bronze aplicam as migrações antes de começar; `publicar` e `ro
 import argparse
 import json
 import signal
+import sys
 from functools import partial
 from pathlib import Path
 
 import httpx
 
 from ingestao import bronze, config, dados, databricks
+from ingestao import portao as modulo_portao
 from ingestao import publicar as modulo_publicar
 
 CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
@@ -237,10 +239,39 @@ def _publicar(args, cfg) -> int:
                 ativar=not args.nao_ativar,
                 sobrescrever=args.sobrescrever,
                 ollama_base_url=cfg.ollama_base_url,
+                portao=not args.sem_portao,
+                tolerancia=args.tolerancia,
+                experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
             )
     except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
         raise SystemExit(f"erro ao publicar: {erro}") from erro
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    barrada = not args.nao_ativar and not resumo["ativada"]
+    return 1 if barrada else 0
+
+
+def _qualidade(args, cfg) -> int:
+    from ingestao import busca, qualidade
+
+    relevancia = json.loads(args.relevancia.read_text(encoding="utf-8")) if args.relevancia else None
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = qualidade.avaliar(dbx, busca.carregar_consultas(args.consultas), relevancia)
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao consultar o Databricks: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0 if resultado["ok"] else 1
+
+
+def _dashboard(args, cfg) -> int:
+    from ingestao import busca, dashboard
+
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = dashboard.publicar(dbx, busca.carregar_consultas(args.consultas), log=lambda m: print(m, file=sys.stderr))
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao montar o dashboard: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -302,7 +333,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
     p.add_argument("--nao-ativar", action="store_true", help="grava a coleção nova sem trocar a coleção ativa")
     p.add_argument("--sobrescrever", action="store_true", help="recria a coleção de destino se ela já existir (nunca se for a ativa)")
+    p.add_argument("--tolerancia", type=float, default=modulo_portao.TOLERANCIA_PADRAO,
+                   help="queda máxima aceita em cada métrica do portão de regressão (padrão: %(default)s)")
+    p.add_argument("--sem-portao", action="store_true",
+                   help="ativa sem comparar com a coleção ativa (só para recuperar um índice quebrado)")
+    p.add_argument("--sem-mlflow", action="store_true",
+                   help="não registra o portão no MLflow do Databricks (DATABRICKS_MLFLOW_EXPERIMENTO)")
     p.set_defaults(func=_publicar)
+
+    p = sub.add_parser("qualidade", help="checagens e metas da bronze no Databricks (sai com 1 se houver problema)")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.add_argument("--relevancia", type=Path,
+                   help="JSON de pesquisa/metricas/relevancia/analisar.py, para a precisão estimada por tema")
+    p.set_defaults(func=_qualidade)
+
+    p = sub.add_parser("dashboard", help="cria ou atualiza o dashboard da base no Databricks SQL e compartilha com a equipe")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.set_defaults(func=_dashboard)
 
     p = sub.add_parser("rollback", help="volta a coleção ativa do Chroma local para a versão anterior")
     p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")

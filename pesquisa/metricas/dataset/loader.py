@@ -11,7 +11,7 @@ from typing import Dict, List, Optional
 
 DATASET_DIR = Path(__file__).resolve().parent
 GABARITO_PATH = DATASET_DIR / "gabarito.json"
-DATA_DIR = DATASET_DIR.parents[2] / "api" / "data"  # api/data (base de conhecimento)
+DATA_DIR = DATASET_DIR.parents[1] / "dados" / "base_legada"  # os 20 resumos da base legada (aposentada da API)
 
 TIPOS = {"direta", "parafraseada", "multi_fonte", "fora_de_escopo"}
 ORIGENS = {"notebook", "novo"}
@@ -30,6 +30,9 @@ class Pergunta:
     fontes_complementares: List[str] = field(default_factory=list)
     # Paráfrases da mesma pergunta, para medir robustez: devem recuperar os mesmos artigos.
     variacoes: List[str] = field(default_factory=list)
+    # Temas do consultas.yaml da ingestão que respondem à pergunta: o portão do `publicar` mede o acerto por tema
+    # (a coleção da ouro não tem os nomes de arquivo dos 20 artigos antigos).
+    temas: List[str] = field(default_factory=list)
 
     @property
     def fora_de_escopo(self) -> bool:

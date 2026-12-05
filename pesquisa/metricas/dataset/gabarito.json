@@ -20,6 +20,10 @@
     "variacoes": [
       "Trabalho CLT o dia todo, como encaixo os estudos na semana?",
       "tenho emprego de horário integral, qual a melhor rotina pra estudar?"
+    ],
+    "temas": [
+      "trabalho_estudo",
+      "planejamento"
     ]
   },
   {
@@ -44,6 +48,10 @@
     "variacoes": [
       "Chego cansado do trabalho e não rendo estudando; como divido o estudo e ainda durmo direito?",
       "trampo 8h por dia, como organizar os horários de estudo sem perder sono?"
+    ],
+    "temas": [
+      "trabalho_estudo",
+      "sono"
     ]
   },
   {
@@ -67,6 +75,10 @@
     "variacoes": [
       "Passo mais tempo organizando o cronograma do que estudando, o que eu faço?",
       "meu planejamento de estudos sempre quebra quando aparece um imprevisto, como evitar isso?"
+    ],
+    "temas": [
+      "planejamento",
+      "procrastinacao"
     ]
   },
   {
@@ -90,6 +102,9 @@
     "variacoes": [
       "O edital é enorme, por onde começo sem estudar tudo na ordem?",
       "como escolher o que estudar primeiro numa trilha autodidata e provar que aprendi mesmo?"
+    ],
+    "temas": [
+      "planejamento"
     ]
   },
   {
@@ -112,6 +127,9 @@
     "variacoes": [
       "Leio a matéria várias vezes, mas na prova dá branco. Por quê?",
       "reler o resumo várias vezes funciona pra memorizar?"
+    ],
+    "temas": [
+      "repeticao_espacada"
     ]
   },
   {
@@ -133,6 +151,9 @@
     "variacoes": [
       "De quanto em quanto tempo devo revisar a matéria pra prova?",
       "qual o intervalo certo entre uma revisão e outra?"
+    ],
+    "temas": [
+      "repeticao_espacada"
     ]
   },
   {
@@ -152,6 +173,9 @@
     "variacoes": [
       "Fazer uma lista enorme de exercícios iguais ajuda a aprender?",
       "é melhor misturar exercícios de assuntos diferentes ou fazer um tipo de cada vez?"
+    ],
+    "temas": [
+      "repeticao_espacada"
     ]
   },
   {
@@ -173,6 +197,9 @@
     "variacoes": [
       "Estudar com várias janelas e notificações abertas prejudica?",
       "deixar o computador cheio de coisa aberta atrapalha a cabeça na hora de estudar?"
+    ],
+    "temas": [
+      "pausas"
     ]
   },
   {
@@ -194,6 +221,9 @@
     "variacoes": [
       "Vale a pena virar a noite estudando antes da prova?",
       "posso cortar horas de sono pra estudar mais?"
+    ],
+    "temas": [
+      "sono"
     ]
   },
   {
@@ -215,6 +245,9 @@
     "variacoes": [
       "Quanto tempo de foco total uma pessoa aguenta por dia?",
       "o que significa deep work?"
+    ],
+    "temas": [
+      "pausas"
     ]
   },
   {
@@ -236,6 +269,9 @@
     "variacoes": [
       "Toda vez que vejo uma notificação eu perco a concentração, por quê?",
       "por que é tão difícil voltar a estudar depois de responder mensagem?"
+    ],
+    "temas": [
+      "pausas"
     ]
   },
   {
@@ -258,6 +294,9 @@
     "variacoes": [
       "Sempre deixo pra começar a estudar amanhã, como mudo isso?",
       "como transformar a vontade de estudar em ação de verdade?"
+    ],
+    "temas": [
+      "procrastinacao"
     ]
   },
   {
@@ -277,6 +316,10 @@
     "variacoes": [
       "Por que a tarefa sempre ocupa todo o tempo que eu tenho disponível?",
       "definir um horário limite para cada atividade ajuda a render?"
+    ],
+    "temas": [
+      "planejamento",
+      "procrastinacao"
     ]
   },
   {
@@ -296,6 +339,9 @@
     "variacoes": [
       "Como é aquele método de estudar 25 minutos e descansar um pouco?",
       "quanto tempo dura cada pomodoro e cada pausa?"
+    ],
+    "temas": [
+      "pausas"
     ]
   },
   {
@@ -315,6 +361,9 @@
     "variacoes": [
       "Só começo a estudar quando a prova está chegando, como evitar?",
       "por que eu procrastino quando o prazo ainda está longe?"
+    ],
+    "temas": [
+      "procrastinacao"
     ]
   },
   {
@@ -338,6 +387,9 @@
     "variacoes": [
       "Como fazer o estudo virar uma rotina automática?",
       "quero estudar todo dia sem precisar me forçar, tem jeito?"
+    ],
+    "temas": [
+      "procrastinacao"
     ]
   },
   {
@@ -357,6 +409,10 @@
     "variacoes": [
       "Como acreditar mais em mim para não desistir dos estudos?",
       "sinto que não sou capaz de terminar o curso, o que pode ajudar?"
+    ],
+    "temas": [
+      "humor",
+      "procrastinacao"
     ]
   },
   {
@@ -378,6 +434,9 @@
     "variacoes": [
       "Como testar se eu aprendi de verdade?",
       "decorei a matéria, mas não sei se entendi. Como checar?"
+    ],
+    "temas": [
+      "repeticao_espacada"
     ]
   },
   {
@@ -389,7 +448,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q20",
@@ -400,7 +460,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q21",
@@ -411,7 +472,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q22",
@@ -422,7 +484,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q23",
@@ -433,7 +496,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q24",
@@ -444,7 +508,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q25",
@@ -455,7 +520,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q26",
@@ -466,7 +532,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q27",
@@ -477,7 +544,8 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   },
   {
     "id": "q28",
@@ -488,6 +556,7 @@
     "origem": "novo",
     "persona": null,
     "pontos_chave": [],
-    "variacoes": []
+    "variacoes": [],
+    "temas": []
   }
 ]

@@ -1,10 +1,9 @@
 """Research Agent: camada de dados do estudante, motor circadiano, acervo científico, Google Calendar somente leitura e agente bibliotecário."""
 
 from .acervo import (
-    CATALOGO_ARTIGOS,
+    TEMA_PARA_BLOCO,
     EvidenciaRecuperada,
     buscar_evidencias,
-    carregar_e_segmentar_acervo,
     criar_material,
     inferir_carga_cognitiva,
 )
@@ -60,7 +59,7 @@ from .circadiano import (
 __all__ = [
     "AgendaFake",
     "AgenteResearch",
-    "CATALOGO_ARTIGOS",
+    "TEMA_PARA_BLOCO",
     "CompromissoFixo",
     "CredencialAgenda",
     "DataHoraCalendar",
@@ -86,7 +85,6 @@ __all__ = [
     "SaidaResearchLLM",
     "buscar_evidencias",
     "calcular_indice_capacidade",
-    "carregar_e_segmentar_acervo",
     "classificar_estado_capacidade",
     "consultas_do_contexto",
     "criar_material",

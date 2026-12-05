@@ -66,3 +66,10 @@ def test_download_passa_pelo_espacador_em_toda_tentativa(pdf_minimo):
     cliente = httpx.Client(transport=httpx.MockTransport(lambda r: respostas.pop(0)))
     bronze.baixar(cliente, "https://a.org/1.pdf", 10_000, espera_base=0, espacador=esp)
     assert relogio.esperas == [1.0]  # a nova tentativa ao mesmo servidor respeitou o intervalo
+
+
+def test_semanticscholar_tem_intervalo_de_1_5s_e_as_demais_fontes_o_padrao():
+    esp = Espacador(1.0)
+    assert esp.intervalo("api.semanticscholar.org") == 1.5
+    for host in ("www.ebi.ac.uk", "doaj.org", "api.unpaywall.org"):
+        assert esp.intervalo(host) == 1.0

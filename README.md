@@ -1,7 +1,7 @@
 # StudyBuddy
 
 Assistente de estudos e bem-estar para estudantes. Responde perguntas de organização de estudo com base em
-20 artigos científicos, citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
+artigos científicos de acesso aberto (a camada ouro da ingestão, ver `ingestao/`), citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
 das refeições, do check-in diário e dos materiais do estudante.
 
 As respostas vêm de RAG: os artigos ficam num índice vetorial (ChromaDB, embeddings `bge-m3`) e um modelo
@@ -61,6 +61,6 @@ cd web && npx tsc --noEmit && npm run build
 
 ## Mais detalhes
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
-- [docs/](docs/): planos e relatórios (alguns são históricos)
+- [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
 - [pesquisa/](pesquisa/): notebooks, experimentos e relatórios

@@ -22,7 +22,7 @@ cd api
 .\.venv\Scripts\python.exe -m app.modules.rag.indice
 ```
 
-O script lê todos os documentos em `api/data/` em ordem determinística, gera chunks com `chunk_size=500` e `chunk_overlap=50` e aplica `upsert` com IDs determinísticos + limpeza de órfãos. Executar `make indice` duas ou mais vezes **não duplica chunks**.
+O script lê todos os documentos em `pesquisa/dados/base_legada/` em ordem determinística, gera chunks com `chunk_size=500` e `chunk_overlap=50` e aplica `upsert` com IDs determinísticos + limpeza de órfãos. Executar `make indice` duas ou mais vezes **não duplica chunks**.
 
 ## Verificação via `/health`
 
@@ -33,7 +33,7 @@ O script lê todos os documentos em `api/data/` em ordem determinística, gera c
 
 ## Caminho até a publicação versionada da Ouro ([7.4] / #82)
 
-1. **Bootstrap local / demo offline (`make indice`):** gera a coleção padrão (`residencia_ia_semana2`) diretamente de `api/data/`.
+1. **Bootstrap local / demo offline (`make indice`):** gera a coleção padrão (`residencia_ia_semana2`) diretamente de `pesquisa/dados/base_legada/`.
 2. **Esteira Medalhão (`ingestao/` + Databricks):** coleta e persiste metadados/chunks na Bronze (Postgres/pgvector e Unity Catalog), processa Prata e Ouro no Databricks com portão de qualidade (`aprovado_portao = true`).
 3. **Publicação atômica no Chroma (`python -m ingestao publicar`):** lê `studybuddy.gold.manifestos` e `studybuddy.gold.chunks`, grava uma nova coleção versionada em `api/chroma_db/` e atualiza atomicamente `api/chroma_db/ativa.json`.
 4. **Leitura transparente pela API:** `api/app/modules/rag/repository.py` lê `ativa.json` automaticamente (com suporte a `python -m ingestao rollback` sem reiniciar dados).

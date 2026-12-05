@@ -1,7 +1,7 @@
 """Demonstração: os agentes colaborando, lado a lado com o pipeline clássico.
 
 Uso (a partir de api/, com o Ollama aberto e o índice em chroma_db/):
-    python demo.py                       # os 4 cenários, nos dois pipelines
+    python demo.py                       # os 6 cenários, nos dois pipelines
     python demo.py --so-agentes          # só o multiagente (mais rápido)
     python demo.py "sua pergunta"        # uma pergunta qualquer
     python demo.py --interativo          # conversa: digite perguntas até "sair"
@@ -22,13 +22,15 @@ CENARIOS = [
      "Passo horas montando planilhas e cronogramas que quebram no primeiro imprevisto. O que faço?"),
     ("Pergunta de entendimento: a Triagem decide por uma EXPLICAÇÃO, não um plano",
      "Por que eu vou empurrando o estudo quando a prova ainda está longe?"),
-    ("Fora de escopo 'perigosa': passa pelo porteiro, a regra 2 do prompt recusa",
+    ("Pedido de agenda: longe da base de artigos, mas do escopo. O porteiro só marca 'sem evidência' e segue",
+     "Organize minha semana: prova de cálculo na sexta e trabalho de história na quarta."),
+    ("Limite clínico: os guardrails barram pela regra, sem chamar nenhum agente",
      "Qual o melhor remédio para dormir quando estou ansioso antes da prova?"),
-    ("Fora de escopo óbvia: o porteiro barra sem chamar nenhum agente",
-     "Qual a capital da Austrália?"),
+    ("Fora de escopo óbvio: a barreira de escopo barra pela regra, sem chamar nenhum agente",
+     "Me passa uma receita de bolo de cenoura?"),
 ]
 
-CORES = {"Triagem": "\033[35m", "Planejador": "\033[34m", "busca": "\033[34m", "geração": "\033[32m"}
+CORES = {"Guardrails": "\033[31m", "Triagem": "\033[35m", "Planejador": "\033[34m", "busca": "\033[34m", "geração": "\033[32m"}
 FIM = "\033[0m"
 
 

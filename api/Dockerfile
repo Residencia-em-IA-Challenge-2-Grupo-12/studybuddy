@@ -9,8 +9,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY demo.py .
 
-# O índice chega montado só leitura em /indice e é copiado para dentro do container ao subir:
-# cada ambiente fica com o seu ChromaDB, sem dois processos abrindo o mesmo arquivo SQLite.
+# O índice (api/chroma_db) e os dados (api/data) entram por volume no docker-compose.yml, com escrita:
+# o `python -m ingestao publicar` troca a coleção ativa sem reiniciar o container.
 ENV CHROMA_DIR=/app/chroma_db
 EXPOSE 8000
-CMD ["sh", "-c", "cp -r /indice/. /app/chroma_db/ && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

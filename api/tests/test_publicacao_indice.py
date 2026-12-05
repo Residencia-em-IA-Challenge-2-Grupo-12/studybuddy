@@ -36,6 +36,9 @@ def _chunk(versao: str, sha: str, texto: str, secao: str = "1. Introduction", pa
         "titulo": f"Estudo {versao}",
         "ano": 2025,
         "doi": "10.1000/teste",
+        "url": "https://revista.org/artigo.pdf",
+        "autores": "Ana Souza; Bruno Lima",
+        "revista": "Revista de Sono",
         "versao_chunker": "sentence-section-v2",
         "embedding": [0.1, 0.2, 0.3, 0.4],
     }
@@ -152,3 +155,8 @@ def test_api_responde_com_colecao_nova_citando_novo_artigo_id(tmp_path, monkeypa
     assert f"[Fonte: {artigo_id}]" in corpo["resposta"]
     assert corpo["verificacao"]["citadas"] == [artigo_id]
     assert corpo["verificacao"]["sem_citacao"] is False
+    assert corpo["referencias"] == [{
+        "fonte": artigo_id, "titulo": "Estudo v2", "autores": "Ana Souza; Bruno Lima", "ano": 2025,
+        "revista": "Revista de Sono", "doi": "10.1000/teste", "url": "https://revista.org/artigo.pdf",
+        "licenca": "cc-by",
+    }]

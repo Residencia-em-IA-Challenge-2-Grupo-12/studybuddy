@@ -4,16 +4,13 @@ import { useEffect, useId, useRef } from "react";
 
 import { bloqueou } from "@/lib/veredito";
 
+import { rotulo } from "../referencias";
 import type { Resposta } from "../types";
 import { DetalhesTecnicos } from "./DetalhesTecnicos";
 import { EstadoRecusa } from "./EstadoRecusa";
 import { FontesList } from "./FontesList";
 import { MetadadoResposta } from "./MetadadoResposta";
 
-/** `verificacao.citadas` traz IDs (`artigo_05`); `fontes` traz os nomes completos. */
-function resolverFonte(id: string, fontes: string[]): string {
-  return fontes.find((nome) => nome === id || nome.startsWith(`${id}_`)) ?? id;
-}
 
 type Props = {
   resposta: Resposta;
@@ -63,7 +60,7 @@ export function RespostaCard({ resposta }: Props) {
               <h3 id={`${idTitulo}-citadas`}>Citações verificadas</h3>
               <ul className="citadas__lista">
                 {verificacao.citadas.map((id) => (
-                  <li key={id}>{resolverFonte(id, resposta.fontes)}</li>
+                  <li key={id}>{rotulo(id, resposta.referencias ?? [], resposta.fontes)}</li>
                 ))}
               </ul>
             </section>
@@ -84,7 +81,7 @@ export function RespostaCard({ resposta }: Props) {
       )}
 
       {/* Recusa também mostra o que foi consultado, e sempre o metadado. */}
-      <FontesList fontes={resposta.fontes} origem_fonte={resposta.origem_fonte} />
+      <FontesList fontes={resposta.fontes} referencias={resposta.referencias} origem_fonte={resposta.origem_fonte} />
 
       <DetalhesTecnicos resposta={resposta} />
     </article>

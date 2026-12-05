@@ -109,7 +109,7 @@ class BlocoEstudo(Contrato):
     foco_min: int = Field(gt=0)
     pausa_min: int = Field(ge=0)
     justificativa: str = ""
-    fontes: list[str] = []  # ex.: ["artigo_10_pomodoro.txt"]
+    fontes: list[str] = []  # ex.: ["artigo_400535161ee2"] (id da camada ouro)
 
     @model_validator(mode="after")
     def _ordem(self):

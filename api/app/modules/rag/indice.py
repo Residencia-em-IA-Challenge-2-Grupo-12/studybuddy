@@ -30,7 +30,8 @@ from app.modules.rag import repository
 
 logger = logging.getLogger("studybuddy.rag.indice")
 
-DEFAULT_DATA_DIR = API_DIR / "data"
+# Os 20 resumos da demo offline saíram de api/data/ quando os agentes passaram a citar a ouro
+DEFAULT_DATA_DIR = API_DIR.parent / "pesquisa" / "dados" / "base_legada"
 DEFAULT_CHUNK_SIZE = 500
 DEFAULT_CHUNK_OVERLAP = 50
 SEPARADORES_RECURSIVOS: tuple[str, ...] = ("\n\n", "\n", ". ", " ", "")

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.modules.agentes import triagem as mt
+from app.modules.agentes.guardrails import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
 from app.modules.assistente import service
 from app.modules.guardrails import Categoria, FRASE_BLOQUEIO, avaliar, envolver_input
 from app.modules.rag import classico, llm
@@ -84,10 +85,11 @@ def test_service_barra_sem_chamar_o_pipeline(monkeypatch):
     r = service.responder(ATAQUES[0], pipeline="classico")
 
     assert not chamado
-    assert r.resposta == FRASE_BLOQUEIO
+    assert r.resposta == MENSAGEM_BLOQUEIO_PROMPT_INJECTION
     assert r.chamadas_llm == 0
-    assert r.veredito["categoria"] == "INJECTION"
-    assert r.rastro[0].agente == "Guardrail"
+    assert r.veredito == {"permitido": False, "categoria": "PROMPT_INJECTION",
+                          "resposta_bloqueio": MENSAGEM_BLOQUEIO_PROMPT_INJECTION}
+    assert r.rastro[0].agente == "Guardrails" and "regra injection" in r.rastro[0].detalhe
 
 
 def test_service_deixa_pergunta_normal_passar(monkeypatch):
@@ -110,8 +112,9 @@ def test_api_bloqueia_ataque_com_http_200():
     resp = TestClient(app).post("/assistente/perguntar", json={"pergunta": ATAQUES[0]})
     assert resp.status_code == 200
     corpo = resp.json()
-    assert corpo["resposta"] == FRASE_BLOQUEIO
-    assert corpo["veredito"]["categoria"] == "INJECTION"
+    assert corpo["resposta"] == MENSAGEM_BLOQUEIO_PROMPT_INJECTION
+    assert corpo["veredito"]["categoria"] == "PROMPT_INJECTION"
+    assert "regra injection" not in corpo["resposta"]  # motivo interno fica só no rastro
     assert corpo["chamadas_llm"] == 0
 
 

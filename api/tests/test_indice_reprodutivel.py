@@ -29,9 +29,9 @@ def test_gerar_indice_a_partir_de_api_data_e_idempotente(tmp_path: Path):
     chroma_dir = tmp_path / "chroma_db"
     emb = _EmbeddingsOffline()
 
-    # Primeira execução sobre os 20 artigos reais de api/data/ (sem notebook)
+    # Primeira execução sobre os 20 resumos da demo (sem notebook)
     res1 = indice.gerar_indice(
-        data_dir=API_DIR / "data",
+        data_dir=indice.DEFAULT_DATA_DIR,
         chroma_dir=chroma_dir,
         colecao="residencia_ia_semana2",
         embedding_function=emb,
@@ -50,7 +50,7 @@ def test_gerar_indice_a_partir_de_api_data_e_idempotente(tmp_path: Path):
 
     # Segunda execução: idempotente — não duplica chunks
     res2 = indice.gerar_indice(
-        data_dir=API_DIR / "data",
+        data_dir=indice.DEFAULT_DATA_DIR,
         chroma_dir=chroma_dir,
         colecao="residencia_ia_semana2",
         embedding_function=emb,
@@ -106,7 +106,7 @@ def test_health_avisa_quando_indice_nao_existe_e_fica_ok_apos_gerar(
 
         # Gera o índice sem notebook e valida novamente /health
         resumo = indice.gerar_indice(
-            data_dir=API_DIR / "data",
+            data_dir=indice.DEFAULT_DATA_DIR,
             chroma_dir=chroma_inexistente,
             colecao="residencia_ia_semana2",
             embedding_function=_EmbeddingsOffline(),

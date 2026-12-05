@@ -17,7 +17,6 @@ Responsabilidades no sistema multiagente:
 from __future__ import annotations
 
 import logging
-import re
 import time as time_mod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -39,7 +38,7 @@ from app.modules.agentes.contratos import (
     esquema,
 )
 from app.modules.rag import repository as rag_repo
-from app.modules.rag.fontes import formatar_trechos, nome_fonte
+from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
@@ -67,7 +66,6 @@ from .circadiano import (
 logger = logging.getLogger("studybuddy.research")
 
 K_TRECHOS_RESEARCH = 4
-_ARTIGO = re.compile(r"artigo_(\d{2})")
 
 
 class SaidaResearchLLM(Contrato):
@@ -95,7 +93,7 @@ TRECHOS DA BASE CIENTÍFICA:
 Responda APENAS com um objeto JSON com as três chaves abaixo:
 - "foco_recomendado": diretriz curta sobre o ritmo de foco/pausa e priorização de carga para o estado '{estado_capacidade}'.
 - "orientacao_circadiana": como distribuir materiais de alta e baixa carga nos picos ({faixa_pico}) e vales ({faixa_vale}) do cronotipo '{cronotipo}' preservando o sono ({horas_sono:g}h).
-- "sintese_evidencias": de 2 a 3 frases justificando cientificamente a recomendação APENAS com o que os trechos acima dizem, citando ao menos uma fonte recebida no formato [Fonte: artigo_XX_nome.txt]. Não invente autores, números ou fontes fora dos trechos."""
+- "sintese_evidencias": de 2 a 3 frases justificando cientificamente a recomendação APENAS com o que os trechos acima dizem, citando ao menos uma fonte recebida no formato [Fonte: <fonte>], copiando a fonte do cabeçalho do trecho. Não invente autores, números ou fontes fora dos trechos."""
 
 
 @dataclass
@@ -185,12 +183,7 @@ def montar_prompt_research(ctx: ContextoEstudante, trechos: list[Document]) -> s
 
 
 def _fontes_resolvidas(citadas: list[str], trechos: list[Document]) -> list[str]:
-    por_numero = {
-        m_.group(1): nome_fonte(d.metadata.get("source", ""))
-        for d in trechos
-        if (m_ := _ARTIGO.search(nome_fonte(d.metadata.get("source", ""))))
-    }
-    return [por_numero[c.removeprefix("artigo_")] for c in citadas if c.removeprefix("artigo_") in por_numero]
+    return resolver_citadas(citadas, trechos)
 
 
 def _sintese_deterministica(
@@ -477,7 +470,7 @@ class AgenteResearch:
         trechos_docs = [
             Document(
                 page_content=e.texto,
-                metadata={"source": f"../api/data/{e.source}", "chunk_id": e.chunk_id},
+                metadata={"source": e.source, "chunk_id": e.chunk_id},
             )
             for e in evidencias
         ]
