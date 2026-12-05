@@ -41,7 +41,11 @@ export function RespostaCard({ resposta }: Props) {
         {peloGuardrail ? "Pedido bloqueado" : recusada ? "Sem base para responder" : "Resposta"}
       </h2>
 
-      <MetadadoResposta pipeline={resposta.pipeline} latencia_s={resposta.latencia_s} />
+      <MetadadoResposta
+        pipeline={resposta.pipeline}
+        latencia_s={resposta.latencia_s}
+        origem_fonte={resposta.origem_fonte}
+      />
 
       {recusada ? (
         <EstadoRecusa
@@ -80,7 +84,7 @@ export function RespostaCard({ resposta }: Props) {
       )}
 
       {/* Recusa também mostra o que foi consultado, e sempre o metadado. */}
-      <FontesList fontes={resposta.fontes} />
+      <FontesList fontes={resposta.fontes} origem_fonte={resposta.origem_fonte} />
 
       <DetalhesTecnicos resposta={resposta} />
     </article>

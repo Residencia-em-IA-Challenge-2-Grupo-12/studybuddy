@@ -1,4 +1,4 @@
-"""Research Agent: camada de dados do estudante, motor circadiano, acervo científico, Google Calendar e agente bibliotecário."""
+"""Research Agent: camada de dados do estudante, motor circadiano, acervo científico, Google Calendar somente leitura e agente bibliotecário."""
 
 from .acervo import (
     CATALOGO_ARTIGOS,
@@ -9,15 +9,20 @@ from .acervo import (
     inferir_carga_cognitiva,
 )
 from .agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    GOOGLE_OAUTH_AUTH_URL,
+    GOOGLE_OAUTH_TOKEN_URL,
     AgendaFake,
     DataHoraCalendar,
+    ErroAgenda,
     EventoGoogleCalendar,
     GoogleCalendarProvedor,
-    PayloadEventoCalendar,
     derivar_janelas_livres,
-    montar_payload_bloco,
+    montar_url_oauth_google,
     parse_evento_google,
     quebrar_evento_em_janelas,
+    trocar_codigo_oauth_google,
+    validar_escopo_somente_leitura,
 )
 from .agente import (
     ESQUEMA_RESEARCH,
@@ -29,13 +34,17 @@ from .agente import (
     montar_prompt_research,
 )
 from .banco import (
+    CompromissoFixo,
+    CredencialAgenda,
     HorarioSono,
     HorariosRefeicoes,
     MetaEstudo,
     PerfilEstudante,
+    PlanoConfirmado,
     RegistroCheckIn,
     RegistroHistoricoEstudo,
     RepositorioEstudante,
+    expandir_compromissos_em_janelas,
 )
 from .circadiano import (
     EscalasCheckIn,
@@ -52,18 +61,24 @@ __all__ = [
     "AgendaFake",
     "AgenteResearch",
     "CATALOGO_ARTIGOS",
+    "CompromissoFixo",
+    "CredencialAgenda",
     "DataHoraCalendar",
     "ESQUEMA_RESEARCH",
+    "ErroAgenda",
     "EscalasCheckIn",
     "EventoGoogleCalendar",
     "EvidenciaRecuperada",
+    "GOOGLE_CALENDAR_SCOPE_READONLY",
+    "GOOGLE_OAUTH_AUTH_URL",
+    "GOOGLE_OAUTH_TOKEN_URL",
     "GoogleCalendarProvedor",
     "HorarioSono",
     "HorariosRefeicoes",
     "MetaEstudo",
     "PROMPT_RESEARCH",
-    "PayloadEventoCalendar",
     "PerfilEstudante",
+    "PlanoConfirmado",
     "RegistroCheckIn",
     "RegistroHistoricoEstudo",
     "RelatoCuradoria",
@@ -78,12 +93,15 @@ __all__ = [
     "derivar_janelas_livres",
     "derivar_picos_e_vales",
     "dias_da_semana",
+    "expandir_compromissos_em_janelas",
     "expandir_janelas_refeicoes",
     "expandir_janelas_sono",
     "inferir_carga_cognitiva",
     "mapear_escalas_para_checkin",
-    "montar_payload_bloco",
     "montar_prompt_research",
+    "montar_url_oauth_google",
     "parse_evento_google",
     "quebrar_evento_em_janelas",
+    "trocar_codigo_oauth_google",
+    "validar_escopo_somente_leitura",
 ]

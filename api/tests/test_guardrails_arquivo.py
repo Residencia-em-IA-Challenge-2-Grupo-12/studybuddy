@@ -128,10 +128,10 @@ def test_arquivos_fora_dos_limites_recusados_sem_chamar_modelo():
     with pytest.raises(ArquivoBloqueadoError, match="grande demais"):
         validar_arquivo(b"%PDF-1.4\n" + b"0" * 2048, max_bytes=1024)
 
-    # 2) Número máximo de páginas excedido (21 > 20)
-    pdf_21 = _pdf_com_n_paginas(21)
-    with pytest.raises(ArquivoBloqueadoError, match="limite máximo de 20 páginas"):
-        ExtratorPDF(cliente_texto=nao_deve_chamar).extrair_arquivo(pdf_21, estudante_id="est-1")
+    # 2) Número máximo de páginas excedido (51 > 50)
+    pdf_51 = _pdf_com_n_paginas(51)
+    with pytest.raises(ArquivoBloqueadoError, match="limite máximo de 50 páginas"):
+        ExtratorPDF(cliente_texto=nao_deve_chamar).extrair_arquivo(pdf_51, estudante_id="est-1")
 
     # 3) Número máximo de pixels excedido
     with pytest.raises(ArquivoBloqueadoError, match="pixels"):

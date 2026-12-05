@@ -43,7 +43,7 @@ type Estado =
 export function PlanoSemana() {
   const { materiais } = useFluxo();
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
-  const [sincronizado, setSincronizado] = useState(false);
+  const [confirmado, setConfirmado] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
@@ -111,9 +111,9 @@ export function PlanoSemana() {
     setErroConfirmacao(null);
     setBloqueioConfirmacao(null);
     try {
-      const resultado = await confirmarPlano();
-      if (resultado.sincronizado) setSincronizado(true);
-      else setErroConfirmacao("O plano não foi sincronizado. Tente confirmar de novo.");
+      const resultado = await confirmarPlano(proposta);
+      if (resultado.confirmado) setConfirmado(true);
+      else setErroConfirmacao("O plano não foi confirmado. Tente confirmar de novo.");
     } catch (exc) {
       if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
       else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
@@ -222,9 +222,11 @@ export function PlanoSemana() {
       ) : null}
 
       <div className="acoes">
-        {sincronizado ? (
+        {confirmado ? (
           <p className="texto-menor" role="status">
-            Plano confirmado e sincronizado (simulado neste modo).
+            {MODO === "mock"
+              ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
+              : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
           </p>
         ) : (
           <button
@@ -233,7 +235,7 @@ export function PlanoSemana() {
             disabled={reprovado || confirmando}
             onClick={confirmar}
           >
-            {confirmando ? "Sincronizando…" : "Confirmar e sincronizar"}
+            {confirmando ? "Confirmando…" : "Confirmar plano"}
           </button>
         )}
       </div>

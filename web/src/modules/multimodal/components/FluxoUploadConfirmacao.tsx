@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { modoApiAtual } from "../service";
+import { confirmarExtracao, modoApiAtual } from "../service";
 import type { AcervoConfirmado, JanelaExtraida, Material, ResultadoExtracao } from "../types";
 import { AcervoConfirmadoView } from "./AcervoConfirmadoView";
 import { RevisaoExtracao } from "./RevisaoExtracao";
@@ -22,6 +22,7 @@ export function FluxoUploadConfirmacao() {
   const [resultadoAtual, setResultadoAtual] = useState<ResultadoExtracao | null>(null);
   const [extracaoSeq, setExtracaoSeq] = useState(0);
   const [acervo, setAcervo] = useState<AcervoConfirmado>(ACERVO_VAZIO);
+  const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
 
   const modo = modoApiAtual();
 
@@ -55,7 +56,17 @@ export function FluxoUploadConfirmacao() {
     return `${j.janela.dia}|${j.janela.inicio}|${j.janela.fim}|${j.tipo}|${j.descricao.trim()}`;
   }
 
-  function aoConfirmar(novosMateriais: Material[], novasJanelas: JanelaExtraida[]) {
+  async function aoConfirmar(novosMateriais: Material[], novasJanelas: JanelaExtraida[]) {
+    setErroConfirmacao(null);
+    if (resultadoAtual) {
+      try {
+        await confirmarExtracao(resultadoAtual.documento, novosMateriais, novasJanelas);
+      } catch (e) {
+        setErroConfirmacao(e instanceof Error ? e.message : "Falha ao salvar os itens confirmados.");
+        return;
+      }
+    }
+
     const mapaMat = new Map(acervo.materiais.map((m) => [m.id, m]));
     for (const m of novosMateriais) {
       mapaMat.set(m.id, m);
@@ -145,6 +156,12 @@ export function FluxoUploadConfirmacao() {
           <span>Acervo ({acervo.materiais.length})</span>
         </button>
       </nav>
+
+      {erroConfirmacao && (
+        <div className="sb-alert sb-alert-danger" role="alert">
+          <strong>Não foi possível confirmar:</strong> {erroConfirmacao}
+        </div>
+      )}
 
       {passo === "upload" && <UploadCard onExtraido={aoExtrair} />}
 

@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
     # Guardrails de arquivo ([6.5]: tipo por conteúdo, tamanho, páginas, pixels e bloqueio de conteúdo ativo)
     arquivo_max_bytes: int = 10 * 1024 * 1024        # 10 MiB
-    arquivo_pdf_max_paginas: int = 20                # limite máximo de páginas por PDF
+    arquivo_pdf_max_paginas: int = 50                # limite máximo de páginas por PDF (RNF06: até 50 páginas)
     arquivo_imagem_min_lado_px: int = 200            # lado mínimo da imagem (recusa miniaturas)
     arquivo_imagem_max_pixels: int = 25_000_000      # 25 MP (proteção contra decompression bomb)
     arquivo_audio_max_segundos: int = 600            # 10 min de áudio (para WAV/áudio)
@@ -73,6 +73,16 @@ class Settings(BaseSettings):
     validation_margem_sono_min: int = 60             # margem de higiene do sono antes de dormir (1h)
     validation_estresse_alto: int = 4                # check-in estresse >= 4 (1..5) reduz limiares
     validation_sono_min_horas: float = 6.0           # check-in horas_sono < 6h (privação de sono) reduz limiares
+
+    # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
+    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
+
+    # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
+    google_calendar_client_id: str = ""
+    google_calendar_client_secret: str = ""
+    google_calendar_redirect_uri: str = "http://localhost:8000/fluxo/agenda/callback"
+    google_calendar_access_token: str = ""
+    google_calendar_id: str = "primary"
 
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
