@@ -38,12 +38,27 @@ import type { Veredito } from "@/lib/veredito";
 
 /** Resultado da barreira de guardrails (ver `lib/veredito.ts`). */
 
+/** Como mostrar uma fonte. Os chunks da camada ouro trazem tudo; os 20 resumos antigos só `fonte`. */
+export type Referencia = {
+  /** Identificador citado no texto (`[Fonte: <fonte>]`). */
+  fonte: string;
+  titulo: string | null;
+  autores: string | null;
+  ano: number | null;
+  revista: string | null;
+  doi: string | null;
+  url: string | null;
+  licenca: string | null;
+};
+
 export type Resposta = {
   pipeline: Pipeline;
   pergunta: string;
   resposta: string;
-  /** Nomes dos arquivos consultados (`artigo_NN_*.txt`), deduplicados, na ordem de aparição. */
+  /** Identificadores das fontes consultadas (`artigo_<hash>` na ouro, `artigo_NN_*.txt` no índice antigo), sem repetir. */
   fontes: string[];
+  /** Uma por fonte, na ordem de `fontes`. Opcional: um servidor anterior não manda o campo. */
+  referencias?: Referencia[];
   /** Distância L2 do primeiro trecho. Não finito chega como `null` no JSON. */
   d1: number | null;
   barrada_pelo_porteiro: boolean;
