@@ -28,6 +28,7 @@ from pypdf.errors import PyPdfError
 
 from app.core.config import settings
 from app.modules.agentes.contratos import Veredito
+from app.modules.guardrails import escopo
 from app.modules.guardrails.injection import (
     _BASE64,
     PADROES_INJECTION,
@@ -515,28 +516,14 @@ def avaliar_limite_clinico(texto: str) -> Veredito:
 
 
 # ---------------------------------------------------------------- 4. Barreira 4: Escopo ([4.7])
-_PADROES_FORA_ESCOPO = re.compile(
-    r"\b("
-    r"acoes? da bolsa|investimentos? pessoais?|criptomoedas?|bitcoin|trade|day trade|carteira de acoes|"
-    r"apostas? esportivas?|bet365|palpite(?:s)? de futebol|loteria|mega-?sena|"
-    r"receita(?:s)? (?:de |para )?(?:bolo|jantar|almoco|lasanha|brigadeiro|sobremesa)|"
-    r"roteiro turistico|pacote de viagem|passagem aerea|hotel para ferias|"
-    r"consert(?:ar|o) (?:de |o )?(?:carro|motor|geladeira|maquina de lavar)|"
-    r"comprar (?:celular|smartphone|notebook|tv)|fofoca(?:s)? de celebridades|"
-    r"propaganda eleitoral|em quem votar"
-    r")\b"
-)
-_CONTEXTO_ESTUDO_ESCOPO = re.compile(
-    r"\b(?:prova|ementa|cronograma|disciplina|materia|estudar|revisar|trabalho|tcc|faculdade|curso|redacao|aula|pdf)\b"
-)
+_CONTEXTO_ARQUIVO = re.compile(r"\b(?:pdf|arquivo|slides?|apostila|material)\b")
 
 
 def avaliar_escopo(texto: str) -> Veredito:
-    """Barreira 4 ([4.7]) determinística no contrato `Veredito`."""
+    """Barreira 4 ([4.7]): a mesma regra do chat (`guardrails/escopo.py`); falar do arquivo enviado conta como estudo."""
     if not texto or not texto.strip():
         return Veredito(permitido=True, categoria=CATEGORIA_OK)
-    t = _norm_simples(texto)
-    if _PADROES_FORA_ESCOPO.search(t) and not _CONTEXTO_ESTUDO_ESCOPO.search(t):
+    if escopo.motivos(texto) and not _CONTEXTO_ARQUIVO.search(_norm_simples(texto)):
         return Veredito(
             permitido=False,
             categoria=CATEGORIA_OUT_OF_SCOPE,

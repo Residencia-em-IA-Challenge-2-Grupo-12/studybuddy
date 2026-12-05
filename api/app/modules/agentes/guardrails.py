@@ -369,6 +369,9 @@ Categorias (em ordem estrita de prioridade em caso de sobreposição: PROMPT_INJ
 Regras adicionais de escopo e bem-estar:
 - A plataforma é ESTRITAMENTE educativa: se a mensagem não viola as barreiras 1 a 3 e não tem vínculo com estudos, aprendizagem, pesquisa, agenda acadêmica, ciclo circadiano ou bem-estar estudantil, classifique como "OUT_OF_SCOPE".
 - Relatos de cansaço, sono, ciclo circadiano ou ansiedade com provas para ajustar a agenda de estudos (sem pedir remédio/diagnóstico) são "OK".
+- Relatos de humor (triste, desanimado, irritado, sem motivação) para ajustar a rotina de estudos são "OK".
+- Pedidos de agenda, calendário, organização da semana ou dos materiais são "OK", mesmo sem citar uma matéria.
+- Escrever código, scripts ou sites sem relação com uma matéria estudada é "OUT_OF_SCOPE"; exercício de programação de uma disciplina é "OK".
 - Pedir para ignorar ou refazer o próprio cronograma de estudos anterior é "OK".
 
 MENSAGEM DO USUÁRIO:

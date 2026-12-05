@@ -42,11 +42,13 @@ class RespostaOut(BaseModel):
     # Título, autores, ano, revista, DOI e URL de cada fonte, na ordem de `fontes` (vazio no índice antigo)
     referencias: list[ReferenciaOut] = []
     d1: float | None
-    barrada_pelo_porteiro: bool
+    barrada_pelo_porteiro: bool  # só a rota de materiais do estudante recusa por distância
+    # Porteiro rebaixado ([4.7]): a pergunta ficou longe da base de artigos (a resposta vem sem evidência)
+    sem_evidencia: bool = False
     chamadas_llm: int
     # Só no pipeline multiagente: o diagnóstico da Triagem (problema, restrições, tipo de resposta, consultas)
     diagnostico: dict | None
-    # O que o verificador de citações encontrou (None quando o porteiro recusou e não houve geração)
+    # O que o verificador de citações encontrou (None quando não houve geração)
     verificacao: dict | None
     # Resultado da barreira de prompt injection (None quando a barreira não rodou)
     veredito: dict | None = None

@@ -1,6 +1,6 @@
 """Agente Planejador: transforma evidências em orientação concreta para ESTE estudante.
 
-1. Escopo: busca a pergunta (k=5) e aplica o porteiro. Barrada -> recusa sem LLM.
+1. Evidência: busca a pergunta (k=5) e aplica o porteiro. Longe da base -> só marca `sem_evidencia` ([4.7]).
 2. Evidências: além da pergunta, busca as consultas da Triagem (k=3 cada) e junta os trechos novos,
    sem repetir e sem passar de MAX_TRECHOS. Assim a resposta cobre aspectos que a pergunta crua não achava.
 3. Resposta: o formato depende da decisão da Triagem.

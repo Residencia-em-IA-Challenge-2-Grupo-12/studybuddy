@@ -24,7 +24,8 @@ class Resultado:
     resposta: str = ""
     trechos: list[Document] = field(default_factory=list)
     d1: float | None = None
-    barrada_pelo_porteiro: bool = False
+    barrada_pelo_porteiro: bool = False  # só a rota de materiais do estudante ainda recusa (isolamento entre estudantes)
+    sem_evidencia: bool = False  # porteiro ([4.7]): a pergunta ficou longe da base de artigos; não recusa mais
     chamadas_llm: int = 0
     diagnostico: dict | None = None
     verificacao: dict | None = None

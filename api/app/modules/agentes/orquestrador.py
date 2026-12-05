@@ -1,7 +1,7 @@
 """Orquestrador do pipeline multiagente (código simples, sem LLM).
 
 Pergunta
-  -> Planejador verifica o escopo (busca k=5 + porteiro). Barrada: recusa, 0 chamadas ao LLM.
+  -> Planejador busca a evidência (k=5 + porteiro). Longe da base: marca `sem_evidencia` e segue ([4.7]).
   -> Triagem diagnostica o estudante (problema, restrições, plano ou explicação, consultas).
   -> Planejador reúne evidências (pergunta + consultas da Triagem) e escreve a resposta no formato decidido.
   -> Verificador confere as citações (só regras, sem LLM), como no pipeline clássico.
@@ -12,7 +12,6 @@ import logging
 import time
 
 from app.modules.rag.classico import conferir_citacoes
-from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
 
 from .planejador import AgentePlanejador
@@ -64,18 +63,16 @@ def responder(
 
     r = Resultado(pipeline="agentes", pergunta=pergunta)
 
-    # 1. Escopo (porteiro): antes de gastar qualquer chamada ao LLM
+    # 1. Evidência (porteiro rebaixado, [4.7]): o escopo é dos guardrails; aqui só marca se a base não cobre
     with Cronometro() as c:
         escopo = planejador.verificar_escopo(pergunta)
-    r.trechos, r.d1, r.barrada_pelo_porteiro = escopo.trechos, escopo.d1, escopo.barrada
+    r.trechos, r.d1, r.sem_evidencia = escopo.trechos, escopo.d1, escopo.barrada
     if escopo.barrada:
-        _registrar(r, Evento(planejador.nome, "recusou pelo porteiro",
-                             f"d1={escopo.d1:.3f} acima do corte; nenhum agente chamou o LLM", c.segundos))
-        r.resposta = FRASE_RECUSA
-        r.latencia_s = round(time.perf_counter() - inicio, 2)
-        return r
-    _registrar(r, Evento(planejador.nome, "verificou o escopo",
-                         f"pergunta dentro da base (d1={escopo.d1:.3f}); {len(escopo.trechos)} trechos", c.segundos))
+        _registrar(r, Evento(planejador.nome, "sem evidência na base",
+                             f"d1={escopo.d1:.3f} acima do corte; segue sem recusar", c.segundos))
+    else:
+        _registrar(r, Evento(planejador.nome, "verificou a evidência",
+                             f"pergunta dentro da base (d1={escopo.d1:.3f}); {len(escopo.trechos)} trechos", c.segundos))
 
     # 2. Triagem: diagnóstico do estudante
     with Cronometro() as c:
