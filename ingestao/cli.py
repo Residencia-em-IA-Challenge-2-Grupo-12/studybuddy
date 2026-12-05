@@ -244,6 +244,19 @@ def _publicar(args, cfg) -> int:
     return 0
 
 
+def _qualidade(args, cfg) -> int:
+    from ingestao import busca, qualidade
+
+    relevancia = json.loads(args.relevancia.read_text(encoding="utf-8")) if args.relevancia else None
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = qualidade.avaliar(dbx, busca.carregar_consultas(args.consultas), relevancia)
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao consultar o Databricks: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0 if resultado["ok"] else 1
+
+
 def _rollback(args, cfg) -> int:
     try:
         estado = modulo_publicar.rollback(args.chroma_dir)
@@ -303,6 +316,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--nao-ativar", action="store_true", help="grava a coleção nova sem trocar a coleção ativa")
     p.add_argument("--sobrescrever", action="store_true", help="recria a coleção de destino se ela já existir (nunca se for a ativa)")
     p.set_defaults(func=_publicar)
+
+    p = sub.add_parser("qualidade", help="checagens e metas da bronze no Databricks (sai com 1 se houver problema)")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.add_argument("--relevancia", type=Path,
+                   help="JSON de pesquisa/metricas/relevancia/analisar.py, para a precisão estimada por tema")
+    p.set_defaults(func=_qualidade)
 
     p = sub.add_parser("rollback", help="volta a coleção ativa do Chroma local para a versão anterior")
     p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
