@@ -87,7 +87,7 @@ jobs:
         run: pip install pytest
       # Só os módulos de métricas que não dependem do app (sem pydantic/langchain nem Ollama)
       - name: Testes das metricas
-        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication
+        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication pesquisa/metricas/alucinacao
 
   frontend:
     name: Frontend (Next.js)

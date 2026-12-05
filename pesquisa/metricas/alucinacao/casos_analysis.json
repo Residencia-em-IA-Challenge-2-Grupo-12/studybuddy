@@ -1,0 +1,1340 @@
+{
+ "agenda_cheia/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 06:00 (pico), seg 19:00 (pico), seg 20:00 (pico), ter 06:00 (pico), ter 19:00 (pico), ter 20:00 (pico), qua 06:00 (pico), qua 19:00 (pico), qua 20:00 (pico), qui 06:00 (pico), qui 19:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "06:00",
+    "fim": "06:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "19:00",
+    "fim": "19:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "06:00",
+    "fim": "06:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "19:00",
+    "fim": "19:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "06:00",
+    "fim": "06:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "19:00",
+    "fim": "19:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "06:00",
+    "fim": "06:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "19:00",
+    "fim": "19:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "agenda_cheia/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 06:30 (pico), seg 19:30 (pico), ter 06:30 (pico), ter 19:30 (pico), qua 06:30 (pico), qua 19:30 (pico), qui 06:30 (pico), sex 06:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "06:30",
+    "fim": "06:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "06:30",
+    "fim": "06:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "06:30",
+    "fim": "06:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "06:30",
+    "fim": "06:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "06:00",
+    "fim": "06:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "agenda_cheia/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 21:00 (vale), ter 21:00 (vale), qua 21:00 (vale), qui 21:00 (vale), sex 21:00 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "alta_energia/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 08:00 (pico), ter 08:00 (pico), ter 10:00 (pico), qua 08:00 (pico), qua 10:00 (pico), qui 08:00 (pico)\nRITMO: blocos de 50 min de foco com 10 min de pausa (estado do estudante: energia alta)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:00",
+    "fim": "08:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:00",
+    "fim": "08:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "10:00",
+    "fim": "10:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:00",
+    "fim": "08:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "10:00",
+    "fim": "10:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:00",
+    "fim": "08:50",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "alta_energia/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 10:00 (pico), ter 09:00 (pico), qua 09:00 (pico), qui 09:00 (pico)\nRITMO: blocos de 50 min de foco com 10 min de pausa (estado do estudante: energia alta)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:00",
+    "fim": "10:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:00",
+    "fim": "09:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:00",
+    "fim": "09:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:00",
+    "fim": "09:50",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "alta_energia/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:00 (vale), ter 13:00 (vale), qua 13:00 (vale)\nRITMO: blocos de 50 min de foco com 10 min de pausa (estado do estudante: energia alta)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:00",
+    "fim": "13:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:00",
+    "fim": "13:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:00",
+    "fim": "13:50",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "alta_energia/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 14:00 (vale), ter 14:00 (vale)\nRITMO: blocos de 50 min de foco com 10 min de pausa (estado do estudante: energia alta)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "14:00",
+    "fim": "14:50",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "14:00",
+    "fim": "14:50",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "fadiga/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 07:00 (neutro), seg 08:00 (pico), ter 08:00 (pico), ter 09:10 (pico), ter 10:20 (pico), qua 08:00 (pico), qua 09:10 (pico), qua 10:20 (pico), qui 08:00 (pico), qui 09:10 (pico), qui 10:20 (pico)\nRITMO: blocos de 25 min de foco com 10 min de pausa (estado do estudante: fadiga)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "07:00",
+    "fim": "07:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:10",
+    "fim": "09:35",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "10:20",
+    "fim": "10:45",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:10",
+    "fim": "09:35",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "10:20",
+    "fim": "10:45",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:10",
+    "fim": "09:35",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "10:20",
+    "fim": "10:45",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "fadiga/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 10:00 (pico), ter 08:35 (pico), ter 09:45 (pico), qua 08:35 (pico), qua 09:45 (pico), qui 08:35 (pico), qui 09:45 (pico), sex 08:00 (pico)\nRITMO: blocos de 25 min de foco com 10 min de pausa (estado do estudante: fadiga)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:35",
+    "fim": "09:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:45",
+    "fim": "10:10",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:35",
+    "fim": "09:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:45",
+    "fim": "10:10",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:35",
+    "fim": "09:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:45",
+    "fim": "10:10",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "fadiga/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:00 (vale), ter 13:00 (vale), qua 13:00 (vale), qui 13:35 (vale), sex 13:35 (vale)\nRITMO: blocos de 25 min de foco com 10 min de pausa (estado do estudante: fadiga)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:35",
+    "fim": "14:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:35",
+    "fim": "14:00",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "fadiga/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:35 (vale), ter 13:35 (vale), qui 13:00 (vale), sex 13:00 (vale)\nRITMO: blocos de 25 min de foco com 10 min de pausa (estado do estudante: fadiga)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:35",
+    "fim": "14:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:35",
+    "fim": "14:00",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 10
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 10
+   }
+  ]
+ },
+ "matutino/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 08:00 (pico), seg 10:00 (pico), ter 08:00 (pico), ter 09:00 (pico), ter 10:00 (pico), qua 08:00 (pico), qua 09:00 (pico), qua 10:00 (pico), qui 08:00 (pico), qui 09:00 (pico), qui 09:30 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "matutino/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 08:30 (pico), seg 10:30 (pico), ter 08:30 (pico), ter 09:30 (pico), qua 08:30 (pico), qua 09:30 (pico), qui 08:30 (pico), sex 08:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:30",
+    "fim": "10:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "matutino/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:00 (vale), ter 13:00 (vale), qua 13:00 (vale), qui 13:00 (vale), sex 13:00 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "matutino/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:30 (vale), ter 13:30 (vale), qua 13:30 (vale), qui 13:30 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "noturno/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 14:00 (vale), ter 14:00 (vale), qua 14:00 (vale), qui 14:00 (vale), sex 14:00 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "noturno/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 14:30 (vale), ter 14:30 (vale), qua 14:30 (vale), qui 14:30 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "14:30",
+    "fim": "14:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "14:30",
+    "fim": "14:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "14:30",
+    "fim": "14:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "14:30",
+    "fim": "14:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "noturno/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 19:30 (pico), seg 20:30 (pico), seg 21:30 (pico), ter 19:30 (pico), ter 20:30 (pico), ter 21:30 (pico), qua 19:30 (pico), qua 20:30 (pico), qua 21:30 (pico), qui 19:30 (pico), qui 20:30 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "20:30",
+    "fim": "20:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "21:30",
+    "fim": "21:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "20:30",
+    "fim": "20:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "21:30",
+    "fim": "21:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "20:30",
+    "fim": "20:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "21:30",
+    "fim": "21:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "20:30",
+    "fim": "20:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "noturno/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 20:00 (pico), seg 21:00 (pico), ter 20:00 (pico), ter 21:00 (pico), qua 20:00 (pico), qua 21:00 (pico), qui 20:00 (pico), sex 19:30 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "21:00",
+    "fim": "21:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "20:00",
+    "fim": "20:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "19:30",
+    "fim": "19:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "prazo_apertado/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 07:00 (neutro), seg 07:30 (neutro), ter 07:00 (neutro), ter 07:30 (neutro), qua 08:00 (pico), qua 09:00 (pico), qua 10:00 (pico), qua 10:30 (pico), qui 08:00 (pico), qui 09:00 (pico), qui 10:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "07:00",
+    "fim": "07:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "07:30",
+    "fim": "07:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "07:00",
+    "fim": "07:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "07:30",
+    "fim": "07:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "10:30",
+    "fim": "10:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "prazo_apertado/fis-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Prova de cinemática: resolver lista (Física)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 08:00 (pico), seg 08:30 (pico), seg 10:00 (pico), seg 10:30 (pico), ter 08:00 (pico), ter 08:30 (pico), ter 09:00 (pico), ter 09:30 (pico), ter 10:00 (pico), ter 10:30 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 1] ---\nO estudo demonstra que a recuperação ativa de informações da memória produz efeitos substancialmente superiores na retenção de longo prazo quando comparada à releitura repetida. Estudantes que apenas leem e releem materiais experimentam uma falsa sensação de domínio (ilusão de competência), pois o reconhecimento passivo demanda baixo esforço neural\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "10:30",
+    "fim": "10:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "10:00",
+    "fim": "10:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "10:30",
+    "fim": "10:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "prazo_apertado/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:00 (vale), ter 13:00 (vale), qua 13:00 (vale), qui 13:00 (vale), sex 13:00 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "prazo_apertado/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:30 (vale), ter 13:30 (vale), qua 13:30 (vale), qui 13:30 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "prazo_apertado/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: qua 08:30 (pico), qua 09:30 (pico), qui 08:30 (pico), qui 09:30 (pico), qui 10:30 (pico), sex 08:00 (pico), sex 08:30 (pico), sex 09:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-12-02",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "09:30",
+    "fim": "09:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "10:30",
+    "fim": "10:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "08:00",
+    "fim": "08:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "08:30",
+    "fim": "08:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "09:00",
+    "fim": "09:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "vespertino/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:30 (vale), ter 13:30 (vale), qua 13:30 (vale), qui 13:30 (vale), sex 13:30 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:30",
+    "fim": "13:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "vespertino/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 14:00 (vale), ter 14:00 (vale), qua 14:00 (vale), qui 14:00 (vale)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "14:00",
+    "fim": "14:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "vespertino/calc-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Limites e derivadas: lista 3 (Cálculo I)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 15:30 (pico), seg 16:30 (pico), seg 17:30 (pico), ter 15:30 (pico), ter 17:30 (pico), qua 15:30 (pico), qua 16:30 (pico), qua 17:30 (pico), qui 15:30 (pico), qui 16:30 (pico), qui 17:00 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "15:30",
+    "fim": "15:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "16:30",
+    "fim": "16:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "17:30",
+    "fim": "17:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "15:30",
+    "fim": "15:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "17:30",
+    "fim": "17:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "15:30",
+    "fim": "15:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "16:30",
+    "fim": "16:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "17:30",
+    "fim": "17:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "15:30",
+    "fim": "15:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "16:30",
+    "fim": "16:55",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "17:00",
+    "fim": "17:25",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "vespertino/prog-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Exercícios de recursão em Python (Programação)\nCARGA COGNITIVA: alta\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: active recall (resolver sem consultar), prática intercalada, técnica Feynman, Pomodoro, deep work\nHORÁRIOS NA GRADE: seg 16:00 (pico), seg 17:00 (pico), ter 17:00 (pico), ter 18:00 (pico), qua 16:00 (pico), qua 17:00 (pico), qui 16:00 (pico), sex 15:30 (pico)\nRITMO: blocos de 25 min de foco com 5 min de pausa (estado do estudante: normal)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 7] ---\nA prática em blocos (resolver dezenas de exercícios seguidos do mesmo tipo) cria proficiência ilusória imediata, mas fraco desempenho em testes futuros. Em contrapartida, a prática intercalada — alternar intencionalmente problemas de diferentes tópicos ou disciplinas na mesma sessão de estudos — desenvolve a habilidade de discriminação categórica\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_01_active_recall_karpicke.txt | Chunk ID: 0] ---\nTÍTULO: The Critical Importance of Retrieval Practice in Long-Term Retention\nAUTORES: Jeffrey D. Karpicke, Henry L. Roediger III (2008, Science)\nTEMA: Efeito da Prática de Recuperação (Active Recall) vs. Estudo Passivo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "16:00",
+    "fim": "16:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-11-30",
+    "inicio": "17:00",
+    "fim": "17:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "17:00",
+    "fim": "17:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "18:00",
+    "fim": "18:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "16:00",
+    "fim": "16:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "17:00",
+    "fim": "17:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "16:00",
+    "fim": "16:25",
+    "pausa_min": 5
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "15:30",
+    "fim": "15:55",
+    "pausa_min": 5
+   }
+  ]
+ },
+ "fadiga_reducao/hist-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Leitura: capítulo 5 (Era Vargas) (História)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:00 (vale), ter 13:00 (vale), qua 13:00 (vale), qui 13:40 (vale), sex 13:40 (vale)\nRITMO: blocos de 25 min de foco com 15 min de pausa (estado do estudante: reducao danos)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-02",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:40",
+    "fim": "14:05",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:40",
+    "fim": "14:05",
+    "pausa_min": 15
+   }
+  ]
+ },
+ "fadiga_reducao/ing-01": {
+  "contexto": "DADOS DA GRADE:\nMATERIAL: Flashcards de vocabulário (unidade 4) (Inglês)\nCARGA COGNITIVA: baixa\nTÉCNICAS ADEQUADAS PARA ESTA CARGA: flashcards com repetição espaçada, leitura com resumo, revisão espaçada\nHORÁRIOS NA GRADE: seg 13:40 (vale), ter 13:40 (vale), qui 13:00 (vale), sex 13:00 (vale)\nRITMO: blocos de 25 min de foco com 15 min de pausa (estado do estudante: reducao danos)\n\nFRAGMENTOS DA BASE:\n--- [Fragmento #1 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 4] ---\nA prática distribuída (repetição espaçada) supera consistentemente a prática concentrada (estudo intensivo de última hora). O intervalo ideal entre sessões de estudo depende do intervalo de retenção desejado: quanto mais distante for o momento da avaliação final, maior deve ser o espaçamento temporal entre as revisões. Sessões de estudo espaçadas forçam o cérebro a reconstruir o traço de memória quase esquecido, o que fortalece a estabilidade do armazenamento a longo prazo\n\n--- [Fragmento #2 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 5] ---\n. Sistemas de repetição espaçada devem priorizar itens com menor taxa de acerto recente, recalculando dinamicamente os intervalos de revisão.\n\n--- [Fragmento #3 | Fonte: dados/base_legada/artigo_02_spaced_repetition_cepeda.txt | Chunk ID: 3] ---\nTÍTULO: Distributed Practice in Verbal Recall Tasks: A Review and Quantitative Synthesis\nAUTORES: Nicholas J. Cepeda et al. (2006, Psychological Bulletin)\nTEMA: Efeito do Espaçamento e Prática Distribuída\n\n--- [Fragmento #4 | Fonte: dados/base_legada/artigo_03_interleaving_rohwer.txt | Chunk ID: 6] ---\nTÍTULO: The Shuffling of Mathematics Practice Problems Improves Learning\nAUTORES: Doug Rohrer, Kelli Taylor (2007, Instructional Science)\nTEMA: Prática Intercalada (Interleaving Effect)",
+  "blocos": [
+   {
+    "dia": "2026-11-30",
+    "inicio": "13:40",
+    "fim": "14:05",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-01",
+    "inicio": "13:40",
+    "fim": "14:05",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-03",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 15
+   },
+   {
+    "dia": "2026-12-04",
+    "inicio": "13:00",
+    "fim": "13:25",
+    "pausa_min": 15
+   }
+  ]
+ }
+}
