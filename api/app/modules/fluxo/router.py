@@ -2,21 +2,31 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material
-from app.modules.agentes.research.banco import PerfilEstudante, RegistroCheckIn, RepositorioEstudante
+from app.modules.agentes.research.banco import (
+    CompromissoFixo,
+    PerfilEstudante,
+    RegistroCheckIn,
+    RepositorioEstudante,
+)
 
 from . import service
 from .schemas import (
     CheckInIn,
     CheckInOut,
+    CompromissoCreateIn,
+    CompromissoUpdateIn,
     EntradaOnboardingIn,
     MateriaisLoteIn,
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PrazoItemOut,
 )
 
 ESTUDANTE_PADRAO = "estudante_padrao"
@@ -161,3 +171,74 @@ def remover_material(
     if not service.remover_material(repo, estudante_id, material_id):
         raise HTTPException(status_code=404, detail=f"Material {material_id!r} não encontrado.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- CRUD de Compromissos Fixos Recorrentes
+@router.get("/compromissos", response_model=list[CompromissoFixo])
+def listar_compromissos(
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Lista os compromissos fixos recorrentes cadastrados do estudante."""
+    return service.listar_compromissos(repo, estudante_id)
+
+
+@router.post("/compromissos", response_model=CompromissoFixo, status_code=status.HTTP_201_CREATED)
+def criar_compromisso(
+    dados: CompromissoCreateIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Cadastra um compromisso fixo recorrente (dias da semana, hora de início e término)."""
+    try:
+        return service.criar_compromisso(repo, estudante_id, dados)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.put("/compromissos/{compromisso_id}", response_model=CompromissoFixo)
+def atualizar_compromisso(
+    compromisso_id: str,
+    dados: CompromissoUpdateIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Atualiza um compromisso fixo recorrente existente."""
+    atualizado = service.atualizar_compromisso(repo, estudante_id, compromisso_id, dados)
+    if atualizado is None:
+        raise HTTPException(status_code=404, detail=f"Compromisso {compromisso_id!r} não encontrado.")
+    return atualizado
+
+
+@router.delete("/compromissos/{compromisso_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remover_compromisso(
+    compromisso_id: str,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Remove um compromisso fixo recorrente."""
+    if not service.remover_compromisso(repo, estudante_id, compromisso_id):
+        raise HTTPException(status_code=404, detail=f"Compromisso {compromisso_id!r} não encontrado.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- Prazos (do dia e próximos 7 dias)
+@router.get("/prazos/hoje", response_model=list[PrazoItemOut])
+def prazos_do_dia(
+    data_referencia: date | None = Query(default=None),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Lista provas, entregas e metas com prazo exatamente no dia de referência."""
+    return service.listar_prazos(repo, estudante_id, dias=0, data_referencia=data_referencia)
+
+
+@router.get("/prazos/proximos", response_model=list[PrazoItemOut])
+def prazos_proximos(
+    dias: int = Query(default=7, ge=0, le=90),
+    data_referencia: date | None = Query(default=None),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+):
+    """Lista prazos dos próximos N dias (padrão: 7), ordenados da data mais próxima para a mais distante."""
+    return service.listar_prazos(repo, estudante_id, dias=dias, data_referencia=data_referencia)

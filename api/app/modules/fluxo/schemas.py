@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, time
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.agentes.contratos import CargaCognitiva, Cronotipo, Material
 from app.modules.agentes.research.banco import HorarioSono, HorariosRefeicoes
@@ -153,3 +154,94 @@ class MaterialUpdateIn(BaseModel):
     horas_estimadas: float = Field(gt=0, le=200)
     dificuldade: int = Field(ge=1, le=5)
     prazo: date | None = None
+
+
+_MAPA_DIAS_SEMANA: dict[str, int] = {
+    "0": 0, "seg": 0, "segunda": 0, "segunda-feira": 0,
+    "1": 1, "ter": 1, "terca": 1, "terça": 1, "terca-feira": 1, "terça-feira": 1,
+    "2": 2, "qua": 2, "quarta": 2, "quarta-feira": 2,
+    "3": 3, "qui": 3, "quinta": 3, "quinta-feira": 3,
+    "4": 4, "sex": 4, "sexta": 4, "sexta-feira": 4,
+    "5": 5, "sab": 5, "sáb": 5, "sabado": 5, "sábado": 5,
+    "6": 6, "dom": 6, "domingo": 6,
+}
+
+
+def _normalizar_dias_semana(valor: list[int | str]) -> list[int]:
+    if not isinstance(valor, list) or not valor:
+        raise ValueError("informe ao menos um dia da semana (0..6 ou seg..dom)")
+    convertidos: list[int] = []
+    for item in valor:
+        if isinstance(item, bool):
+            raise ValueError(f"dia da semana inválido: {item!r}")
+        if isinstance(item, int):
+            if not 0 <= item <= 6:
+                raise ValueError(f"dia da semana fora de 0..6: {item}")
+            convertidos.append(item)
+        elif isinstance(item, str):
+            chave = item.strip().lower()
+            if chave not in _MAPA_DIAS_SEMANA:
+                raise ValueError(f"dia da semana inválido: {item!r}")
+            convertidos.append(_MAPA_DIAS_SEMANA[chave])
+        else:
+            raise ValueError(f"dia da semana inválido: {item!r}")
+    return sorted(set(convertidos))
+
+
+class CompromissoCreateIn(BaseModel):
+    """Criação de compromisso fixo recorrente (`POST /fluxo/compromissos`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str | None = Field(default=None, min_length=1, max_length=120)
+    titulo: str = Field(min_length=1, max_length=160)
+    dias_semana: list[int] = Field(min_length=1)
+    inicio: time
+    fim: time
+
+    @field_validator("dias_semana", mode="before")
+    @classmethod
+    def _parse_dias(cls, valor):
+        return _normalizar_dias_semana(valor)
+
+    @model_validator(mode="after")
+    def _ordem(self):
+        if self.inicio >= self.fim:
+            raise ValueError("inicio deve ser anterior a fim")
+        return self
+
+
+class CompromissoUpdateIn(BaseModel):
+    """Atualização de compromisso fixo recorrente (`PUT /fluxo/compromissos/{compromisso_id}`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    titulo: str = Field(min_length=1, max_length=160)
+    dias_semana: list[int] = Field(min_length=1)
+    inicio: time
+    fim: time
+
+    @field_validator("dias_semana", mode="before")
+    @classmethod
+    def _parse_dias(cls, valor):
+        return _normalizar_dias_semana(valor)
+
+    @model_validator(mode="after")
+    def _ordem(self):
+        if self.inicio >= self.fim:
+            raise ValueError("inicio deve ser anterior a fim")
+        return self
+
+
+class PrazoItemOut(BaseModel):
+    """Item de prazo próximo (material com prazo ou meta de estudo ativa)."""
+
+    id: str
+    origem: Literal["material", "meta"]
+    titulo: str
+    disciplina: str | None = None
+    prazo: date
+    dias_restantes: int = Field(ge=0)
+    dificuldade: int | None = None
+    carga: CargaCognitiva | None = None
+    horas_estimadas: float | None = None

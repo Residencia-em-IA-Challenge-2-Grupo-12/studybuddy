@@ -25,6 +25,7 @@ from app.modules.agentes.contratos import (
     ContextoEstudante,
     Contrato,
     Cronotipo,
+    Janela,
     Material,
 )
 
@@ -97,6 +98,43 @@ class RegistroHistoricoEstudo(Contrato):
     concluido: bool = True
 
 
+class CompromissoFixo(Contrato):
+    """Compromisso fixo recorrente semanal (ex.: trabalho, aulas, estágio).
+
+    `dias_semana` segue a convenção Python `date.weekday()`: 0 = segunda, ..., 6 = domingo.
+    """
+
+    id: str = Field(min_length=1)
+    estudante_id: str = Field(min_length=1)
+    titulo: str = Field(min_length=1)
+    dias_semana: list[int] = Field(min_length=1)
+    inicio: time
+    fim: time
+
+    @model_validator(mode="after")
+    def _validar(self):
+        if any(d < 0 or d > 6 for d in self.dias_semana):
+            raise ValueError("dias_semana aceita apenas inteiros de 0 (segunda) a 6 (domingo)")
+        if self.inicio >= self.fim:
+            raise ValueError(f"compromisso {self.id}: inicio ({self.inicio}) precisa ser antes do fim ({self.fim})")
+        object.__setattr__(self, "dias_semana", sorted(set(self.dias_semana)))
+        return self
+
+
+def expandir_compromissos_em_janelas(
+    compromissos: list[CompromissoFixo],
+    dias: list[date],
+) -> list[Janela]:
+    """Expande compromissos fixos recorrentes em `Janela` ocupadas para os dias informados."""
+    janelas: list[Janela] = []
+    for dia in dias:
+        wd = dia.weekday()
+        for comp in compromissos:
+            if wd in comp.dias_semana:
+                janelas.append(Janela(dia=dia, inicio=comp.inicio, fim=comp.fim))
+    return sorted(janelas, key=lambda j: (j.dia, j.inicio, j.fim))
+
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS estudantes (
     estudante_id TEXT PRIMARY KEY,
@@ -164,6 +202,18 @@ CREATE TABLE IF NOT EXISTS historico_estudo (
     minutos_estudados INTEGER NOT NULL,
     tecnica TEXT NOT NULL DEFAULT '',
     concluido INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS compromissos_fixos (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    dias_semana TEXT NOT NULL,
+    inicio TEXT NOT NULL,
+    fim TEXT NOT NULL,
+    ordem INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (estudante_id, id),
     FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
 );
@@ -392,6 +442,97 @@ class RepositorioEstudante:
                 cur = conn.execute(
                     "DELETE FROM materiais WHERE estudante_id = ? AND id = ?",
                     (estudante_id, material_id),
+                )
+                return cur.rowcount > 0
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Compromissos Fixos Recorrentes
+    def salvar_compromisso(self, compromisso: CompromissoFixo) -> CompromissoFixo:
+        if self.obter_perfil(compromisso.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=compromisso.estudante_id))
+
+        conn = self._conectar()
+        try:
+            with conn:
+                row_ord = conn.execute(
+                    "SELECT COALESCE(MAX(ordem), -1) + 1 AS prox FROM compromissos_fixos WHERE estudante_id = ?",
+                    (compromisso.estudante_id,),
+                ).fetchone()
+                prox_ordem = int(row_ord["prox"]) if row_ord is not None else 0
+                conn.execute(
+                    """
+                    INSERT INTO compromissos_fixos (
+                        estudante_id, id, titulo, dias_semana, inicio, fim, ordem
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(estudante_id, id) DO UPDATE SET
+                        titulo = excluded.titulo,
+                        dias_semana = excluded.dias_semana,
+                        inicio = excluded.inicio,
+                        fim = excluded.fim
+                    """,
+                    (
+                        compromisso.estudante_id,
+                        compromisso.id,
+                        compromisso.titulo,
+                        json.dumps(compromisso.dias_semana),
+                        _fmt_time(compromisso.inicio),
+                        _fmt_time(compromisso.fim),
+                        prox_ordem,
+                    ),
+                )
+            return compromisso
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_compromisso(self, estudante_id: str, compromisso_id: str) -> CompromissoFixo | None:
+        conn = self._conectar()
+        try:
+            row = conn.execute(
+                "SELECT * FROM compromissos_fixos WHERE estudante_id = ? AND id = ?",
+                (estudante_id, compromisso_id),
+            ).fetchone()
+            if row is None:
+                return None
+            return CompromissoFixo(
+                id=row["id"],
+                estudante_id=row["estudante_id"],
+                titulo=row["titulo"],
+                dias_semana=json.loads(row["dias_semana"]),
+                inicio=_parse_time(row["inicio"]) or time(8, 0),
+                fim=_parse_time(row["fim"]) or time(9, 0),
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def listar_compromissos(self, estudante_id: str) -> list[CompromissoFixo]:
+        conn = self._conectar()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM compromissos_fixos WHERE estudante_id = ? ORDER BY ordem ASC, id ASC",
+                (estudante_id,),
+            ).fetchall()
+            return [
+                CompromissoFixo(
+                    id=r["id"],
+                    estudante_id=r["estudante_id"],
+                    titulo=r["titulo"],
+                    dias_semana=json.loads(r["dias_semana"]),
+                    inicio=_parse_time(r["inicio"]) or time(8, 0),
+                    fim=_parse_time(r["fim"]) or time(9, 0),
+                )
+                for r in rows
+            ]
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def remover_compromisso(self, estudante_id: str, compromisso_id: str) -> bool:
+        conn = self._conectar()
+        try:
+            with conn:
+                cur = conn.execute(
+                    "DELETE FROM compromissos_fixos WHERE estudante_id = ? AND id = ?",
+                    (estudante_id, compromisso_id),
                 )
                 return cur.rowcount > 0
         finally:

@@ -11,7 +11,12 @@ from uuid import uuid4
 
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material
 from app.modules.agentes.research.agente import AgenteResearch
-from app.modules.agentes.research.banco import PerfilEstudante, RegistroCheckIn, RepositorioEstudante
+from app.modules.agentes.research.banco import (
+    CompromissoFixo,
+    PerfilEstudante,
+    RegistroCheckIn,
+    RepositorioEstudante,
+)
 from app.modules.agentes.research.circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -21,10 +26,13 @@ from app.modules.agentes.research.circadiano import (
 from .schemas import (
     CheckInIn,
     CheckInOut,
+    CompromissoCreateIn,
+    CompromissoUpdateIn,
     EntradaOnboardingIn,
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PrazoItemOut,
 )
 
 
@@ -204,3 +212,101 @@ def atualizar_material(
 
 def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str) -> bool:
     return repo.remover_material(estudante_id, material_id)
+
+
+# ---------------------------------------------------------------- Compromissos Fixos Recorrentes
+def listar_compromissos(repo: RepositorioEstudante, estudante_id: str) -> list[CompromissoFixo]:
+    return repo.listar_compromissos(estudante_id)
+
+
+def criar_compromisso(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: CompromissoCreateIn,
+) -> CompromissoFixo:
+    novo_id = (dados.id or f"comp-{uuid4().hex[:8]}").strip()
+    if repo.obter_compromisso(estudante_id, novo_id) is not None:
+        raise ValueError(f"já existe um compromisso com id {novo_id!r}")
+    compromisso = CompromissoFixo(
+        id=novo_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        dias_semana=dados.dias_semana,
+        inicio=dados.inicio,
+        fim=dados.fim,
+    )
+    return repo.salvar_compromisso(compromisso)
+
+
+def atualizar_compromisso(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    compromisso_id: str,
+    dados: CompromissoUpdateIn,
+) -> CompromissoFixo | None:
+    if repo.obter_compromisso(estudante_id, compromisso_id) is None:
+        return None
+    atualizado = CompromissoFixo(
+        id=compromisso_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        dias_semana=dados.dias_semana,
+        inicio=dados.inicio,
+        fim=dados.fim,
+    )
+    return repo.salvar_compromisso(atualizado)
+
+
+def remover_compromisso(repo: RepositorioEstudante, estudante_id: str, compromisso_id: str) -> bool:
+    return repo.remover_compromisso(estudante_id, compromisso_id)
+
+
+# ---------------------------------------------------------------- Prazos (hoje e próximos N dias)
+def listar_prazos(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    dias: int = 7,
+    data_referencia: date | None = None,
+) -> list[PrazoItemOut]:
+    """Lista prazos (materiais e metas ativas) em `[hoje, hoje + dias]` ordenados do mais próximo ao mais distante."""
+    hoje = data_referencia or date.today()
+    limite = hoje + timedelta(days=dias)
+    itens: list[PrazoItemOut] = []
+
+    for m in repo.listar_materiais(estudante_id):
+        if m.prazo is not None and hoje <= m.prazo <= limite:
+            itens.append(
+                PrazoItemOut(
+                    id=m.id,
+                    origem="material",
+                    titulo=m.titulo,
+                    disciplina=m.disciplina,
+                    prazo=m.prazo,
+                    dias_restantes=(m.prazo - hoje).days,
+                    dificuldade=m.dificuldade,
+                    carga=m.carga,
+                    horas_estimadas=m.horas_estimadas,
+                )
+            )
+
+    for meta in repo.listar_metas(estudante_id):
+        if not meta.concluida and meta.prazo_final is not None and hoje <= meta.prazo_final <= limite:
+            itens.append(
+                PrazoItemOut(
+                    id=meta.id,
+                    origem="meta",
+                    titulo=meta.titulo,
+                    disciplina=None,
+                    prazo=meta.prazo_final,
+                    dias_restantes=(meta.prazo_final - hoje).days,
+                    dificuldade=meta.prioridade,
+                    carga=None,
+                    horas_estimadas=meta.horas_semanais_meta,
+                )
+            )
+
+    return sorted(
+        itens,
+        key=lambda item: (item.prazo, -(item.dificuldade or 0), item.titulo.lower(), item.id),
+    )
