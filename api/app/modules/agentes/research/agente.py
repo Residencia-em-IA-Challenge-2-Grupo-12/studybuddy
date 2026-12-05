@@ -41,7 +41,7 @@ from app.modules.rag import repository as rag_repo
 from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
-from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
+from .acervo import EvidenciaRecuperada, buscar_evidencias
 from .agenda import AgendaFake
 from .banco import HorarioSono, HorariosRefeicoes, PerfilEstudante, RegistroCheckIn, RepositorioEstudante
 from .circadiano import (
@@ -430,7 +430,7 @@ class AgenteResearch:
         trechos_docs = [
             Document(
                 page_content=e.texto,
-                metadata={"source": f"../api/data/{e.source}", "chunk_id": e.chunk_id},
+                metadata={"source": e.source, "chunk_id": e.chunk_id},
             )
             for e in evidencias
         ]

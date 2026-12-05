@@ -1,7 +1,7 @@
 # StudyBuddy
 
 Assistente de estudos e bem-estar para estudantes. Responde perguntas de organização de estudo com base em
-20 artigos científicos, citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
+artigos científicos de acesso aberto (a camada ouro da ingestão, ver `ingestao/`), citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
 das refeições, do check-in diário e dos materiais do estudante.
 
 As respostas vêm de RAG: os artigos ficam num índice vetorial (ChromaDB, embeddings `bge-m3`) e um modelo

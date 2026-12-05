@@ -1,7 +1,7 @@
 ---
 type: Project Knowledge
 title: StudyBuddy
-description: Assistente de estudos em RAG sobre 20 artigos científicos, com backend FastAPI, frontend Next.js e fluxo de planejamento semanal.
+description: Assistente de estudos em RAG sobre artigos científicos de acesso aberto, com backend FastAPI, frontend Next.js e fluxo de planejamento semanal.
 tags: [studybuddy, rag, fastapi, nextjs, agente, okf]
 status: reviewed
 generated: { by: process:claude-code, at: 2026-12-03T00:00:00Z }
@@ -22,7 +22,8 @@ sources:
 
 # O que é
 
-O StudyBuddy responde perguntas de organização de estudos fundamentadas em 20 artigos científicos,
+O StudyBuddy responde perguntas de organização de estudos fundamentadas em artigos científicos de acesso aberto
+(a camada ouro da ingestão; os 20 resumos antigos estão aposentados em `pesquisa/dados/base_legada/`),
 citando a fonte no próprio texto, e monta um plano semanal a partir do contexto do estudante
 (cronotipo, sono, refeições, check-in diário e materiais).[^contratos]
 

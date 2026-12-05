@@ -11,7 +11,7 @@ from typing import Dict, List, Optional
 
 DATASET_DIR = Path(__file__).resolve().parent
 GABARITO_PATH = DATASET_DIR / "gabarito.json"
-DATA_DIR = DATASET_DIR.parents[2] / "api" / "data"  # api/data (base de conhecimento)
+DATA_DIR = DATASET_DIR.parents[1] / "dados" / "base_legada"  # os 20 resumos da base legada (aposentada da API)
 
 TIPOS = {"direta", "parafraseada", "multi_fonte", "fora_de_escopo"}
 ORIGENS = {"notebook", "novo"}

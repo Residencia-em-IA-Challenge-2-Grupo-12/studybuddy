@@ -247,7 +247,7 @@ def _propor_grade_analysis(
                             f"Material '{mat.titulo}' ({prazo_txt}), extraído de {origem} e alocado em janela "
                             "livre compatível com cronotipo noturno sem conflito com aulas/provas."
                         ),
-                        fontes=["artigo_01_active_recall.txt", "artigo_05_sono_memoria.txt"],
+                        fontes=["artigo_43717b184f19", "artigo_420c8f25d174"],
                     )
                 )
                 seq += 1
@@ -313,7 +313,7 @@ def _montar_mensagem_communication(
     return MensagemFinal(
         markdown="\n".join(linhas),
         tom="encorajador_objetivo",
-        links=["artigo_01_active_recall.txt", "artigo_05_sono_memoria.txt"],
+        links=["artigo_43717b184f19", "artigo_420c8f25d174"],
     )
 
 
