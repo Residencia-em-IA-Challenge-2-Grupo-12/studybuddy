@@ -38,7 +38,7 @@ Monte um PLANO DE AÇÃO para este estudante:
   proponha nada que exija mais tempo do que isso. Se um fragmento recomendar outro horário ou mais tempo,
   mencione como sugestão, sem trocar o plano.
 - Cada passo deve vir dos fragmentos e terminar com o nome do arquivo de onde saiu, no formato
-  [Fonte: artigo_NN_nome.txt] (copie o nome que aparece no cabeçalho do fragmento, nunca "Fragmento #N").
+  [Fonte: <fonte>] (copie a fonte que aparece no cabeçalho do fragmento, nunca "Fragmento #N").
 - Se alguma parte da pergunta não estiver nos fragmentos, diga isso nessa parte, sem inventar.
 
 PLANO FUNDAMENTADO:"""

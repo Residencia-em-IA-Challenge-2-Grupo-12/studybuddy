@@ -333,6 +333,30 @@ def test_citacao_inventada_sai_do_texto_quando_sobra_uma_valida():
     assert relatos[0].usou_llm and relatos[0].removidas == ["artigo_99"]
 
 
+@pytest.mark.parametrize("fonte", [
+    "artigo_123_metacognicao_silva.txt",   # legado acima de 100
+    "artigo_ab12cd34ef56",                 # id da camada ouro (artigo_<sha256[:12]>)
+])
+def test_citacao_com_id_novo_da_base_entra_nos_blocos(fonte):
+    def buscar(consulta):
+        return [Document(page_content="prática intercalada...", metadata={"source": fonte})]
+    saida = {"tecnica": "Prática intercalada",
+             "justificativa": f"Alternar tipos de problema melhora a discriminação [Fonte: {fonte}]."}
+    _, pj, relatos, _ = justificar(saida, buscar=buscar)
+    assert all(b.fontes == [fonte] for b in pj.blocos)
+    assert all(r.usou_llm and not r.removidas for r in relatos)
+
+
+def test_resolver_citadas_aceita_ids_legados_e_da_ouro_sem_diferenciar_maiusculas():
+    from app.modules.rag.fontes import resolver_citadas
+    trechos = [Document(page_content="a", metadata={"source": "../api/data/artigo_03_interleaving_rohwer.txt"}),
+               Document(page_content="b", metadata={"source": "artigo_AB12CD34EF56"}),
+               Document(page_content="c", metadata={"source": "artigo_123_x.txt"})]
+    citadas = ["artigo_ab12cd34ef56", "artigo_03", "artigo_123", "artigo_99", "artigo_03"]
+    assert resolver_citadas(citadas, trechos) == [
+        "artigo_AB12CD34EF56", "artigo_03_interleaving_rohwer.txt", "artigo_123_x.txt"]
+
+
 @pytest.mark.parametrize("saida,motivo", [
     ("isto não é json", "JSON fora do esquema"),
     ({"tecnica": "X"}, "JSON fora do esquema"),                         # falta a justificativa

@@ -21,14 +21,13 @@ from dataclasses import asdict, dataclass, field
 
 from langchain_core.documents import Document
 
+from .fontes import ID_ARTIGO as _ARTIGO
 from .fontes import nome_fonte
 from .prompts import FRASE_RECUSA
 
 # Qualquer colchete com "Fonte:" ou "Fragmento #N:" dentro. Grupo 1: espaço antes; grupo 2: o conteúdo.
 _CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#\s*\d+)[^\[\]]*)\]", re.IGNORECASE)
 _PADRAO = re.compile(r"^\s*Fonte\s*:", re.IGNORECASE)
-# Suporta IDs legados (`artigo_01`..`artigo_20`) e IDs da camada ouro (`artigo_<sha256[:12]>`)
-_ARTIGO = re.compile(r"artigo_([0-9a-f]{8,16}|\d{2,})", re.IGNORECASE)
 _FRAGMENTO = re.compile(r"#\s*(\d+)")
 _EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
 _DOC_PAGINA = re.compile(
