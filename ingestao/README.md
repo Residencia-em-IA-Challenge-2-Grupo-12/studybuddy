@@ -45,7 +45,7 @@ As migrações (`scripts/sql/bronze/`) são aplicadas sozinhas a cada comando; s
 | `sincronizar` | envia ao Databricks o que ainda não foi |
 | `relatorio` | acompanhamento por tema, rejeições, notas e execuções |
 | `importar ARQUIVO --tema ID` | põe na fila uma lista de candidatos escrita à mão (JSONL) |
-| `publicar` | baixa a versão aprovada da camada ouro no Databricks, gera embeddings `bge-m3` no Ollama, grava em uma coleção nova do Chroma (`api/chroma_db`) e passa pelo portão de regressão (gabarito na coleção nova contra a ativa, `--tolerancia`) e só então troca `ativa.json` atomicamente, com o tau recalibrado (não precisa de Postgres) |
+| `publicar` | baixa a versão aprovada da camada ouro no Databricks, gera embeddings `bge-m3` no Ollama, grava em uma coleção nova do Chroma (`api/chroma_db`) e passa pelo portão de regressão (gabarito na coleção nova contra a ativa, `--tolerancia`) e só então troca `ativa.json` atomicamente, com o tau recalibrado; cada avaliação vira um run no MLflow do Databricks (`DATABRICKS_MLFLOW_EXPERIMENTO`, `--sem-mlflow` desliga) (não precisa de Postgres) |
 | `qualidade` | checagens e metas da bronze no Databricks: hash duplicado, licença fora de CC, temas sem documento, coletado contra a meta (`--relevancia` traz a precisão por tema); sai com 1 se houver problema |
 | `rollback` | volta `api/chroma_db/ativa.json` atomicamente para a coleção anterior sem reiniciar os dados |
 

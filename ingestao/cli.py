@@ -240,6 +240,7 @@ def _publicar(args, cfg) -> int:
                 ollama_base_url=cfg.ollama_base_url,
                 portao=not args.sem_portao,
                 tolerancia=args.tolerancia,
+                experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
             )
     except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
         raise SystemExit(f"erro ao publicar: {erro}") from erro
@@ -323,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="queda máxima aceita em cada métrica do portão de regressão (padrão: %(default)s)")
     p.add_argument("--sem-portao", action="store_true",
                    help="ativa sem comparar com a coleção ativa (só para recuperar um índice quebrado)")
+    p.add_argument("--sem-mlflow", action="store_true",
+                   help="não registra o portão no MLflow do Databricks (DATABRICKS_MLFLOW_EXPERIMENTO)")
     p.set_defaults(func=_publicar)
 
     p = sub.add_parser("qualidade", help="checagens e metas da bronze no Databricks (sai com 1 se houver problema)")

@@ -17,6 +17,7 @@ from typing import Callable
 import httpx
 
 from ingestao import dados
+from ingestao import mlflow_dbx
 from ingestao import portao as modulo_portao
 from ingestao.databricks import Databricks
 
@@ -431,12 +432,14 @@ def publicar(
     gabarito: Path = modulo_portao.GABARITO_PADRAO,
     avaliador: Callable[[Path, str], dict] | None = None,
     verificar_colecao: Callable[[Path, str], bool] | None = None,
+    experimento_mlflow: str | None = mlflow_dbx.EXPERIMENTO_PADRAO,
     log: Callable[[str], None] = print,
 ) -> dict:
     """Orquestra: manifesto aprovado -> chunks -> embeddings -> coleção nova -> portão de regressão -> ativa.
 
     O portão (`ingestao/portao.py`) compara a coleção nova com a ativa no gabarito; se ela piorar além da
     `tolerancia`, a coleção nova fica gravada mas a ativa não muda (`ativada: false` e os motivos no resumo).
+    Cada avaliação do portão vira um run no MLflow do Databricks (`experimento_mlflow`; None desliga).
     """
     manifesto = obter_manifesto_aprovado(dbx, versao)
     versao_real = str(manifesto["versao_publicacao"])
@@ -496,6 +499,23 @@ def publicar(
         )
         log(f"publicar: coleção ativa trocada atomicamente para {nome_colecao!r}")
 
+    run_mlflow = None
+    if resultado_portao is not None and experimento_mlflow:
+        contexto = {
+            "versao": versao_real, "colecao": nome_colecao,
+            "colecao_ativa": (resultado_portao.get("ativa") or {}).get("colecao"),
+            "embedding_model": modelo_emb, "versao_chunker": manifesto.get("versao_chunker"),
+            "chunk_size": manifesto.get("chunk_size"), "chunk_overlap": manifesto.get("chunk_overlap"),
+            "k": resultado_portao["nova"].get("k"), "tau_manifesto": manifesto.get("tau"),
+            "chunks_gravados": gravados, "limite": limite,
+        }
+        try:
+            run_mlflow = mlflow_dbx.registrar_portao(dbx, resultado_portao, contexto, ativada=ativar,
+                                                     nome_experimento=experimento_mlflow)
+            log(f"publicar: portão registrado no MLflow: {run_mlflow['url']}")
+        except Exception as erro:  # o registro é acompanhamento: não desfaz a decisão do portão
+            log(f"publicar: aviso: não registrei o portão no MLflow ({type(erro).__name__}: {erro})")
+
     return {
         "versao": versao_real,
         "colecao": nome_colecao,
@@ -505,6 +525,7 @@ def publicar(
         "ativada": ativar,
         "tau_ativo": (estado or {}).get("tau"),
         "portao": resultado_portao,
+        "mlflow": run_mlflow,
         "anterior": (estado or {}).get("anterior"),
     }
 

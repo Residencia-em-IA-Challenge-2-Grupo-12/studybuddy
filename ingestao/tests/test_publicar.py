@@ -169,6 +169,7 @@ def _publicar_com_portao(tmp_path, metricas_por_colecao, ativa="artigos_v1"):
         gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
         avaliador=lambda d, col: metricas_por_colecao[col],
         verificar_colecao=lambda d, col: col in metricas_por_colecao,
+        experimento_mlflow=None,
         log=lambda *_: None,
     )
 
