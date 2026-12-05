@@ -30,6 +30,9 @@ class Pergunta:
     fontes_complementares: List[str] = field(default_factory=list)
     # Paráfrases da mesma pergunta, para medir robustez: devem recuperar os mesmos artigos.
     variacoes: List[str] = field(default_factory=list)
+    # Temas do consultas.yaml da ingestão que respondem à pergunta: o portão do `publicar` mede o acerto por tema
+    # (a coleção da ouro não tem os nomes de arquivo dos 20 artigos antigos).
+    temas: List[str] = field(default_factory=list)
 
     @property
     def fora_de_escopo(self) -> bool:

@@ -99,6 +99,7 @@ def test_publicar_grava_em_colecao_nova_e_rollback_volta_sem_perder_dados(tmp_pa
         versao="v2",
         embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
         gravador=gravador_falso,
+        portao=False,
         log=lambda *_: None,
     )
 
@@ -145,3 +146,53 @@ def test_metadados_chroma_carrega_campos_obrigatorios():
     assert meta["pagina"] == 3
     assert meta["licenca"] == "cc-by"
     assert meta["tema"] == "sono"
+
+
+# ---------------------------------------------------------------- portão de regressão ([7.5])
+
+def _metricas(acerto=0.8, auc=0.95, recusa=0.7, tau=0.9):
+    return {"k": 5, "perguntas_em_escopo": 18, "perguntas_fora_de_escopo": 10, "acerto_tema_at_k": acerto,
+            "auc_separacao": auc, "recusa_sem_erro": recusa, "tau_calibrado": tau, "d1_em_escopo_max": tau}
+
+
+def _publicar_com_portao(tmp_path, metricas_por_colecao, ativa="artigos_v1"):
+    if ativa:
+        publicar.gravar_ativa_atomica(tmp_path, {"colecao": ativa, "versao": "v1", "tau": 1.026, "historico": []})
+    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
+    return publicar.publicar(
+        _dbx(falso), tmp_path, versao="v2",
+        embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
+        gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
+        avaliador=lambda d, col: metricas_por_colecao[col],
+        verificar_colecao=lambda d, col: col in metricas_por_colecao,
+        log=lambda *_: None,
+    )
+
+
+def test_portao_barra_colecao_degradada_e_a_ativa_nao_muda(tmp_path):
+    res = _publicar_com_portao(tmp_path, {"artigos_v1": _metricas(), "artigos_v2": _metricas(acerto=0.5)})
+    assert res["ativada"] is False
+    assert not res["portao"]["aprovado"] and "acerto_tema_at_k" in res["portao"]["motivos"][0]
+    assert publicar.ler_ativa(tmp_path)["colecao"] == "artigos_v1"
+    relatorio = json.loads((tmp_path / "portoes" / "artigos_v2.json").read_text(encoding="utf-8"))
+    assert relatorio["aprovado"] is False and relatorio["versao"] == "v2"
+
+
+def test_portao_aprova_dentro_da_tolerancia_e_grava_o_tau_recalibrado(tmp_path):
+    res = _publicar_com_portao(tmp_path, {"artigos_v1": _metricas(), "artigos_v2": _metricas(auc=0.92, tau=0.88)})
+    assert res["ativada"] is True and res["portao"]["aprovado"]
+    ativa = publicar.ler_ativa(tmp_path)
+    assert ativa["colecao"] == "artigos_v2"
+    assert ativa["tau"] == 0.88 and ativa["tau_manifesto"] == 1.026
+    assert ativa["portao"]["contra"] == "artigos_v1" and ativa["portao"]["auc_separacao"] == 0.92
+
+
+def test_portao_sem_colecao_ativa_no_chroma_so_avalia_a_nova(tmp_path):
+    res = _publicar_com_portao(tmp_path, {"artigos_v2": _metricas()}, ativa=None)
+    assert res["ativada"] is True and res["portao"]["ativa"] is None and res["portao"]["comparadas"] == []
+
+
+def test_metrica_ausente_na_legada_nao_entra_na_comparacao(tmp_path):
+    legada = _metricas(acerto=None)  # coleção legada não tem o metadado tema
+    res = _publicar_com_portao(tmp_path, {"artigos_v1": legada, "artigos_v2": _metricas(acerto=0.1)})
+    assert res["ativada"] is True and "acerto_tema_at_k" not in res["portao"]["comparadas"]

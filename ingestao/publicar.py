@@ -17,6 +17,7 @@ from typing import Callable
 import httpx
 
 from ingestao import dados
+from ingestao import portao as modulo_portao
 from ingestao.databricks import Databricks
 
 ARQUIVO_ATIVA = "ativa.json"
@@ -280,6 +281,8 @@ def ativar_colecao(
     manifesto: dict,
     total_chunks_gravados: int,
     colecao_anterior_padrao: str = COLECAO_LEGADA,
+    tau: float | None = None,
+    portao: dict | None = None,
 ) -> dict:
     """Troca atomicamente `<chroma_dir>/ativa.json` para a nova coleção, preservando a anterior para rollback."""
     nome_colecao = _validar_colecao(colecao)
@@ -313,7 +316,8 @@ def ativar_colecao(
         "versao": versao,
         "embedding_model": manifesto.get("embedding_model") or "bge-m3",
         "chunk_size": _int_opcional(manifesto.get("chunk_size"), 0),
-        "tau": _float_opcional(manifesto.get("tau")),
+        "tau": tau if tau is not None else _float_opcional(manifesto.get("tau")),
+        "tau_manifesto": _float_opcional(manifesto.get("tau")),
         "total_artigos": _int_opcional(manifesto.get("total_docs_publicados"), 0),
         "total_chunks": total_chunks_gravados,
         "publicado_em": agora,
@@ -322,6 +326,7 @@ def ativar_colecao(
 
     novo_estado = {
         **entrada,
+        **({"portao": portao} if portao is not None else {}),
         "anterior": anterior,
         "historico": historico[-20:],
     }
@@ -390,9 +395,18 @@ def publicar(
     gravador: Callable[[Path, str, list[dict], list[list[float]], bool], int] | None = None,
     ollama_base_url: str = "http://localhost:11434",
     ollama_timeout: float = 120.0,
+    portao: bool = True,
+    tolerancia: float = modulo_portao.TOLERANCIA_PADRAO,
+    gabarito: Path = modulo_portao.GABARITO_PADRAO,
+    avaliador: Callable[[Path, str], dict] | None = None,
+    verificar_colecao: Callable[[Path, str], bool] | None = None,
     log: Callable[[str], None] = print,
 ) -> dict:
-    """Orquestra: valida manifesto aprovado -> baixa chunks -> gera embeddings -> grava nova coleção -> ativa."""
+    """Orquestra: manifesto aprovado -> chunks -> embeddings -> coleção nova -> portão de regressão -> ativa.
+
+    O portão (`ingestao/portao.py`) compara a coleção nova com a ativa no gabarito; se ela piorar além da
+    `tolerancia`, a coleção nova fica gravada mas a ativa não muda (`ativada: false` e os motivos no resumo).
+    """
     manifesto = obter_manifesto_aprovado(dbx, versao)
     versao_real = str(manifesto["versao_publicacao"])
     nome_colecao = _validar_colecao(colecao or f"artigos_{versao_real}")
@@ -421,6 +435,20 @@ def publicar(
         gravados = gravar_colecao_chroma(chroma_dir, nome_colecao, chunks, embeddings, sobrescrever=sobrescrever)
     log(f"publicar: {gravados} chunks gravados na nova coleção {nome_colecao!r} em {chroma_dir}")
 
+    resultado_portao = None
+    if ativar and portao:
+        if avaliador is None:
+            def avaliador(dir_, col):
+                return _avaliar_no_chroma(dir_, col, gabarito, modelo_emb, embedder, ollama_base_url, ollama_timeout)
+        resultado_portao = avaliar_portao(chroma_dir, nome_colecao, avaliador, tolerancia,
+                                          verificar_colecao or colecao_existe_no_chroma)
+        _gravar_resultado_portao(chroma_dir, nome_colecao, versao_real, resultado_portao)
+        if not resultado_portao["aprovado"]:
+            log(f"publicar: portão de regressão barrou {nome_colecao!r}: {'; '.join(resultado_portao['motivos'])}")
+            ativar = False
+        else:
+            log(f"publicar: portão de regressão aprovado (tau recalibrado: {resultado_portao['nova']['tau_calibrado']})")
+
     estado = None
     if ativar:
         estado = ativar_colecao(
@@ -429,6 +457,8 @@ def publicar(
             versao=versao_real,
             manifesto=manifesto,
             total_chunks_gravados=gravados,
+            tau=(resultado_portao or {}).get("nova", {}).get("tau_calibrado"),
+            portao=_resumo_portao(resultado_portao),
         )
         log(f"publicar: coleção ativa trocada atomicamente para {nome_colecao!r}")
 
@@ -439,5 +469,58 @@ def publicar(
         "tau": _float_opcional(manifesto.get("tau")),
         "chunks_gravados": gravados,
         "ativada": ativar,
+        "tau_ativo": (estado or {}).get("tau"),
+        "portao": resultado_portao,
         "anterior": (estado or {}).get("anterior"),
     }
+
+
+def avaliar_portao(
+    chroma_dir: Path,
+    colecao: str,
+    avaliador: Callable[[Path, str], dict],
+    tolerancia: float,
+    verificar_colecao: Callable[[Path, str], bool],
+) -> dict:
+    """Métricas da coleção nova contra a ativa (ou a legada, se ainda não houve publicação)."""
+    atual = ler_ativa(chroma_dir)
+    colecao_ativa = (atual or {}).get("colecao") or COLECAO_LEGADA
+    metricas_ativa = None
+    if colecao_ativa != colecao and verificar_colecao(chroma_dir, colecao_ativa):
+        metricas_ativa = {**avaliador(chroma_dir, colecao_ativa), "colecao": colecao_ativa}
+    metricas_nova = {**avaliador(chroma_dir, colecao), "colecao": colecao}
+    return modulo_portao.comparar(metricas_nova, metricas_ativa, tolerancia)
+
+
+def _resumo_portao(resultado: dict | None) -> dict | None:
+    if resultado is None:
+        return None
+    campos = ("acerto_tema_at_k", "auc_separacao", "recusa_sem_erro", "tau_calibrado")
+    return {
+        "aprovado": resultado["aprovado"],
+        "tolerancia": resultado["tolerancia"],
+        "contra": (resultado.get("ativa") or {}).get("colecao"),
+        **{c: resultado["nova"].get(c) for c in campos},
+    }
+
+
+def _gravar_resultado_portao(chroma_dir: Path, colecao: str, versao: str, resultado: dict) -> Path:
+    """Relatório completo do portão em <chroma_dir>/portoes/<colecao>.json (aprovado ou não)."""
+    destino = chroma_dir / "portoes" / f"{colecao}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    conteudo = {"versao": versao, "avaliado_em": datetime.now(timezone.utc).isoformat(), **resultado}
+    destino.write_text(json.dumps(conteudo, ensure_ascii=False, indent=2), encoding="utf-8")
+    return destino
+
+
+def _avaliar_no_chroma(chroma_dir, colecao, gabarito, modelo, embedder, ollama_base_url, ollama_timeout) -> dict:
+    _importar_chromadb()
+    perguntas = modulo_portao.carregar_gabarito(gabarito)
+    if embedder is not None:
+        def embutir(textos):
+            return embedder(textos, modelo)
+    else:
+        def embutir(textos):
+            with httpx.Client(timeout=ollama_timeout) as cli_ollama:
+                return gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo, textos)
+    return modulo_portao.avaliar(modulo_portao.busca_chroma(chroma_dir, colecao, embutir), perguntas)

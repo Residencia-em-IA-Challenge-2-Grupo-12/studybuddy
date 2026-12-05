@@ -22,6 +22,7 @@ from pathlib import Path
 import httpx
 
 from ingestao import bronze, config, dados, databricks
+from ingestao import portao as modulo_portao
 from ingestao import publicar as modulo_publicar
 
 CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
@@ -237,11 +238,14 @@ def _publicar(args, cfg) -> int:
                 ativar=not args.nao_ativar,
                 sobrescrever=args.sobrescrever,
                 ollama_base_url=cfg.ollama_base_url,
+                portao=not args.sem_portao,
+                tolerancia=args.tolerancia,
             )
     except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
         raise SystemExit(f"erro ao publicar: {erro}") from erro
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
-    return 0
+    barrada = not args.nao_ativar and not resumo["ativada"]
+    return 1 if barrada else 0
 
 
 def _qualidade(args, cfg) -> int:
@@ -315,6 +319,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
     p.add_argument("--nao-ativar", action="store_true", help="grava a coleção nova sem trocar a coleção ativa")
     p.add_argument("--sobrescrever", action="store_true", help="recria a coleção de destino se ela já existir (nunca se for a ativa)")
+    p.add_argument("--tolerancia", type=float, default=modulo_portao.TOLERANCIA_PADRAO,
+                   help="queda máxima aceita em cada métrica do portão de regressão (padrão: %(default)s)")
+    p.add_argument("--sem-portao", action="store_true",
+                   help="ativa sem comparar com a coleção ativa (só para recuperar um índice quebrado)")
     p.set_defaults(func=_publicar)
 
     p = sub.add_parser("qualidade", help="checagens e metas da bronze no Databricks (sai com 1 se houver problema)")
