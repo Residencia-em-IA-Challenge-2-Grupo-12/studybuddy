@@ -62,6 +62,8 @@ export type Resposta = {
   /** Distância L2 do primeiro trecho. Não finito chega como `null` no JSON. */
   d1: number | null;
   barrada_pelo_porteiro: boolean;
+  /** Porteiro rebaixado ([4.7]): a pergunta ficou longe da base de artigos; a resposta vem sem fonte. */
+  sem_evidencia?: boolean;
   chamadas_llm: number;
   diagnostico: Diagnostico | null;
   verificacao: Verificacao | null;
