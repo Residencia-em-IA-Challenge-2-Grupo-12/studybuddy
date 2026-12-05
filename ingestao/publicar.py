@@ -127,7 +127,7 @@ def baixar_chunks_ouro(dbx: Databricks, versao: str, limite: int | None = None) 
     clausula_limite = f" LIMIT {int(limite)}" if limite and int(limite) > 0 else ""
     sql = (
         "SELECT chunk_id, versao_publicacao, content_sha256, artigo_id, secao_id, secao, "
-        "pagina, ordem_chunk, texto, licenca, tema, titulo, ano, doi, versao_chunker, embedding "
+        "pagina, ordem_chunk, texto, licenca, tema, titulo, ano, doi, source_url, idioma, fonte, versao_chunker, embedding "
         f"FROM {tabela} WHERE versao_publicacao = '{v}' "
         f"ORDER BY content_sha256, ordem_chunk{clausula_limite}"
     )
@@ -166,6 +166,9 @@ def baixar_chunks_ouro(dbx: Databricks, versao: str, limite: int | None = None) 
             "titulo": str(linha.get("titulo") or ""),
             "ano": _int_opcional(linha.get("ano"), 0),
             "doi": str(linha.get("doi") or ""),
+            "url": str(linha.get("source_url") or ""),
+            "idioma": str(linha.get("idioma") or ""),
+            "fonte": str(linha.get("fonte") or ""),
             "versao_chunker": str(linha.get("versao_chunker") or ""),
             "embedding": embedding,
         })
@@ -193,9 +196,37 @@ def gerar_embeddings_ollama(
     return vetores
 
 
+def metadados_bronze(dbx: Databricks) -> dict[str, dict]:
+    """Autores e revista de cada PDF (pelo hash), que a ouro não traz: vêm da bronze."""
+    linhas = dados.consultar(dbx, (
+        "SELECT content_sha256, first(autores) AS autores, "
+        "first(get_json_object(metadados, '$.revista'), true) AS revista "
+        f"FROM {dbx.tabela} GROUP BY content_sha256"
+    ))
+    resultado = {}
+    for linha in linhas:
+        try:
+            autores = json.loads(linha.get("autores") or "[]")
+        except ValueError:
+            autores = []
+        resultado[linha["content_sha256"]] = {
+            "autores": "; ".join(a for a in autores if isinstance(a, str))[:500],
+            "revista": (linha.get("revista") or "")[:300],
+        }
+    return resultado
+
+
 def metadados_chroma(chunk: dict) -> dict:
-    """Metadados gravados em cada chunk no ChromaDB (compatível com formatar_trechos e verificador)."""
+    """Metadados gravados em cada chunk no ChromaDB (compatível com formatar_trechos e verificador).
+
+    Além do que a busca e o verificador usam, leva o que a API mostra como referência ([7.1]): título,
+    autores, ano, revista, DOI, URL, idioma, licença e tema. Campo vazio fica de fora (o Chroma não aceita None).
+    """
+    opcionais = {c: chunk.get(c) for c in ("doi", "url", "idioma", "fonte", "autores", "revista")}
+    if chunk.get("ano"):
+        opcionais["ano"] = int(chunk["ano"])
     return {
+        **{c: v for c, v in opcionais.items() if v},
         "source": chunk["artigo_id"],
         "artigo_id": chunk["artigo_id"],
         "doc_id": chunk["content_sha256"],
@@ -415,6 +446,9 @@ def publicar(
     log(f"publicar: manifesto {versao_real!r} aprovado (embedding={modelo_emb}, tau={manifesto.get('tau')})")
     chunks = baixar_chunks_ouro(dbx, versao_real, limite=limite)
     log(f"publicar: {len(chunks)} chunks baixados da camada ouro ({versao_real})")
+    da_bronze = metadados_bronze(dbx)
+    for c in chunks:
+        c.update(da_bronze.get(c["content_sha256"], {}))
 
     # Reaproveita embeddings da ouro se todos existirem; senão gera no Ollama local
     if all(c["embedding"] is not None for c in chunks):

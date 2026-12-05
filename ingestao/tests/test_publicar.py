@@ -12,9 +12,10 @@ SHA_1 = "e5bf26a01a4f5418dbea141ea80803a342490adb0bf24812cbb802ee766a71f9"
 class WarehouseOuroFalso:
     """Simula consultas SQL de studybuddy.gold.manifestos e studybuddy.gold.chunks."""
 
-    def __init__(self, manifestos: list[list], chunks: list[list]):
+    def __init__(self, manifestos: list[list], chunks: list[list], bronze: list[list] | None = None):
         self.manifestos = manifestos
         self.chunks = chunks
+        self.bronze = bronze or []
         self.comandos: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -30,11 +31,14 @@ class WarehouseOuroFalso:
                 "total_chunks_publicados", "publicado_em",
             ]
             linhas = self.manifestos
+        elif "documentos_brutos" in sql:
+            colunas = ["content_sha256", "autores", "revista"]
+            linhas = self.bronze
         else:
             colunas = [
                 "chunk_id", "versao_publicacao", "content_sha256", "artigo_id", "secao_id",
                 "secao", "pagina", "ordem_chunk", "texto", "licenca", "tema", "titulo",
-                "ano", "doi", "versao_chunker", "embedding",
+                "ano", "doi", "source_url", "idioma", "fonte", "versao_chunker", "embedding",
             ]
             linhas = self.chunks
         return httpx.Response(200, json={
@@ -65,7 +69,7 @@ def _linha_chunk(versao="v2"):
         f"{SHA_1}:p1:s1", "1. Introduction", "1", "1",
         "Active recall improves long-term memory consolidation in students.",
         "cc-by", "sono", "Sleep and active recall", "2024", "10.1/abc",
-        "sentence-section-v2", None,
+        "https://a.org/1.pdf", "en", "europepmc", "sentence-section-v2", None,
     ]
 
 
@@ -196,3 +200,30 @@ def test_metrica_ausente_na_legada_nao_entra_na_comparacao(tmp_path):
     legada = _metricas(acerto=None)  # coleção legada não tem o metadado tema
     res = _publicar_com_portao(tmp_path, {"artigos_v1": legada, "artigos_v2": _metricas(acerto=0.1)})
     assert res["ativada"] is True and "acerto_tema_at_k" not in res["portao"]["comparadas"]
+
+
+def test_chunks_publicados_levam_os_metadados_da_referencia(tmp_path):
+    bronze = [[SHA_1, '["Ana Souza","Bruno Lima"]', "Journal of Sleep"]]
+    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")], bronze)
+    gravados = {}
+
+    def gravador(d, nome, chunks, embs, sobrescrever):
+        gravados["meta"] = [publicar.metadados_chroma(c) for c in chunks]
+        return len(chunks)
+
+    publicar.publicar(_dbx(falso), tmp_path, versao="v2", embedder=lambda t, m: [[0.1] for _ in t],
+                      gravador=gravador, portao=False, log=lambda *_: None)
+    meta = gravados["meta"][0]
+    assert meta["titulo"] == "Sleep and active recall" and meta["ano"] == 2024 and meta["doi"] == "10.1/abc"
+    assert meta["url"] == "https://a.org/1.pdf" and meta["idioma"] == "en" and meta["fonte"] == "europepmc"
+    assert meta["autores"] == "Ana Souza; Bruno Lima" and meta["revista"] == "Journal of Sleep"
+    assert None not in meta.values()
+
+
+def test_metadados_chroma_omite_campos_vazios():
+    meta = publicar.metadados_chroma({
+        "chunk_id": "c", "versao_publicacao": "v2", "content_sha256": SHA_1, "artigo_id": "artigo_x",
+        "secao_id": "s", "secao": "", "pagina": 1, "licenca": "cc-by", "tema": "sono", "titulo": "T",
+        "doi": "", "ano": 0, "autores": "", "revista": None,
+    })
+    assert not {"doi", "ano", "autores", "revista"} & set(meta)

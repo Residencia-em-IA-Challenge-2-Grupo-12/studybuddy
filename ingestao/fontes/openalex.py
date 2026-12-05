@@ -6,7 +6,10 @@ from ingestao.bronze import Candidato
 from ingestao.fontes.base import ClienteFonte, converter, fonte_pela_url, licenca_aberta, normalizar_doi
 
 URL = "https://api.openalex.org/works"
-CAMPOS = "id,doi,display_name,publication_year,language,authorships,best_oa_location,locations,abstract_inverted_index"
+CAMPOS = (
+    "id,doi,display_name,publication_year,language,authorships,primary_location,best_oa_location,locations,"
+    "abstract_inverted_index"
+)
 
 
 def resumo(indice: dict | None) -> str | None:
@@ -15,6 +18,13 @@ def resumo(indice: dict | None) -> str | None:
         return None
     posicoes = {p: palavra for palavra, lista in indice.items() for p in lista}
     return " ".join(posicoes[p] for p in sorted(posicoes))
+
+
+def _revista(trabalho: dict) -> str | None:
+    for local in filter(None, [trabalho.get("primary_location"), trabalho.get("best_oa_location")]):
+        if (nome := (local.get("source") or {}).get("display_name")):
+            return nome
+    return None
 
 
 def _pdf_com_licenca(trabalho: dict) -> tuple[str, str] | None:
@@ -49,6 +59,7 @@ def para_candidato(
             "ano": trabalho.get("publication_year"),
             "idioma": trabalho.get("language"),
             "resumo": resumo(trabalho.get("abstract_inverted_index")),
+            "revista": _revista(trabalho),
             "openalex_id": trabalho.get("id"),
             "tema": tema,
         },
