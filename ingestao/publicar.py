@@ -1,0 +1,443 @@
+"""Publicação versionada da camada Ouro (Databricks) para o índice local ChromaDB e rollback atômico.
+
+Lê a versão aprovada em `studybuddy.gold.manifestos` e `studybuddy.gold.chunks`, grava os chunks com embeddings
+em uma coleção nova do Chroma (sem tocar na coleção ativa) e atualiza atomicamente `<chroma_dir>/ativa.json`.
+O rollback apenas aponta `<chroma_dir>/ativa.json` de volta para a coleção anterior, sem reiniciar os dados.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+from typing import Callable
+
+import httpx
+
+from ingestao import dados
+from ingestao.databricks import Databricks
+
+ARQUIVO_ATIVA = "ativa.json"
+COLECAO_LEGADA = "residencia_ia_semana2"
+_VERSAO_RE = re.compile(r"^[\w.-]+$")
+_COLECAO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,61}[A-Za-z0-9]$")
+
+
+class ErroPublicacao(Exception):
+    """Falha de validação, portão, escrita de coleção ou rollback na publicação."""
+
+
+def _validar_versao(versao: str) -> str:
+    limpa = versao.strip()
+    if not _VERSAO_RE.fullmatch(limpa):
+        raise ErroPublicacao(f"versão inválida: {versao!r}")
+    return limpa
+
+
+def _validar_colecao(nome: str) -> str:
+    limpo = nome.strip()
+    if not _COLECAO_RE.fullmatch(limpo):
+        raise ErroPublicacao(f"nome de coleção Chroma inválido: {nome!r}")
+    return limpo
+
+
+def caminho_ativa(chroma_dir: Path) -> Path:
+    return chroma_dir / ARQUIVO_ATIVA
+
+
+def ler_ativa(chroma_dir: Path) -> dict | None:
+    """Lê o ponteiro atômico `<chroma_dir>/ativa.json`, ou None se ainda não houver publicação."""
+    arq = caminho_ativa(chroma_dir)
+    if not arq.is_file():
+        return None
+    try:
+        return json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as erro:
+        raise ErroPublicacao(f"ponteiro inválido em {arq}: {erro}") from erro
+
+
+def gravar_ativa_atomica(chroma_dir: Path, estado: dict) -> Path:
+    """Grava `<chroma_dir>/ativa.json` via arquivo temporário + os.replace (troca atômica)."""
+    chroma_dir.mkdir(parents=True, exist_ok=True)
+    destino = caminho_ativa(chroma_dir)
+    temporario = chroma_dir / f".{ARQUIVO_ATIVA}.{os.getpid()}.tmp"
+    temporario.write_text(json.dumps(estado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporario, destino)
+    return destino
+
+
+def _bool_sql(valor) -> bool:
+    if isinstance(valor, bool):
+        return valor
+    return str(valor or "").strip().lower() in {"true", "1", "t", "yes"}
+
+
+def _float_opcional(valor) -> float | None:
+    if valor is None or str(valor).strip() == "":
+        return None
+    return float(valor)
+
+
+def _int_opcional(valor, padrao: int = 0) -> int:
+    if valor is None or str(valor).strip() == "":
+        return padrao
+    return int(float(valor))
+
+
+def obter_manifesto_aprovado(dbx: Databricks, versao: str | None = None) -> dict:
+    """Busca o manifesto na camada Ouro e bloqueia se não tiver passado no portão `silver -> gold`."""
+    tabela = f"`{dbx.catalogo}`.gold.manifestos"
+    if versao:
+        v = _validar_versao(versao)
+        sql = (
+            "SELECT versao_publicacao, embedding_model, chunk_size, chunk_overlap, versao_chunker, "
+            "tau, metricas_avaliacao_json, aprovado_portao, motivo_bloqueio, "
+            "total_docs_avaliados, total_docs_publicados, total_chunks_publicados, publicado_em "
+            f"FROM {tabela} WHERE versao_publicacao = '{v}' LIMIT 1"
+        )
+    else:
+        sql = (
+            "SELECT versao_publicacao, embedding_model, chunk_size, chunk_overlap, versao_chunker, "
+            "tau, metricas_avaliacao_json, aprovado_portao, motivo_bloqueio, "
+            "total_docs_avaliados, total_docs_publicados, total_chunks_publicados, publicado_em "
+            f"FROM {tabela} ORDER BY publicado_em DESC LIMIT 1"
+        )
+
+    linhas = dados.consultar(dbx, sql)
+    if not linhas:
+        alvo = f"versão {versao!r}" if versao else "nenhuma versão"
+        raise ErroPublicacao(f"manifesto não encontrado em {tabela} ({alvo})")
+
+    manifesto = linhas[0]
+    if not _bool_sql(manifesto.get("aprovado_portao")):
+        motivo = manifesto.get("motivo_bloqueio") or "aprovado_portao=false"
+        raise ErroPublicacao(
+            f"versão {manifesto['versao_publicacao']!r} não passou no portão da ouro ({motivo}); publicação bloqueada"
+        )
+    return manifesto
+
+
+def baixar_chunks_ouro(dbx: Databricks, versao: str, limite: int | None = None) -> list[dict]:
+    """Lê os chunks da versão aprovada em `studybuddy.gold.chunks`."""
+    v = _validar_versao(versao)
+    tabela = f"`{dbx.catalogo}`.gold.chunks"
+    clausula_limite = f" LIMIT {int(limite)}" if limite and int(limite) > 0 else ""
+    sql = (
+        "SELECT chunk_id, versao_publicacao, content_sha256, artigo_id, secao_id, secao, "
+        "pagina, ordem_chunk, texto, licenca, tema, titulo, ano, doi, versao_chunker, embedding "
+        f"FROM {tabela} WHERE versao_publicacao = '{v}' "
+        f"ORDER BY content_sha256, ordem_chunk{clausula_limite}"
+    )
+    linhas = dados.consultar(dbx, sql)
+    if not linhas:
+        raise ErroPublicacao(f"nenhum chunk encontrado em {tabela} para a versão {v!r}")
+
+    normalizados: list[dict] = []
+    for linha in linhas:
+        sha = str(linha.get("content_sha256") or "").strip()
+        artigo_id = (linha.get("artigo_id") or "").strip() or f"artigo_{sha[:12]}"
+        emb_bruto = linha.get("embedding")
+        embedding = None
+        if isinstance(emb_bruto, list) and emb_bruto:
+            embedding = [float(x) for x in emb_bruto]
+        elif isinstance(emb_bruto, str) and emb_bruto.strip().startswith("["):
+            try:
+                lista = json.loads(emb_bruto)
+                if isinstance(lista, list) and lista:
+                    embedding = [float(x) for x in lista]
+            except ValueError:
+                embedding = None
+
+        normalizados.append({
+            "chunk_id": str(linha["chunk_id"]),
+            "versao_publicacao": str(linha.get("versao_publicacao") or v),
+            "content_sha256": sha,
+            "artigo_id": artigo_id,
+            "secao_id": str(linha.get("secao_id") or ""),
+            "secao": str(linha.get("secao") or ""),
+            "pagina": _int_opcional(linha.get("pagina"), 0),
+            "ordem_chunk": _int_opcional(linha.get("ordem_chunk"), 0),
+            "texto": str(linha.get("texto") or ""),
+            "licenca": str(linha.get("licenca") or ""),
+            "tema": str(linha.get("tema") or ""),
+            "titulo": str(linha.get("titulo") or ""),
+            "ano": _int_opcional(linha.get("ano"), 0),
+            "doi": str(linha.get("doi") or ""),
+            "versao_chunker": str(linha.get("versao_chunker") or ""),
+            "embedding": embedding,
+        })
+    return normalizados
+
+
+def gerar_embeddings_ollama(
+    cliente: httpx.Client,
+    base_url: str,
+    modelo: str,
+    textos: list[str],
+    lote: int = 32,
+) -> list[list[float]]:
+    """Calcula embeddings via `/api/embed` do Ollama local em lotes."""
+    url = base_url.rstrip("/") + "/api/embed"
+    vetores: list[list[float]] = []
+    for i in range(0, len(textos), lote):
+        try:
+            resp = cliente.post(url, json={"model": modelo, "input": textos[i:i + lote]})
+            resp.raise_for_status()
+        except httpx.HTTPError as erro:
+            raise ErroPublicacao(f"Ollama ({modelo}) indisponível em {url}: {erro}") from erro
+        dados_resp = resp.json()
+        vetores.extend(dados_resp["embeddings"])
+    return vetores
+
+
+def metadados_chroma(chunk: dict) -> dict:
+    """Metadados gravados em cada chunk no ChromaDB (compatível com formatar_trechos e verificador)."""
+    return {
+        "source": chunk["artigo_id"],
+        "artigo_id": chunk["artigo_id"],
+        "doc_id": chunk["content_sha256"],
+        "chunk_id": chunk["chunk_id"],
+        "secao_id": chunk["secao_id"],
+        "secao": chunk["secao"],
+        "pagina": int(chunk["pagina"]),
+        "licenca": chunk["licenca"],
+        "tema": chunk["tema"],
+        "titulo": chunk["titulo"][:300],
+        "versao_publicacao": chunk["versao_publicacao"],
+    }
+
+
+def _importar_chromadb():
+    try:
+        import chromadb
+    except ImportError as erro:
+        raise ErroPublicacao(
+            "chromadb não está instalado neste ambiente (rode pelo venv de api/: .\\api\\.venv\\Scripts\\python.exe -m ingestao publicar)"
+        ) from erro
+    return chromadb
+
+
+def colecao_existe_no_chroma(chroma_dir: Path, colecao: str) -> bool:
+    if not chroma_dir.exists():
+        return False
+    chromadb = _importar_chromadb()
+    cliente = chromadb.PersistentClient(path=str(chroma_dir))
+    nomes = {c.name for c in cliente.list_collections()}
+    return colecao in nomes
+
+
+def gravar_colecao_chroma(
+    chroma_dir: Path,
+    colecao: str,
+    chunks: list[dict],
+    embeddings: list[list[float]],
+    *,
+    sobrescrever: bool = False,
+    lote: int = 500,
+) -> int:
+    """Grava os chunks numa coleção nova do ChromaDB local, sem tocar na coleção ativa."""
+    nome_colecao = _validar_colecao(colecao)
+    if len(chunks) != len(embeddings):
+        raise ErroPublicacao(f"quantidade de embeddings ({len(embeddings)}) difere da de chunks ({len(chunks)})")
+
+    ativa_atual = ler_ativa(chroma_dir)
+    if ativa_atual and ativa_atual.get("colecao") == nome_colecao:
+        raise ErroPublicacao(
+            f"a coleção {nome_colecao!r} é a coleção ativa no momento; publique em uma coleção nova"
+        )
+
+    chroma_dir.mkdir(parents=True, exist_ok=True)
+    chromadb = _importar_chromadb()
+    cliente = chromadb.PersistentClient(path=str(chroma_dir))
+    existentes = {c.name for c in cliente.list_collections()}
+    if nome_colecao in existentes:
+        if not sobrescrever:
+            raise ErroPublicacao(
+                f"coleção {nome_colecao!r} já existe em {chroma_dir}; informe outro nome (--colecao) ou use --sobrescrever"
+            )
+        cliente.delete_collection(nome_colecao)
+
+    col = cliente.create_collection(name=nome_colecao)
+    for i in range(0, len(chunks), lote):
+        fatia_chunks = chunks[i:i + lote]
+        fatia_embs = embeddings[i:i + lote]
+        col.add(
+            ids=[c["chunk_id"] for c in fatia_chunks],
+            documents=[c["texto"] for c in fatia_chunks],
+            embeddings=fatia_embs,
+            metadatas=[metadados_chroma(c) for c in fatia_chunks],
+        )
+    return len(chunks)
+
+
+def ativar_colecao(
+    chroma_dir: Path,
+    colecao: str,
+    *,
+    versao: str,
+    manifesto: dict,
+    total_chunks_gravados: int,
+    colecao_anterior_padrao: str = COLECAO_LEGADA,
+) -> dict:
+    """Troca atomicamente `<chroma_dir>/ativa.json` para a nova coleção, preservando a anterior para rollback."""
+    nome_colecao = _validar_colecao(colecao)
+    atual = ler_ativa(chroma_dir)
+    agora = datetime.now(timezone.utc).isoformat()
+
+    if atual and atual.get("colecao") != nome_colecao:
+        anterior = {
+            "colecao": atual["colecao"],
+            "versao": atual.get("versao"),
+            "embedding_model": atual.get("embedding_model"),
+            "tau": atual.get("tau"),
+            "publicado_em": atual.get("publicado_em"),
+        }
+        historico = list(atual.get("historico") or [])
+    elif not atual:
+        anterior = {
+            "colecao": colecao_anterior_padrao,
+            "versao": "legado",
+            "embedding_model": manifesto.get("embedding_model") or "bge-m3",
+            "tau": _float_opcional(manifesto.get("tau")),
+            "publicado_em": None,
+        }
+        historico = []
+    else:
+        anterior = atual.get("anterior")
+        historico = list(atual.get("historico") or [])
+
+    entrada = {
+        "colecao": nome_colecao,
+        "versao": versao,
+        "embedding_model": manifesto.get("embedding_model") or "bge-m3",
+        "chunk_size": _int_opcional(manifesto.get("chunk_size"), 0),
+        "tau": _float_opcional(manifesto.get("tau")),
+        "total_artigos": _int_opcional(manifesto.get("total_docs_publicados"), 0),
+        "total_chunks": total_chunks_gravados,
+        "publicado_em": agora,
+    }
+    historico.append(entrada)
+
+    novo_estado = {
+        **entrada,
+        "anterior": anterior,
+        "historico": historico[-20:],
+    }
+    gravar_ativa_atomica(chroma_dir, novo_estado)
+    return novo_estado
+
+
+def rollback(
+    chroma_dir: Path,
+    *,
+    verificar_colecao: Callable[[Path, str], bool] | None = None,
+) -> dict:
+    """Volta `<chroma_dir>/ativa.json` atomicamente para a coleção anterior sem tocar nos dados do Chroma."""
+    atual = ler_ativa(chroma_dir)
+    if not atual:
+        raise ErroPublicacao(f"nenhuma publicação registrada em {caminho_ativa(chroma_dir)}")
+
+    anterior = atual.get("anterior")
+    if not anterior or not anterior.get("colecao"):
+        raise ErroPublicacao("não há coleção anterior registrada para rollback")
+
+    colecao_alvo = str(anterior["colecao"])
+    checar = verificar_colecao or colecao_existe_no_chroma
+    if not checar(chroma_dir, colecao_alvo):
+        raise ErroPublicacao(f"coleção anterior {colecao_alvo!r} não encontrada em {chroma_dir}")
+
+    agora = datetime.now(timezone.utc).isoformat()
+    historico = list(atual.get("historico") or [])
+    historico.append({
+        "acao": "rollback",
+        "de": atual.get("colecao"),
+        "para": colecao_alvo,
+        "versao": anterior.get("versao"),
+        "em": agora,
+    })
+
+    novo_estado = {
+        "colecao": colecao_alvo,
+        "versao": anterior.get("versao"),
+        "embedding_model": anterior.get("embedding_model") or atual.get("embedding_model"),
+        "tau": anterior.get("tau"),
+        "publicado_em": agora,
+        "anterior": {
+            "colecao": atual["colecao"],
+            "versao": atual.get("versao"),
+            "embedding_model": atual.get("embedding_model"),
+            "tau": atual.get("tau"),
+            "publicado_em": atual.get("publicado_em"),
+        },
+        "historico": historico[-20:],
+    }
+    gravar_ativa_atomica(chroma_dir, novo_estado)
+    return novo_estado
+
+
+def publicar(
+    dbx: Databricks,
+    chroma_dir: Path,
+    *,
+    versao: str | None = None,
+    colecao: str | None = None,
+    limite: int | None = None,
+    ativar: bool = True,
+    sobrescrever: bool = False,
+    embedder: Callable[[list[str], str], list[list[float]]] | None = None,
+    gravador: Callable[[Path, str, list[dict], list[list[float]], bool], int] | None = None,
+    ollama_base_url: str = "http://localhost:11434",
+    ollama_timeout: float = 120.0,
+    log: Callable[[str], None] = print,
+) -> dict:
+    """Orquestra: valida manifesto aprovado -> baixa chunks -> gera embeddings -> grava nova coleção -> ativa."""
+    manifesto = obter_manifesto_aprovado(dbx, versao)
+    versao_real = str(manifesto["versao_publicacao"])
+    nome_colecao = _validar_colecao(colecao or f"artigos_{versao_real}")
+    modelo_emb = str(manifesto.get("embedding_model") or "bge-m3")
+
+    log(f"publicar: manifesto {versao_real!r} aprovado (embedding={modelo_emb}, tau={manifesto.get('tau')})")
+    chunks = baixar_chunks_ouro(dbx, versao_real, limite=limite)
+    log(f"publicar: {len(chunks)} chunks baixados da camada ouro ({versao_real})")
+
+    # Reaproveita embeddings da ouro se todos existirem; senão gera no Ollama local
+    if all(c["embedding"] is not None for c in chunks):
+        embeddings = [c["embedding"] for c in chunks]
+        log("publicar: usando embeddings já presentes na camada ouro")
+    else:
+        textos = [c["texto"] for c in chunks]
+        if embedder is not None:
+            embeddings = embedder(textos, modelo_emb)
+        else:
+            with httpx.Client(timeout=ollama_timeout) as cli_ollama:
+                embeddings = gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo_emb, textos)
+        log(f"publicar: {len(embeddings)} embeddings gerados ({modelo_emb})")
+
+    if gravador is not None:
+        gravados = gravador(chroma_dir, nome_colecao, chunks, embeddings, sobrescrever)
+    else:
+        gravados = gravar_colecao_chroma(chroma_dir, nome_colecao, chunks, embeddings, sobrescrever=sobrescrever)
+    log(f"publicar: {gravados} chunks gravados na nova coleção {nome_colecao!r} em {chroma_dir}")
+
+    estado = None
+    if ativar:
+        estado = ativar_colecao(
+            chroma_dir,
+            nome_colecao,
+            versao=versao_real,
+            manifesto=manifesto,
+            total_chunks_gravados=gravados,
+        )
+        log(f"publicar: coleção ativa trocada atomicamente para {nome_colecao!r}")
+
+    return {
+        "versao": versao_real,
+        "colecao": nome_colecao,
+        "embedding_model": modelo_emb,
+        "tau": _float_opcional(manifesto.get("tau")),
+        "chunks_gravados": gravados,
+        "ativada": ativar,
+        "anterior": (estado or {}).get("anterior"),
+    }

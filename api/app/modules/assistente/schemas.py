@@ -47,3 +47,5 @@ class InfoOut(BaseModel):
     embedding: str
     top_k: int
     porteiro_tau: float | None
+    colecao: str | None = None
+    versao_indice: str | None = None

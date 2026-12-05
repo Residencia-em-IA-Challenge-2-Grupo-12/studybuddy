@@ -47,9 +47,12 @@ def responder(pergunta: str, pipeline: str | None = None) -> RespostaOut:
 
 def info() -> InfoOut:
     agentes = pipeline_ativo() == "agentes"
+    estado = repository.estado_colecao_ativa() or {}
     return InfoOut(
         pipeline=pipeline_ativo(), llm=settings.ollama_llm_model,
         triagem=settings.ollama_triagem_model if agentes else None,
-        embedding=settings.ollama_embedding_model, top_k=settings.top_k,
+        embedding=str(estado.get("embedding_model") or settings.ollama_embedding_model), top_k=settings.top_k,
         porteiro_tau=repository.corte_porteiro(),
+        colecao=repository.colecao_ativa(),
+        versao_indice=estado.get("versao"),
     )

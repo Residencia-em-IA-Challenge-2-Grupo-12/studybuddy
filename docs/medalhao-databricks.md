@@ -13,7 +13,8 @@ Todos os notebooks ficam em `/Workspace/Shared/studybuddy/` no workspace do grup
 | `01_ddl_silver_gold` | SQL | Cria e documenta os schemas `studybuddy.silver` e `studybuddy.gold` e todas as tabelas/colunas (`IF NOT EXISTS`) |
 | `02a_comparacao_grobid_docling` | Python | Compara GROBID × Docling nos mesmos 10 artigos reais do Volume da bronze e documenta a escolha justificada do Docling |
 | `02_bronze_para_silver` | Python | Deduplica a bronze por `content_sha256`, extrai texto por seção/página com Docling + limpeza científica, aplica o portão `bronze → silver` e suporta reprocessamento incremental por `versao_extrator` lendo apenas `/Volumes/studybuddy/bronze/pdfs/` |
-| `03_silver_para_gold` | Python | Faz o chunking versionado, aplica o portão `silver → gold`, audita documentos barrados e publica `gold.chunks` + `gold.manifestos` |
+| `03a_experimento_chunk_size` | Python | Compara `chunk_size` (`600`, `1000`, `1400`, `1800` chars) em 50 artigos completos sem cortar frase e justifica `med_1400` (`1400 / 200`) |
+| `03_silver_para_gold` | Python | Faz o chunking por seção sem cortar frase (`sentence-section-v2`), grava `artigo_id` e `secao`, aplica o portão `silver → gold` e publica `gold.chunks` + `gold.manifestos` (`v2`) |
 | `04_consultas_linhagem_e_exemplos` | SQL | Consultas de linhagem ponta a ponta, artigos por tema/licença, funil completo, casos barrados e exclusão em cascata (LGPD) |
 
 ## Comparação GROBID × Docling (`02a_comparacao_grobid_docling`)
@@ -61,7 +62,7 @@ Qualquer chunk publicado na camada Ouro pode ser rastreado até a seção/págin
 
 ### `studybuddy.gold` (Ouro)
 * **`studybuddy.gold.manifestos`** *(13 colunas)*: registro versionado de cada publicação (`versao_publicacao`, `embedding_model`, `chunk_size`, `chunk_overlap`, `versao_chunker`, `tau`, `metricas_avaliacao_json`, `aprovado_portao`, `motivo_bloqueio`, contagens de documentos/chunks e `publicado_em`).
-* **`studybuddy.gold.chunks`** *(20 colunas, `delta.enableChangeDataFeed = true`)*: chunks publicados prontos para RAG e Databricks Vector Search (`chunk_id`, `versao_publicacao`, `content_sha256`, `secao_id`, `pagina`, `ordem_chunk`, `texto`, `num_caracteres`, `origem_texto`, `tema`, `titulo`, `ano`, `doi`, `fonte`, `source_url`, `licenca`, `idioma`, `versao_chunker`, `embedding`, `criado_em`).
+* **`studybuddy.gold.chunks`** *(22 colunas, `delta.enableChangeDataFeed = true`)*: chunks publicados prontos para RAG e Databricks Vector Search (`chunk_id`, `versao_publicacao`, `content_sha256`, `artigo_id`, `secao_id`, `secao`, `pagina`, `ordem_chunk`, `texto`, `num_caracteres`, `origem_texto`, `tema`, `titulo`, `ano`, `doi`, `fonte`, `source_url`, `licenca`, `idioma`, `versao_chunker`, `embedding`, `criado_em`).
 * **`studybuddy.gold.portao_auditoria`** *(6 colunas)*: auditoria por documento do portão `silver → gold` (`versao_publicacao`, `content_sha256`, `aprovado`, `motivo_bloqueio`, `metricas_json`, `avaliado_em`).
 * **`studybuddy.gold.estudante_materiais`** *(10 colunas)*: materiais confirmados pelo estudante, alinhados ao contrato `Material` da API (`material_id`, `content_sha256`, `estudante_id`, `disciplina`, `titulo`, `carga`, `horas_estimadas`, `dificuldade`, `prazo`, `confirmado_em`).
 
@@ -82,14 +83,36 @@ Todas as tabelas e 100% das 87 colunas em `silver` e `gold` possuem `COMMENT` no
   * `35dc2640aa488aa156d06f6c65308e1fc9c0d2e403c260c448f7e1fa893451db` — `sem_doi; idioma_nao_suportado:id`
   * `18b5dc5aec2329f8019afe572763a14035eb79cdd88253a10c5fe45d37d1de2f` — `sem_doi; licenca_nao_permite_texto_completo`
 
-### Portão `silver → gold` (`03_silver_para_gold`)
-* **Parâmetros da publicação `v1`:** `versao_chunker = sliding-window-char-v1`, `chunk_size = 1000`, `chunk_overlap = 150`, `embedding_model = bge-m3`, `tau = 1.026`.
+### Portão `silver → gold` e experimento de `chunk_size` (`03a` e `03_silver_para_gold` v2)
+* **Experimento de `chunk_size` em 50 artigos completos (529 seções, sem cortar no meio de frase):**
+  * `small_600` (`600/90`): `76,3` chunks/artigo, `6,2%` `< 250` chars, `620` tokens no `top_k=5`
+  * `med_1000` (`1000/150`): `47,1` chunks/artigo, `4,6%` `< 250` chars, `1.030` tokens no `top_k=5`
+  * **`med_1400` (`1400/200` — escolhido):** `34,4` chunks/artigo (**-55%** vs `small_600`), `99,6%` frases íntegras, `4,2%` `< 250` chars, `1.422` tokens no `top_k=5`
+  * `large_1800` (`1800/250`): `27,9` chunks/artigo, `1.766` tokens no `top_k=5`
+* **Parâmetros da publicação `v2`:** `versao_chunker = sentence-section-v2`, `chunk_size = 1400`, `chunk_overlap = 200`, `embedding_model = bge-m3`, `tau = 1.026` — **`512` artigos e `20.715` chunks** (`0` nulos em `content_sha256`, `artigo_id`, `secao`, `pagina`, `licenca` e `tema`; `v1` preservada no histórico com `517` artigos e `28.642` chunks).
 * **Regras por documento (`gold.portao_auditoria`):** `razao_letras_latinas >= 0.55`, `3.5 <= media_chars_palavra <= 12.0`, `total_chars >= 200` com `>= 1` chunk, `taxa_chunks_unicos >= 0.70`, linhagem confirmada na Bronze e metadados de citação preenchidos.
 * **Regras do lote (`gold.manifestos`):** taxa de aprovação `>= 80%`, cobertura `>= 5` temas e `100%` de linhagem válida com a Bronze antes de publicar `gold.chunks`.
 * **Exemplos reais barrados por qualidade textual (`aprovado = false`, `0` chunks em `gold.chunks`):**
   * `89b70b1b9814d0fcb5fed9977b145ecc4f70708e9fc2fab259c40c4eb6864cad` — `baixa_razao_letras_latinas:0.0605` (encoding corrompido)
   * `7fd4bd6f89e998cd1da6a346f7ce643e2a361249d4c643568ed99a855f2ca36e` — `segmentacao_palavras_anomala:16.09` (palavras coladas sem espaço)
   * `166a89e577fb64911ba03bd6f540ee00395d4d21108d48a743a6a44faac69395` — `alta_duplicacao_chunks:0.6364` (alta repetição)
+
+## Publicação versionada e rollback no índice local (`api/chroma_db`)
+
+A leitura da camada Ouro aprovada e a publicação no índice ChromaDB da API são feitas pela CLI do repositório (sem Postgres; roda direto do `.venv` da `api/`):
+
+```powershell
+# Publica a versão aprovada (ex.: v2) em uma coleção nova (`artigos_v2`), sem tocar na coleção ativa,
+# e atualiza atomicamente `api/chroma_db/ativa.json`
+.\api\.venv\Scripts\python.exe -m ingestao publicar --versao v2
+
+# Volta atomicamente para a coleção anterior sem reiniciar os dados
+.\api\.venv\Scripts\python.exe -m ingestao rollback
+```
+
+* O comando `publicar` recusa qualquer versão cujo `aprovado_portao` em `studybuddy.gold.manifestos` seja `false` e nunca sobrescreve a coleção ativa.
+* A API ([api/app/modules/rag/repository.py](../api/app/modules/rag/repository.py)) lê a coleção ativa e o `tau` de `api/chroma_db/ativa.json` (com fallback para `CHROMA_COLLECTION` quando o arquivo não existe), refletindo publicação e rollback imediatamente sem reiniciar os dados.
+* O verificador de citações ([api/app/modules/rag/verificador.py](../api/app/modules/rag/verificador.py)) valida tanto os IDs legados (`artigo_01`..`artigo_20`) quanto os novos IDs da camada Ouro (`artigo_<sha256[:12]>`, ex.: `[Fonte: artigo_e5bf26a01a4f]`).
 
 ### Funil consolidado atual
 

@@ -43,6 +43,8 @@ As migrações (`scripts/sql/bronze/`) são aplicadas sozinhas a cada comando; s
 | `sincronizar` | envia ao Databricks o que ainda não foi |
 | `relatorio` | acompanhamento por tema, rejeições, notas e execuções |
 | `importar ARQUIVO --tema ID` | põe na fila uma lista de candidatos escrita à mão (JSONL) |
+| `publicar` | baixa a versão aprovada da camada ouro no Databricks, gera embeddings `bge-m3` no Ollama, grava em uma coleção nova do Chroma (`api/chroma_db`) e troca `ativa.json` atomicamente (não precisa de Postgres) |
+| `rollback` | volta `api/chroma_db/ativa.json` atomicamente para a coleção anterior sem reiniciar os dados |
 
 Testes: `make ingestao-test` (unitários e de integração, com o Postgres do compose).
 

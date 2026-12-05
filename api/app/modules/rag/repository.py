@@ -1,7 +1,9 @@
 """Acesso ao ChromaDB e ao porteiro de distância. Único ponto do código que toca o índice vetorial."""
 
+import json
 import logging
 from functools import lru_cache
+from pathlib import Path
 
 from langchain_core.documents import Document
 
@@ -9,25 +11,75 @@ from app.core.config import settings
 
 logger = logging.getLogger("studybuddy.rag")
 
+ARQUIVO_ATIVA = "ativa.json"
+
 # Corte calibrado por embedding (pesquisa/metricas/relatorios/comparacao_porteiro.json).
 # Cada embedding tem a sua escala de distância: o corte do bge-m3 não vale para outro modelo.
 PORTEIRO_TAU_CALIBRADO = {"bge-m3": 1.026}
 
 
-@lru_cache
-def vectorstore():
-    """Abre o índice que o notebook gerou. Não reindexa: só lê."""
+def estado_colecao_ativa() -> dict | None:
+    """Lê `<chroma_dir>/ativa.json` (atualizado atomicamente por `python -m ingestao publicar/rollback`)."""
+    arq = Path(settings.chroma_dir) / ARQUIVO_ATIVA
+    if not arq.is_file():
+        return None
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else None
+    except (OSError, ValueError) as exc:
+        logger.warning("Ignorando ponteiro inválido em %s: %s", arq, exc)
+        return None
+
+
+def colecao_ativa() -> str:
+    """Nome da coleção ativa: vem de `ativa.json` quando publicado, ou cai no `CHROMA_COLLECTION` do ambiente."""
+    estado = estado_colecao_ativa()
+    if estado and estado.get("colecao"):
+        return str(estado["colecao"])
+    return settings.chroma_collection
+
+
+@lru_cache(maxsize=8)
+def _abrir_vectorstore(chroma_dir_str: str, colecao: str, embedding_model: str, base_url: str, timeout: float):
+    """Abre a coleção informada no ChromaDB. Cacheada por nome da coleção para troca/rollback sem reiniciar dados."""
     from langchain_chroma import Chroma
     from langchain_ollama import OllamaEmbeddings
 
-    if not settings.chroma_dir.exists():
-        raise RuntimeError(f"Índice não encontrado em {settings.chroma_dir}. Rode o notebook pesquisa/rag_pipeline_semana2.ipynb.")
-    emb = OllamaEmbeddings(model=settings.ollama_embedding_model, base_url=settings.ollama_base_url,
-                           client_kwargs={"timeout": settings.ollama_timeout_embedding})
-    vs = Chroma(collection_name=settings.chroma_collection, embedding_function=emb,
-                persist_directory=str(settings.chroma_dir))
-    logger.info("ChromaDB aberto: %s (%s trechos)", settings.chroma_dir, vs._collection.count())
+    chroma_dir = Path(chroma_dir_str)
+    if not chroma_dir.exists():
+        raise RuntimeError(
+            f"Índice não encontrado em {chroma_dir}. Publique com `python -m ingestao publicar` "
+            "ou rode o notebook pesquisa/rag_pipeline_semana2.ipynb."
+        )
+    emb = OllamaEmbeddings(
+        model=embedding_model,
+        base_url=base_url,
+        client_kwargs={"timeout": timeout},
+    )
+    vs = Chroma(
+        collection_name=colecao,
+        embedding_function=emb,
+        persist_directory=str(chroma_dir),
+    )
+    logger.info("ChromaDB aberto: %s / coleção=%s (%s trechos)", chroma_dir, colecao, vs._collection.count())
     return vs
+
+
+def vectorstore():
+    """Abre a coleção ativa do índice. Não reindexa: só lê."""
+    estado = estado_colecao_ativa() or {}
+    modelo = str(estado.get("embedding_model") or settings.ollama_embedding_model)
+    return _abrir_vectorstore(
+        str(settings.chroma_dir),
+        colecao_ativa(),
+        modelo,
+        settings.ollama_base_url,
+        settings.ollama_timeout_embedding,
+    )
+
+
+def limpar_cache_vectorstore() -> None:
+    _abrir_vectorstore.cache_clear()
 
 
 def buscar(consulta: str, k: int | None = None) -> list[tuple[Document, float]]:
@@ -36,12 +88,15 @@ def buscar(consulta: str, k: int | None = None) -> list[tuple[Document, float]]:
 
 
 def corte_porteiro() -> float | None:
-    """Corte do porteiro para o embedding ativo, ou None se o porteiro está desligado."""
+    """Corte do porteiro: manual (`PORTEIRO_TAU`), manifesto ativo (`ativa.json`) ou corte calibrado do embedding."""
     valor = settings.porteiro_tau.strip().lower()
     if valor in ("desligado", "off"):
         return None
     if valor:
         return float(valor.replace(",", "."))
+    estado = estado_colecao_ativa()
+    if estado and estado.get("tau") is not None:
+        return float(estado["tau"])
     return PORTEIRO_TAU_CALIBRADO.get(settings.ollama_embedding_model.split(":")[0])
 
 
