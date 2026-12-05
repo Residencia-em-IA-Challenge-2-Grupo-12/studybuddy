@@ -43,7 +43,7 @@ export function CheckinForm() {
     try {
       const escalas: EscalasCheckIn = { humor, estresse, sono, fadiga };
       const checkin = paraCheckIn(escalas, horasNumero);
-      const devolvido = await enviarCheckin(checkin);
+      const devolvido = await enviarCheckin(checkin, escalas);
       definir({ checkin: devolvido, escalas });
       router.push("/materiais");
     } catch (exc) {

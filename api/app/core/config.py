@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     validation_estresse_alto: int = 4                # check-in estresse >= 4 (1..5) reduz limiares
     validation_sono_min_horas: float = 6.0           # check-in horas_sono < 6h (privação de sono) reduz limiares
 
+    # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
+    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
+
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
 

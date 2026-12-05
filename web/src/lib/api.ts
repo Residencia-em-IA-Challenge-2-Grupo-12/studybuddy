@@ -43,9 +43,9 @@ function normalizarDetalhe(detalhe: unknown, corpo: string, status: number): str
   return texto.length > TETO_DO_CORPO ? `${texto.slice(0, TETO_DO_CORPO)}…` : texto;
 }
 
-/** Rotas que o frontend usa mas o backend ainda não registra (api/app/main.py só tem example e assistente). */
+/** Rotas que o frontend usa mas o backend ainda não registra (`/fluxo/plano`, `/fluxo/confirmar` e `/multimodal/*`). */
 function ehRecursoProvisorio(path: string): boolean {
-  return path.startsWith("/fluxo/") || path.startsWith("/multimodal/");
+  return path === "/fluxo/plano" || path === "/fluxo/confirmar" || path.startsWith("/multimodal/");
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

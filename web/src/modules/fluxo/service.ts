@@ -5,12 +5,14 @@ import type {
   CheckIn,
   ContextoEstudante,
   EntradaOnboarding,
+  EscalasCheckIn,
   Material,
   PlanoResposta,
 } from "./types";
 
-/** Superfície provisória do fluxo. Ainda **não existe rota** no backend: hoje só o mock responde,
- *  e estes caminhos serão reconciliados com as rotas reais quando o Maestro expuser as dele.
+/** Rotas de onboarding, check-in e materiais estão ligadas ao backend (`/fluxo/contexto`,
+ *  `/fluxo/checkin`, `/fluxo/materiais`); `/fluxo/plano` e `/fluxo/confirmar` seguem no mock
+ *  até a etapa seguinte do fluxo ponta a ponta.
  *
  *  Todo retorno passa por `exigirPermitido`: se o guardrail barrou, o serviço lança `BloqueioError`
  *  e o dado não circula. */
@@ -25,8 +27,16 @@ export async function carregarContexto(entrada: EntradaOnboarding): Promise<Cont
   return exigirPermitido(await api<ContextoEstudante>("/fluxo/contexto", corpo(entrada)));
 }
 
-export async function enviarCheckin(checkin: CheckIn): Promise<CheckIn> {
-  return exigirPermitido(await api<CheckIn>("/fluxo/checkin", corpo(checkin)));
+export async function enviarCheckin(checkin: CheckIn, escalas?: EscalasCheckIn): Promise<CheckIn> {
+  const carga = escalas
+    ? {
+        ...checkin,
+        humor: escalas.humor,
+        qualidade_sono: escalas.sono,
+        fadiga: escalas.fadiga,
+      }
+    : checkin;
+  return exigirPermitido(await api<CheckIn>("/fluxo/checkin", corpo(carga)));
 }
 
 export async function enviarMateriais(materiais: Material[]): Promise<Material[]> {
