@@ -21,6 +21,8 @@ from ingestao import mlflow_dbx
 from ingestao import portao as modulo_portao
 from ingestao.databricks import Databricks
 
+TABELA_PORTAO = "gold.portao_recuperacao"  # portão de recuperação ([7.5]), uma linha por avaliação
+
 ARQUIVO_ATIVA = "ativa.json"
 COLECAO_LEGADA = "residencia_ia_semana2"
 _VERSAO_RE = re.compile(r"^[\w.-]+$")
@@ -433,6 +435,7 @@ def publicar(
     avaliador: Callable[[Path, str], dict] | None = None,
     verificar_colecao: Callable[[Path, str], bool] | None = None,
     experimento_mlflow: str | None = mlflow_dbx.EXPERIMENTO_PADRAO,
+    tabela_portao: str | None = TABELA_PORTAO,
     log: Callable[[str], None] = print,
 ) -> dict:
     """Orquestra: manifesto aprovado -> chunks -> embeddings -> coleção nova -> portão de regressão -> ativa.
@@ -516,6 +519,14 @@ def publicar(
         except Exception as erro:  # o registro é acompanhamento: não desfaz a decisão do portão
             log(f"publicar: aviso: não registrei o portão no MLflow ({type(erro).__name__}: {erro})")
 
+    if resultado_portao is not None and tabela_portao:
+        try:
+            registrar_portao_databricks(dbx, tabela_portao, versao_real, nome_colecao, resultado_portao,
+                                        ativada=ativar, run_mlflow=run_mlflow)
+            log(f"publicar: portão gravado em {dbx.catalogo}.{tabela_portao}")
+        except Exception as erro:  # idem: acompanhamento, não muda a decisão
+            log(f"publicar: aviso: não gravei o portão em {tabela_portao} ({type(erro).__name__}: {erro})")
+
     return {
         "versao": versao_real,
         "colecao": nome_colecao,
@@ -557,6 +568,46 @@ def _resumo_portao(resultado: dict | None) -> dict | None:
         "contra": (resultado.get("ativa") or {}).get("colecao"),
         **{c: resultado["nova"].get(c) for c in campos},
     }
+
+
+_COLUNAS_PORTAO = (
+    "versao_publicacao STRING, colecao STRING, colecao_ativa STRING, aprovado BOOLEAN, ativada BOOLEAN, "
+    "motivos STRING, comparadas STRING, tolerancia DOUBLE, tau_calibrado DOUBLE, metricas_nova_json STRING, "
+    "metricas_ativa_json STRING, mlflow_run_id STRING, avaliado_em TIMESTAMP"
+)
+
+
+def _sql_texto(valor) -> str:
+    if valor is None:
+        return "NULL"
+    import base64
+
+    return f"cast(unbase64('{base64.b64encode(str(valor).encode()).decode()}') AS STRING)"
+
+
+def registrar_portao_databricks(dbx: Databricks, tabela: str, versao: str, colecao: str, resultado: dict, *,
+                                ativada: bool, run_mlflow: dict | None = None) -> None:
+    """Uma linha por avaliação do portão de recuperação ([7.5]) em `<catalogo>.gold.portao_recuperacao`.
+
+    Fica ao lado do manifesto da versão (`gold.manifestos`, escrito pelo job da ouro) e da auditoria por
+    documento (`gold.portao_auditoria`): esta tabela é o portão da BUSCA, por coleção publicada.
+    """
+    if not re.fullmatch(r"\w+\.\w+", tabela):
+        raise ValueError(f"tabela inválida: {tabela!r}")
+    alvo = f"`{dbx.catalogo}`.{tabela}"
+    dbx.sql(f"CREATE TABLE IF NOT EXISTS {alvo} ({_COLUNAS_PORTAO}) "
+            "COMMENT 'Portao de recuperacao do publicar: metricas da colecao nova contra a ativa'")
+    nova, ativa = resultado.get("nova") or {}, resultado.get("ativa") or {}
+    tau = nova.get("tau_calibrado")
+    valores = ", ".join([
+        _sql_texto(versao), _sql_texto(colecao), _sql_texto(ativa.get("colecao")),
+        "true" if resultado["aprovado"] else "false", "true" if ativada else "false",
+        _sql_texto("; ".join(resultado.get("motivos") or [])), _sql_texto(", ".join(resultado.get("comparadas") or [])),
+        repr(float(resultado.get("tolerancia") or 0)), "NULL" if tau is None else repr(float(tau)),
+        _sql_texto(json.dumps(nova, ensure_ascii=False)), _sql_texto(json.dumps(ativa, ensure_ascii=False) if ativa else None),
+        _sql_texto((run_mlflow or {}).get("run_id")), "current_timestamp()",
+    ])
+    dbx.sql(f"INSERT INTO {alvo} VALUES ({valores})")
 
 
 def _gravar_resultado_portao(chroma_dir: Path, colecao: str, versao: str, resultado: dict) -> Path:

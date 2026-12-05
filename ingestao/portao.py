@@ -1,7 +1,7 @@
 """Portão de regressão antes de ativar uma coleção publicada ([7.5]).
 
 A ouro chega aprovada pelo portão do Databricks (qualidade dos documentos). Este portão olha a busca: roda o
-gabarito (`pesquisa/metricas/dataset/gabarito.json`) na coleção nova e na ativa e só deixa ativar se a nova
+gabarito (`pesquisa/metricas/dataset/gabarito.json` + `gabarito_temas.json`, que cobre os 8 temas) na coleção nova e na ativa e só deixa ativar se a nova
 não piorar além da tolerância. As métricas não dependem do nome do arquivo de cada artigo (os 20 `.txt`
 antigos não existem na ouro):
 
@@ -37,7 +37,12 @@ class PerguntaPortao:
 
 
 def carregar_gabarito(caminho: Path = GABARITO_PADRAO) -> list[PerguntaPortao]:
+    """O gabarito e, se existir ao lado dele, o `gabarito_temas.json`: perguntas por tema da ouro, sem as
+    `fontes_esperadas` dos 20 resumos legados (que o validador do gabarito antigo exige)."""
     itens = json.loads(caminho.read_text(encoding="utf-8"))
+    temas = caminho.with_name("gabarito_temas.json")
+    if temas.exists():
+        itens += json.loads(temas.read_text(encoding="utf-8"))["perguntas"]
     return [PerguntaPortao(i["id"], i["pergunta"], i["tipo"] != "fora_de_escopo", list(i.get("temas") or []))
             for i in itens]
 

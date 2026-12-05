@@ -228,3 +228,24 @@ def test_metadados_chroma_omite_campos_vazios():
         "doi": "", "ano": 0, "autores": "", "revista": None,
     })
     assert not {"doi", "ano", "autores", "revista"} & set(meta)
+
+
+def test_resultado_do_portao_fica_gravado_numa_tabela_da_ouro(tmp_path):
+    publicar.gravar_ativa_atomica(tmp_path, {"colecao": "artigos_v1", "versao": "v1", "tau": 1.026, "historico": []})
+    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
+    publicar.publicar(
+        _dbx(falso), tmp_path, versao="v2",
+        embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
+        gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
+        avaliador=lambda d, col: {"artigos_v1": _metricas(), "artigos_v2": _metricas(acerto=0.5)}[col],
+        verificar_colecao=lambda d, col: True, experimento_mlflow=None, log=lambda *_: None,
+    )
+    criar = [c for c in falso.comandos if c.startswith("CREATE TABLE IF NOT EXISTS `studybuddy`.gold.portao_recuperacao")]
+    inserir = [c for c in falso.comandos if c.startswith("INSERT INTO `studybuddy`.gold.portao_recuperacao")]
+    assert len(criar) == 1 and len(inserir) == 1
+    assert "false, false" in inserir[0]  # barrada e não ativada
+
+
+def test_tabela_do_portao_com_nome_invalido_e_recusada():
+    with pytest.raises(ValueError):
+        publicar.registrar_portao_databricks(None, "gold.x; DROP TABLE y", "v2", "c", {"aprovado": True}, ativada=True)
