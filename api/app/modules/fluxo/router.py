@@ -35,7 +35,11 @@ from .schemas import (
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PlanoIn,
+    PlanoOut,
     PrazoItemOut,
+    RecalcularIn,
+    RecalculoOut,
 )
 
 ESTUDANTE_PADRAO = "estudante_padrao"
@@ -56,6 +60,13 @@ def get_provedor_agenda() -> ProvedorAgenda | None:
 def get_oauth_token_client() -> Callable[[str, dict[str, str]], dict[str, Any]] | None:
     """Dependência injetável do cliente de troca de código OAuth (sobrescrevível nos testes)."""
     return None
+
+
+def get_maestro():
+    """Maestro com os agentes reais (sobrescrevível nos testes). O Research é montado por requisição."""
+    from app.modules.agentes.maestro import maestro_padrao
+
+    return maestro_padrao(research=None)
 
 
 def get_estudante_id(
@@ -326,6 +337,32 @@ def desconectar_agenda(
     """Remove a credencial OAuth armazenada e desconecta a agenda do perfil."""
     service.desconectar_agenda(repo, estudante_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- Plano pelo Maestro e recálculo
+@router.post("/plano", response_model=PlanoOut)
+def gerar_plano(
+    dados: PlanoIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+    maestro=Depends(get_maestro),
+):
+    """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
+    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
+
+
+@router.post("/plano/recalcular", response_model=RecalculoOut)
+def recalcular_plano(
+    dados: RecalcularIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+    maestro=Depends(get_maestro),
+):
+    """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
+    return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
+                                    provedor_agenda=provedor_agenda)
 
 
 # ---------------------------------------------------------------- Confirmação do plano (só no produto)

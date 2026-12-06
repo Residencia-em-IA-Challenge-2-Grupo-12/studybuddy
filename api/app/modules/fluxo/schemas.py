@@ -7,7 +7,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.agentes.contratos import CargaCognitiva, Cronotipo, Material, PropostaGrade
+from app.modules.agentes.contratos import (
+    CargaCognitiva,
+    Cronotipo,
+    DiretivaMaestro,
+    Material,
+    MensagemFinal,
+    PropostaGrade,
+    ResultadoValidacao,
+    Veredito,
+)
 from app.modules.agentes.research.agenda import (
     GOOGLE_CALENDAR_SCOPE_READONLY,
     validar_escopo_somente_leitura,
@@ -304,3 +313,54 @@ class ConfirmarPlanoOut(BaseModel):
     semana_inicio: date
     blocos_salvos: int = Field(ge=0)
     confirmado_em: str
+
+
+# ---------------------------------------------------------------- Plano pelo Maestro ([8.6]) e recálculo ([8.7])
+class EventoRastroOut(BaseModel):
+    agente: str
+    acao: str
+    detalhe: str = ""
+    segundos: float = 0.0
+
+
+class PlanoIn(BaseModel):
+    """Pedido de plano (`POST /fluxo/plano`). O texto livre, se houver, passa pelos guardrails."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pedido: str = Field(default="", max_length=2000)
+    semana_inicio: date | None = None
+
+
+class PlanoOut(BaseModel):
+    """Plano montado pelo Maestro. Bloqueado pelos guardrails: só `veredito` e `resposta_bloqueio`."""
+
+    veredito: Veredito
+    resposta_bloqueio: str | None = None
+    aprovado: bool = False
+    diretiva: DiretivaMaestro | None = None
+    proposta: PropostaGrade | None = None
+    validacao: ResultadoValidacao | None = None
+    mensagem: MensagemFinal | None = None
+    iteracoes: int = 0
+    rastro: list[EventoRastroOut] = []
+
+
+class RecalcularIn(BaseModel):
+    """Recálculo (`POST /fluxo/plano/recalcular`) a partir do último check-in ou de sessões não cumpridas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: Literal["checkin", "sessoes_nao_cumpridas"] = "checkin"
+    sessoes_nao_cumpridas: list[str] = Field(default_factory=list, max_length=200)
+    semana_inicio: date | None = None
+
+
+class RecalculoOut(BaseModel):
+    """Proposta de novo plano. Nada é gravado: aceitar é `POST /fluxo/confirmar` com a proposta; recusar
+    é não fazer nada, e o plano confirmado continua o mesmo."""
+
+    plano: PlanoOut
+    mudancas: list[str]
+    plano_atual: PropostaGrade | None = None
+    gravado: Literal[False] = False
