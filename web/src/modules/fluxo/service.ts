@@ -10,11 +10,11 @@ import type {
   Material,
   PlanoResposta,
   PropostaGrade,
+  RecalculoResposta,
 } from "./types";
 
-/** Rotas de onboarding, check-in, materiais e confirmação local do plano estão ligadas ao backend
- *  (`/fluxo/contexto`, `/fluxo/checkin`, `/fluxo/materiais`, `/fluxo/confirmar`); `/fluxo/plano`
- *  segue no mock até a etapa seguinte do fluxo ponta a ponta.
+/** Todas as rotas da jornada estão ligadas ao backend: onboarding, check-in, materiais, plano pelo
+ *  Maestro (`/fluxo/plano`), recálculo (`/fluxo/plano/recalcular`) e confirmação (`/fluxo/confirmar`).
  *
  *  Todo retorno passa por `exigirPermitido`: se o guardrail barrou, o serviço lança `BloqueioError`
  *  e o dado não circula. */
@@ -47,6 +47,15 @@ export async function enviarMateriais(materiais: Material[]): Promise<Material[]
 
 export async function carregarPlano(): Promise<PlanoResposta> {
   return exigirPermitido(await api<PlanoResposta>("/fluxo/plano", corpo({})));
+}
+
+export async function recalcularPlano(
+  motivo: "checkin" | "sessoes_nao_cumpridas" = "checkin",
+  sessoes_nao_cumpridas: string[] = [],
+): Promise<RecalculoResposta> {
+  return exigirPermitido(
+    await api<RecalculoResposta>("/fluxo/plano/recalcular", corpo({ motivo, sessoes_nao_cumpridas })),
+  );
 }
 
 export async function confirmarPlano(proposta?: PropostaGrade): Promise<ConfirmacaoPlanoResposta> {

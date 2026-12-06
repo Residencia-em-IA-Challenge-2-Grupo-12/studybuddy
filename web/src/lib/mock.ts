@@ -1,7 +1,7 @@
 /** Transporte mock: responde por caminho, com os dados das fixtures da [0.2].
  *
- *  A superfície `/fluxo/*` é **provisória** — não existe rota no backend. Quando o Maestro expuser as
- *  dele, estes caminhos são reconciliados e o mock passa a ser só um cenário de desenvolvimento. */
+ *  Os caminhos seguem o contrato das rotas `/fluxo/*` da API (OpenAPI em `/docs`); o mock é só um
+ *  cenário de desenvolvimento, sem backend. */
 
 import { CONTEXTO, PROPOSTA, RESULTADO } from "@/mocks";
 
@@ -84,6 +84,14 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
   "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
+  "POST /fluxo/plano/recalcular": () => ({
+    plano: CENARIOS.reducao_danos(),
+    mudancas: [
+      "Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa carga, pausas maiores e menos blocos por dia.",
+    ],
+    plano_atual: PROPOSTA.valida,
+    gravado: false,
+  }),
   "POST /fluxo/confirmar": (corpo) => {
     const proposta = (corpo?.proposta as { semana_inicio?: string; blocos?: unknown[] } | undefined) ?? PROPOSTA.valida;
     return {
