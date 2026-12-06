@@ -17,41 +17,28 @@ não existem no backend; essas telas só funcionam no modo mock do frontend.
 ## Como rodar
 
 ### Pré-requisitos
-- Python 3.12, Node 22 e Docker
-- Ollama com os modelos `bge-m3` (embeddings), `qwen3:8b` (respostas e triagem) e `llama3.1:8b` (Analysis):
-  `ollama pull bge-m3 qwen3:8b llama3.1:8b`
+- Docker, Ollama no host; Python 3.12 e Node 22 para o modo desenvolvimento
+- Modelos: `ollama pull bge-m3 qwen3:8b llama3.1:8b qwen3:4b-q8_0 phi4-mini qwen3.5:4b gemma4:e4b`
+  (os três primeiros bastam para o plano e o assistente)
 
-### Backend
+### Com Docker
 ```
-cd api
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
+cp api/.env.example api/.env
+make indice                      # índice vetorial a partir de pesquisa/dados/base_legada (uma vez)
+make up                          # api :8000, web :3000 (modo real), db
+make smoke                       # jornada inteira contra a API, com o Ollama
+```
+No Linux, rode o Ollama com `OLLAMA_HOST=0.0.0.0 ollama serve` para o container alcançá-lo.
+
+### Modo desenvolvimento
+```
+cd api && python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && cp .env.example .env
 uvicorn app.main:app --reload    # http://localhost:8000/docs
-```
-O índice `api/chroma_db/` não é versionado. Gere-o executando `pesquisa/rag_pipeline_semana2.ipynb` de dentro
-de `pesquisa/`, com o Ollama aberto (o notebook grava em `../api/chroma_db`). Sem o índice, `/assistente/perguntar`
-responde 503.
 
-### Frontend
+cd web && npm ci
+NEXT_PUBLIC_API_MODE=real npm run dev   # http://localhost:3000; sem a variável, modo mock
 ```
-cd web
-npm ci
-npm run dev                      # http://localhost:3000
-```
-Por padrão roda em modo mock, sem backend. Para usar a API, defina `NEXT_PUBLIC_API_MODE=real` (e
-`NEXT_PUBLIC_API_URL`, padrão `http://localhost:8000`). As telas `/fluxo/*` e `/multimodal/*` só respondem em
-mock. Detalhes em `web/README.md`.
-
-### Docker
-Com o Ollama aberto no host e o índice gerado em `api/chroma_db`:
-```
-docker compose up -d --build api-classico api-agentes
-```
-Clássico em http://localhost:8001/docs e multiagente em http://localhost:8002/docs. O `docker-compose.yml`
-também define `db` (Postgres com pgvector) e `ingestao` (esteira de ingestão de PDFs); ambos são opcionais e
-não são necessários para a API.
 
 ### Testes
 ```
@@ -60,6 +47,7 @@ cd web && npx tsc --noEmit && npm run build
 ```
 
 ## Mais detalhes
+- [Execução e implantação](https://residencia-em-ia-challenge-2-grupo-12.github.io/documentacao/plataforma/execucao/): passo a passo completo e problemas comuns
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
 - [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
