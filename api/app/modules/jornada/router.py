@@ -1,21 +1,27 @@
 """Rotas e tradução de erros do contrato HTTP da jornada."""
 
-from collections.abc import AsyncIterator
+import hmac
+from collections.abc import AsyncIterator, Iterator
 from http import HTTPStatus
+from threading import Lock
 from typing import Annotated
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Path, Query, Request, Response
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.exceptions import HTTPException
 
 from app.core import rastreio
 from app.core.config import settings
+from app.modules.agenda_escrita.write_gate import WriteGateError
 
 from . import schemas as s
+from .google_auth import ErroGoogleOAuth, _redirect_valido
+from .repositorio import ContaIndisponivelError, LimiteEstadoOAuthError
 from .service import Estudante, FalhaJornada, ServicoJornada, localizar
 
 PREFIXO = "/api/v1"
@@ -24,17 +30,37 @@ router = APIRouter(
     responses={status: {"model": s.ErroAPI} for status in (401, 403, 404, 409, 422)},
 )
 bearer = HTTPBearer(auto_error=False)
-servico_padrao = ServicoJornada()
+_PERMITIDAS_LGPD_PENDENTE = {
+    ("GET", "/api/v1/eu"), ("POST", "/api/v1/auth/lgpd/consentir"),
+    ("DELETE", "/api/v1/auth/sessao"), ("DELETE", "/api/v1/eu"),
+}
+_COOKIE_LOGIN = "sb_oauth_login_state"
+_COOKIE_AGENDA = "sb_oauth_agenda_state"
+_lock_servico = Lock()
+_servico_padrao: ServicoJornada | None = None
 
 
 def obter_servico() -> ServicoJornada:
-    return servico_padrao
+    global _servico_padrao
+    with _lock_servico:
+        if _servico_padrao is None:
+            _servico_padrao = ServicoJornada()
+        return _servico_padrao
 
 
-async def servico_em_uso(servico: Annotated[ServicoJornada, Depends(obter_servico)]) -> AsyncIterator[ServicoJornada]:
-    # Serializa autenticação, mutações, leitura e serialização da resposta na mesma operação.
-    async with servico.lock:
+def resolver_servico(app: FastAPI) -> ServicoJornada:
+    return app.dependency_overrides.get(obter_servico, obter_servico)()
+
+
+async def servico_em_uso(
+    request: Request, servico: Annotated[ServicoJornada, Depends(obter_servico)],
+) -> AsyncIterator[ServicoJornada]:
+    titular = getattr(request.state, "titular_jornada", None)
+    if titular is None:
         yield servico
+    else:
+        async with servico.operacao(titular):
+            yield servico
 
 
 Servico = Annotated[ServicoJornada, Depends(servico_em_uso, scope="function")]
@@ -53,11 +79,15 @@ def obter_token(credenciais: Credenciais) -> str:
 Token = Annotated[str, Depends(obter_token)]
 
 
-def obter_estudante(token: Token, servico: Servico) -> Estudante:
-    return servico.autenticar(token)
+def obter_estudante(request: Request, token: Token, servico: Servico) -> Iterator[Estudante]:
+    estudante = servico.autenticar(token)
+    if estudante.lgpd_pendente and (request.method, request.url.path) not in _PERMITIDAS_LGPD_PENDENTE:
+        raise FalhaJornada(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
+    yield estudante
+    servico.persistir(estudante)
 
 
-Titular = Annotated[Estudante, Depends(obter_estudante)]
+Titular = Annotated[Estudante, Depends(obter_estudante, scope="function")]
 
 
 @router.post("/auth/cadastro", status_code=201)
@@ -68,6 +98,105 @@ def cadastro(entrada: s.CadastroIn, servico: Servico) -> s.CadastroOut:
 @router.post("/auth/login")
 def login(entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
     return servico.login(entrada)
+
+
+def _guardar_estado(
+    request: Request, response: Response, servico: ServicoJornada, cookie: str, caminho: str, url: str,
+) -> s.GoogleIniciarOut:
+    estado = parse_qs(urlsplit(url).query)["state"][0]
+    response.set_cookie(
+        cookie, servico.repositorio.assinar_estado_navegador(estado, finalidade=cookie), max_age=600, path=caminho,
+        httponly=True, samesite="lax", secure=request.url.scheme == "https",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return s.GoogleIniciarOut(url_autorizacao=url)
+
+
+def _verificar_estado(request: Request, servico: ServicoJornada, cookie: str, state: str) -> None:
+    esperado = request.cookies.get(cookie, "")
+    digest = servico.repositorio.assinar_estado_navegador(state, finalidade=cookie)
+    if not esperado.isascii() or not hmac.compare_digest(esperado, digest):
+        raise FalhaJornada(403, "OAUTH_ESTADO_INVALIDO", "Inicie a autorização neste navegador.")
+
+
+def _limpar_estado(resposta: Response, request: Request, cookie: str) -> Response:
+    resposta.delete_cookie(cookie, path=request.url.path, httponly=True, samesite="lax", secure=request.url.scheme == "https")
+    resposta.headers["Cache-Control"] = "no-store"
+    resposta.headers["Referrer-Policy"] = "no-referrer"
+    return resposta
+
+
+@router.get("/auth/google/iniciar")
+def google_iniciar(request: Request, response: Response, servico: Servico) -> s.GoogleIniciarOut:
+    url = servico.google_auth.iniciar_login()
+    return _guardar_estado(request, response, servico, _COOKIE_LOGIN, f"{PREFIXO}/auth/google/callback", url)
+
+
+@router.get("/auth/google/callback", response_model=s.GoogleCodigoOut)
+def google_callback(
+    request: Request, servico: Servico, state: Annotated[str, Query(min_length=1, max_length=128)],
+    code: Annotated[str, Query(min_length=1, max_length=4096)],
+) -> Response:
+    _verificar_estado(request, servico, _COOKIE_LOGIN, state)
+    try:
+        codigo = servico.google_auth.callback_login(state=state, code=code).get_secret_value()
+        destino = settings.google_oauth_frontend_url
+        if destino and _redirect_valido(destino):
+            partes = urlsplit(destino)
+            resposta = RedirectResponse(urlunsplit(partes._replace(fragment=urlencode({"codigo": codigo}))), status_code=303)
+        else:
+            resposta = JSONResponse(s.GoogleCodigoOut(codigo=codigo).model_dump())
+    except ErroGoogleOAuth as erro:
+        resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
+    return _limpar_estado(resposta, request, _COOKIE_LOGIN)
+
+
+@router.post("/auth/google/trocar")
+def google_trocar(entrada: s.GoogleCodigoOut, response: Response, servico: Servico) -> s.SessaoOut:
+    response.headers["Cache-Control"] = "no-store"
+    return servico.sessao_out(servico.google_auth.trocar_codigo(entrada.codigo))
+
+
+@router.post("/auth/lgpd/consentir")
+def aceitar_lgpd(entrada: s.ConsentimentoLGPDIn, estudante: Titular, servico: Servico) -> s.PerfilProntidaoOut:
+    return servico.aceitar_lgpd(estudante, entrada)
+
+
+@router.get("/agenda/google/iniciar")
+def agenda_google_iniciar(
+    request: Request, response: Response, token: Token, _estudante: Titular, servico: Servico,
+) -> s.GoogleIniciarOut:
+    url = servico.google_auth.iniciar_agenda_rw(token)
+    return _guardar_estado(request, response, servico, _COOKIE_AGENDA, f"{PREFIXO}/agenda/google/callback", url)
+
+
+@router.get("/agenda/google/callback", response_model=s.ConexaoAgendaOut)
+def agenda_google_callback(
+    request: Request, token: Token, estudante: Titular, servico: Servico,
+    state: Annotated[str, Query(min_length=1, max_length=128)], code: Annotated[str, Query(min_length=1, max_length=4096)],
+) -> Response:
+    _verificar_estado(request, servico, _COOKIE_AGENDA, state)
+    try:
+        with servico.write_gate.escrita(estudante.id):
+            servico.google_auth.callback_agenda_rw(state=state, code=code, token_sessao=token)
+        resposta = JSONResponse(s.ConexaoAgendaOut(provedor_agenda="google_calendar").model_dump())
+    except ErroGoogleOAuth as erro:
+        resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
+    return _limpar_estado(resposta, request, _COOKIE_AGENDA)
+
+
+@router.post("/agenda/calendarpit/conectar")
+def agenda_calendarpit(
+    estudante: Titular, servico: Servico, token: Token, entrada: s.ConectarCalendarPitIn | None = None,
+) -> s.ConexaoAgendaOut:
+    servico.conectar_calendarpit(estudante, entrada or s.ConectarCalendarPitIn(), token)
+    return s.ConexaoAgendaOut(provedor_agenda="calendarpit")
+
+
+@router.delete("/agenda/conexao", status_code=204)
+def agenda_desconectar(estudante: Titular, servico: Servico) -> Response:
+    servico.desconectar_agenda(estudante)
+    return Response(status_code=204)
 
 
 @router.delete("/auth/sessao", status_code=204)
@@ -223,6 +352,21 @@ def _jornada(request: Request) -> bool:
     return caminho == PREFIXO or caminho.startswith(PREFIXO + "/")
 
 
+def verificar_lgpd(request: Request) -> Response | None:
+    if not _jornada(request):
+        return None
+    esquema, _, token = request.headers.get("Authorization", "").partition(" ")
+    if esquema.casefold() != "bearer" or not token:
+        return None
+    conta = resolver_servico(request.app).repositorio.autenticar_sessao(token)
+    if conta is None:
+        return None
+    request.state.titular_jornada = conta.estudante_id
+    if not conta.consentiu_lgpd and (request.method, request.url.path) not in _PERMITIDAS_LGPD_PENDENTE:
+        return _responder_erro(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
+    return None
+
+
 def _responder_erro(
     status: int, codigo: str, mensagem: str, *, campo: str | None = None,
     detalhes: s.JsonValue = None, headers: dict[str, str] | None = None,
@@ -237,6 +381,22 @@ def _responder_erro(
 
 
 def registrar_erros(app: FastAPI):
+    @app.exception_handler(ErroGoogleOAuth)
+    async def falha_oauth(_request: Request, exc: ErroGoogleOAuth):
+        return _responder_erro(400, "GOOGLE_OAUTH", str(exc))
+
+    @app.exception_handler(LimiteEstadoOAuthError)
+    async def limite_oauth(_request: Request, _exc: LimiteEstadoOAuthError):
+        return _responder_erro(429, "LIMITE_OAUTH", "Aguarde antes de iniciar outra autorização.")
+
+    @app.exception_handler(ContaIndisponivelError)
+    async def conta_indisponivel(_request: Request, _exc: ContaIndisponivelError):
+        return _responder_erro(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+
+    @app.exception_handler(WriteGateError)
+    async def agenda_ocupada(_request: Request, _exc: WriteGateError):
+        return _responder_erro(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.")
+
     @app.exception_handler(FalhaJornada)
     async def falha_jornada(_request: Request, exc: FalhaJornada):
         return _responder_erro(exc.status, exc.codigo, str(exc))

@@ -1,4 +1,4 @@
-"""Implementação em memória do contrato da jornada, com dependências locais."""
+"""Regras da jornada e coordenação das operações do estudante."""
 
 import hashlib
 import hmac
@@ -6,15 +6,25 @@ import json
 import math
 import re
 import secrets
+import sqlite3
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TypeVar
 from zoneinfo import ZoneInfo
 
 from anyio import Lock
+from pydantic import SecretStr
+
+from app.core.config import settings
+from app.modules.agenda_escrita.calendarpit import (
+    ESCOPO_CALENDARPIT, ORIGEM_COMPOSE, ClienteOAuthCalendarPit, ErroCalendarPitOAuth, autorizar_calendarpit,
+)
+from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar, ErroAgendaEscrita
+from app.modules.agenda_escrita.contratos import id_evento_studybuddy
+from app.modules.agenda_escrita.write_gate import WriteGate, WriteGateError
 
 from app.modules.agentes import guardrails, validation
 from app.modules.agentes.analysis import alocacao, janelas, prioridade
@@ -23,13 +33,21 @@ from app.modules.agentes.contratos import (
     Material, MaterialExtraido, MensagemFinal, PropostaGrade, Veredito,
 )
 from app.modules.agentes.research import circadiano
+from app.modules.agentes.research.agenda import ErroAgenda, GoogleCalendarProvedor
+from app.modules.agentes.contratos import ProvedorAgenda as AgendaSomenteLeitura
 from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from app.modules.multimodal.leitor_pdf import ler_pdf
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 from app.modules.rag.indice import DEFAULT_DATA_DIR
 
 from . import schemas as s
+from .armazenamento import ArmazenamentoArquivos
+from .estado import Estudante, EstadoConcorrenteError, Previa, carregar_estado, salvar_estado
+from .google_auth import ErroGoogleOAuth, GoogleAuth
+from .integracao_agenda import observar_agenda, sincronizar_agenda
+from .repositorio import ContaIndisponivelError, CredencialEscrita, RepositorioJornadaSQLite, SessaoJornada
 
 
 class FalhaJornada(Exception):
@@ -69,51 +87,6 @@ def localizar(itens: Mapping[K, T], chave: K, mensagem: str) -> T:
         raise FalhaJornada(404, "NAO_ENCONTRADO", mensagem) from None
 
 
-@dataclass
-class Previa:
-    entrada: s.CriarPreviaIn
-    saida: s.PreviaPlanoOut
-    etags: dict[str, str | None]
-
-
-@dataclass
-class Estudante:
-    id: str
-    nome: str
-    email: str
-    sal: bytes
-    senha_hash: bytes
-    lgpd: s.ConsentimentoLGPDIn
-    perfil: s.PerfilIn | None = None
-    consentimentos: list[s.ConsentimentoLLMOut] = field(default_factory=list)
-    compromissos: s.CompromissosOut = field(default_factory=lambda: s.CompromissosOut(
-        compromissos=[], sem_compromissos_fixos=False,
-    ))
-    materiais: dict[str, s.MaterialOut] = field(default_factory=dict)
-    extracoes: dict[str, s.ExtracaoOut] = field(default_factory=dict)
-    extracoes_confirmadas: dict[str, tuple[s.ConfirmarExtracaoIn, s.ExtracaoConfirmadaOut]] = field(default_factory=dict)
-    fontes_materiais: dict[str, tuple[str, s.FonteDetalheOut]] = field(default_factory=dict)
-    janelas_extraidas: dict[tuple, s.JanelaExtraida] = field(default_factory=dict)
-    diarios: dict[date, s.CheckinDiarioOut] = field(default_factory=dict)
-    sessoes: dict[str, s.CheckinSessaoOut] = field(default_factory=dict)
-    ocorrencias: dict[str, s.BlocoPlano] = field(default_factory=dict)
-    previas: dict[str, Previa] = field(default_factory=dict)
-    planos: dict[date, s.PlanoConfirmadoOut] = field(default_factory=dict)
-    historico_planos: list[s.PlanoConfirmadoOut] = field(default_factory=list)
-    confirmacoes: dict[str, tuple[str, s.ConfirmarPlanoIn, s.ConfirmarPlanoOut]] = field(default_factory=dict)
-    turnos: dict[str, tuple[s.TurnoIn, s.TurnoOut]] = field(default_factory=dict)
-    conversas: set[str] = field(default_factory=set)
-    provedor_agenda: s.ProvedorAgenda = "nenhum"
-    ocupados_agenda: list[s.JanelaHTTP] = field(default_factory=list)
-    eventos: dict[str, str] = field(default_factory=dict)
-    revisao: int = 0
-
-    @property
-    def consentimento_llm(self) -> bool:
-        return bool(self.consentimentos and self.consentimentos[-1].consentido)
-
-    def registrar_entrada(self):
-        self.revisao += 1
 
 
 class ServicoJornada:
@@ -123,52 +96,109 @@ class ServicoJornada:
         gerar_id: Callable[[], str] = lambda: secrets.token_hex(24),
         agora: Callable[[], datetime] = lambda: datetime.now(UTC),
         pasta_artigos: Path = DEFAULT_DATA_DIR,
+        repositorio: RepositorioJornadaSQLite | None = None,
+        armazenamento: ArmazenamentoArquivos | None = None,
+        chroma_repo: RepositorioMateriaisChroma | None = None,
+        write_gate: WriteGate | None = None,
+        google_auth: GoogleAuth | None = None,
+        agenda_leitura: Callable[[str], AgendaSomenteLeitura | None] | None = None,
     ):
         self.gerar_id = gerar_id
         self.agora = agora
         self.pasta_artigos = pasta_artigos
-        self.lock = Lock()
-        self.estudantes: dict[str, Estudante] = {}
-        self.emails: dict[str, str] = {}
-        self.sessoes: dict[str, str] = {}
+        self._operacoes: dict[str, tuple[Lock, int]] = {}
+        self.repositorio = repositorio if repositorio is not None else RepositorioJornadaSQLite(agora=agora)
+        self.armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
+        self.chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        self.write_gate = write_gate if write_gate is not None else WriteGate()
+        self.google_auth = google_auth if google_auth is not None else GoogleAuth(self.repositorio)
+        self.agenda_leitura = agenda_leitura or self._agenda_legada
+
+    @asynccontextmanager
+    async def operacao(self, estudante_id: str):
+        # A aquisição e a contagem ocorrem no mesmo event loop da API.
+        lock, usuarios = self._operacoes.get(estudante_id, (None, 0))
+        if lock is None:
+            lock = Lock()
+        self._operacoes[estudante_id] = (lock, usuarios + 1)
+        try:
+            async with lock:
+                yield
+        finally:
+            _, usuarios = self._operacoes[estudante_id]
+            if usuarios == 1:
+                del self._operacoes[estudante_id]
+            else:
+                self._operacoes[estudante_id] = (lock, usuarios - 1)
 
     def cadastrar(self, entrada: s.CadastroIn) -> s.CadastroOut:
-        email = entrada.email.casefold()
-        if email in self.emails:
-            raise FalhaJornada(409, "EMAIL_JA_CADASTRADO", "Já existe uma conta para este e-mail.")
-        estudante_id = self.gerar_id()
-        sal = secrets.token_bytes(16)
-        self.estudantes[estudante_id] = Estudante(
-            estudante_id, entrada.nome, email, sal, _senha(entrada.senha, sal), entrada.consentimento_lgpd,
-        )
-        self.emails[email] = estudante_id
+        estudante_id, sal = self.gerar_id(), secrets.token_bytes(16)
+        try:
+            self.repositorio.criar_conta(
+                estudante_id, entrada.nome, entrada.email, senha_sal=sal, senha_hash=_senha(entrada.senha, sal),
+                lgpd_versao=entrada.consentimento_lgpd.versao_termo,
+            )
+        except sqlite3.IntegrityError as erro:
+            if erro.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+                raise
+            raise FalhaJornada(409, "EMAIL_JA_CADASTRADO", "Já existe uma conta para este e-mail.") from None
         return s.CadastroOut(estudante_id=estudante_id)
 
+    @staticmethod
+    def sessao_out(sessao: SessaoJornada) -> s.SessaoOut:
+        return s.SessaoOut(
+            token=sessao.token.get_secret_value(), estudante_id=sessao.estudante_id,
+            consentimento_lgpd_pendente=sessao.consentimento_lgpd_pendente,
+        )
+
     def login(self, entrada: s.LoginIn) -> s.SessaoOut:
-        estudante_id = self.emails.get(entrada.email.casefold())
-        estudante = self.estudantes.get(estudante_id)
-        senha_hash = _senha(entrada.senha, estudante.sal if estudante else bytes(16))
-        if estudante is None or not hmac.compare_digest(senha_hash, estudante.senha_hash):
-            raise FalhaJornada(401, "CREDENCIAIS_INVALIDAS", "E-mail ou senha inválidos.")
-        token = self.gerar_id()
-        self.sessoes[_digest(token)] = estudante.id
-        return s.SessaoOut(token=token, estudante_id=estudante.id)
+        try:
+            conta = self.repositorio.obter_conta_por_email(entrada.email)
+        except ContaIndisponivelError:
+            conta = None
+        senha_hash = _senha(entrada.senha, conta.senha_sal if conta and conta.senha_sal else bytes(16))
+        if conta and conta.senha_hash and hmac.compare_digest(senha_hash, conta.senha_hash):
+            try:
+                return self.sessao_out(self.repositorio.criar_sessao(conta.estudante_id, senha_validada=senha_hash))
+            except ContaIndisponivelError:
+                pass
+        raise FalhaJornada(401, "CREDENCIAIS_INVALIDAS", "E-mail ou senha inválidos.")
+
+    def carregar(self, estudante_id: str) -> Estudante:
+        return carregar_estado(self.repositorio, estudante_id)
 
     def autenticar(self, token: str) -> Estudante:
-        estudante_id = self.sessoes.get(_digest(token))
-        if estudante_id is None:
-            raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
-        return self.estudantes[estudante_id]
+        conta = self.repositorio.autenticar_sessao(token)
+        if conta is not None:
+            try:
+                estudante = self.carregar(conta.estudante_id)
+                estudante.token_sessao = token
+                return estudante
+            except ContaIndisponivelError:
+                pass
+        raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+
+    def persistir(self, estudante: Estudante):
+        try:
+            salvar_estado(self.repositorio, estudante, token=estudante.token_sessao)
+        except EstadoConcorrenteError:
+            raise FalhaJornada(409, "ESTADO_CONCORRENTE", "A jornada mudou. Tente novamente.") from None
+        except ContaIndisponivelError:
+            raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.") from None
 
     def encerrar_sessao(self, token: str):
-        self.sessoes.pop(_digest(token), None)
+        self.repositorio.revogar_sessao(token)
 
     def apagar(self, estudante: Estudante):
-        for sessao, titular in list(self.sessoes.items()):
-            if titular == estudante.id:
-                del self.sessoes[sessao]
-        del self.emails[estudante.email]
-        del self.estudantes[estudante.id]
+        self.write_gate.drain(estudante.id)
+        self.repositorio.apagar_conta_completa(estudante.id, armazenamento=self.armazenamento, chroma_repo=self.chroma_repo)
+        estudante.apagado = True
+
+    def aceitar_lgpd(self, estudante: Estudante, entrada: s.ConsentimentoLGPDIn) -> s.PerfilProntidaoOut:
+        self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo)
+        estudante.lgpd = entrada
+        estudante.lgpd_pendente = False
+        return self.prontidao(estudante)
 
     def prontidao(self, estudante: Estudante) -> s.PerfilProntidaoOut:
         perfil = estudante.perfil
@@ -191,6 +221,7 @@ class ServicoJornada:
             cronotipo=perfil.cronotipo if perfil else None, sono=perfil.sono if perfil else None,
             refeicoes=perfil.refeicoes if perfil else None, pendencias=pendencias,
             consentimento_llm=estudante.consentimento_llm,
+            consentimento_lgpd_pendente=estudante.lgpd_pendente,
             agenda_conectada=estudante.provedor_agenda != "nenhum", provedor_agenda=estudante.provedor_agenda,
         )
 
@@ -228,9 +259,9 @@ class ServicoJornada:
             estudante.registrar_entrada()
         return material
 
-    @staticmethod
-    def remover_material(estudante: Estudante, material_id: str):
+    def remover_material(self, estudante: Estudante, material_id: str):
         localizar(estudante.materiais, material_id, "Material não encontrado.")
+        self.chroma_repo.apagar_documento(estudante.id, material_id)
         del estudante.materiais[material_id]
         for fonte_id, (titular, _) in list(estudante.fontes_materiais.items()):
             if titular == material_id:
@@ -287,6 +318,8 @@ class ServicoJornada:
             ),
             materiais=candidatos, janelas=[], avisos=avisos,
         )
+        self.armazenamento.salvar(estudante.id, extracao_id, dados)
+        estudante.arquivos[extracao_id] = (nome, extracao.documento.hash, len(dados), self.agora().isoformat())
         estudante.extracoes[extracao_id] = extracao
         return extracao
 
@@ -389,8 +422,85 @@ class ServicoJornada:
             key=lambda j: (j.dia, j.inicio, j.fim),
         )
 
+    def conectar_calendarpit(self, estudante: Estudante, entrada: s.ConectarCalendarPitIn, token: str) -> None:
+        if not settings.calendarpit_origin:
+            raise FalhaJornada(404, "CALENDARPIT_DESABILITADO", "CalendarPit está desabilitado.")
+        usuario = entrada.estudante_sintetico or settings.calendarpit_estudante_sintetico
+        client_id = entrada.client_id or settings.calendarpit_client_id
+        segredo = entrada.client_secret or settings.calendarpit_client_secret
+        redirect = entrada.redirect_uri or settings.calendarpit_redirect_uri
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", usuario) or not all((client_id, segredo, redirect)):
+            raise FalhaJornada(422, "CALENDARPIT_CONFIGURACAO", "Informe a configuração OAuth sintética.")
+        modo = "compose-eval" if settings.calendarpit_origin.removesuffix("/") == ORIGEM_COMPOSE else "loopback"
+        try:
+            with self.write_gate.escrita(estudante.id):
+                acesso = autorizar_calendarpit(
+                    origem=settings.calendarpit_origin, estudante_id=usuario, redirect_uri=redirect,
+                    cliente=ClienteOAuthCalendarPit(client_id, SecretStr(segredo), (redirect,)), modo=modo,
+                )
+                self.repositorio.salvar_credencial_escrita(CredencialEscrita(
+                    estudante.id, "calendarpit", f"{usuario}-calendar", acesso, ESCOPO_CALENDARPIT,
+                ), token_sessao=token)
+        except (ErroCalendarPitOAuth, ValueError):
+            raise FalhaJornada(422, "CALENDARPIT_OAUTH", "Não foi possível autorizar o CalendarPit.") from None
+        except WriteGateError:
+            raise FalhaJornada(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.") from None
+
+    def desconectar_agenda(self, estudante: Estudante) -> None:
+        try:
+            with self.write_gate.escrita(estudante.id):
+                self.repositorio.apagar_credencial_escrita(estudante.id)
+        except WriteGateError:
+            raise FalhaJornada(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.") from None
+
+    def cliente_agenda(self, estudante: Estudante) -> ClaimedCalendar | None:
+        credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+        if credencial is None:
+            return None
+        if (credencial.provedor == "google_calendar" and credencial.expira_em is not None
+                and credencial.expira_em <= self.repositorio.agora()):
+            try:
+                with self.write_gate.escrita(estudante.id):
+                    self.google_auth.renovar_agenda_rw(credencial)
+                    credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+            except (ErroGoogleOAuth, WriteGateError):
+                raise ErroAgendaEscrita("Não foi possível renovar a conexão com a agenda.") from None
+            if credencial is None:
+                return None
+        origem = settings.calendarpit_origin if credencial.provedor == "calendarpit" else ""
+        modo = "compose-eval" if origem.removesuffix("/") == ORIGEM_COMPOSE else "loopback"
+
+        def obter_claim(estudante_id: str, claim_id: str):
+            if self.repositorio.obter_credencial_escrita(estudante_id) != credencial:
+                return None
+            return self.repositorio.obter_claim(estudante_id, claim_id)
+
+        return ClaimedCalendar(
+            estudante_id=estudante.id, calendar_id=credencial.calendar_id, provedor=credencial.provedor,
+            access_token=credencial.access_token, obter_claim=obter_claim, origem=origem,
+            modo_calendarpit=modo, gate=self.write_gate,
+        )
+
+    def _agenda_legada(self, estudante_id: str) -> AgendaSomenteLeitura | None:
+        credencial = self.repositorio.obter_credencial_somente_leitura(estudante_id)
+        if credencial is None:
+            return None
+        return GoogleCalendarProvedor(calendar_id=credencial.calendar_id, access_token=credencial.access_token)
+
+    def _observar_agenda(self, estudante: Estudante, de: date, ate: date, *, semana: date | None = None) -> None:
+        try:
+            agenda = self.cliente_agenda(estudante)
+            if agenda is not None:
+                observar_agenda(agenda, estudante, de, ate, semana=semana)
+            elif (leitura := self.agenda_leitura(estudante.id)) is not None:
+                _, ocupados = leitura.ler_janelas(de, ate)
+                estudante.ocupados_agenda = [s.JanelaHTTP(**j.model_dump()) for j in ocupados]
+        except (ErroAgenda, ErroAgendaEscrita, ValueError):
+            raise FalhaJornada(502, "AGENDA_INDISPONIVEL", "Não foi possível ler a agenda conectada.") from None
+
     def calendario(self, estudante: Estudante, de: date, ate: date) -> s.CalendarioIntervaloOut:
         validar_intervalo(de, ate)
+        self._observar_agenda(estudante, de, ate)
         prazos = [
             s.PrazoCalendario(data=m.prazo, titulo=m.titulo, material_id=m.id)
             for m in estudante.materiais.values() if m.prazo is not None and de <= m.prazo <= ate
@@ -408,14 +518,16 @@ class ServicoJornada:
             ),
         )
 
-    def digest_agenda(self, estudante: Estudante, semana: date) -> str:
+    def digest_agenda(self, estudante: Estudante, semana: date, *, somente_ocupacao: bool = False) -> str:
+        etags = estudante.etags_externos if somente_ocupacao else estudante.eventos
         return _digest(
-            semana, estudante.provedor_agenda, estudante.eventos,
+            semana, estudante.provedor_agenda, etags,
             [j.model_dump(mode="json") for j in self.ocupados(estudante) if 0 <= (j.dia - semana).days < 7],
         )
 
     def criar_previa(self, estudante: Estudante, entrada: s.CriarPreviaIn, *, iteracao: int = 0) -> s.PreviaPlanoOut:
         semana = entrada.semana_inicio
+        self._observar_agenda(estudante, semana, semana + timedelta(days=6), semana=semana)
         if entrada.plano_base_id is not None:
             base = estudante.planos.get(semana)
             if base is None or base.plano_id != entrada.plano_base_id:
@@ -494,8 +606,12 @@ class ServicoJornada:
                 tom="direto",
             ),
         )
-        etags = {event_id(b): estudante.eventos.get(event_id(b)) for b in saida_blocos}
-        estudante.previas[previa.previa_id] = Previa(entrada, previa, etags)
+        ids_observados = dict.fromkeys([*(event_id(b) for b in saida_blocos), *sorted(estudante.blocos_agenda)])
+        etags = {id_: estudante.eventos.get(id_) for id_ in ids_observados}
+        estudante.previas[previa.previa_id] = Previa(
+            entrada, previa, etags, self.digest_agenda(estudante, semana, somente_ocupacao=True),
+            dict(estudante.blocos_agenda),
+        )
         return previa
 
     def contexto(self, estudante: Estudante, entrada: s.CriarPreviaIn, checkin: CheckIn | None) -> ContextoEstudante:
@@ -538,6 +654,8 @@ class ServicoJornada:
         return self.criar_previa(estudante, entrada, iteracao=previa.saida.proposta.iteracao + 1)
 
     def confirmar(self, estudante: Estudante, previa_id: str, entrada: s.ConfirmarPlanoIn) -> s.ConfirmarPlanoOut:
+        if entrada.aprovacao_humana_explicita is not True:
+            raise FalhaJornada(422, "APROVACAO_OBRIGATORIA", "Confirme explicitamente o plano.")
         anterior = estudante.confirmacoes.get(entrada.client_request_id)
         if anterior:
             if anterior[:2] != (previa_id, entrada):
@@ -548,11 +666,22 @@ class ServicoJornada:
         saida = previa.saida
         semana = saida.proposta.semana_inicio
         if (entrada.revisao_entrada != saida.revisao_entrada or estudante.revisao != saida.revisao_entrada
-                or entrada.digest_agenda != saida.digest_agenda
-                or self.digest_agenda(estudante, semana) != saida.digest_agenda):
+                or entrada.digest_agenda != saida.digest_agenda):
             raise conflito_agenda()
         if saida.validacao.status != "APROVADO":
             raise FalhaJornada(422, "PLANO_REPROVADO", "Revise as violações antes de confirmar.")
+
+        agenda_indisponivel = False
+        try:
+            self._observar_agenda(estudante, semana, semana + timedelta(days=6), semana=semana)
+        except FalhaJornada as erro:
+            if erro.codigo != "AGENDA_INDISPONIVEL" or not entrada.sincronizar_agenda:
+                raise
+            agenda_indisponivel = True
+        if (not agenda_indisponivel and self.digest_agenda(estudante, semana) != saida.digest_agenda
+                and (not entrada.sincronizar_agenda
+                     or self.digest_agenda(estudante, semana, somente_ocupacao=True) != previa.digest_ocupacao)):
+            raise conflito_agenda()
 
         plano_anterior = estudante.planos.get(semana)
         versao = plano_anterior.versao_plano + 1 if plano_anterior else 1
@@ -570,35 +699,31 @@ class ServicoJornada:
         estudante.ocorrencias.update({b.bloco_ocorrencia_id: b for b in plano.proposta.blocos})
         estudante.registrar_entrada()
         if entrada.sincronizar_agenda:
-            self.sincronizar(estudante, plano, claim, previa.etags)
+            claim.status = "erro"
+            if estudante.provedor_agenda != "nenhum":
+                claim.provedor = estudante.provedor_agenda
         resposta = s.ConfirmarPlanoOut(
             plano_id=plano_id, versao_plano=versao, idempotente=False, reivindicacao_escrita=claim,
         )
         estudante.confirmacoes[entrada.client_request_id] = previa_id, entrada, resposta
+        self.persistir(estudante)
+        if entrada.sincronizar_agenda and not agenda_indisponivel:
+            self.sincronizar(estudante, plano, claim, previa)
+            self.persistir(estudante)
         return resposta
 
-    @staticmethod
     def sincronizar(
-        estudante: Estudante, plano: s.PlanoConfirmadoOut,
-        claim: s.ReivindicacaoEscrita, etags: dict[str, str | None],
+        self, estudante: Estudante, plano: s.PlanoConfirmadoOut, claim: s.ReivindicacaoEscrita, previa: Previa,
     ):
-        if estudante.provedor_agenda == "nenhum":
+        try:
+            agenda = self.cliente_agenda(estudante)
+            if agenda is not None:
+                sincronizar_agenda(
+                    self.repositorio, agenda, estudante, plano, claim, previa.etags, previa.blocos_anteriores,
+                    previa.saida.digest_agenda,
+                )
+        except (ErroAgendaEscrita, WriteGateError, ContaIndisponivelError, ValueError):
             claim.status = "erro"
-            return
-        claim.provedor = estudante.provedor_agenda
-        claim.acoes_aprovadas = [
-            s.AcaoEscrita(event_id=event_id(b), bloco_ocorrencia_id=b.bloco_ocorrencia_id,
-                         etag_observado=etags[event_id(b)])
-            for b in plano.proposta.blocos
-        ]
-        if any(estudante.eventos.get(acao.event_id) != acao.etag_observado for acao in claim.acoes_aprovadas):
-            claim.status = "conflito_versao"
-            return
-        estudante.eventos.update({
-            event_id(bloco): _digest(bloco.model_dump(mode="json", exclude={"id"})) for bloco in plano.proposta.blocos
-        })
-        claim.etag_verificado = True
-        claim.status = "sincronizado"
 
     def fonte(self, estudante: Estudante, fonte_id: str) -> s.FonteDetalheOut:
         if fonte_id == CARTAO.fonte_id:
@@ -679,7 +804,7 @@ class ServicoJornada:
 
 
 def event_id(bloco: s.BlocoPlano) -> str:
-    return "sb" + _digest(bloco.bloco_ocorrencia_id)[:32]
+    return id_evento_studybuddy(bloco.bloco_ocorrencia_id)
 
 
 def conflito_agenda() -> FalhaJornada:

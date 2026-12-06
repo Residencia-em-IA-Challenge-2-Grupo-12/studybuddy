@@ -28,5 +28,6 @@
   ],
   "consentimento_llm": false,
   "agenda_conectada": true,
-  "provedor_agenda": "calendarpit"
+  "provedor_agenda": "calendarpit",
+  "consentimento_lgpd_pendente": false
 }

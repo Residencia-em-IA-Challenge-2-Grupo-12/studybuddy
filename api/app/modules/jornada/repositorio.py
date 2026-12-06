@@ -1,0 +1,633 @@
+"""Persistência transacional da jornada no Banco do Estudante."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import RLock
+from time import monotonic, sleep
+from typing import Literal
+
+from pydantic import SecretStr
+
+from app.core.config import settings
+from app.modules.agenda_escrita.contratos import ApprovalClaim, PassoEscrita, ProvedorEscrita, StatusClaim
+from app.modules.agentes.research.banco import CredencialAgenda
+from app.modules.agentes.research.banco import _SCHEMA_SQL as SCHEMA_RESEARCH
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+
+from .armazenamento import ArmazenamentoArquivos
+from .criptografia import CriptografiaCredenciais
+
+FinalidadeOAuth = Literal["login_google", "agenda_google_rw", "calendarpit"]
+_BUSY_TIMEOUT_MS = 5000
+_TRANSICOES_CLAIM = {
+    "pendente": {"enviado", "erro"},
+    "enviado": {"enviado", "sincronizado", "conflito_versao", "falha_parcial", "erro"},
+}
+_SCHEMA_JORNADA = Path(__file__).with_name("persistencia.sql").read_text(encoding="utf-8")
+_TABELAS_RESEARCH = (
+    "materiais", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
+    "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "estudantes",
+)
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class ContaIndisponivelError(Exception):
+    pass
+
+
+class VinculoGoogleError(Exception):
+    pass
+
+
+class LimiteEstadoOAuthError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class ContaJornada:
+    estudante_id: str
+    nome: str
+    email: str
+    senha_sal: bytes | None = field(repr=False)
+    senha_hash: bytes | None = field(repr=False)
+    google_sub: str | None
+    email_verificado: bool
+    lgpd_versao: str | None
+    lgpd_aceito_em: str | None
+    lgpd_pendente: bool
+    revisao: int
+    versao_estado: int
+    provedor_agenda: str
+    criado_em: str
+    atualizado_em: str
+
+    @property
+    def consentiu_lgpd(self) -> bool:
+        return bool(self.lgpd_versao and self.lgpd_aceito_em and not self.lgpd_pendente)
+
+
+@dataclass(frozen=True)
+class SessaoJornada:
+    estudante_id: str
+    token: SecretStr
+    expira_em: datetime
+    consentimento_lgpd_pendente: bool
+    tipo: Literal["Bearer"] = "Bearer"
+
+
+@dataclass(frozen=True)
+class EstadoOAuth:
+    finalidade: FinalidadeOAuth
+    estudante_id: str | None
+    code_verifier: SecretStr
+    redirect_uri: str
+    escopos: str
+
+
+@dataclass(frozen=True)
+class CredencialEscrita:
+    estudante_id: str
+    provedor: ProvedorEscrita
+    calendar_id: str
+    access_token: SecretStr
+    escopo: str
+    refresh_token: SecretStr | None = None
+    expira_em: datetime | None = None
+
+
+class RepositorioJornadaSQLite:
+    def __init__(
+        self,
+        db_path: str | Path | None = None,
+        *,
+        chave: str | bytes | None = None,
+        diretorio_chave: Path | None = None,
+        sessao_ttl_horas: int | None = None,
+        agora: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ):
+        self.db_path = str(db_path if db_path is not None else settings.estudantes_db_path)
+        self._agora = agora
+        ttl = settings.sessao_ttl_horas if sessao_ttl_horas is None else sessao_ttl_horas
+        if ttl <= 0:
+            raise ValueError("A duração da sessão deve ser positiva.")
+        self._ttl_sessao = timedelta(hours=ttl)
+        memoria = self.db_path == ":memory:"
+        self._cripto = CriptografiaCredenciais(
+            settings.estudante_crypto_key if chave is None else chave,
+            diretorio=diretorio_chave, efemera=memoria,
+        )
+        self._lock = RLock()
+        self._memoria: sqlite3.Connection | None = None
+        if memoria:
+            self._memoria = self._abrir()
+        else:
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        with self._conexao() as conn:
+            if not memoria:
+                self._ativar_wal(conn)
+            conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_RESEARCH + _SCHEMA_JORNADA + "\nCOMMIT;")
+        with self._transacao() as conn:
+            if "versao_estado" not in {row[1] for row in conn.execute("PRAGMA table_info(jornada_contas)")}:
+                conn.execute("ALTER TABLE jornada_contas ADD COLUMN versao_estado INTEGER NOT NULL DEFAULT 0")
+            chaves = [row[1] for row in conn.execute("PRAGMA table_info(jornada_planos)") if row[5]]
+            if chaves == ["estudante_id", "plano_id"]:
+                conn.execute("ALTER TABLE jornada_planos RENAME TO jornada_planos_legados")
+                schema_planos = _SCHEMA_JORNADA.split("CREATE TABLE IF NOT EXISTS jornada_planos (", 1)[1].split(";", 1)[0]
+                conn.execute("CREATE TABLE jornada_planos (" + schema_planos)
+                conn.execute("INSERT INTO jornada_planos SELECT * FROM jornada_planos_legados")
+                conn.execute("DROP TABLE jornada_planos_legados")
+
+    @staticmethod
+    def _ativar_wal(conn: sqlite3.Connection) -> None:
+        limite = monotonic() + _BUSY_TIMEOUT_MS / 1000
+        while True:
+            try:
+                modo = conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+                if modo != "wal":
+                    raise RuntimeError("Não foi possível ativar WAL no banco do estudante.")
+                return
+            except sqlite3.OperationalError as erro:
+                # A troca inicial de journal pode retornar SQLITE_BUSY sem esperar pelo busy_timeout.
+                if erro.sqlite_errorcode != sqlite3.SQLITE_BUSY or monotonic() >= limite:
+                    raise
+                sleep(0.025)
+
+    def _abrir(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, isolation_level=None, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+        return conn
+
+    @contextmanager
+    def _conexao(self) -> Iterator[sqlite3.Connection]:
+        if self._memoria is not None:
+            with self._lock:
+                yield self._memoria
+            return
+        conn = self._abrir()
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @contextmanager
+    def _transacao(self) -> Iterator[sqlite3.Connection]:
+        with self._conexao() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+
+    def agora(self) -> datetime:
+        return self._agora().astimezone(UTC)
+
+    @staticmethod
+    def _conta(
+        conn: sqlite3.Connection, *, estudante_id: str | None = None, email: str | None = None,
+        google_sub: str | None = None,
+    ) -> ContaJornada | None:
+        if estudante_id is not None:
+            coluna, valor = "estudante_id", estudante_id
+        elif email is not None:
+            coluna, valor = "email", email.casefold()
+        else:
+            coluna, valor = "google_sub", google_sub
+        row = conn.execute(
+            f"""SELECT a.*, e.estudante_id IS NOT NULL AS em_exclusao
+                FROM jornada_contas a LEFT JOIN jornada_exclusoes_pendentes e USING (estudante_id)
+                WHERE a.{coluna} = ?""",
+            (valor,),
+        ).fetchone()
+        if row is None:
+            return None
+        if row["em_exclusao"]:
+            raise ContaIndisponivelError("Conta em exclusão.")
+        return RepositorioJornadaSQLite._montar_conta(row)
+
+    @staticmethod
+    def _montar_conta(row: sqlite3.Row) -> ContaJornada:
+        dados = dict(row)
+        dados.pop("em_exclusao", None)
+        dados["email_verificado"] = bool(dados["email_verificado"])
+        dados["lgpd_pendente"] = bool(dados["lgpd_pendente"])
+        return ContaJornada(**dados)
+
+    @classmethod
+    def _exigir_conta(
+        cls, conn: sqlite3.Connection, estudante_id: str, *, exigir_lgpd: bool = False,
+    ) -> ContaJornada:
+        conta = cls._conta(conn, estudante_id=estudante_id)
+        if conta is None:
+            raise ContaIndisponivelError("Conta indisponível.")
+        if exigir_lgpd and not conta.consentiu_lgpd:
+            raise ContaIndisponivelError("Consentimento LGPD obrigatório.")
+        return conta
+
+    def obter_conta(self, estudante_id: str) -> ContaJornada | None:
+        with self._conexao() as conn:
+            return self._conta(conn, estudante_id=estudante_id)
+
+    def obter_conta_por_email(self, email: str) -> ContaJornada | None:
+        with self._conexao() as conn:
+            return self._conta(conn, email=email)
+
+    def criar_conta(
+        self, estudante_id: str, nome: str, email: str, *, senha_sal: bytes,
+        senha_hash: bytes, lgpd_versao: str,
+    ) -> ContaJornada:
+        if not lgpd_versao.strip():
+            raise ValueError("Versão do termo LGPD obrigatória.")
+        with self._transacao() as conn:
+            agora = self.agora().isoformat()
+            conn.execute(
+                """INSERT INTO jornada_contas
+                   (estudante_id, nome, email, senha_sal, senha_hash, lgpd_versao, lgpd_aceito_em, criado_em, atualizado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (estudante_id, nome, email.casefold(), senha_sal, senha_hash, lgpd_versao, agora, agora, agora),
+            )
+            return self._exigir_conta(conn, estudante_id)
+
+    def aceitar_lgpd(self, estudante_id: str, versao: str) -> ContaJornada:
+        if not versao.strip():
+            raise ValueError("Versão do termo LGPD obrigatória.")
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante_id)
+            agora = self.agora().isoformat()
+            conn.execute(
+                """UPDATE jornada_contas SET lgpd_versao = ?, lgpd_aceito_em = ?, lgpd_pendente = 0, atualizado_em = ?
+                   WHERE estudante_id = ?""",
+                (versao, agora, agora, estudante_id),
+            )
+            return self._exigir_conta(conn, estudante_id)
+
+    def _criar_sessao(self, conn: sqlite3.Connection, conta: ContaJornada) -> SessaoJornada:
+        token = secrets.token_urlsafe(32)
+        agora = self.agora()
+        expira = agora + self._ttl_sessao
+        conn.execute(
+            "INSERT INTO jornada_sessoes (token_hash, estudante_id, criado_em, expira_em) VALUES (?, ?, ?, ?)",
+            (_hash(token), conta.estudante_id, agora.isoformat(), expira.isoformat()),
+        )
+        return SessaoJornada(conta.estudante_id, SecretStr(token), expira, not conta.consentiu_lgpd)
+
+    def criar_sessao(self, estudante_id: str, *, senha_validada: bytes | None = None) -> SessaoJornada:
+        with self._transacao() as conn:
+            conta = self._exigir_conta(conn, estudante_id)
+            if senha_validada is not None and conta.senha_hash != senha_validada:
+                raise ContaIndisponivelError("Credencial local indisponível.")
+            return self._criar_sessao(conn, conta)
+
+    def autenticar_sessao(self, token: str, *, exigir_lgpd: bool = False) -> ContaJornada | None:
+        with self._conexao() as conn:
+            row = conn.execute(
+                """SELECT a.* FROM jornada_contas a JOIN jornada_sessoes s USING (estudante_id)
+                   WHERE s.token_hash = ? AND s.expira_em > ? AND s.revogada_em IS NULL
+                     AND a.estudante_id NOT IN (SELECT estudante_id FROM jornada_exclusoes_pendentes)""",
+                (_hash(token), self.agora().isoformat()),
+            ).fetchone()
+            if row is None:
+                return None
+            conta = self._montar_conta(row)
+            return conta if not exigir_lgpd or conta.consentiu_lgpd else None
+
+    def revogar_sessao(self, token: str) -> None:
+        with self._transacao() as conn:
+            conn.execute(
+                "UPDATE jornada_sessoes SET revogada_em = ? WHERE token_hash = ? AND revogada_em IS NULL",
+                (self.agora().isoformat(), _hash(token)),
+            )
+
+    def _sessao_valida(self, conn: sqlite3.Connection, estudante_id: str, token: str) -> bool:
+        return conn.execute(
+            """SELECT 1 FROM jornada_sessoes WHERE estudante_id = ? AND token_hash = ?
+               AND expira_em > ? AND revogada_em IS NULL""",
+            (estudante_id, _hash(token), self.agora().isoformat()),
+        ).fetchone() is not None
+
+    def salvar_estado_oauth(self, state: str, estado: EstadoOAuth) -> None:
+        with self._transacao() as conn:
+            if estado.estudante_id is not None:
+                self._exigir_conta(conn, estado.estudante_id, exigir_lgpd=True)
+            agora = self.agora()
+            conn.execute("DELETE FROM jornada_oauth_estados WHERE expira_em <= ?", (agora.isoformat(),))
+            if conn.execute("SELECT count(*) FROM jornada_oauth_estados WHERE finalidade = ?", (estado.finalidade,)).fetchone()[0] >= 1024:
+                raise LimiteEstadoOAuthError("Limite de autorizações OAuth atingido.")
+            state_hash = _hash(state)
+            cifrado = self._cripto.cifrar(
+                estado.code_verifier, estudante_id=estado.estudante_id, finalidade=f"{estado.finalidade}:{state_hash}",
+            )
+            conn.execute(
+                """INSERT INTO jornada_oauth_estados
+                   (state_hash, finalidade, estudante_id, code_verifier_enc, redirect_uri, escopos, expira_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (state_hash, estado.finalidade, estado.estudante_id, cifrado,
+                 estado.redirect_uri, estado.escopos, (agora + timedelta(minutes=10)).isoformat()),
+            )
+
+    def assinar_estado_navegador(self, state: str, *, finalidade: str) -> str:
+        return self._cripto.assinar_estado(state, finalidade=finalidade)
+
+    def consumir_estado_oauth(
+        self, state: str, finalidade: FinalidadeOAuth, *, estudante_id: str | None = None,
+    ) -> EstadoOAuth | None:
+        with self._transacao() as conn:
+            if estudante_id is not None:
+                self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
+            agora = self.agora().isoformat()
+            state_hash = _hash(state)
+            row = conn.execute(
+                """UPDATE jornada_oauth_estados SET consumido_em = ?
+                   WHERE state_hash = ? AND finalidade = ? AND estudante_id IS ?
+                     AND expira_em > ? AND consumido_em IS NULL
+                   RETURNING code_verifier_enc, redirect_uri, escopos""",
+                (agora, state_hash, finalidade, estudante_id, agora),
+            ).fetchone()
+            if row is None:
+                return None
+            verifier = self._cripto.decifrar(
+                row["code_verifier_enc"], estudante_id=estudante_id, finalidade=f"{finalidade}:{state_hash}",
+            )
+            return EstadoOAuth(finalidade, estudante_id, verifier, row["redirect_uri"], row["escopos"])
+
+    def emitir_troca_google(self, *, sub: str, email: str, nome: str, email_verificado: bool) -> SecretStr:
+        if email_verificado is not True:
+            raise VinculoGoogleError("Identidade Google exige e-mail verificado.")
+        with self._transacao() as conn:
+            conta = self._conta(conn, google_sub=sub)
+            agora = self.agora()
+            instante = agora.isoformat()
+            if conta is None:
+                conta = self._conta(conn, email=email)
+                if conta is None:
+                    estudante_id = secrets.token_hex(24)
+                    conn.execute(
+                        """INSERT INTO jornada_contas
+                           (estudante_id, nome, email, google_sub, email_verificado, lgpd_pendente, criado_em, atualizado_em)
+                           VALUES (?, ?, ?, ?, 1, 1, ?, ?)""",
+                        (estudante_id, nome, email.casefold(), sub, instante, instante),
+                    )
+                else:
+                    if conta.google_sub is not None:
+                        raise VinculoGoogleError("Não foi possível vincular a identidade Google.")
+                    estudante_id = conta.estudante_id
+                    conn.execute(
+                        """UPDATE jornada_contas SET google_sub = ?, email_verificado = 1, atualizado_em = ?
+                           WHERE estudante_id = ?""",
+                        (sub, instante, estudante_id),
+                    )
+                    if not conta.email_verificado:
+                        conn.execute(
+                            """UPDATE jornada_contas SET senha_sal = NULL, senha_hash = NULL, lgpd_pendente = 1,
+                                      lgpd_versao = NULL, lgpd_aceito_em = NULL, provedor_agenda = 'nenhum', nome = ?,
+                                      revisao = revisao + 1, versao_estado = versao_estado + 1
+                               WHERE estudante_id = ?""", (nome, estudante_id),
+                        )
+                        self._invalidar_autenticacao(conn, estudante_id, instante)
+                        conn.execute("DELETE FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,))
+                conta = self._exigir_conta(conn, estudante_id)
+            codigo = secrets.token_urlsafe(32)
+            conn.execute("DELETE FROM jornada_oauth_trocas WHERE expira_em <= ?", (instante,))
+            conn.execute(
+                """INSERT INTO jornada_oauth_trocas (codigo_hash, estudante_id, lgpd_pendente, expira_em)
+                   VALUES (?, ?, ?, ?)""",
+                (_hash(codigo), conta.estudante_id, int(not conta.consentiu_lgpd),
+                 (agora + timedelta(seconds=60)).isoformat()),
+            )
+            return SecretStr(codigo)
+
+    def trocar_codigo_por_sessao(self, codigo: str) -> SessaoJornada | None:
+        with self._transacao() as conn:
+            agora = self.agora().isoformat()
+            row = conn.execute(
+                """UPDATE jornada_oauth_trocas SET consumido_em = ?
+                   WHERE codigo_hash = ? AND expira_em > ? AND consumido_em IS NULL
+                     AND estudante_id NOT IN (SELECT estudante_id FROM jornada_exclusoes_pendentes)
+                   RETURNING estudante_id""",
+                (agora, _hash(codigo), agora),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._criar_sessao(conn, self._exigir_conta(conn, row["estudante_id"]))
+
+    def salvar_credencial_escrita(self, credencial: CredencialEscrita, *, token_sessao: str | None = None) -> None:
+        estudante = credencial.estudante_id
+        finalidade = f"agenda_escrita:{credencial.provedor}:{credencial.calendar_id}"
+        access = self._cripto.cifrar(credencial.access_token, estudante_id=estudante, finalidade=f"{finalidade}:access")
+        refresh = None
+        if credencial.refresh_token is not None:
+            refresh = self._cripto.cifrar(
+                credencial.refresh_token, estudante_id=estudante, finalidade=f"{finalidade}:refresh",
+            )
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante, exigir_lgpd=True)
+            agora = self.agora().isoformat()
+            if token_sessao is not None and not self._sessao_valida(conn, estudante, token_sessao):
+                raise ContaIndisponivelError("Sessão válida obrigatória.")
+            expira = credencial.expira_em.astimezone(UTC).isoformat() if credencial.expira_em else None
+            conn.execute(
+                """INSERT INTO jornada_credenciais_escrita VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(estudante_id) DO UPDATE SET provedor = excluded.provedor,
+                       calendar_id = excluded.calendar_id, access_token_enc = excluded.access_token_enc,
+                       refresh_token_enc = CASE
+                           WHEN provedor = excluded.provedor AND calendar_id = excluded.calendar_id AND escopo = excluded.escopo
+                           THEN coalesce(excluded.refresh_token_enc, refresh_token_enc)
+                           ELSE excluded.refresh_token_enc END,
+                       escopo = excluded.escopo, expira_em = excluded.expira_em, atualizado_em = excluded.atualizado_em""",
+                (estudante, credencial.provedor, credencial.calendar_id, access, refresh, credencial.escopo, expira, agora),
+            )
+            conn.execute(
+                """UPDATE jornada_contas SET provedor_agenda = ?, atualizado_em = ?, revisao = revisao + 1,
+                           versao_estado = versao_estado + 1 WHERE estudante_id = ?""",
+                (credencial.provedor, agora, estudante),
+            )
+
+    def obter_credencial_escrita(self, estudante_id: str) -> CredencialEscrita | None:
+        with self._conexao() as conn:
+            row = conn.execute(
+                """SELECT c.* FROM jornada_credenciais_escrita c JOIN jornada_contas a USING (estudante_id)
+                   WHERE c.estudante_id = ? AND a.lgpd_pendente = 0 AND a.lgpd_versao IS NOT NULL
+                     AND a.lgpd_aceito_em IS NOT NULL
+                     AND c.estudante_id NOT IN (SELECT estudante_id FROM jornada_exclusoes_pendentes)""",
+                (estudante_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        finalidade = f"agenda_escrita:{row['provedor']}:{row['calendar_id']}"
+        access = self._cripto.decifrar(
+            row["access_token_enc"], estudante_id=estudante_id, finalidade=f"{finalidade}:access",
+        )
+        refresh = None
+        if row["refresh_token_enc"] is not None:
+            refresh = self._cripto.decifrar(
+                row["refresh_token_enc"], estudante_id=estudante_id, finalidade=f"{finalidade}:refresh",
+            )
+        return CredencialEscrita(
+            estudante_id, row["provedor"], row["calendar_id"], access, row["escopo"], refresh,
+            datetime.fromisoformat(row["expira_em"]) if row["expira_em"] else None,
+        )
+
+    def obter_credencial_somente_leitura(self, estudante_id: str) -> CredencialAgenda | None:
+        with self._conexao() as conn:
+            if conn.execute(
+                "SELECT 1 FROM estudantes WHERE estudante_id = ? AND agenda_conectada = 1", (estudante_id,),
+            ).fetchone() is None:
+                return None
+            row = conn.execute(
+                """SELECT estudante_id, calendar_id, access_token, refresh_token, escopo, expira_em
+                   FROM credenciais_agenda WHERE estudante_id = ?""", (estudante_id,),
+            ).fetchone()
+        return CredencialAgenda.model_validate(dict(row)) if row is not None else None
+
+    def apagar_credencial_escrita(self, estudante_id: str) -> None:
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
+            apagada = conn.execute("DELETE FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,))
+            conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
+            if apagada.rowcount:
+                conn.execute(
+                    """UPDATE jornada_contas SET provedor_agenda = 'nenhum', atualizado_em = ?, revisao = revisao + 1,
+                               versao_estado = versao_estado + 1 WHERE estudante_id = ?""",
+                    (self.agora().isoformat(), estudante_id),
+                )
+
+    def renovar_credencial_escrita(self, anterior: CredencialEscrita, nova: CredencialEscrita) -> bool:
+        estudante = anterior.estudante_id
+        finalidade = f"agenda_escrita:{anterior.provedor}:{anterior.calendar_id}"
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante, exigir_lgpd=True)
+            row = conn.execute(
+                """SELECT access_token_enc, refresh_token_enc FROM jornada_credenciais_escrita
+                   WHERE estudante_id = ? AND provedor = ? AND calendar_id = ? AND escopo = ?""",
+                (estudante, anterior.provedor, anterior.calendar_id, anterior.escopo),
+            ).fetchone()
+            if row is None or self._cripto.decifrar(
+                row["access_token_enc"], estudante_id=estudante, finalidade=f"{finalidade}:access",
+            ) != anterior.access_token:
+                return False
+            access = self._cripto.cifrar(nova.access_token, estudante_id=estudante, finalidade=f"{finalidade}:access")
+            refresh = row["refresh_token_enc"]
+            if nova.refresh_token is not None:
+                refresh = self._cripto.cifrar(nova.refresh_token, estudante_id=estudante, finalidade=f"{finalidade}:refresh")
+            conn.execute(
+                """UPDATE jornada_credenciais_escrita SET access_token_enc = ?, refresh_token_enc = ?,
+                           escopo = ?, expira_em = ?, atualizado_em = ? WHERE estudante_id = ?""",
+                (access, refresh, nova.escopo, nova.expira_em.isoformat(), self.agora().isoformat(), estudante),
+            )
+            return True
+
+    def salvar_claim(self, claim: ApprovalClaim) -> None:
+        if claim.status not in _TRANSICOES_CLAIM:
+            raise ValueError("Estado inicial do claim inválido.")
+        dados = claim.model_dump(mode="json")
+        with self._transacao() as conn:
+            self._exigir_conta(conn, claim.estudante_id, exigir_lgpd=True)
+            agora = self.agora().isoformat()
+            conn.execute(
+                "INSERT INTO jornada_claims_escrita VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (claim.claim_id, claim.estudante_id, claim.plano_id, claim.secao, claim.provedor, claim.status,
+                 int(claim.aprovacao_humana_explicita), claim.revisao_entrada, claim.digest_agenda,
+                 json.dumps(dados["acoes"]), json.dumps(dados["passos"]), int(claim.etag_verificado), agora, agora),
+            )
+
+    def obter_claim(self, estudante_id: str, claim_id: str) -> ApprovalClaim | None:
+        with self._conexao() as conn:
+            row = conn.execute(
+                """SELECT c.* FROM jornada_claims_escrita c JOIN jornada_contas a USING (estudante_id)
+                   WHERE c.estudante_id = ? AND c.claim_id = ? AND a.lgpd_pendente = 0
+                     AND a.lgpd_versao IS NOT NULL AND a.lgpd_aceito_em IS NOT NULL
+                     AND c.estudante_id NOT IN (SELECT estudante_id FROM jornada_exclusoes_pendentes)""",
+                (estudante_id, claim_id),
+            ).fetchone()
+        if row is None:
+            return None
+        dados = dict(row)
+        del dados["criado_em"], dados["atualizado_em"]
+        dados["acoes"] = json.loads(dados.pop("acoes_json"))
+        dados["passos"] = json.loads(dados.pop("passos_json"))
+        dados["aprovacao_humana_explicita"] = dados["aprovacao_humana_explicita"] == 1
+        dados["etag_verificado"] = bool(dados["etag_verificado"])
+        return ApprovalClaim.model_validate(dados)
+
+    def registrar_passo_claim(
+        self, estudante_id: str, claim_id: str, passo: PassoEscrita | None, *,
+        status_anterior: StatusClaim, status: StatusClaim, etag_verificado: bool,
+    ) -> bool:
+        if status not in _TRANSICOES_CLAIM.get(status_anterior, ()):
+            raise ValueError("Transição do claim inválida.")
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
+            resultado = conn.execute(
+                """UPDATE jornada_claims_escrita
+                   SET passos_json = CASE WHEN ? IS NULL THEN passos_json ELSE json_insert(passos_json, '$[#]', json(?)) END,
+                       status = ?, etag_verificado = ?, atualizado_em = ?
+                   WHERE estudante_id = ? AND claim_id = ? AND status = ?
+                     AND ((? IS NULL AND json_array_length(acoes_json) = 0)
+                          OR EXISTS (SELECT 1 FROM json_each(acoes_json) WHERE value ->> 'acao_id' = ?))""",
+                (passo.acao_id if passo else None, passo.model_dump_json() if passo else None,
+                 status, int(etag_verificado), self.agora().isoformat(), estudante_id, claim_id, status_anterior,
+                 passo.acao_id if passo else None, passo.acao_id if passo else None),
+            )
+            return resultado.rowcount == 1
+
+    @staticmethod
+    def _invalidar_autenticacao(conn: sqlite3.Connection, estudante_id: str, agora: str) -> None:
+        conn.execute(
+            "UPDATE jornada_sessoes SET revogada_em = ? WHERE estudante_id = ? AND revogada_em IS NULL",
+            (agora, estudante_id),
+        )
+        conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
+        conn.execute("DELETE FROM jornada_oauth_trocas WHERE estudante_id = ?", (estudante_id,))
+
+    def listar_exclusoes_pendentes(self) -> list[str]:
+        with self._conexao() as conn:
+            return [row[0] for row in conn.execute("SELECT estudante_id FROM jornada_exclusoes_pendentes ORDER BY 1")]
+
+    def retomar_exclusoes_pendentes(
+        self, *, armazenamento: ArmazenamentoArquivos | None = None,
+        chroma_repo: RepositorioMateriaisChroma | None = None,
+    ) -> None:
+        erros = []
+        for estudante_id in self.listar_exclusoes_pendentes():
+            try:
+                self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
+            except Exception as erro:
+                erros.append(erro)
+        if erros:
+            raise ExceptionGroup("Ainda há exclusões pendentes.", erros)
+
+    def apagar_conta_completa(
+        self, estudante_id: str, *, armazenamento: ArmazenamentoArquivos | None = None,
+        chroma_repo: RepositorioMateriaisChroma | None = None,
+    ) -> None:
+        """Retira o acesso e retoma a remoção se algum armazenamento falhar."""
+        if not estudante_id:
+            raise ValueError("Identificador do estudante obrigatório.")
+        armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
+        chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        with self._transacao() as conn:
+            conn.execute("INSERT OR IGNORE INTO jornada_exclusoes_pendentes VALUES (?)", (estudante_id,))
+            self._invalidar_autenticacao(conn, estudante_id, self.agora().isoformat())
+        armazenamento.apagar_tudo_estudante(estudante_id)
+        chroma_repo.apagar_colecao_estudante(estudante_id)
+        with self._transacao() as conn:
+            conn.execute("DELETE FROM jornada_contas WHERE estudante_id = ?", (estudante_id,))
+            # Alguns registros históricos foram criados sem a FK do perfil.
+            for tabela in _TABELAS_RESEARCH:
+                conn.execute(f"DELETE FROM {tabela} WHERE estudante_id = ?", (estudante_id,))
+            conn.execute("DELETE FROM jornada_exclusoes_pendentes WHERE estudante_id = ?", (estudante_id,))
