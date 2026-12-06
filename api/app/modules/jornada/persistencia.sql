@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS jornada_contas (
     lgpd_aceito_em TEXT,
     lgpd_pendente INTEGER NOT NULL DEFAULT 0 CHECK (lgpd_pendente IN (0, 1)),
     revisao INTEGER NOT NULL DEFAULT 0,
+    versao_estado INTEGER NOT NULL DEFAULT 0,
     provedor_agenda TEXT NOT NULL DEFAULT 'nenhum' CHECK (provedor_agenda IN ('nenhum', 'calendarpit', 'google_calendar')),
     criado_em TEXT NOT NULL,
     atualizado_em TEXT NOT NULL,
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS jornada_oauth_estados (
     CHECK ((finalidade = 'login_google') = (estudante_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS jornada_oauth_estados_estudante ON jornada_oauth_estados(estudante_id);
+CREATE INDEX IF NOT EXISTS jornada_oauth_estados_validade ON jornada_oauth_estados(expira_em);
 
 CREATE TABLE IF NOT EXISTS jornada_oauth_trocas (
     codigo_hash TEXT PRIMARY KEY NOT NULL,
@@ -157,8 +159,7 @@ CREATE TABLE IF NOT EXISTS jornada_planos (
     semana_inicio TEXT NOT NULL,
     versao_plano INTEGER NOT NULL,
     plano_json TEXT NOT NULL,
-    PRIMARY KEY (estudante_id, plano_id),
-    UNIQUE (estudante_id, semana_inicio, versao_plano)
+    PRIMARY KEY (estudante_id, semana_inicio, versao_plano)
 );
 
 CREATE TABLE IF NOT EXISTS jornada_confirmacoes (

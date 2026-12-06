@@ -1,22 +1,29 @@
 """Testes do contrato HTTP em memória, com relógio e identificadores controlados."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time
 from io import BytesIO
 from itertools import count
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
+from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar
 from app.modules.agentes.contratos import Evidencia, Janela
 from app.modules.assistente import service as assistente
 from app.modules.jornada import schemas as s
+from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.router import obter_servico
 from app.modules.jornada.service import ServicoJornada
 from app.modules.guardrails import clinico
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 
 PREFIXO = "/api/v1"
 SEMANA = "2026-11-30"
@@ -33,12 +40,79 @@ MATERIAL = {
 }
 
 
+class ServicoDeTeste(ServicoJornada):
+    """Expõe o estado ao teste e simula o provedor na fronteira HTTP."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.estudantes = {}
+        self.eventos_provedor = {}
+
+    @property
+    def sessoes(self):
+        with self.repositorio._conexao() as conn:
+            return {row[0] for row in conn.execute("SELECT token_hash FROM jornada_sessoes")}
+
+    @property
+    def emails(self):
+        with self.repositorio._conexao() as conn:
+            return {row[0] for row in conn.execute("SELECT email FROM jornada_contas")}
+
+    def cadastrar(self, entrada):
+        conta = super().cadastrar(entrada)
+        self.carregar(conta.estudante_id)
+        return conta
+
+    def carregar(self, estudante_id):
+        if estudante_id not in self.estudantes:
+            self.estudantes[estudante_id] = super().carregar(estudante_id)
+        return self.estudantes[estudante_id]
+
+    def apagar(self, estudante):
+        super().apagar(estudante)
+        self.estudantes.pop(estudante.id)
+
+    def cliente_agenda(self, estudante):
+        if estudante.provedor_agenda == "nenhum":
+            return None
+        eventos = self.eventos_provedor.setdefault(estudante.id, {})
+
+        def evento(id_):
+            return eventos.get(id_, {"id": id_, "transparency": "transparent"}) | {"etag": estudante.eventos[id_]}
+
+        def responder(requisicao):
+            id_ = requisicao.url.path.rsplit("/", 1)[-1]
+            if requisicao.method == "GET":
+                if id_ == "events":
+                    return httpx.Response(200, json={"items": [evento(chave) for chave in estudante.eventos]})
+                return httpx.Response(200, json=evento(id_)) if id_ in estudante.eventos else httpx.Response(404)
+            if requisicao.method == "POST":
+                dados = json.loads(requisicao.content)
+                id_ = dados["id"]
+                if id_ in estudante.eventos:
+                    return httpx.Response(409)
+            else:
+                dados = eventos[id_] | json.loads(requisicao.content)
+            eventos[id_] = dados
+            estudante.eventos[id_] = '"v' + str(len(estudante.eventos) + estudante.revisao) + '"'
+            return httpx.Response(200, json=evento(id_))
+
+        return ClaimedCalendar(
+            estudante_id=estudante.id, calendar_id=f"{estudante.id}-calendar", provedor="calendarpit",
+            access_token=SecretStr("sintetico"), origem="http://localhost:4173",
+            obter_claim=self.repositorio.obter_claim, transport=httpx.MockTransport(responder), gate=self.write_gate,
+        )
+
+
 @pytest.fixture
-def ambiente():
+def ambiente(tmp_path):
     ids = count(1)
-    servico = ServicoJornada(
-        gerar_id=lambda: f"id_{next(ids)}",
-        agora=lambda: datetime(2026, 11, 30, 12, tzinfo=UTC),
+    agora = lambda: datetime(2026, 11, 30, 12, tzinfo=UTC)
+    servico = ServicoDeTeste(
+        gerar_id=lambda: f"id_{next(ids)}", agora=agora,
+        repositorio=RepositorioJornadaSQLite(":memory:", agora=agora),
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
     )
     app.dependency_overrides[obter_servico] = lambda: servico
     try:
@@ -122,6 +196,9 @@ def test_openapi_registra_o_contrato_e_preserva_rotas_legadas(ambiente, monkeypa
     spec = cliente.get("/openapi.json").json()
     caminhos = {
         "/auth/cadastro": {"post"}, "/auth/login": {"post"}, "/auth/sessao": {"delete"},
+        "/auth/google/iniciar": {"get"}, "/auth/google/callback": {"get"}, "/auth/google/trocar": {"post"},
+        "/auth/lgpd/consentir": {"post"}, "/agenda/google/iniciar": {"get"}, "/agenda/google/callback": {"get"},
+        "/agenda/calendarpit/conectar": {"post"}, "/agenda/conexao": {"delete"},
         "/eu": {"get", "delete"}, "/eu/perfil": {"put"}, "/eu/consentimentos/llm": {"put"},
         "/eu/exportacao": {"get"}, "/eu/compromissos": {"get", "put"},
         "/materiais": {"get", "post"}, "/materiais/{material_id}": {"put", "delete"},
@@ -357,10 +434,10 @@ def test_writegate_preserva_plano_quando_etag_muda_apos_a_leitura(ambiente, monk
     plano = previa(cliente, sessao)
     sincronizar = servico.sincronizar
 
-    def alteracao_simultanea(estudante, plano, claim, etags):
-        primeiro = next(iter(etags))
+    def alteracao_simultanea(estudante, plano, claim, previa):
+        primeiro = next(iter(previa.etags))
         estudante.eventos[primeiro] = "alteracao_externa"
-        sincronizar(estudante, plano, claim, etags)
+        sincronizar(estudante, plano, claim, previa)
 
     monkeypatch.setattr(servico, "sincronizar", alteracao_simultanea)
     resposta = confirmar(cliente, sessao, plano, sincronizar_agenda=True)
@@ -476,7 +553,7 @@ def test_isolamento_de_titular_logout_e_apagamento(ambiente):
 
 
 def test_servico_deriva_sinais_deterministicamente_e_upsert_e_estavel():
-    servico = ServicoJornada(gerar_id=lambda: "estudante")
+    servico = ServicoDeTeste(gerar_id=lambda: "estudante", repositorio=RepositorioJornadaSQLite(":memory:"))
     conta_nova = servico.cadastrar(s.CadastroIn(
         nome="Lu", email="lu@example.org", senha="senha-local-123",
         consentimento_lgpd=s.ConsentimentoLGPDIn(versao_termo="v1", aceito=True),

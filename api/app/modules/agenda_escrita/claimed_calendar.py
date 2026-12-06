@@ -6,6 +6,8 @@ import copy
 import json
 import re
 from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
+from threading import local
 from typing import Any
 from urllib.parse import quote
 
@@ -61,6 +63,16 @@ def _bloco_proprio(evento: dict, event_id: str) -> str:
     return bloco
 
 
+def bloco_evento_studybuddy(evento: dict) -> str | None:
+    event_id = evento.get("id")
+    if not isinstance(event_id, str):
+        return None
+    try:
+        return _bloco_proprio(evento, event_id)
+    except AprovacaoAgendaError:
+        return None
+
+
 class ClaimedCalendar:
     """Cliente vinculado a um estudante, provedor e calendário autorizados."""
 
@@ -87,7 +99,26 @@ class ClaimedCalendar:
         self._obter_claim = obter_claim
         self._transport = transport
         self._gate = gate
+        self._lote = local()
         self._eventos = f"/calendars/{self._segmento(calendar_id)}/events"
+
+    @property
+    def calendar_id(self) -> str:
+        return self._calendar_id
+
+    @contextmanager
+    def lote_escrita(self):
+        with self._gate.escrita(self._estudante_id):
+            self._lote.ativo = True
+            try:
+                yield
+            finally:
+                self._lote.ativo = False
+
+    def _escrita(self):
+        if getattr(self._lote, "ativo", False):
+            return nullcontext()
+        return self._gate.escrita(self._estudante_id)
 
     def _segmento(self, identificador: str) -> str:
         formato = _ID_CALENDARPIT if self._provedor == "calendarpit" else _ID_GOOGLE
@@ -189,7 +220,7 @@ class ClaimedCalendar:
         acao = AcaoAgenda(
             acao_id=acao_id, tipo="create", calendar_id=self._calendar_id, event_id=event_id, payload=evento,
         )
-        with self._gate.escrita(self._estudante_id):
+        with self._escrita():
             self._verificar_claim(claim_id, acao)
             criado = self._requisicao("POST", self._eventos, corpo=acao.payload)
         if criado is None or criado.get("id") != event_id:
@@ -201,7 +232,7 @@ class ClaimedCalendar:
         if not _etag_especifico(etag):
             raise AprovacaoAgendaError("A operação exige um ETag específico observado na agenda.")
         caminho = f"{self._eventos}/{self._segmento(event_id)}"
-        with self._gate.escrita(self._estudante_id):
+        with self._escrita():
             self._verificar_claim(claim_id, acao)
             try:
                 atual = self.get_event(event_id)

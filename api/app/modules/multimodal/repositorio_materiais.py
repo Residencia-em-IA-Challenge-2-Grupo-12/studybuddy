@@ -274,7 +274,13 @@ class RepositorioMateriaisChroma:
 
     def apagar_documento(self, estudante_id: str, documento_id: str) -> int:
         """Remove todos os trechos do documento na coleção do estudante. Retorna quantos foram apagados."""
-        col = self._colecao(estudante_id)
+        nome = nome_colecao_estudante(estudante_id)
+        if self._client is None and not self._persist_directory.exists():
+            return 0
+        try:
+            col = self._obter_client().get_collection(name=nome)
+        except NotFoundError:
+            return 0
         existentes = col.get(
             where={"$and": [{"estudante_id": estudante_id}, {"documento_id": documento_id}]}, include=[]
         )

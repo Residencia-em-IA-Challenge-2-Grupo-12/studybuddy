@@ -87,9 +87,14 @@ class Settings(BaseSettings):
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = Field(default="", repr=False)
     google_oauth_redirect_uri: str = ""
+    google_oauth_frontend_url: str = ""
     google_calendar_rw_redirect_uri: str = ""
     google_calendar_rw_escopo: str = "https://www.googleapis.com/auth/calendar.events"
     calendarpit_origin: str = ""
+    calendarpit_estudante_sintetico: str = ""
+    calendarpit_client_id: str = ""
+    calendarpit_client_secret: str = Field(default="", repr=False)
+    calendarpit_redirect_uri: str = ""
     arquivos_upload_dir: Path = API_DIR / "data" / "uploads"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)

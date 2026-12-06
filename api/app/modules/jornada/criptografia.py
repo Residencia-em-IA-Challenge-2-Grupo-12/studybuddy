@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import json
 import os
 import re
@@ -23,15 +24,20 @@ _TAMANHO_NONCE = 12
 
 
 def _decodificar_chave(valor: str | bytes) -> bytes:
-    if isinstance(valor, bytes) and len(valor) == 32:
-        return valor
-    bruta = valor.encode("utf-8") if isinstance(valor, str) else valor
-    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}=?", bruta):
-        raise ValueError("A chave de credenciais deve ter 32 bytes ou usar base64 URL-safe.")
+    if isinstance(valor, bytes):
+        if len(valor) == 32:
+            return valor
+        raise ValueError("A chave binária de credenciais deve ter 32 bytes.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}=?", valor):
+        raise ValueError("A chave de credenciais deve usar base64 URL-safe de 32 bytes.")
+    base = valor.encode("ascii").rstrip(b"=")
     try:
-        return base64.b64decode(bruta.rstrip(b"=") + b"=", altchars=b"-_", validate=True)
+        chave = base64.b64decode(base + b"=", altchars=b"-_", validate=True)
     except binascii.Error:
         raise ValueError("Base64 da chave de credenciais inválido.") from None
+    if base64.urlsafe_b64encode(chave).rstrip(b"=") != base:
+        raise ValueError("Base64 da chave de credenciais inválido.")
+    return chave
 
 
 def _ler_chave(caminho: Path) -> bytes:
@@ -78,6 +84,11 @@ class CriptografiaCredenciais:
             caminho = CHAVE_CREDENCIAIS if diretorio is None else diretorio / CHAVE_CREDENCIAIS.name
             bruta = _carregar_ou_criar(caminho)
         self._aes = AESGCM(bruta)
+        self._chave_estado = hmac.digest(bruta, b"studybuddy:oauth-cookie:v1", "sha256")
+
+    def assinar_estado(self, estado: str, *, finalidade: str) -> str:
+        dados = json.dumps([finalidade, estado], separators=(",", ":")).encode()
+        return hmac.digest(self._chave_estado, dados, "sha256").hex()
 
     @staticmethod
     def _aad(estudante_id: str | None, finalidade: str) -> bytes:

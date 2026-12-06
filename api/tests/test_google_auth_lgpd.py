@@ -294,3 +294,136 @@ def test_oauth_escrita_barra_escopo_insuficiente_e_sessao_revogada_durante_callb
     with pytest.raises(ErroGoogleOAuth, match="Sessão ativa"):
         auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=token)
     assert repo.obter_credencial_escrita("ana") is None
+
+
+def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.main import app
+    from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+    from app.modules.jornada.router import obter_servico
+    from app.modules.jornada.service import ServicoJornada
+    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+
+    auth, repo, google, _, _ = ambiente
+    servico = ServicoJornada(
+        repositorio=repo, google_auth=auth, armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+    monkeypatch.setattr(settings, "calendarpit_origin", "")
+    monkeypatch.setattr(settings, "google_oauth_frontend_url", "http://localhost:3000/")
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    with TestClient(app) as cliente, TestClient(app) as outro_navegador:
+        credenciais = {"email": "ana@teste.org", "senha": "senha-anterior"}
+        assert cliente.post("/api/v1/auth/cadastro", json={
+            **credenciais, "nome": "Ana local", "consentimento_lgpd": {"versao_termo": "v1", "aceito": True},
+        }).status_code == 201
+        local = cliente.post("/api/v1/auth/login", json=credenciais)
+        assert local.status_code == 200
+        antiga = local.json()["token"]
+        inicio = cliente.get("/api/v1/auth/google/iniciar")
+        assert inicio.status_code == 200
+        state = google.iniciar(inicio.json()["url_autorizacao"])
+        cookie = inicio.headers["Set-Cookie"]
+        assert "sb_oauth_login_state=" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
+        assert repo.assinar_estado_navegador(state, finalidade="sb_oauth_login_state") in cookie
+        assert hashlib.sha256(state.encode()).hexdigest() not in cookie and state not in cookie
+        callback = "/api/v1/auth/google/callback"
+        params = {"state": state, "code": "codigo-google"}
+        assert outro_navegador.get(callback, params=params).status_code == 403
+        assert cliente.get(callback, params=params | {"state": "outro"}).status_code == 403
+        assert google.requisicoes == []
+        resposta = cliente.get(callback, params=params, follow_redirects=False)
+        assert resposta.status_code == 303
+        destino = urlsplit(resposta.headers["Location"])
+        assert not destino.query
+        codigo = parse_qs(destino.fragment)["codigo"][0]
+        assert "Max-Age=0" in resposta.headers["Set-Cookie"]
+        troca = cliente.post("/api/v1/auth/google/trocar", json={"codigo": codigo})
+        assert troca.status_code == 200
+        sessao = troca.json()
+        assert sessao["consentimento_lgpd_pendente"] is True
+        assert sessao["token"] not in resposta.headers["Location"]
+        assert cliente.post("/api/v1/auth/google/trocar", json={"codigo": codigo}).status_code == 400
+        assert cliente.get("/api/v1/eu", headers={"Authorization": f"Bearer {antiga}"}).status_code == 401
+        assert cliente.post("/api/v1/auth/login", json=credenciais).status_code == 401
+        cliente.headers["Authorization"] = f"Bearer {sessao['token']}"
+        assert cliente.get("/api/v1/eu").json()["consentimento_lgpd_pendente"] is True
+        for metodo, caminho in [
+            ("GET", "/api/v1/eu/exportacao"), ("GET", "/api/v1/agenda/google/iniciar"),
+            ("GET", "/api/v1/auth/google/iniciar"), ("POST", "/api/v1/planos/previas"),
+            ("POST", "/api/v1/agenda/calendarpit/conectar"), ("GET", "/api/v1/materiais"),
+        ]:
+            barrada = cliente.request(metodo, caminho)
+            assert barrada.status_code == 403
+            assert barrada.json()["erro"]["codigo"] == "CONSENTIMENTO_LGPD_PENDENTE"
+        aceite = "/api/v1/auth/lgpd/consentir"
+        assert cliente.post(aceite, json={"aceito": False, "versao_termo": "v2"}).status_code == 422
+        perfil = cliente.post(aceite, json={"aceito": True, "versao_termo": "v2"}).json()
+        assert perfil["consentimento_lgpd_pendente"] is False
+        assert cliente.get("/api/v1/materiais").json() == []
+        assert cliente.post("/api/v1/agenda/calendarpit/conectar").status_code == 404
+
+        inicio = cliente.get("/api/v1/agenda/google/iniciar")
+        state = google.iniciar(inicio.json()["url_autorizacao"])
+        assert "sb_oauth_agenda_state=" in inicio.headers["Set-Cookie"]
+        conn = cliente.get("/api/v1/agenda/google/callback", params={"state": state, "code": "escrita"})
+        assert conn.status_code == 200 and conn.json() == {"provedor_agenda": "google_calendar"}
+        assert "Max-Age=0" in conn.headers["Set-Cookie"]
+        exportacao = cliente.get("/api/v1/eu/exportacao")
+        assert exportacao.status_code == 200 and exportacao.json()["consentimento_lgpd"]["versao_termo"] == "v2"
+        for segredo in ("access-secreto", "refresh-secreto", sessao["token"], antiga):
+            assert segredo not in exportacao.text and segredo not in conn.text
+        assert cliente.delete("/api/v1/agenda/conexao").status_code == 204
+        assert cliente.get("/api/v1/eu").json()["provedor_agenda"] == "nenhum"
+        assert cliente.delete("/api/v1/auth/sessao").status_code == 204
+
+
+def test_limite_estado_publico_e_pruning(ambiente):
+    from app.modules.jornada.repositorio import LimiteEstadoOAuthError
+
+    auth, repo, _, relogio, _ = ambiente
+    expira = (relogio[0] + timedelta(minutes=10)).isoformat()
+    with repo._transacao() as conn:
+        conn.executemany(
+            "INSERT INTO jornada_oauth_estados VALUES (?, 'login_google', NULL, ?, '', '', ?, NULL)",
+            [(str(n), b"estado", expira) for n in range(1024)],
+        )
+    with pytest.raises(LimiteEstadoOAuthError):
+        auth.iniciar_login()
+    relogio[0] += timedelta(minutes=10)
+    assert auth.iniciar_login().startswith("https://accounts.google.com/")
+    with repo._conexao() as conn:
+        assert conn.execute("SELECT count(*) FROM jornada_oauth_estados").fetchone()[0] == 1
+
+
+def test_renovacao_de_credencial_preserva_refresh_e_nao_restaura_conexao_apagada(ambiente):
+    auth, repo, _, relogio, config = ambiente
+    _conta_local(repo, "ana")
+    original = CredencialEscrita(
+        "ana", "google_calendar", "primary", SecretStr("acesso-original"), WRITE_SCOPE,
+        SecretStr("refresh-estavel"), relogio[0],
+    )
+    repo.salvar_credencial_escrita(original)
+    revogar = False
+
+    def servidor(request):
+        assert str(request.url) == "https://oauth2.googleapis.com/token"
+        form = parse_qs(request.content.decode())
+        assert form["grant_type"] == ["refresh_token"] and form["refresh_token"] == ["refresh-estavel"]
+        if revogar:
+            repo.apagar_credencial_escrita("ana")
+        return httpx.Response(200, json={"access_token": "access-renovado", "expires_in": 3600})
+
+    auth = GoogleAuth(repo, config=config, transport=httpx.MockTransport(servidor))
+    revisao = repo.obter_conta("ana").revisao
+    auth.renovar_agenda_rw(original)
+    renovada = repo.obter_credencial_escrita("ana")
+    assert renovada.access_token.get_secret_value() == "access-renovado"
+    assert renovada.refresh_token == original.refresh_token and renovada.escopo == original.escopo
+    assert repo.obter_conta("ana").revisao == revisao
+    revogar = True
+    with pytest.raises(ErroGoogleOAuth, match="mudou durante"):
+        auth.renovar_agenda_rw(renovada)
+    assert repo.obter_credencial_escrita("ana") is None

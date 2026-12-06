@@ -35,6 +35,7 @@ _GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v1/certs"
 _GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 _ESCOPO_LOGIN = "openid email profile"
 _ESCOPO_CALENDAR = "https://www.googleapis.com/auth/calendar"
+_ESCOPOS_ESCRITA = frozenset((f"{_ESCOPO_CALENDAR}.events", f"{_ESCOPO_CALENDAR}.events.owned"))
 
 
 class ErroGoogleOAuth(Exception):
@@ -131,7 +132,7 @@ class GoogleAuth:
     def iniciar_agenda_rw(self, token_sessao: str) -> str:
         estudante_id = self._estudante_consentido(token_sessao)
         escopo = self._config.google_calendar_rw_escopo
-        if escopo not in (f"{_ESCOPO_CALENDAR}.events", f"{_ESCOPO_CALENDAR}.events.owned"):
+        if escopo not in _ESCOPOS_ESCRITA:
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
             "agenda_google_rw", self._config.google_calendar_rw_redirect_uri, escopo, estudante_id=estudante_id,
@@ -205,23 +206,45 @@ class GoogleAuth:
     def callback_agenda_rw(self, *, state: str, code: str, token_sessao: str) -> None:
         estudante_id = self._estudante_consentido(token_sessao)
         estado, tokens = self._trocar_google(state, code, "agenda_google_rw", estudante_id=estudante_id)
+        credencial = self._credencial_rw(tokens, estudante_id, estado.escopos)
+        try:
+            self._repo.salvar_credencial_escrita(credencial, token_sessao=token_sessao)
+        except ContaIndisponivelError:
+            raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
+
+    def _credencial_rw(self, tokens: dict, estudante_id: str, escopo_exigido: str) -> CredencialEscrita:
         escopo, access = tokens.get("scope"), tokens.get("access_token")
+        escopos = escopo.split() if isinstance(escopo, str) else []
+        escopos_calendar = {s for s in escopos if s == _ESCOPO_CALENDAR or s.startswith(f"{_ESCOPO_CALENDAR}.")}
         refresh, segundos = tokens.get("refresh_token"), tokens.get("expires_in")
         tipo = tokens.get("token_type", "Bearer")
         if not (
-            isinstance(escopo, str) and estado.escopos in escopo.split()
+            escopo_exigido in escopos and escopos_calendar <= _ESCOPOS_ESCRITA
             and token_bearer_valido(access)
             and (refresh is None or isinstance(refresh, str) and 0 < len(refresh) <= 4096)
             and type(segundos) is int and 0 < segundos <= 2**31 - 1
             and isinstance(tipo, str) and tipo.casefold() == "bearer"
         ):
             raise ErroGoogleOAuth("Credencial de escrita do Google Calendar inválida.")
-        credencial = CredencialEscrita(
+        return CredencialEscrita(
             estudante_id, "google_calendar", "primary", SecretStr(access), escopo,
             SecretStr(refresh) if refresh is not None else None,
             self._repo.agora() + timedelta(seconds=segundos),
         )
-        try:
-            self._repo.salvar_credencial_escrita(credencial, token_sessao=token_sessao)
-        except ContaIndisponivelError:
-            raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
+
+    def renovar_agenda_rw(self, anterior: CredencialEscrita) -> CredencialEscrita:
+        if anterior.provedor != "google_calendar" or anterior.refresh_token is None:
+            raise ErroGoogleOAuth("Reconecte a agenda Google para continuar.")
+        escopo = next((s for s in anterior.escopo.split() if s in _ESCOPOS_ESCRITA), None)
+        if escopo is None or not self._config.google_oauth_client_id or not self._config.google_oauth_client_secret:
+            raise ErroGoogleOAuth("Reconecte a agenda Google para continuar.")
+        tokens = self._requisicao("POST", _GOOGLE_TOKEN, data={
+            "client_id": self._config.google_oauth_client_id,
+            "client_secret": self._config.google_oauth_client_secret,
+            "grant_type": "refresh_token", "refresh_token": anterior.refresh_token.get_secret_value(),
+        })
+        tokens.setdefault("scope", anterior.escopo)
+        nova = self._credencial_rw(tokens, anterior.estudante_id, escopo)
+        if self._repo.renovar_credencial_escrita(anterior, nova):
+            return nova
+        raise ErroGoogleOAuth("A conexão com o Google Calendar mudou durante a renovação.")

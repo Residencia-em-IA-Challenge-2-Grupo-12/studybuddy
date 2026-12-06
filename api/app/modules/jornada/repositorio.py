@@ -19,6 +19,7 @@ from pydantic import SecretStr
 
 from app.core.config import settings
 from app.modules.agenda_escrita.contratos import ApprovalClaim, PassoEscrita, ProvedorEscrita, StatusClaim
+from app.modules.agentes.research.banco import CredencialAgenda
 from app.modules.agentes.research.banco import _SCHEMA_SQL as SCHEMA_RESEARCH
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 
@@ -50,6 +51,10 @@ class VinculoGoogleError(Exception):
     pass
 
 
+class LimiteEstadoOAuthError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class ContaJornada:
     estudante_id: str
@@ -63,6 +68,7 @@ class ContaJornada:
     lgpd_aceito_em: str | None
     lgpd_pendente: bool
     revisao: int
+    versao_estado: int
     provedor_agenda: str
     criado_em: str
     atualizado_em: str
@@ -132,6 +138,16 @@ class RepositorioJornadaSQLite:
             if not memoria:
                 self._ativar_wal(conn)
             conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA_RESEARCH + _SCHEMA_JORNADA + "\nCOMMIT;")
+        with self._transacao() as conn:
+            if "versao_estado" not in {row[1] for row in conn.execute("PRAGMA table_info(jornada_contas)")}:
+                conn.execute("ALTER TABLE jornada_contas ADD COLUMN versao_estado INTEGER NOT NULL DEFAULT 0")
+            chaves = [row[1] for row in conn.execute("PRAGMA table_info(jornada_planos)") if row[5]]
+            if chaves == ["estudante_id", "plano_id"]:
+                conn.execute("ALTER TABLE jornada_planos RENAME TO jornada_planos_legados")
+                schema_planos = _SCHEMA_JORNADA.split("CREATE TABLE IF NOT EXISTS jornada_planos (", 1)[1].split(";", 1)[0]
+                conn.execute("CREATE TABLE jornada_planos (" + schema_planos)
+                conn.execute("INSERT INTO jornada_planos SELECT * FROM jornada_planos_legados")
+                conn.execute("DROP TABLE jornada_planos_legados")
 
     @staticmethod
     def _ativar_wal(conn: sqlite3.Connection) -> None:
@@ -270,9 +286,12 @@ class RepositorioJornadaSQLite:
         )
         return SessaoJornada(conta.estudante_id, SecretStr(token), expira, not conta.consentiu_lgpd)
 
-    def criar_sessao(self, estudante_id: str) -> SessaoJornada:
+    def criar_sessao(self, estudante_id: str, *, senha_validada: bytes | None = None) -> SessaoJornada:
         with self._transacao() as conn:
-            return self._criar_sessao(conn, self._exigir_conta(conn, estudante_id))
+            conta = self._exigir_conta(conn, estudante_id)
+            if senha_validada is not None and conta.senha_hash != senha_validada:
+                raise ContaIndisponivelError("Credencial local indisponível.")
+            return self._criar_sessao(conn, conta)
 
     def autenticar_sessao(self, token: str, *, exigir_lgpd: bool = False) -> ContaJornada | None:
         with self._conexao() as conn:
@@ -294,12 +313,21 @@ class RepositorioJornadaSQLite:
                 (self.agora().isoformat(), _hash(token)),
             )
 
+    def _sessao_valida(self, conn: sqlite3.Connection, estudante_id: str, token: str) -> bool:
+        return conn.execute(
+            """SELECT 1 FROM jornada_sessoes WHERE estudante_id = ? AND token_hash = ?
+               AND expira_em > ? AND revogada_em IS NULL""",
+            (estudante_id, _hash(token), self.agora().isoformat()),
+        ).fetchone() is not None
+
     def salvar_estado_oauth(self, state: str, estado: EstadoOAuth) -> None:
         with self._transacao() as conn:
             if estado.estudante_id is not None:
                 self._exigir_conta(conn, estado.estudante_id, exigir_lgpd=True)
             agora = self.agora()
             conn.execute("DELETE FROM jornada_oauth_estados WHERE expira_em <= ?", (agora.isoformat(),))
+            if conn.execute("SELECT count(*) FROM jornada_oauth_estados WHERE finalidade = ?", (estado.finalidade,)).fetchone()[0] >= 1024:
+                raise LimiteEstadoOAuthError("Limite de autorizações OAuth atingido.")
             state_hash = _hash(state)
             cifrado = self._cripto.cifrar(
                 estado.code_verifier, estudante_id=estado.estudante_id, finalidade=f"{estado.finalidade}:{state_hash}",
@@ -311,6 +339,9 @@ class RepositorioJornadaSQLite:
                 (state_hash, estado.finalidade, estado.estudante_id, cifrado,
                  estado.redirect_uri, estado.escopos, (agora + timedelta(minutes=10)).isoformat()),
             )
+
+    def assinar_estado_navegador(self, state: str, *, finalidade: str) -> str:
+        return self._cripto.assinar_estado(state, finalidade=finalidade)
 
     def consumir_estado_oauth(
         self, state: str, finalidade: FinalidadeOAuth, *, estudante_id: str | None = None,
@@ -363,7 +394,8 @@ class RepositorioJornadaSQLite:
                     if not conta.email_verificado:
                         conn.execute(
                             """UPDATE jornada_contas SET senha_sal = NULL, senha_hash = NULL, lgpd_pendente = 1,
-                                      lgpd_versao = NULL, lgpd_aceito_em = NULL, provedor_agenda = 'nenhum', nome = ?
+                                      lgpd_versao = NULL, lgpd_aceito_em = NULL, provedor_agenda = 'nenhum', nome = ?,
+                                      revisao = revisao + 1, versao_estado = versao_estado + 1
                                WHERE estudante_id = ?""", (nome, estudante_id),
                         )
                         self._invalidar_autenticacao(conn, estudante_id, instante)
@@ -405,11 +437,7 @@ class RepositorioJornadaSQLite:
         with self._transacao() as conn:
             self._exigir_conta(conn, estudante, exigir_lgpd=True)
             agora = self.agora().isoformat()
-            if token_sessao is not None and conn.execute(
-                """SELECT 1 FROM jornada_sessoes WHERE estudante_id = ? AND token_hash = ?
-                   AND expira_em > ? AND revogada_em IS NULL""",
-                (estudante, _hash(token_sessao), agora),
-            ).fetchone() is None:
+            if token_sessao is not None and not self._sessao_valida(conn, estudante, token_sessao):
                 raise ContaIndisponivelError("Sessão válida obrigatória.")
             expira = credencial.expira_em.astimezone(UTC).isoformat() if credencial.expira_em else None
             conn.execute(
@@ -424,7 +452,8 @@ class RepositorioJornadaSQLite:
                 (estudante, credencial.provedor, credencial.calendar_id, access, refresh, credencial.escopo, expira, agora),
             )
             conn.execute(
-                "UPDATE jornada_contas SET provedor_agenda = ?, atualizado_em = ? WHERE estudante_id = ?",
+                """UPDATE jornada_contas SET provedor_agenda = ?, atualizado_em = ?, revisao = revisao + 1,
+                           versao_estado = versao_estado + 1 WHERE estudante_id = ?""",
                 (credencial.provedor, agora, estudante),
             )
 
@@ -452,6 +481,55 @@ class RepositorioJornadaSQLite:
             estudante_id, row["provedor"], row["calendar_id"], access, row["escopo"], refresh,
             datetime.fromisoformat(row["expira_em"]) if row["expira_em"] else None,
         )
+
+    def obter_credencial_somente_leitura(self, estudante_id: str) -> CredencialAgenda | None:
+        with self._conexao() as conn:
+            if conn.execute(
+                "SELECT 1 FROM estudantes WHERE estudante_id = ? AND agenda_conectada = 1", (estudante_id,),
+            ).fetchone() is None:
+                return None
+            row = conn.execute(
+                """SELECT estudante_id, calendar_id, access_token, refresh_token, escopo, expira_em
+                   FROM credenciais_agenda WHERE estudante_id = ?""", (estudante_id,),
+            ).fetchone()
+        return CredencialAgenda.model_validate(dict(row)) if row is not None else None
+
+    def apagar_credencial_escrita(self, estudante_id: str) -> None:
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
+            apagada = conn.execute("DELETE FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,))
+            conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
+            if apagada.rowcount:
+                conn.execute(
+                    """UPDATE jornada_contas SET provedor_agenda = 'nenhum', atualizado_em = ?, revisao = revisao + 1,
+                               versao_estado = versao_estado + 1 WHERE estudante_id = ?""",
+                    (self.agora().isoformat(), estudante_id),
+                )
+
+    def renovar_credencial_escrita(self, anterior: CredencialEscrita, nova: CredencialEscrita) -> bool:
+        estudante = anterior.estudante_id
+        finalidade = f"agenda_escrita:{anterior.provedor}:{anterior.calendar_id}"
+        with self._transacao() as conn:
+            self._exigir_conta(conn, estudante, exigir_lgpd=True)
+            row = conn.execute(
+                """SELECT access_token_enc, refresh_token_enc FROM jornada_credenciais_escrita
+                   WHERE estudante_id = ? AND provedor = ? AND calendar_id = ? AND escopo = ?""",
+                (estudante, anterior.provedor, anterior.calendar_id, anterior.escopo),
+            ).fetchone()
+            if row is None or self._cripto.decifrar(
+                row["access_token_enc"], estudante_id=estudante, finalidade=f"{finalidade}:access",
+            ) != anterior.access_token:
+                return False
+            access = self._cripto.cifrar(nova.access_token, estudante_id=estudante, finalidade=f"{finalidade}:access")
+            refresh = row["refresh_token_enc"]
+            if nova.refresh_token is not None:
+                refresh = self._cripto.cifrar(nova.refresh_token, estudante_id=estudante, finalidade=f"{finalidade}:refresh")
+            conn.execute(
+                """UPDATE jornada_credenciais_escrita SET access_token_enc = ?, refresh_token_enc = ?,
+                           escopo = ?, expira_em = ?, atualizado_em = ? WHERE estudante_id = ?""",
+                (access, refresh, nova.escopo, nova.expira_em.isoformat(), self.agora().isoformat(), estudante),
+            )
+            return True
 
     def salvar_claim(self, claim: ApprovalClaim) -> None:
         if claim.status not in _TRANSICOES_CLAIM:
@@ -487,7 +565,7 @@ class RepositorioJornadaSQLite:
         return ApprovalClaim.model_validate(dados)
 
     def registrar_passo_claim(
-        self, estudante_id: str, claim_id: str, passo: PassoEscrita, *,
+        self, estudante_id: str, claim_id: str, passo: PassoEscrita | None, *,
         status_anterior: StatusClaim, status: StatusClaim, etag_verificado: bool,
     ) -> bool:
         if status not in _TRANSICOES_CLAIM.get(status_anterior, ()):
@@ -496,12 +574,14 @@ class RepositorioJornadaSQLite:
             self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
             resultado = conn.execute(
                 """UPDATE jornada_claims_escrita
-                   SET passos_json = json_insert(passos_json, '$[#]', json(?)),
+                   SET passos_json = CASE WHEN ? IS NULL THEN passos_json ELSE json_insert(passos_json, '$[#]', json(?)) END,
                        status = ?, etag_verificado = ?, atualizado_em = ?
                    WHERE estudante_id = ? AND claim_id = ? AND status = ?
-                     AND EXISTS (SELECT 1 FROM json_each(acoes_json) WHERE value ->> 'acao_id' = ?)""",
-                (passo.model_dump_json(), status, int(etag_verificado), self.agora().isoformat(),
-                 estudante_id, claim_id, status_anterior, passo.acao_id),
+                     AND ((? IS NULL AND json_array_length(acoes_json) = 0)
+                          OR EXISTS (SELECT 1 FROM json_each(acoes_json) WHERE value ->> 'acao_id' = ?))""",
+                (passo.acao_id if passo else None, passo.model_dump_json() if passo else None,
+                 status, int(etag_verificado), self.agora().isoformat(), estudante_id, claim_id, status_anterior,
+                 passo.acao_id if passo else None, passo.acao_id if passo else None),
             )
             return resultado.rowcount == 1
 
@@ -522,8 +602,14 @@ class RepositorioJornadaSQLite:
         self, *, armazenamento: ArmazenamentoArquivos | None = None,
         chroma_repo: RepositorioMateriaisChroma | None = None,
     ) -> None:
+        erros = []
         for estudante_id in self.listar_exclusoes_pendentes():
-            self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
+            try:
+                self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
+            except Exception as erro:
+                erros.append(erro)
+        if erros:
+            raise ExceptionGroup("Ainda há exclusões pendentes.", erros)
 
     def apagar_conta_completa(
         self, estudante_id: str, *, armazenamento: ArmazenamentoArquivos | None = None,

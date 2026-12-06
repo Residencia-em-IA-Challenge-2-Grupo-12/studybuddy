@@ -60,7 +60,7 @@ def test_criptografia_isola_titular_e_finalidade_e_reconhece_base64():
             outra.decifrar(cifrado, estudante_id=titular, finalidade=finalidade)
     with pytest.raises(ValueError):
         CriptografiaCredenciais("invalida")
-    for chave_fraca in ("a" * 32, "0123456789abcdef" * 2):
+    for chave_fraca in ("a" * 32, "0123456789abcdef" * 2, "A" * 42 + "B=", base64.urlsafe_b64encode(chave)):
         with pytest.raises(ValueError):
             CriptografiaCredenciais(chave_fraca)
 
@@ -215,6 +215,9 @@ def test_credenciais_escrita_separadas_e_refresh_isolado(tmp_path):
     repo.salvar_credencial_escrita(credencial(provedor="calendarpit", refresh=False))
     assert repo.obter_credencial_escrita("ana").refresh_token is None
     assert legado.obter_credencial_agenda("ana") == leitura
+    assert repo.obter_credencial_somente_leitura("ana") is None
+    legado.salvar_perfil(PerfilEstudante(estudante_id="ana", agenda_conectada=True))
+    assert repo.obter_credencial_somente_leitura("ana") == leitura
 
 
 def test_claim_imutavel_com_auditoria_e_idempotencia_por_estudante():
@@ -332,7 +335,17 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
 
     reiniciado = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
     assert reiniciado.listar_exclusoes_pendentes() == ["ana"]
-    reiniciado.retomar_exclusoes_pendentes(armazenamento=uploads, chroma_repo=chroma)
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.jornada.router import obter_servico
+    from app.modules.jornada.service import ServicoJornada
+
+    servico = ServicoJornada(repositorio=reiniciado, armazenamento=uploads, chroma_repo=chroma)
+    with monkeypatch.context() as patch:
+        patch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+        with TestClient(app):
+            assert reiniciado.listar_exclusoes_pendentes() == []
     reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
     assert reiniciado.listar_exclusoes_pendentes() == []
     with reiniciado._conexao() as conn:

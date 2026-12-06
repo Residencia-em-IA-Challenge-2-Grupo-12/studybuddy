@@ -108,6 +108,17 @@ export type CompromissosOut = {
   sem_compromissos_fixos: boolean;
 };
 
+export type ConectarCalendarPitIn = {
+  estudante_sintetico?: string | null;
+  client_id?: string | null;
+  client_secret?: string | null;
+  redirect_uri?: string | null;
+};
+
+export type ConexaoAgendaOut = {
+  provedor_agenda: "nenhum" | "calendarpit" | "google_calendar";
+};
+
 export type ConfirmarExtracaoIn = {
   extracao_id: string;
   materiais: Array<MaterialOutInput>;
@@ -242,6 +253,14 @@ export type FonteDetalheOut = {
   limites: Array<string>;
   evitar_uso_indevido: string | null;
   fronteira_nao_medica: string | null;
+};
+
+export type GoogleCodigoOut = {
+  codigo: string;
+};
+
+export type GoogleIniciarOut = {
+  url_autorizacao: string;
 };
 
 export type HorarioSono = {
@@ -386,6 +405,7 @@ export type PerfilProntidaoOut = {
   consentimento_llm: boolean;
   agenda_conectada: boolean;
   provedor_agenda: "nenhum" | "calendarpit" | "google_calendar";
+  consentimento_lgpd_pendente: boolean;
 };
 
 export type PlanoConfirmadoOut = {
@@ -441,7 +461,7 @@ export type ReferenciaFonte = {
 export type ReivindicacaoEscrita = {
   claim_id: string;
   provedor: "somente_app" | "calendarpit" | "google_calendar";
-  status: "nao_solicitada" | "sincronizado" | "conflito_versao" | "erro";
+  status: "nao_solicitada" | "sincronizado" | "conflito_versao" | "falha_parcial" | "erro";
   acoes_aprovadas: Array<AcaoEscrita>;
   etag_verificado: boolean;
 };
@@ -450,6 +470,7 @@ export type SessaoOut = {
   token: string;
   tipo: "Bearer";
   estudante_id: string;
+  consentimento_lgpd_pendente: boolean;
 };
 
 export type SinaisCheckin = {
