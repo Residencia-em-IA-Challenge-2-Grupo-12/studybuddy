@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { FluxoProvider } from "@/modules/fluxo/FluxoProvider";
+import { AcessoJornada } from "@/modules/fluxo/components/AcessoJornada";
 
 import "./globals.css";
 
@@ -19,7 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <body>
-        <FluxoProvider>{children}</FluxoProvider>
+        <AcessoJornada>{children}</AcessoJornada>
       </body>
     </html>
   );

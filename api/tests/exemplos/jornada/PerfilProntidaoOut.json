@@ -1,0 +1,32 @@
+{
+  "estudante_id": "exemplo_1",
+  "nome": "Estudante",
+  "email": "estudante@example.org",
+  "perfil": null,
+  "cronotipo": null,
+  "sono": null,
+  "refeicoes": null,
+  "pendencias": [
+    {
+      "codigo": "PERFIL",
+      "mensagem": "Complete seu perfil.",
+      "escopo": "conta",
+      "destino": "rota"
+    },
+    {
+      "codigo": "CONSENTIMENTO_LLM",
+      "mensagem": "Escolha sua preferência de consentimento.",
+      "escopo": "conta",
+      "destino": "rota"
+    },
+    {
+      "codigo": "COMPROMISSOS",
+      "mensagem": "Revise os compromissos fixos.",
+      "escopo": "semana",
+      "destino": "rota"
+    }
+  ],
+  "consentimento_llm": false,
+  "agenda_conectada": true,
+  "provedor_agenda": "calendarpit"
+}

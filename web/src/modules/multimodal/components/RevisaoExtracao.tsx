@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { confirmarParaMaterial } from "../service";
+import { confirmarExtracao, confirmarParaMaterial } from "../service";
 import type {
   CampoMaterial,
   CargaCognitiva,
@@ -75,6 +75,8 @@ export function RevisaoExtracao({
       dados: { ...j, janela: { ...j.janela } },
     }))
   );
+  const [confirmando, setConfirmando] = useState(false);
+  const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [editandoIdx, setEditandoIdx] = useState<number | null>(null);
   const [editandoJanelaIdx, setEditandoJanelaIdx] = useState<number | null>(null);
 
@@ -152,14 +154,27 @@ export function RevisaoExtracao({
     );
   }
 
-  function confirmarEnvio() {
-    const matsConfirmados = aceitosMat.map((m) => confirmarParaMaterial(m.dados));
-    const jansConfirmadas = aceitasJan.map((j) => j.dados);
-    onConfirmarParaAcervo(matsConfirmados, jansConfirmadas);
+  async function confirmarEnvio() {
+    if (confirmando) return;
+    setConfirmando(true);
+    setErroConfirmacao(null);
+    try {
+      const confirmados = await confirmarExtracao(
+        resultado,
+        aceitosMat.map((m) => confirmarParaMaterial(m.dados)),
+        janelas.flatMap((j, indice) => j.status === "aceito" ? [{ indice, dados: j.dados }] : []),
+      );
+      onConfirmarParaAcervo(confirmados.materiais, confirmados.janelas);
+    } catch (exc) {
+      setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar a extração.");
+    } finally {
+      setConfirmando(false);
+    }
   }
 
   return (
     <section className="sb-stack" aria-label="Revisão e confirmação da extração">
+      {erroConfirmacao && <p role="alert">{erroConfirmacao}</p>}
       <div className="sb-card sb-stack">
         <div className="sb-item-head">
           <div>
@@ -634,7 +649,7 @@ export function RevisaoExtracao({
           <button
             type="button"
             className="sb-btn sb-btn-primary"
-            disabled={totalAceitos === 0}
+            disabled={totalAceitos === 0 || confirmando}
             onClick={confirmarEnvio}
           >
             Enviar {totalAceitos} aceito(s) para o acervo

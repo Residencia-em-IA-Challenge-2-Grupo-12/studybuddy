@@ -1,5 +1,5 @@
 // GERADO por scripts/sincronizar-mocks.mjs — não editar à mão.
-// Fonte: api/tests/fixtures (contratos da [0.2]) e pesquisa/fixtures/communication.
+// Fontes: api/tests/fixtures, api/tests/exemplos/jornada e pesquisa/fixtures/communication.
 //
 // O `as Tipo` é ponte, não check: o TypeScript infere JSON como `string` e perde as uniões
 // (`modo: "normal" | "reducao_danos"`, `status: "APROVADO" | "REPROVADO"`). Quem confere o mock
@@ -24,6 +24,11 @@ import violacoes from "./proposta/violacoes.json";
 import aprovado from "./resultado/aprovado.json";
 import reprovado from "./resultado/reprovado.json";
 import sobrecarga from "./resultado/sobrecarga.json";
+import CheckinDiarioOut from "./jornada/CheckinDiarioOut.json";
+import ConfirmarPlanoOut from "./jornada/ConfirmarPlanoOut.json";
+import PerfilProntidaoOut from "./jornada/PerfilProntidaoOut.json";
+import PreviaPlanoOut from "./jornada/PreviaPlanoOut.json";
+import TurnoRecusaOut from "./jornada/TurnoRecusaOut.json";
 import checkins from "./communication/checkins.json";
 import evidencias from "./communication/evidencias.json";
 import grade from "./communication/grade.json";
@@ -52,6 +57,14 @@ export const RESULTADO = {
   aprovado: aprovado as ResultadoValidacao,
   reprovado: reprovado as ResultadoValidacao,
   sobrecarga: sobrecarga as ResultadoValidacao,
+} as const;
+
+export const JORNADA = {
+  CheckinDiarioOut,
+  ConfirmarPlanoOut,
+  PerfilProntidaoOut,
+  PreviaPlanoOut,
+  TurnoRecusaOut,
 } as const;
 
 export const COMMUNICATION = {

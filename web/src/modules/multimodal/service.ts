@@ -6,8 +6,10 @@ import ementaPdfFixture from "./mocks/ementa_pdf.json";
 import fotoDegradadaFixture from "./mocks/foto_degradada.json";
 import quadroHorariosFixture from "./mocks/quadro_horarios.json";
 import { api } from "@/lib/api";
+import type { ConfirmarExtracaoIn, ExtracaoConfirmadaOut, ExtracaoOut } from "@/lib/contrato-jornada";
+import { corpoJson } from "@/modules/fluxo/service";
 import { MODO } from "@/lib/modo";
-import type { Material, MaterialExtraido, ResultadoExtracao } from "./types";
+import type { JanelaExtraida, Material, MaterialExtraido, ResultadoExtracao } from "./types";
 
 export type ModoApi = "mock" | "real";
 
@@ -113,8 +115,20 @@ export async function extrairDocumento(
     form.append("pedido", pedido.trim());
   }
 
-  // `api()` já normaliza o erro do FastAPI (422 com lista de {loc, msg}, 503/504 com string).
-  return api<ResultadoExtracao>("/multimodal/extrair", { method: "POST", body: form });
+  const extracao = await api<ExtracaoOut>("/api/v1/materiais/extracoes", { method: "POST", body: form });
+  return {
+    ...extracao,
+    documento: { ...extracao.documento, paginas: extracao.documento.paginas ?? null },
+    materiais: extracao.materiais.map((m) => ({
+      ...m,
+      prazo: m.prazo ?? null,
+      requer_confirmacao: m.requer_confirmacao ?? true,
+      evidencias: Object.fromEntries(Object.entries(m.evidencias).map(([campo, evidencia]) => [
+        campo, { ...evidencia, pagina: evidencia.pagina ?? null, regiao: evidencia.regiao ?? null },
+      ])),
+    })),
+    janelas: extracao.janelas.map(normalizarJanela),
+  };
 }
 
 /** Converte `MaterialExtraido` confirmado em `Material` sem perder nenhum campo ([6.1]). */
@@ -128,4 +142,33 @@ export function confirmarParaMaterial(item: MaterialExtraido): Material {
     dificuldade: Number(item.dificuldade),
     prazo: item.prazo && item.prazo.trim() ? item.prazo.trim() : null,
   };
+}
+
+function normalizarJanela(item: ExtracaoOut["janelas"][number]): JanelaExtraida {
+  const { evidencia } = item;
+  return {
+    ...item,
+    descricao: item.descricao ?? "",
+    evidencia: { ...evidencia, pagina: evidencia.pagina ?? null, regiao: evidencia.regiao ?? null },
+  };
+}
+
+export async function confirmarExtracao(
+  resultado: ResultadoExtracao,
+  materiais: Material[],
+  janelas: { indice: number; dados: JanelaExtraida }[],
+): Promise<{ materiais: Material[]; janelas: JanelaExtraida[] }> {
+  if (MODO === "mock") return { materiais, janelas: janelas.map((j) => j.dados) };
+  const entrada: ConfirmarExtracaoIn = {
+    extracao_id: resultado.extracao_id ?? resultado.documento.id,
+    aprovado: true,
+    materiais,
+    janelas: janelas.map(({ indice, dados: { janela, tipo, descricao } }) => ({ indice, janela, tipo, descricao })),
+  };
+  const confirmado = await api<ExtracaoConfirmadaOut>("/api/v1/materiais/confirmar", corpoJson(entrada));
+  return { materiais: confirmado.materiais, janelas: confirmado.janelas.map(normalizarJanela) };
+}
+
+export async function removerMaterialDoAcervo(id: string) {
+  if (MODO === "real") await api<void>(`/api/v1/materiais/${id}`, { method: "DELETE" });
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { modoApiAtual } from "../service";
+import { sessaoAtual } from "@/lib/sessao-jornada";
+import { modoApiAtual, removerMaterialDoAcervo } from "../service";
 import type { AcervoConfirmado, JanelaExtraida, Material, ResultadoExtracao } from "../types";
 import { AcervoConfirmadoView } from "./AcervoConfirmadoView";
 import { RevisaoExtracao } from "./RevisaoExtracao";
@@ -24,22 +25,24 @@ export function FluxoUploadConfirmacao() {
   const [acervo, setAcervo] = useState<AcervoConfirmado>(ACERVO_VAZIO);
 
   const modo = modoApiAtual();
+  const [erro, setErro] = useState<string | null>(null);
+  const chaveAcervo = modo === "real" ? `${STORAGE_KEY}.${sessaoAtual()?.estudante_id}` : STORAGE_KEY;
 
   useEffect(() => {
     try {
-      const salvo = window.localStorage.getItem(STORAGE_KEY);
+      const salvo = window.localStorage.getItem(chaveAcervo);
       if (salvo) {
         setAcervo(JSON.parse(salvo) as AcervoConfirmado);
       }
     } catch {
       // ignora erro de leitura do localStorage
     }
-  }, []);
+  }, [chaveAcervo]);
 
   function salvarAcervo(proximo: AcervoConfirmado) {
     setAcervo(proximo);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(proximo));
+      window.localStorage.setItem(chaveAcervo, JSON.stringify(proximo));
     } catch {
       // ignora erro de cota do localStorage
     }
@@ -79,11 +82,14 @@ export function FluxoUploadConfirmacao() {
     setPasso("acervo");
   }
 
-  function removerMaterial(id: string) {
-    salvarAcervo({
-      ...acervo,
-      materiais: acervo.materiais.filter((m) => m.id !== id),
-    });
+  async function removerMaterial(id: string) {
+    setErro(null);
+    try {
+      await removerMaterialDoAcervo(id);
+      salvarAcervo({ ...acervo, materiais: acervo.materiais.filter((m) => m.id !== id) });
+    } catch (exc) {
+      setErro(exc instanceof Error ? exc.message : "Não foi possível remover o material.");
+    }
   }
 
   function removerJanela(idx: number) {
@@ -145,6 +151,8 @@ export function FluxoUploadConfirmacao() {
           <span>Acervo ({acervo.materiais.length})</span>
         </button>
       </nav>
+
+      {erro && <p role="alert">{erro}</p>}
 
       {passo === "upload" && <UploadCard onExtraido={aoExtrair} />}
 

@@ -58,6 +58,7 @@ export interface JanelaExtraida {
 }
 
 export interface ResultadoExtracao {
+  extracao_id?: string;
   documento: DocumentoEnviado;
   materiais: MaterialExtraido[];
   janelas: JanelaExtraida[];
