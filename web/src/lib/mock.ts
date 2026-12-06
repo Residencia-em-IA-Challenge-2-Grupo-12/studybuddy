@@ -71,7 +71,34 @@ const BLOQUEIO_CLINICO = {
 };
 
 /** Chave: "MÉTODO /caminho", igual ao que `api()` recebe. A função recebe o corpo já decodificado. */
+const SESSAO_MOCK = {
+  estudante_id: "est_mock",
+  token: "token-do-mock",
+  expira_em: "2099-01-01T00:00:00+00:00",
+};
+
 export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unknown> = {
+  // Conta ([8.2], [8.3]): no mock qualquer e-mail entra; nada sai do navegador.
+  "GET /conta/termo": () => ({
+    versao: "2026-12-v1",
+    texto: "Termo de exemplo (modo mock). No modo real, este texto vem da API e diz o que é guardado, para quê e por quanto tempo.",
+  }),
+  "POST /conta/cadastro": () => SESSAO_MOCK,
+  "POST /conta/login": () => SESSAO_MOCK,
+  "POST /conta/sair": () => ({}),
+  "GET /conta/eu": () => ({
+    estudante_id: "est_mock",
+    email: "estudante@exemplo.org",
+    nome: "Estudante",
+    termo_versao: "2026-12-v1",
+    consentido_em: "2026-12-06T12:00:00+00:00",
+  }),
+  "DELETE /conta": () => ({
+    excluida: true,
+    linhas_apagadas: 0,
+    colecao_de_materiais_apagada: false,
+    chamadas_de_llm_apagadas: 0,
+  }),
   // As três fixtures de cronotipo existem: o mock devolve a que combina com a escolha.
   "POST /fluxo/contexto": (corpo) => {
     const cronotipo = corpo?.cronotipo as Cronotipo | undefined;
