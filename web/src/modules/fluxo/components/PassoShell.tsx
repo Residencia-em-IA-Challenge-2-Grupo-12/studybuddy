@@ -50,6 +50,9 @@ export function PassoShell({ numero, titulo, faltando = null, largura = "normal"
             {passo.rotulo}
           </Link>
         ))}
+        <Link href="/conta" className="fluxo__link">
+          conta
+        </Link>
       </nav>
 
       {faltando ? (

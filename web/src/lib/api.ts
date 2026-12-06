@@ -1,5 +1,6 @@
 import { respostaMock } from "./mock";
 import { MODO } from "./modo";
+import { limparSessao, obterSessao } from "./sessao";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -43,11 +44,6 @@ function normalizarDetalhe(detalhe: unknown, corpo: string, status: number): str
   return texto.length > TETO_DO_CORPO ? `${texto.slice(0, TETO_DO_CORPO)}…` : texto;
 }
 
-/** Rotas que o frontend usa mas o backend ainda não registra (`/fluxo/plano`). */
-function ehRecursoProvisorio(path: string): boolean {
-  return path === "/fluxo/plano";
-}
-
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // No modo mock, o caminho registrado responde local; o que não está registrado segue para a rede,
   // para que a tela do assistente continue funcionando contra a API real no mesmo servidor.
@@ -56,7 +52,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if (mock.encontrada) return mock.corpo as T;
   }
 
-  const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+  // Sessão ([8.2]): toda chamada leva o token; a API resolve o estudante por ele, nunca pelo corpo.
+  const sessao = obterSessao();
+  const headers = new Headers(init?.headers);
+  if (sessao) headers.set("Authorization", `Bearer ${sessao.token}`);
+  const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init, headers });
 
   // Sempre texto primeiro: o 500 do FastAPI é text/plain e não tem JSON para ler.
   const corpo = await res.text();
@@ -68,12 +68,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    if (res.status === 404 && ehRecursoProvisorio(path)) {
-      throw new ApiError(
-        404,
-        "Este recurso ainda não está disponível no backend; use o modo mock (NEXT_PUBLIC_API_MODE=mock).",
-        corpo,
-      );
+    // Sem sessão (ou expirada): volta para a tela de entrar, lembrando onde estava.
+    if (res.status === 401 && !path.startsWith("/conta/") && typeof window !== "undefined") {
+      limparSessao();
+      const volta = encodeURIComponent(window.location.pathname);
+      window.location.assign(`/entrar?volta=${volta}`);
     }
     const detalhe = (dados as { detail?: unknown } | undefined)?.detail;
     throw new ApiError(res.status, normalizarDetalhe(detalhe, corpo, res.status), corpo);

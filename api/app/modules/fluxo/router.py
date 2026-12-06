@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
@@ -18,6 +18,7 @@ from app.modules.agentes.research.banco import (
     RegistroCheckIn,
     RepositorioEstudante,
 )
+from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
 from . import service
 from .schemas import (
@@ -35,10 +36,12 @@ from .schemas import (
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PlanoIn,
+    PlanoOut,
     PrazoItemOut,
+    RecalcularIn,
+    RecalculoOut,
 )
-
-ESTUDANTE_PADRAO = "estudante_padrao"
 
 router = APIRouter(prefix="/fluxo", tags=["fluxo"])
 
@@ -58,15 +61,14 @@ def get_oauth_token_client() -> Callable[[str, dict[str, str]], dict[str, Any]] 
     return None
 
 
-def get_estudante_id(
-    estudante_id: str | None = Query(default=None, min_length=1, max_length=120),
-    x_estudante_id: str | None = Header(default=None, alias="X-Estudante-Id"),
-) -> str:
-    """Resolve o estudante alvo via query param, header `X-Estudante-Id` ou padrão único local."""
-    valor = (estudante_id or x_estudante_id or ESTUDANTE_PADRAO).strip()
-    return valor or ESTUDANTE_PADRAO
+def get_maestro():
+    """Maestro com os agentes reais (sobrescrevível nos testes). O Research é montado por requisição."""
+    from app.modules.agentes.maestro import maestro_padrao
+
+    return maestro_padrao(research=None)
 
 
+# Quem é o estudante: pela sessão ([8.2]); ver app/modules/conta/sessao.py
 # ---------------------------------------------------------------- Perfil e Onboarding
 @router.post("/contexto", response_model=ContextoEstudante)
 def criar_contexto_onboarding(
@@ -326,6 +328,32 @@ def desconectar_agenda(
     """Remove a credencial OAuth armazenada e desconecta a agenda do perfil."""
     service.desconectar_agenda(repo, estudante_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- Plano pelo Maestro e recálculo
+@router.post("/plano", response_model=PlanoOut)
+def gerar_plano(
+    dados: PlanoIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+    maestro=Depends(get_maestro),
+):
+    """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
+    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
+
+
+@router.post("/plano/recalcular", response_model=RecalculoOut)
+def recalcular_plano(
+    dados: RecalcularIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio),
+    provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+    maestro=Depends(get_maestro),
+):
+    """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
+    return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
+                                    provedor_agenda=provedor_agenda)
 
 
 # ---------------------------------------------------------------- Confirmação do plano (só no produto)
