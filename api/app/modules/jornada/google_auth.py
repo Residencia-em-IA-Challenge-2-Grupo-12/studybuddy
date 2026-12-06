@@ -36,6 +36,10 @@ _GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 _ESCOPO_LOGIN = "openid email profile"
 _ESCOPO_CALENDAR = "https://www.googleapis.com/auth/calendar"
 _ESCOPOS_ESCRITA = frozenset((f"{_ESCOPO_CALENDAR}.events", f"{_ESCOPO_CALENDAR}.events.owned"))
+_ESCOPOS_CALENDAR_PERMITIDOS = _ESCOPOS_ESCRITA | frozenset((
+    f"{_ESCOPO_CALENDAR}.readonly",
+    f"{_ESCOPO_CALENDAR}.events.readonly",
+))
 
 
 class ErroGoogleOAuth(Exception):
@@ -219,7 +223,7 @@ class GoogleAuth:
         refresh, segundos = tokens.get("refresh_token"), tokens.get("expires_in")
         tipo = tokens.get("token_type", "Bearer")
         if not (
-            escopo_exigido in escopos and escopos_calendar <= _ESCOPOS_ESCRITA
+            escopo_exigido in escopos and escopos_calendar <= _ESCOPOS_CALENDAR_PERMITIDOS
             and token_bearer_valido(access)
             and (refresh is None or isinstance(refresh, str) and 0 < len(refresh) <= 4096)
             and type(segundos) is int and 0 < segundos <= 2**31 - 1

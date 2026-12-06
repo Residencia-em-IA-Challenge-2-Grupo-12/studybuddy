@@ -296,6 +296,45 @@ def test_oauth_escrita_barra_escopo_insuficiente_e_sessao_revogada_durante_callb
     assert repo.obter_credencial_escrita("ana") is None
 
 
+def test_oauth_escrita_aceita_escopo_readonly_incremental_e_barra_amplo(ambiente):
+    auth, repo, google, _, config = ambiente
+    _conta_local(repo, "ana")
+    token = repo.criar_sessao("ana").token.get_secret_value()
+
+    state = google.iniciar(auth.iniciar_agenda_rw(token))
+    google.resposta_token = httpx.Response(200, json={
+        "scope": f"openid https://www.googleapis.com/auth/calendar.readonly {WRITE_SCOPE}",
+        "access_token": "access-rw",
+        "refresh_token": "refresh-rw",
+        "expires_in": 3600,
+    })
+    auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=token)
+    credencial = repo.obter_credencial_escrita("ana")
+    assert credencial is not None and credencial.access_token.get_secret_value() == "access-rw"
+
+    auth_renovacao = GoogleAuth(
+        repo,
+        config=config,
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={
+            "scope": f"https://www.googleapis.com/auth/calendar.readonly {WRITE_SCOPE}",
+            "access_token": "access-renovado",
+            "expires_in": 3600,
+        })),
+    )
+    renovada = auth_renovacao.renovar_agenda_rw(credencial)
+    assert renovada.access_token.get_secret_value() == "access-renovado"
+
+    state = google.iniciar(auth.iniciar_agenda_rw(token))
+    google.resposta_token = httpx.Response(200, json={
+        "scope": f"https://www.googleapis.com/auth/calendar {WRITE_SCOPE}",
+        "access_token": "access-amplo",
+        "expires_in": 3600,
+    })
+    with pytest.raises(ErroGoogleOAuth, match="Credencial de escrita"):
+        auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=token)
+    assert repo.obter_credencial_escrita("ana").access_token.get_secret_value() == "access-renovado"
+
+
 def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 

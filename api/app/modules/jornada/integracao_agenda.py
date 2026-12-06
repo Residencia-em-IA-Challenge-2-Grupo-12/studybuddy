@@ -82,22 +82,42 @@ def _evento_para_bloco(bloco: s.BlocoPlano, semana: date, fuso: ZoneInfo) -> dic
     }
 
 
+def _instante_utc(instante: object) -> datetime | None:
+    if not isinstance(instante, dict) or not isinstance(instante.get("dateTime"), str):
+        return None
+    try:
+        data_hora = datetime.fromisoformat(instante["dateTime"])
+        if data_hora.tzinfo is None:
+            fuso = instante.get("timeZone")
+            if not isinstance(fuso, str) or not fuso.strip():
+                return None
+            data_hora = data_hora.replace(tzinfo=ZoneInfo(fuso))
+        return data_hora.astimezone(UTC)
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
 def _corresponde_ao_evento(atual: dict, esperado: dict) -> bool:
     if atual.get("id") != esperado["id"] or bloco_evento_studybuddy(atual) != bloco_evento_studybuddy(esperado):
         return False
     if any(atual.get(campo) != esperado[campo] for campo in ("summary", "description")):
         return False
-    privadas = atual["extendedProperties"]["private"]
-    if any(privadas.get(chave) != valor for chave, valor in esperado["extendedProperties"]["private"].items()):
-        return False
     try:
-        return atual.get("status") != "cancelled" and all(
-            datetime.fromisoformat(atual[campo]["dateTime"]).astimezone(UTC)
-            == datetime.fromisoformat(esperado[campo]["dateTime"]).astimezone(UTC)
-            for campo in ("start", "end")
-        )
-    except (TypeError, KeyError, ValueError):
+        privadas = atual["extendedProperties"]["private"]
+    except (TypeError, KeyError):
         return False
+    if not isinstance(privadas, dict) or any(
+        privadas.get(chave) != valor for chave, valor in esperado["extendedProperties"]["private"].items()
+    ):
+        return False
+    if atual.get("status") == "cancelled":
+        return False
+    for campo in ("start", "end"):
+        a_utc = _instante_utc(atual.get(campo))
+        e_utc = _instante_utc(esperado.get(campo))
+        if a_utc is None or e_utc is None or a_utc != e_utc:
+            return False
+    return True
 
 
 def _acoes(
@@ -175,7 +195,7 @@ def sincronizar_agenda(
             passo(None, "sincronizado", "sincronizado", etag_verificado=True)
         for acao in acoes:
             observado = estudante.eventos.get(acao.event_id)
-            mudou = acao.etag is not None and observado not in (None, acao.etag)
+            mudou = acao.etag is not None and observado != acao.etag
             if acao.tipo == "create" and observado is not None:
                 try:
                     mudou = not _corresponde_ao_evento(agenda.get_event(acao.event_id), acao.payload)

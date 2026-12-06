@@ -450,6 +450,52 @@ def test_writegate_preserva_plano_quando_etag_muda_apos_a_leitura(ambiente, monk
     assert estudante.planos[date.fromisoformat(SEMANA)].plano_id == confirmou["plano_id"]
 
 
+def test_preflight_aborta_em_exclusao_externa_e_exige_fuso_em_correspondencia(ambiente):
+    from zoneinfo import ZoneInfo
+
+    from app.modules.jornada.integracao_agenda import _corresponde_ao_evento, _evento_para_bloco
+
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    estudante = servico.estudantes[sessao["estudante_id"]]
+    estudante.provedor_agenda = "calendarpit"
+    material(cliente, sessao, horas_estimadas=4)
+
+    primeira = previa(cliente, sessao, duracao_bloco_min=60)
+    assert len(primeira["proposta"]["blocos"]) >= 2
+    confirmada = confirmar(cliente, sessao, primeira, sincronizar_agenda=True).json()
+    assert confirmada["reivindicacao_escrita"]["status"] == "sincronizado"
+
+    nova = previa(cliente, sessao, plano_base_id=confirmada["plano_id"], revisao_base=1, duracao_bloco_min=60)
+    id_ultimo = nova["proposta"]["blocos"][-1]["bloco_ocorrencia_id"]
+    from app.modules.agenda_escrita.contratos import id_evento_studybuddy
+
+    event_id_excluido = id_evento_studybuddy(id_ultimo)
+    servico.eventos_provedor[estudante.id].pop(event_id_excluido)
+    estudante.eventos.pop(event_id_excluido)
+    etags_antes = dict(estudante.eventos)
+
+    resposta = confirmar(
+        cliente, sessao, nova, client_request_id="confirmacao_exclusao_externa", sincronizar_agenda=True,
+    )
+    assert resposta.status_code == 200, resposta.text
+    claim = resposta.json()["reivindicacao_escrita"]
+    assert claim["status"] == "conflito_versao" and not claim["etag_verificado"]
+    assert estudante.eventos == etags_antes
+
+    fuso = ZoneInfo("America/Sao_Paulo")
+    bloco = s.BlocoPlano.model_validate(nova["proposta"]["blocos"][0])
+    esperado = _evento_para_bloco(bloco, date.fromisoformat(SEMANA), fuso)
+    naive_sem_fuso = esperado | {"start": {"dateTime": esperado["start"]["dateTime"][:19]}}
+    assert _corresponde_ao_evento(naive_sem_fuso, esperado) is False
+    naive_com_fuso = esperado | {"start": {"dateTime": esperado["start"]["dateTime"][:19], "timeZone": fuso.key}}
+    assert _corresponde_ao_evento(naive_com_fuso, esperado) is True
+    utc_equivalente = esperado | {
+        "start": {"dateTime": datetime.fromisoformat(esperado["start"]["dateTime"]).astimezone(UTC).isoformat()},
+    }
+    assert _corresponde_ao_evento(utc_equivalente, esperado) is True
+
+
 def test_consentimento_recusa_e_entradas_do_mentor(ambiente):
     cliente, _ = ambiente
     sessao, _ = conta(cliente)
