@@ -131,7 +131,7 @@ class GoogleAuth:
     def iniciar_agenda_rw(self, token_sessao: str) -> str:
         estudante_id = self._estudante_consentido(token_sessao)
         escopo = self._config.google_calendar_rw_escopo
-        if escopo not in (_ESCOPO_CALENDAR, f"{_ESCOPO_CALENDAR}.events", f"{_ESCOPO_CALENDAR}.events.owned"):
+        if escopo not in (f"{_ESCOPO_CALENDAR}.events", f"{_ESCOPO_CALENDAR}.events.owned"):
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
             "agenda_google_rw", self._config.google_calendar_rw_redirect_uri, escopo, estudante_id=estudante_id,
@@ -173,11 +173,14 @@ class GoogleAuth:
                 or claims["exp"] <= claims["iat"] or not isinstance(nonce, str) or not nonce.isascii()
                 or not hmac.compare_digest(nonce, _nonce(state))
                 or not isinstance(sub, str) or not sub.strip() or len(sub) > 255
-                or type(claims.get("email_verified")) is not bool
+                or claims.get("email_verified") is not True
             ):
                 raise ValueError
+            email, nome = claims.get("email"), claims.get("name")
+            if isinstance(email, str) and (nome is None or isinstance(nome, str) and not nome.strip()):
+                nome = email.strip().split("@", 1)[0][:80]
             return _IdentidadeGoogle(
-                sub=sub, email=claims.get("email"), name=claims.get("name"),
+                sub=sub, email=email, name=nome,
                 email_verified=claims["email_verified"],
             )
         except (google_errors.GoogleAuthError, ValueError, TypeError, OverflowError):

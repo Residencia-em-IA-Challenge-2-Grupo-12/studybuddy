@@ -26,8 +26,6 @@ def _decodificar_chave(valor: str | bytes) -> bytes:
     if isinstance(valor, bytes) and len(valor) == 32:
         return valor
     bruta = valor.encode("utf-8") if isinstance(valor, str) else valor
-    if len(bruta) == 32:
-        return bruta
     if not re.fullmatch(rb"[A-Za-z0-9_-]{43}=?", bruta):
         raise ValueError("A chave de credenciais deve ter 32 bytes ou usar base64 URL-safe.")
     try:

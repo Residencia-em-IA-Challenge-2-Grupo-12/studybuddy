@@ -13,7 +13,9 @@ from google.auth import crypt, jwt
 
 from app.core.config import Settings
 from app.modules.jornada.google_auth import ErroGoogleOAuth, GoogleAuth
-from app.modules.jornada.repositorio import RepositorioJornadaSQLite
+from pydantic import SecretStr
+
+from app.modules.jornada.repositorio import CredencialEscrita, EstadoOAuth, RepositorioJornadaSQLite, VinculoGoogleError
 
 WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
 
@@ -168,8 +170,8 @@ def test_estado_expira_em_dez_minutos_e_codigo_em_sessenta_segundos(ambiente):
 
 @pytest.mark.parametrize(("campo", "valor"), [
     ("aud", "outro-cliente"), ("aud", ["aplicacao"]), ("iss", "https://nao-google.test"),
-    ("nonce", "outro-nonce"), ("email_verified", "true"), ("email_verified", None),
-    ("sub", ""), ("sub", 987), ("email", "email-invalido"), ("name", None), ("exp", 1), ("iat", True),
+    ("nonce", "outro-nonce"), ("email_verified", "true"), ("email_verified", None), ("email_verified", False),
+    ("sub", ""), ("sub", 987), ("email", "email-invalido"), ("name", 42), ("exp", 1), ("iat", True),
 ])
 def test_rejeita_claims_oidc_invalidas(ambiente, campo, valor):
     auth, repo, google, _, _ = ambiente
@@ -177,6 +179,17 @@ def test_rejeita_claims_oidc_invalidas(ambiente, campo, valor):
     with pytest.raises(ErroGoogleOAuth, match="Identidade"):
         _callback(auth, google)
     assert repo.obter_conta_por_email("ana@teste.org") is None
+    with repo._conexao() as conn:
+        assert conn.execute("SELECT count(*) FROM jornada_contas").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM jornada_oauth_trocas").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("nome", [None, "   "])
+def test_google_nome_opcional(ambiente, nome):
+    auth, repo, google, _, _ = ambiente
+    google.claims["name"] = nome
+    _callback(auth, google)
+    assert repo.obter_conta_por_email("ana@teste.org").nome == "ANA"
 
 
 def test_rejeita_assinatura_oidc_falsa_e_resposta_de_token_com_redirect(ambiente):
@@ -193,20 +206,35 @@ def test_rejeita_assinatura_oidc_falsa_e_resposta_de_token_com_redirect(ambiente
 
 def test_vinculo_exige_email_verificado_e_sub_e_imutavel(ambiente):
     auth, repo, google, _, _ = ambiente
-    local = _conta_local(repo, "ana")
+    _conta_local(repo, "ana")
     _conta_local(repo, "bia")
+    sessao_anterior = repo.criar_sessao("ana").token.get_secret_value()
+    repo.salvar_credencial_escrita(CredencialEscrita("ana", "google_calendar", "primary", SecretStr("antes"), WRITE_SCOPE))
+    repo.salvar_estado_oauth("estado-antigo", EstadoOAuth("agenda_google_rw", "ana", SecretStr("pkce"), "http://localhost", WRITE_SCOPE))
+    local = repo.obter_conta("ana")
     google.claims["email_verified"] = False
-    with pytest.raises(ErroGoogleOAuth, match="identidade Google"):
+    with pytest.raises(ErroGoogleOAuth, match="Identidade"):
         _callback(auth, google)
     assert repo.obter_conta("ana") == local
 
     google.claims["email_verified"] = True
     codigo = _callback(auth, google)
     sessao = auth.trocar_codigo(codigo.get_secret_value())
-    assert sessao.estudante_id == "ana" and not sessao.consentimento_lgpd_pendente
-    assert repo.obter_conta("ana").google_sub == "sub-ana"
+    assert sessao.estudante_id == "ana" and sessao.consentimento_lgpd_pendente
+    vinculada = repo.obter_conta("ana")
+    assert vinculada.google_sub == "sub-ana" and vinculada.email_verificado and vinculada.lgpd_pendente
+    assert vinculada.senha_sal is None and vinculada.senha_hash is None
+    assert repo.autenticar_sessao(sessao_anterior) is None
+    with repo._conexao() as conn:
+        assert conn.execute("SELECT count(*) FROM jornada_credenciais_escrita").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM jornada_oauth_estados WHERE estudante_id = 'ana'").fetchone()[0] == 0
 
     google.claims.update(email="bia@teste.org", email_verified=False)
+    with pytest.raises(ErroGoogleOAuth, match="Identidade"):
+        _callback(auth, google)
+    with pytest.raises(VinculoGoogleError):
+        repo.emitir_troca_google(sub="sub-ana", email="bia@teste.org", nome="Ana", email_verificado=False)
+    google.claims["email_verified"] = True
     codigo = _callback(auth, google)
     assert auth.trocar_codigo(codigo.get_secret_value()).estudante_id == "ana"
     assert repo.obter_conta("bia").google_sub is None

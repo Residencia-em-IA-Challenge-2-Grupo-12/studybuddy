@@ -60,6 +60,9 @@ def test_criptografia_isola_titular_e_finalidade_e_reconhece_base64():
             outra.decifrar(cifrado, estudante_id=titular, finalidade=finalidade)
     with pytest.raises(ValueError):
         CriptografiaCredenciais("invalida")
+    for chave_fraca in ("a" * 32, "0123456789abcdef" * 2):
+        with pytest.raises(ValueError):
+            CriptografiaCredenciais(chave_fraca)
 
 
 def test_chave_efemera_e_chave_persistida_privada(tmp_path, monkeypatch):
@@ -230,6 +233,14 @@ def test_claim_imutavel_com_auditoria_e_idempotencia_por_estudante():
     assert not repo.registrar_passo_claim("ana", original.claim_id, enviado, status_anterior="pendente",
                                          status="enviado", etag_verificado=True)
     assert repo.obter_claim("ana", original.claim_id).passos == (enviado,)
+    sincronizado = PassoEscrita(acao_id="acao", status="sincronizado")
+    assert repo.registrar_passo_claim("ana", original.claim_id, sincronizado, status_anterior="enviado",
+                                     status="sincronizado", etag_verificado=True)
+    with pytest.raises(ValueError, match="Transição"):
+        repo.registrar_passo_claim("ana", original.claim_id, enviado, status_anterior="sincronizado",
+                                  status="enviado", etag_verificado=True)
+    with pytest.raises(ValueError, match="inicial"):
+        repo.salvar_claim(original.model_copy(update={"claim_id": "terminal", "status": "erro"}))
     with pytest.raises(sqlite3.IntegrityError), repo._transacao() as conn:
         conn.execute("UPDATE jornada_claims_escrita SET aprovacao_humana_explicita = 0")
     for estudante in ("ana", "bia"):
@@ -282,6 +293,8 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
     tokens, colecoes = {}, {}
     for estudante in ("ana", "bia"):
         conta(repo, estudante)
+        repo.emitir_troca_google(sub=estudante, email=f"{estudante}@teste.org", nome=estudante, email_verificado=True)
+        repo.aceitar_lgpd(estudante, "1")
         tokens[estudante] = repo.criar_sessao(estudante).token.get_secret_value()
         repo.salvar_credencial_escrita(credencial(estudante))
         repo.salvar_claim(claim(estudante))
@@ -298,6 +311,10 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
     client.create_collection("artigos")
 
     def indisponivel(_):
+        with sqlite3.connect(caminho, timeout=0) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            assert conn.execute("SELECT revogada_em FROM jornada_sessoes WHERE estudante_id = 'ana'").fetchone()[0]
+            assert conn.execute("SELECT count(*) FROM jornada_oauth_trocas WHERE estudante_id = 'ana'").fetchone()[0] == 0
         raise RuntimeError("Chroma indisponível")
 
     with monkeypatch.context() as patch:
@@ -314,14 +331,17 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
         uploads.ler("ana", "upload")
 
     reiniciado = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
-    for _ in range(2):  # inclui a remoção com coleção já ausente
-        reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+    assert reiniciado.listar_exclusoes_pendentes() == ["ana"]
+    reiniciado.retomar_exclusoes_pendentes(armazenamento=uploads, chroma_repo=chroma)
+    reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+    assert reiniciado.listar_exclusoes_pendentes() == []
     with reiniciado._conexao() as conn:
         tabelas = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name != 'sqlite_sequence'")
         for (tabela,) in tabelas:
             assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'ana'").fetchone()[0] == 0, tabela
             if tabela != "jornada_exclusoes_pendentes":
-                assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'bia'").fetchone()[0] == 1, tabela
+                esperado = 2 if tabela == "jornada_oauth_trocas" else 1
+                assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'bia'").fetchone()[0] == esperado, tabela
     assert legado.obter_perfil("ana") is None
     assert reiniciado.autenticar_sessao(tokens["bia"]).estudante_id == "bia"
     assert uploads.ler("bia", "upload") == b"ab"

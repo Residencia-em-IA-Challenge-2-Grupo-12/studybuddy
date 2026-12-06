@@ -27,6 +27,10 @@ from .criptografia import CriptografiaCredenciais
 
 FinalidadeOAuth = Literal["login_google", "agenda_google_rw", "calendarpit"]
 _BUSY_TIMEOUT_MS = 5000
+_TRANSICOES_CLAIM = {
+    "pendente": {"enviado", "erro"},
+    "enviado": {"enviado", "sincronizado", "conflito_versao", "falha_parcial", "erro"},
+}
 _SCHEMA_JORNADA = Path(__file__).with_name("persistencia.sql").read_text(encoding="utf-8")
 _TABELAS_RESEARCH = (
     "materiais", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
@@ -331,6 +335,8 @@ class RepositorioJornadaSQLite:
             return EstadoOAuth(finalidade, estudante_id, verifier, row["redirect_uri"], row["escopos"])
 
     def emitir_troca_google(self, *, sub: str, email: str, nome: str, email_verificado: bool) -> SecretStr:
+        if email_verificado is not True:
+            raise VinculoGoogleError("Identidade Google exige e-mail verificado.")
         with self._transacao() as conn:
             conta = self._conta(conn, google_sub=sub)
             agora = self.agora()
@@ -342,11 +348,11 @@ class RepositorioJornadaSQLite:
                     conn.execute(
                         """INSERT INTO jornada_contas
                            (estudante_id, nome, email, google_sub, email_verificado, lgpd_pendente, criado_em, atualizado_em)
-                           VALUES (?, ?, ?, ?, ?, 1, ?, ?)""",
-                        (estudante_id, nome, email.casefold(), sub, int(email_verificado), instante, instante),
+                           VALUES (?, ?, ?, ?, 1, 1, ?, ?)""",
+                        (estudante_id, nome, email.casefold(), sub, instante, instante),
                     )
                 else:
-                    if email_verificado is not True or conta.google_sub is not None:
+                    if conta.google_sub is not None:
                         raise VinculoGoogleError("Não foi possível vincular a identidade Google.")
                     estudante_id = conta.estudante_id
                     conn.execute(
@@ -354,6 +360,14 @@ class RepositorioJornadaSQLite:
                            WHERE estudante_id = ?""",
                         (sub, instante, estudante_id),
                     )
+                    if not conta.email_verificado:
+                        conn.execute(
+                            """UPDATE jornada_contas SET senha_sal = NULL, senha_hash = NULL, lgpd_pendente = 1,
+                                      lgpd_versao = NULL, lgpd_aceito_em = NULL, provedor_agenda = 'nenhum', nome = ?
+                               WHERE estudante_id = ?""", (nome, estudante_id),
+                        )
+                        self._invalidar_autenticacao(conn, estudante_id, instante)
+                        conn.execute("DELETE FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,))
                 conta = self._exigir_conta(conn, estudante_id)
             codigo = secrets.token_urlsafe(32)
             conn.execute("DELETE FROM jornada_oauth_trocas WHERE expira_em <= ?", (instante,))
@@ -440,6 +454,8 @@ class RepositorioJornadaSQLite:
         )
 
     def salvar_claim(self, claim: ApprovalClaim) -> None:
+        if claim.status not in _TRANSICOES_CLAIM:
+            raise ValueError("Estado inicial do claim inválido.")
         dados = claim.model_dump(mode="json")
         with self._transacao() as conn:
             self._exigir_conta(conn, claim.estudante_id, exigir_lgpd=True)
@@ -474,6 +490,8 @@ class RepositorioJornadaSQLite:
         self, estudante_id: str, claim_id: str, passo: PassoEscrita, *,
         status_anterior: StatusClaim, status: StatusClaim, etag_verificado: bool,
     ) -> bool:
+        if status not in _TRANSICOES_CLAIM.get(status_anterior, ()):
+            raise ValueError("Transição do claim inválida.")
         with self._transacao() as conn:
             self._exigir_conta(conn, estudante_id, exigir_lgpd=True)
             resultado = conn.execute(
@@ -487,6 +505,26 @@ class RepositorioJornadaSQLite:
             )
             return resultado.rowcount == 1
 
+    @staticmethod
+    def _invalidar_autenticacao(conn: sqlite3.Connection, estudante_id: str, agora: str) -> None:
+        conn.execute(
+            "UPDATE jornada_sessoes SET revogada_em = ? WHERE estudante_id = ? AND revogada_em IS NULL",
+            (agora, estudante_id),
+        )
+        conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
+        conn.execute("DELETE FROM jornada_oauth_trocas WHERE estudante_id = ?", (estudante_id,))
+
+    def listar_exclusoes_pendentes(self) -> list[str]:
+        with self._conexao() as conn:
+            return [row[0] for row in conn.execute("SELECT estudante_id FROM jornada_exclusoes_pendentes ORDER BY 1")]
+
+    def retomar_exclusoes_pendentes(
+        self, *, armazenamento: ArmazenamentoArquivos | None = None,
+        chroma_repo: RepositorioMateriaisChroma | None = None,
+    ) -> None:
+        for estudante_id in self.listar_exclusoes_pendentes():
+            self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
+
     def apagar_conta_completa(
         self, estudante_id: str, *, armazenamento: ArmazenamentoArquivos | None = None,
         chroma_repo: RepositorioMateriaisChroma | None = None,
@@ -498,9 +536,10 @@ class RepositorioJornadaSQLite:
         chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
         with self._transacao() as conn:
             conn.execute("INSERT OR IGNORE INTO jornada_exclusoes_pendentes VALUES (?)", (estudante_id,))
+            self._invalidar_autenticacao(conn, estudante_id, self.agora().isoformat())
+        armazenamento.apagar_tudo_estudante(estudante_id)
+        chroma_repo.apagar_colecao_estudante(estudante_id)
         with self._transacao() as conn:
-            armazenamento.apagar_tudo_estudante(estudante_id)
-            chroma_repo.apagar_colecao_estudante(estudante_id)
             conn.execute("DELETE FROM jornada_contas WHERE estudante_id = ?", (estudante_id,))
             # Alguns registros históricos foram criados sem a FK do perfil.
             for tabela in _TABELAS_RESEARCH:
