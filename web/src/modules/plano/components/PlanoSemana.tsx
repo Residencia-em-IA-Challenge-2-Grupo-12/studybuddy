@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarPlano, confirmarPlano } from "@/modules/fluxo/service";
+import { carregarPlano, confirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
 import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
 
 import { MODO } from "@/lib/modo";
@@ -47,6 +47,9 @@ export function PlanoSemana() {
   const [confirmando, setConfirmando] = useState(false);
   const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
+  // Recálculo ([8.7]): a proposta nova só substitui a atual se o estudante confirmar.
+  const [recalculo, setRecalculo] = useState<{ mudancas: string[]; anterior: PlanoResposta } | null>(null);
+  const [recalculando, setRecalculando] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -112,7 +115,10 @@ export function PlanoSemana() {
     setBloqueioConfirmacao(null);
     try {
       const resultado = await confirmarPlano(proposta);
-      if (resultado.confirmado) setConfirmado(true);
+      if (resultado.confirmado) {
+        setConfirmado(true);
+        setRecalculo(null);
+      }
       else setErroConfirmacao("O plano não foi confirmado. Tente confirmar de novo.");
     } catch (exc) {
       if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
@@ -122,8 +128,47 @@ export function PlanoSemana() {
     }
   }
 
+  async function recalcular() {
+    if (estado.tipo !== "pronto" || recalculando) return;
+    setRecalculando(true);
+    setErroConfirmacao(null);
+    try {
+      const r = await recalcularPlano("checkin");
+      setRecalculo({ mudancas: r.mudancas, anterior: estado.dados });
+      setEstado({ tipo: "pronto", dados: r.plano });
+      setConfirmado(false);
+    } catch (exc) {
+      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
+      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível refazer o plano.");
+    } finally {
+      setRecalculando(false);
+    }
+  }
+
+  function manterAtual() {
+    if (!recalculo) return;
+    setEstado({ tipo: "pronto", dados: recalculo.anterior });
+    setRecalculo(null);
+    setConfirmado(true);
+  }
+
   return (
     <div className="plano">
+      {recalculo ? (
+        <section className="plano__mensagem" aria-labelledby="titulo-mudancas">
+          <h2 id="titulo-mudancas" className="plano__subtitulo">
+            O que mudou nesta proposta
+          </h2>
+          <ul className="lista-simples">
+            {recalculo.mudancas.map((mudanca, indice) => (
+              <li key={indice}>{mudanca}</li>
+            ))}
+          </ul>
+          <p className="texto-menor secundario">
+            Seu plano confirmado continua valendo até você escolher usar este.
+          </p>
+        </section>
+      ) : null}
       {MODO === "mock" ? (
         <p className="texto-menor secundario" role="note">
           Plano de exemplo (modo mock): a grade não é calculada a partir do que você informou.
@@ -223,20 +268,32 @@ export function PlanoSemana() {
 
       <div className="acoes">
         {confirmado ? (
-          <p className="texto-menor" role="status">
-            {MODO === "mock"
-              ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
-              : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
-          </p>
+          <>
+            <p className="texto-menor" role="status">
+              {MODO === "mock"
+                ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
+                : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
+            </p>
+            <button type="button" className="botao" disabled={recalculando} onClick={recalcular}>
+              {recalculando ? "Refazendo…" : "Refazer com meu check-in de hoje"}
+            </button>
+          </>
         ) : (
-          <button
-            type="button"
-            className="botao botao--principal"
-            disabled={reprovado || confirmando}
-            onClick={confirmar}
-          >
-            {confirmando ? "Confirmando…" : "Confirmar plano"}
-          </button>
+          <>
+            <button
+              type="button"
+              className="botao botao--principal"
+              disabled={reprovado || confirmando}
+              onClick={confirmar}
+            >
+              {confirmando ? "Confirmando…" : recalculo ? "Usar este plano" : "Confirmar plano"}
+            </button>
+            {recalculo ? (
+              <button type="button" className="botao" onClick={manterAtual}>
+                Manter o plano atual
+              </button>
+            ) : null}
+          </>
         )}
       </div>
     </div>

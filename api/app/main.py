@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
+from app.modules.conta.router import router as conta_router
+from app.modules.conta.sessao import estudante_para_auditoria
 from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
 from app.modules.multimodal.router import router as multimodal_router
@@ -27,7 +29,8 @@ async def com_request_id(request: Request, call_next):
     """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela chamada_llm."""
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
-    estudante = rastreio.estudante.set(request.headers.get("X-Estudante-Id"))
+    estudante = rastreio.estudante.set(
+        estudante_para_auditoria(request.headers.get("Authorization"), request.headers.get("X-Estudante-Id")))
     try:
         resposta = await call_next(request)
     finally:
@@ -39,6 +42,7 @@ async def com_request_id(request: Request, call_next):
 app.include_router(example_router)
 app.include_router(assistente_router)
 app.include_router(fluxo_router)
+app.include_router(conta_router)
 app.include_router(multimodal_router)
 
 

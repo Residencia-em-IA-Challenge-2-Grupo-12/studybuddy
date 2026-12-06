@@ -52,7 +52,11 @@ from .schemas import (
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PlanoIn,
+    PlanoOut,
     PrazoItemOut,
+    RecalcularIn,
+    RecalculoOut,
 )
 
 
@@ -531,3 +535,100 @@ def obter_plano_confirmado(
     semana_inicio: date | None = None,
 ) -> PlanoConfirmado | None:
     return repo.obter_plano_confirmado(estudante_id, semana_inicio=semana_inicio)
+
+
+# ---------------------------------------------------------------- Plano pelo Maestro ([8.6]) e recálculo ([8.7])
+def _research(repo: RepositorioEstudante, estudante_id: str, semana: date,
+              provedor_agenda: ProvedorAgenda | None) -> AgenteResearch:
+    perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
+    agenda = resolver_provedor_agenda(repo, estudante_id, perfil, semana, provedor_agenda=provedor_agenda)
+    return AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+
+
+def _escalas(repo: RepositorioEstudante, estudante_id: str) -> dict | None:
+    ultimo = repo.obter_ultimo_checkin(estudante_id)
+    if ultimo is None:
+        return None
+    return {"humor": ultimo.humor, "qualidade_sono": ultimo.qualidade_sono, "fadiga": ultimo.fadiga}
+
+
+def _plano_out(r) -> PlanoOut:
+    from dataclasses import asdict
+
+    return PlanoOut(
+        veredito=r.veredito, resposta_bloqueio=r.veredito.resposta_bloqueio, aprovado=r.aprovado,
+        diretiva=r.diretiva, proposta=r.proposta, validacao=r.validacao, mensagem=r.mensagem,
+        iteracoes=r.iteracoes, rastro=[asdict(e) for e in r.rastro],
+    )
+
+
+def _executar(repo, estudante_id, semana, maestro, provedor_agenda, **kw):
+    if getattr(maestro, "research", None) is None:
+        maestro.research = _research(repo, estudante_id, semana, provedor_agenda)
+    return maestro.planejar(estudante_id, semana, escalas=_escalas(repo, estudante_id), **kw)
+
+
+def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
+                provedor_agenda: ProvedorAgenda | None = None) -> PlanoOut:
+    """Monta o plano da semana pelo Maestro. Não grava nada: confirmar é `POST /fluxo/confirmar`."""
+    semana = dados.semana_inicio or _segunda_da_semana()
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, pedido=dados.pedido)
+    return _plano_out(r)
+
+
+def _rotulo(b) -> str:
+    return f"{b.disciplina} em {b.dia:%d/%m} às {b.inicio:%H:%M}"
+
+
+def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -> list[str]:
+    """O que mudou entre o plano confirmado e a proposta, e por quê, em frases curtas."""
+    mudancas = []
+    if diretiva is not None and diretiva.rota == "reducao_danos":
+        mudancas.append("Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa "
+                        "carga, pausas maiores e menos blocos por dia.")
+    elif motivo == "checkin":
+        mudancas.append("O plano foi refeito com o seu check-in mais recente.")
+    if motivo == "sessoes_nao_cumpridas" and n_perdidas:
+        mudancas.append(f"{n_perdidas} sessão(ões) não cumprida(s) voltaram para a fila e foram redistribuídas "
+                        "nos dias que ainda faltam. Nenhuma punição: só reorganizamos.")
+    if nova is None:
+        return mudancas
+    if atual is None:
+        mudancas.append("Você ainda não tinha plano confirmado nesta semana.")
+        return mudancas
+    chave = lambda b: (b.material_id, b.dia, b.inicio)  # noqa: E731
+    antes, depois = {chave(b): b for b in atual.blocos}, {chave(b): b for b in nova.blocos}
+    saiu = [antes[k] for k in antes.keys() - depois.keys()]
+    entrou = [depois[k] for k in depois.keys() - antes.keys()]
+    if saiu:
+        mudancas.append(f"Saíram {len(saiu)} bloco(s): " + "; ".join(_rotulo(b) for b in sorted(saiu, key=chave)[:5])
+                        + ("…" if len(saiu) > 5 else ""))
+    if entrou:
+        mudancas.append(f"Entraram {len(entrou)} bloco(s): "
+                        + "; ".join(_rotulo(b) for b in sorted(entrou, key=chave)[:5]) + ("…" if len(entrou) > 5 else ""))
+    novos_fora = set(nova.fora_da_grade) - set(atual.fora_da_grade)
+    if novos_fora:
+        mudancas.append(f"Ficaram para depois: {', '.join(sorted(novos_fora))}.")
+    if not (saiu or entrou or novos_fora):
+        mudancas.append("Nenhum bloco precisou mudar.")
+    return mudancas
+
+
+def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: RecalcularIn, *, maestro,
+                     provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None) -> RecalculoOut:
+    """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
+    semana = dados.semana_inicio or _segunda_da_semana(hoje)
+    salvo = repo.obter_plano_confirmado(estudante_id, semana_inicio=semana)
+    atual = salvo.proposta if salvo else None
+    hoje = hoje or date.today()
+
+    filtrar = None
+    if dados.motivo == "sessoes_nao_cumpridas":
+        def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
+            return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
+
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, rota="reajustar", filtrar_contexto=filtrar)
+    plano = _plano_out(r)
+    mudancas = descrever_mudancas(atual, r.proposta, motivo=dados.motivo,
+                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva)
+    return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual)

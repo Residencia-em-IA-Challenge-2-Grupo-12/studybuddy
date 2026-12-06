@@ -11,3 +11,5 @@ def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")
     # Guardrails ([4.8]) só com as regras: os testes que precisam do gatekeeper passam um classificador falso
     monkeypatch.setattr(settings, "guardrails_llm", False)
+    # Conta ([8.2]): os testes anteriores à sessão usam X-Estudante-Id; os de conta religam a exigência
+    monkeypatch.setattr(settings, "auth_obrigatoria", False)

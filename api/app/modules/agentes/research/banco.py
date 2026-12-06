@@ -325,6 +325,29 @@ class RepositorioEstudante:
         if self._memoria_conn is None:
             conn.close()
 
+    TABELAS_DO_ESTUDANTE = (  # filhas antes de `estudantes`, por causa das chaves estrangeiras
+        "materiais", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
+        "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "estudantes",
+    )
+
+    def excluir_estudante(self, estudante_id: str) -> int:
+        """Apaga todos os dados do estudante em todas as tabelas ([8.3], RNF08). Devolve as linhas apagadas."""
+        conn = self._conectar()
+        try:
+            with conn:
+                return sum(conn.execute(f"DELETE FROM {t} WHERE estudante_id = ?", (estudante_id,)).rowcount
+                           for t in self.TABELAS_DO_ESTUDANTE)
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def contar_dados_do_estudante(self, estudante_id: str) -> int:
+        conn = self._conectar()
+        try:
+            return sum(conn.execute(f"SELECT count(*) FROM {t} WHERE estudante_id = ?", (estudante_id,)).fetchone()[0]
+                       for t in self.TABELAS_DO_ESTUDANTE)
+        finally:
+            self._fechar_se_arquivo(conn)
+
     def _inicializar_banco(self) -> None:
         conn = self._conectar()
         try:
