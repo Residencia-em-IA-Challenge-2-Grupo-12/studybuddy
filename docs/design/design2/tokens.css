@@ -1,0 +1,92 @@
+/* Tokens do design2.
+   Os nomes são os mesmos usados em web/src/app/globals.css, para que o CSS da
+   implementação e esta referência de design não divirjam. */
+
+:root {
+  color-scheme: light;
+
+  /* superfícies e tinta */
+  --papel: #edf0ea;
+  --superficie: #f8faf5;
+  --tinta: #171c1d;
+  --tinta-secundaria: #55605d;
+  --linha: #cfd6cf;
+  --acento: #163e5c;
+  --acento-forte: #0e2c44;
+  --acento-suave: #e2eaf1;
+
+  /* semânticos */
+  --sucesso: #1f6b3a;
+  --sucesso-suave: #e8f1ea;
+  --atencao: #8a5a00;
+  --atencao-suave: #f7efdd;
+  --erro: #a32b23;
+  --erro-suave: #f7ecea;
+  --recusa: #4b4e6d;
+  --recusa-suave: #ecedf2;
+
+  /* texto sobre o acento: claro no tema claro, escuro no tema escuro */
+  --sobre-acento: #ffffff;
+
+  /* tipografia: serifada para display e leitura longa, sans para a interface */
+  --fonte-texto: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fonte-display: "Iowan Old Style", ui-serif, "Palatino Linotype", Palatino, Georgia, serif;
+
+  /* três tamanhos de corpo; display e título ficam fora da escala */
+  --texto-corpo: 1rem;
+  --texto-menor: 0.875rem;
+  --texto-micro: 0.8125rem;
+  --texto-display: clamp(2.75rem, 6vw, 4.5rem);
+  --texto-titulo: clamp(2rem, 4.5vw, 3.25rem);
+
+  /* medidas */
+  --prosa: 36rem;
+  --raio: 4px;
+  --movimento: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tema escuro: mesmos nomes, superfícies elevadas e acento claro.
+   O seletor manual (`data-tema`) vence a preferência do sistema. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
+    --papel: #111513;
+    --superficie: #181d1a;
+    --tinta: #eef1ec;
+    --tinta-secundaria: #a9b3ae;
+    --linha: #2b332e;
+    --acento: #9fc1dd;
+    --acento-forte: #c4dcef;
+    --acento-suave: #1b2a35;
+    --sucesso: #8fd3a8;
+    --sucesso-suave: #16281d;
+    --atencao: #e7be72;
+    --atencao-suave: #2b2314;
+    --erro: #f0a090;
+    --erro-suave: #2c1915;
+    --recusa: #a9aedb;
+    --recusa-suave: #1e2130;
+    --sobre-acento: #0f1a22;
+  }
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --papel: #111513;
+  --superficie: #181d1a;
+  --tinta: #eef1ec;
+  --tinta-secundaria: #a9b3ae;
+  --linha: #2b332e;
+  --acento: #9fc1dd;
+  --acento-forte: #c4dcef;
+  --acento-suave: #1b2a35;
+  --sucesso: #8fd3a8;
+  --sucesso-suave: #16281d;
+  --atencao: #e7be72;
+  --atencao-suave: #2b2314;
+  --erro: #f0a090;
+  --erro-suave: #2c1915;
+  --recusa: #a9aedb;
+  --recusa-suave: #1e2130;
+  --sobre-acento: #0f1a22;
+}
