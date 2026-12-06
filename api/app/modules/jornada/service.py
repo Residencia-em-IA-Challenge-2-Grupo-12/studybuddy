@@ -16,7 +16,6 @@ from zoneinfo import ZoneInfo
 
 from anyio import Lock
 
-from app.core.config import API_DIR
 from app.modules.agentes import guardrails, validation
 from app.modules.agentes.analysis import alocacao, janelas, prioridade
 from app.modules.agentes.contratos import (
@@ -28,6 +27,7 @@ from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from app.modules.multimodal.leitor_pdf import ler_pdf
+from app.modules.rag.indice import DEFAULT_DATA_DIR
 
 from . import schemas as s
 
@@ -122,7 +122,7 @@ class ServicoJornada:
         *,
         gerar_id: Callable[[], str] = lambda: secrets.token_hex(24),
         agora: Callable[[], datetime] = lambda: datetime.now(UTC),
-        pasta_artigos: Path = API_DIR / "data",
+        pasta_artigos: Path = DEFAULT_DATA_DIR,
     ):
         self.gerar_id = gerar_id
         self.agora = agora

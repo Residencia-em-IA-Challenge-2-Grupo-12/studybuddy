@@ -1,0 +1,102 @@
+{
+ "gemma3_12b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "gemma4_12b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": null,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "gemma4_e4b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": null,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "llama3.1_8b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": null,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "ministral-3_8b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "qwen3.5_4b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "qwen3.5_9b-q8_0": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.2,
+  "respostas_com_valor_sem_base": 0.0333,
+  "consistencia_grade": 1.0,
+  "exemplos": [
+   {
+    "caso": "prazo_apertado/prog-01",
+    "valores": 5,
+    "sem_base": [
+     "data:30/09"
+    ],
+    "taxa_sem_base": 0.2,
+    "dias_fora_da_grade": [],
+    "horarios_fora_da_grade": [],
+    "consistente": true
+   }
+  ]
+ },
+ "qwen3.5_9b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "qwen3.5_9b_sem_format": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "qwen3.5_9b_t0.7": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ },
+ "qwen3_8b": {
+  "respostas": 30,
+  "sem_foto": 0,
+  "taxa_sem_base": 0.0,
+  "respostas_com_valor_sem_base": 0.0,
+  "consistencia_grade": 1.0,
+  "exemplos": []
+ }
+}

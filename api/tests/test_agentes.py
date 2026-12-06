@@ -134,10 +134,13 @@ def rodar(monkeypatch, triagem, planejador):
     return orquestrador.responder("pergunta")
 
 
-def test_porteiro_barra_antes_da_triagem(monkeypatch):
+def test_porteiro_rebaixado_so_marca_sem_evidencia_e_segue(monkeypatch):
+    # [4.7]: "organize minha semana" fica longe da base de artigos, mas é do escopo; quem recusa são os guardrails
     triagem = TriagemFalsa()
     r = rodar(monkeypatch, triagem, PlanejadorFalso(barrada=True))
-    assert r.resposta == FRASE_RECUSA and r.chamadas_llm == 0 and triagem.chamadas == 0 and len(r.rastro) == 1
+    assert r.sem_evidencia and not r.barrada_pelo_porteiro
+    assert r.resposta != FRASE_RECUSA and r.chamadas_llm == 2 and triagem.chamadas == 1
+    assert r.rastro[0].acao == "sem evidência na base"
 
 
 def test_fluxo_completo_passa_o_diagnostico_e_as_evidencias(monkeypatch):

@@ -69,16 +69,17 @@ def gerar() -> str:
         if nome not in usados:
             usados.add(nome)
             pendentes.update(referencias(componentes[nome]))
-    # Nomes de componentes gerados pelo FastAPI podem conter hífen.
-    nomes = {
-        nome: {
-            "CriarPreviaIn-Input": "CriarPreviaIn",
-            "MaterialOut-Output": "MaterialOut",
-            "PerfilIn-Input": "PerfilIn",
-            "TurnoIn-Input": "TurnoIn",
-        }.get(nome, nome.replace("-", ""))
-        for nome in usados
+    aliases = {
+        "CriarPreviaIn-Input": "CriarPreviaIn",
+        "MaterialOut-Output": "MaterialOut",
+        "PerfilIn-Input": "PerfilIn",
+        "TurnoIn-Input": "TurnoIn",
     }
+    # O FastAPI qualifica nomes de modelos compartilhados com outros roteadores.
+    nomes = {}
+    for componente in usados:
+        nome = componente.removeprefix("app__modules__jornada__schemas__")
+        nomes[componente] = aliases.get(nome, nome.replace("-", ""))
     linhas = ["// Gerado por scripts/gerar-contrato-jornada.py a partir do OpenAPI.", ""]
     for nome in sorted(usados, key=nomes.__getitem__):
         esquema = componentes[nome]

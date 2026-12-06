@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.exceptions import HTTPException
 
+from app.core import rastreio
 from app.core.config import settings
 
 from . import schemas as s
@@ -229,7 +230,8 @@ def _responder_erro(
     if status == 401:
         headers = {"WWW-Authenticate": "Bearer", **(headers or {})}
     erro = s.ErroAPI(erro=s.ErroDetalhe(
-        codigo=codigo, mensagem=mensagem, request_id=uuid4().hex, campo=campo, detalhes=detalhes,
+        codigo=codigo, mensagem=mensagem, request_id=rastreio.request_id.get() or uuid4().hex,
+        campo=campo, detalhes=detalhes,
     ))
     return JSONResponse(erro.model_dump(mode="json", exclude_none=True), status_code=status, headers=headers)
 

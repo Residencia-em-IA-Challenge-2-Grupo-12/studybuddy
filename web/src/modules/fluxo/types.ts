@@ -108,3 +108,13 @@ export type ContextoFluxo = Pick<ContextoEstudante, "estudante_id" | "cronotipo"
   agenda_conectada?: boolean;
   fuso_horario?: string;
 };
+
+/** Retorno da confirmação do plano no produto (`POST /fluxo/confirmar`, ADR-0007). */
+export type ConfirmacaoPlanoResposta = {
+  confirmado: boolean;
+  destino: "produto";
+  escrito_no_google_calendar: false;
+  semana_inicio: string;
+  blocos_salvos: number;
+  confirmado_em: string;
+};

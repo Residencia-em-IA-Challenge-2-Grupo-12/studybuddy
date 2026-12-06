@@ -154,3 +154,17 @@ def test_unpaywall():
     assert unpaywall.pdf_aberto(http_falso(lambda r: httpx.Response(404)), "10.1/a", "e") is None
     fechado = http_falso(lambda r: httpx.Response(200, json={"is_oa": False}))
     assert unpaywall.pdf_aberto(fechado, "10.1/a", "e") is None
+
+
+def test_revista_vem_de_cada_fonte():
+    from ingestao.fontes import semanticscholar
+
+    trabalho = {**TRABALHO, "primary_location": {"source": {"display_name": "Sleep Medicine"}}}
+    assert openalex.para_candidato(trabalho, "sono").metadados["revista"] == "Sleep Medicine"
+    assert openalex.para_candidato(TRABALHO, "sono").metadados.get("revista") in (None, "")
+    artigo = {**ARTIGO, "journalInfo": {"journal": {"title": "BMC Medical Education"}}}
+    assert europepmc.para_candidato(artigo, "esgotamento").metadados["revista"] == "BMC Medical Education"
+    s2 = {"title": "T", "openAccessPdf": {"url": "https://a.org/1.pdf", "license": "CCBY"},
+          "journal": {"name": "Learning and Instruction"}, "venue": "LI"}
+    assert semanticscholar.para_candidato(s2, "t").metadados["revista"] == "Learning and Instruction"
+    assert semanticscholar.para_candidato({**s2, "journal": None}, "t").metadados["revista"] == "LI"

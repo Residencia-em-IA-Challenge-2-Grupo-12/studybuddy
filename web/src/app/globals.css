@@ -385,6 +385,10 @@ select {
   overflow-wrap: anywhere;
 }
 
+.fontes__detalhes {
+  color: var(--tinta-secundaria);
+}
+
 .aviso {
   margin: 0;
   color: var(--atencao);

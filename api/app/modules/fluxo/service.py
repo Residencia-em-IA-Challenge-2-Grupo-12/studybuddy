@@ -1,0 +1,533 @@
+"""Regras de negócio das rotas de perfil, check-in e materiais.
+
+Nenhuma consulta SQL direta: toda persistência passa exclusivamente por `RepositorioEstudante`
+(`app.modules.agentes.research.banco`) e a montagem do contexto usa `AgenteResearch`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, timedelta
+from typing import Any
+from uuid import uuid4
+
+from app.core.config import settings
+from app.modules.agentes.analysis import AgenteAnalysis
+from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
+from app.modules.agentes.research.agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    GoogleCalendarProvedor,
+    montar_url_oauth_google,
+    trocar_codigo_oauth_google,
+)
+from app.modules.agentes.research.agente import AgenteResearch
+from app.modules.agentes.research.banco import (
+    CompromissoFixo,
+    CredencialAgenda,
+    PerfilEstudante,
+    PlanoConfirmado,
+    RegistroCheckIn,
+    RepositorioEstudante,
+)
+from app.modules.agentes.research.circadiano import (
+    EscalasCheckIn,
+    calcular_indice_capacidade,
+    dias_da_semana,
+    expandir_janelas_refeicoes,
+    expandir_janelas_sono,
+    mapear_escalas_para_checkin,
+)
+
+from .schemas import (
+    AgendaConectarIn,
+    AgendaOAuthUrlOut,
+    AgendaStatusOut,
+    CheckInIn,
+    CheckInOut,
+    CompromissoCreateIn,
+    CompromissoUpdateIn,
+    ConfirmarPlanoIn,
+    ConfirmarPlanoOut,
+    EntradaOnboardingIn,
+    MaterialCreateIn,
+    MaterialUpdateIn,
+    PerfilIn,
+    PrazoItemOut,
+)
+
+
+def _segunda_da_semana(referencia: date | None = None) -> date:
+    hoje = referencia or date.today()
+    return hoje - timedelta(days=hoje.weekday())
+
+
+def resolver_provedor_agenda(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    perfil: PerfilEstudante,
+    semana_inicio: date,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
+) -> ProvedorAgenda | None:
+    """Resolve o provedor somente leitura (injetado nos testes ou Google Calendar via banco/`.env`)."""
+    if provedor_agenda is not None:
+        return provedor_agenda
+    if not perfil.agenda_conectada:
+        return None
+
+    cred = repo.obter_credencial_agenda(estudante_id)
+    token = cred.access_token if cred is not None else settings.google_calendar_access_token.strip()
+    if not token:
+        return None
+
+    calendar_id = cred.calendar_id if cred is not None else (settings.google_calendar_id.strip() or "primary")
+    dias = dias_da_semana(semana_inicio, num_dias=5)
+    janelas_sono = expandir_janelas_sono(dias, perfil.sono.inicio, perfil.sono.fim)
+    janelas_refeicoes = expandir_janelas_refeicoes(
+        dias,
+        almoco=perfil.refeicoes.almoco,
+        jantar=perfil.refeicoes.jantar,
+        cafe=perfil.refeicoes.cafe if perfil.refeicoes.incluir_cafe else None,
+        duracao_min=perfil.refeicoes.duracao_min,
+    )
+    return GoogleCalendarProvedor(
+        calendar_id=calendar_id,
+        access_token=token,
+        expediente_estudo=(perfil.expediente_inicio, perfil.expediente_fim),
+        sono=janelas_sono,
+        refeicoes=janelas_refeicoes,
+    )
+
+
+def salvar_onboarding(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    entrada: EntradaOnboardingIn,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
+) -> ContextoEstudante:
+    """Persiste o perfil do onboarding no banco do Research e monta o `ContextoEstudante`."""
+    existente = repo.obter_perfil(estudante_id)
+    nome = entrada.nome or (existente.nome if existente else "Estudante")
+    perfil = PerfilEstudante(
+        estudante_id=estudante_id,
+        nome=nome,
+        cronotipo=entrada.cronotipo,
+        sono=entrada.sono,
+        refeicoes=entrada.refeicoes.para_banco(),
+        expediente_inicio=entrada.expediente_inicio,
+        expediente_fim=entrada.expediente_fim,
+        agenda_conectada=entrada.agenda_conectada,
+    )
+    repo.salvar_perfil(perfil)
+
+    semana = entrada.semana_inicio or _segunda_da_semana()
+    agenda = resolver_provedor_agenda(
+        repo,
+        estudante_id,
+        perfil,
+        semana,
+        provedor_agenda=provedor_agenda,
+    )
+    research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+    return research.montar_contexto(
+        estudante_id=estudante_id,
+        semana_inicio=semana,
+        persistir=True,
+    )
+
+
+def obter_perfil(repo: RepositorioEstudante, estudante_id: str) -> PerfilEstudante | None:
+    return repo.obter_perfil(estudante_id)
+
+
+def atualizar_perfil(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: PerfilIn,
+) -> PerfilEstudante:
+    perfil = PerfilEstudante(
+        estudante_id=estudante_id,
+        nome=dados.nome,
+        cronotipo=dados.cronotipo,
+        sono=dados.sono,
+        refeicoes=dados.refeicoes.para_banco(),
+        expediente_inicio=dados.expediente_inicio,
+        expediente_fim=dados.expediente_fim,
+        agenda_conectada=dados.agenda_conectada,
+    )
+    return repo.salvar_perfil(perfil)
+
+
+def registrar_checkin(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: CheckInIn,
+) -> CheckInOut:
+    """Registra o check-in diário no banco do Research e devolve o contrato + índice de capacidade."""
+    qualidade_sono = dados.qualidade_sono if dados.qualidade_sono is not None else dados.sono
+
+    if dados.energia is None:
+        assert dados.fadiga is not None
+        checkin = mapear_escalas_para_checkin(
+            EscalasCheckIn(
+                humor=dados.humor or 3,
+                estresse=dados.estresse,
+                sono=qualidade_sono or 3,
+                fadiga=dados.fadiga,
+                horas_sono=dados.horas_sono,
+            )
+        )
+    else:
+        checkin = CheckIn(
+            energia=dados.energia,
+            horas_sono=dados.horas_sono,
+            estresse=dados.estresse,
+        )
+
+    indice = calcular_indice_capacidade(checkin)
+    data_ref = dados.data_referencia or date.today()
+    registro = RegistroCheckIn(
+        estudante_id=estudante_id,
+        data_referencia=data_ref,
+        checkin=checkin,
+        indice_capacidade=indice,
+        humor=dados.humor,
+        qualidade_sono=qualidade_sono,
+        fadiga=dados.fadiga,
+    )
+    repo.registrar_checkin(registro)
+
+    return CheckInOut(
+        energia=checkin.energia,
+        horas_sono=checkin.horas_sono,
+        estresse=checkin.estresse,
+        indice_capacidade=indice,
+        humor=dados.humor,
+        qualidade_sono=qualidade_sono,
+        fadiga=dados.fadiga,
+        data_referencia=data_ref,
+    )
+
+
+def obter_ultimo_checkin(repo: RepositorioEstudante, estudante_id: str) -> RegistroCheckIn | None:
+    return repo.obter_ultimo_checkin(estudante_id)
+
+
+def listar_checkins(repo: RepositorioEstudante, estudante_id: str, limite: int = 30) -> list[RegistroCheckIn]:
+    return repo.listar_checkins(estudante_id, limite=limite)
+
+
+def listar_materiais(repo: RepositorioEstudante, estudante_id: str) -> list[Material]:
+    return repo.listar_materiais(estudante_id)
+
+
+def substituir_materiais(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    materiais: list[Material],
+) -> list[Material]:
+    return repo.salvar_materiais(estudante_id, materiais, substituir=True)
+
+
+def criar_material(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: MaterialCreateIn,
+) -> Material:
+    atuais = repo.listar_materiais(estudante_id)
+    novo_id = (dados.id or f"mat-{uuid4().hex[:8]}").strip()
+    if any(m.id == novo_id for m in atuais):
+        raise ValueError(f"já existe um material com id {novo_id!r}")
+
+    material = Material(
+        id=novo_id,
+        disciplina=dados.disciplina.strip(),
+        titulo=dados.titulo.strip(),
+        carga=dados.carga,
+        horas_estimadas=dados.horas_estimadas,
+        dificuldade=dados.dificuldade,
+        prazo=dados.prazo,
+    )
+    repo.salvar_materiais(estudante_id, [*atuais, material], substituir=True)
+    return material
+
+
+def atualizar_material(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    material_id: str,
+    dados: MaterialUpdateIn,
+) -> Material | None:
+    atuais = repo.listar_materiais(estudante_id)
+    if not any(m.id == material_id for m in atuais):
+        return None
+
+    atualizado = Material(
+        id=material_id,
+        disciplina=dados.disciplina.strip(),
+        titulo=dados.titulo.strip(),
+        carga=dados.carga,
+        horas_estimadas=dados.horas_estimadas,
+        dificuldade=dados.dificuldade,
+        prazo=dados.prazo,
+    )
+    nova_lista = [atualizado if m.id == material_id else m for m in atuais]
+    repo.salvar_materiais(estudante_id, nova_lista, substituir=True)
+    return atualizado
+
+
+def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str) -> bool:
+    return repo.remover_material(estudante_id, material_id)
+
+
+# ---------------------------------------------------------------- Compromissos Fixos Recorrentes
+def listar_compromissos(repo: RepositorioEstudante, estudante_id: str) -> list[CompromissoFixo]:
+    return repo.listar_compromissos(estudante_id)
+
+
+def criar_compromisso(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: CompromissoCreateIn,
+) -> CompromissoFixo:
+    novo_id = (dados.id or f"comp-{uuid4().hex[:8]}").strip()
+    if repo.obter_compromisso(estudante_id, novo_id) is not None:
+        raise ValueError(f"já existe um compromisso com id {novo_id!r}")
+    compromisso = CompromissoFixo(
+        id=novo_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        dias_semana=dados.dias_semana,
+        inicio=dados.inicio,
+        fim=dados.fim,
+    )
+    return repo.salvar_compromisso(compromisso)
+
+
+def atualizar_compromisso(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    compromisso_id: str,
+    dados: CompromissoUpdateIn,
+) -> CompromissoFixo | None:
+    if repo.obter_compromisso(estudante_id, compromisso_id) is None:
+        return None
+    atualizado = CompromissoFixo(
+        id=compromisso_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        dias_semana=dados.dias_semana,
+        inicio=dados.inicio,
+        fim=dados.fim,
+    )
+    return repo.salvar_compromisso(atualizado)
+
+
+def remover_compromisso(repo: RepositorioEstudante, estudante_id: str, compromisso_id: str) -> bool:
+    return repo.remover_compromisso(estudante_id, compromisso_id)
+
+
+# ---------------------------------------------------------------- Prazos (hoje e próximos N dias)
+def listar_prazos(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    dias: int = 7,
+    data_referencia: date | None = None,
+) -> list[PrazoItemOut]:
+    """Lista prazos (materiais e metas ativas) em `[hoje, hoje + dias]` ordenados do mais próximo ao mais distante."""
+    hoje = data_referencia or date.today()
+    limite = hoje + timedelta(days=dias)
+    itens: list[PrazoItemOut] = []
+
+    for m in repo.listar_materiais(estudante_id):
+        if m.prazo is not None and hoje <= m.prazo <= limite:
+            itens.append(
+                PrazoItemOut(
+                    id=m.id,
+                    origem="material",
+                    titulo=m.titulo,
+                    disciplina=m.disciplina,
+                    prazo=m.prazo,
+                    dias_restantes=(m.prazo - hoje).days,
+                    dificuldade=m.dificuldade,
+                    carga=m.carga,
+                    horas_estimadas=m.horas_estimadas,
+                )
+            )
+
+    for meta in repo.listar_metas(estudante_id):
+        if not meta.concluida and meta.prazo_final is not None and hoje <= meta.prazo_final <= limite:
+            itens.append(
+                PrazoItemOut(
+                    id=meta.id,
+                    origem="meta",
+                    titulo=meta.titulo,
+                    disciplina=None,
+                    prazo=meta.prazo_final,
+                    dias_restantes=(meta.prazo_final - hoje).days,
+                    dificuldade=meta.prioridade,
+                    carga=None,
+                    horas_estimadas=meta.horas_semanais_meta,
+                )
+            )
+
+    return sorted(
+        itens,
+        key=lambda item: (item.prazo, -(item.dificuldade or 0), item.titulo.lower(), item.id),
+    )
+
+
+# ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
+def obter_url_oauth_agenda(state: str = "", login_hint: str | None = None) -> AgendaOAuthUrlOut:
+    """Gera a URL OAuth 2.0 com escopo `calendar.readonly`, sem expor segredos."""
+    client_id = settings.google_calendar_client_id.strip()
+    if not client_id:
+        return AgendaOAuthUrlOut(url=None, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=False)
+    url = montar_url_oauth_google(
+        client_id=client_id,
+        redirect_uri=settings.google_calendar_redirect_uri,
+        state=state,
+        login_hint=login_hint,
+    )
+    return AgendaOAuthUrlOut(url=url, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=True)
+
+
+def obter_status_agenda(repo: RepositorioEstudante, estudante_id: str) -> AgendaStatusOut:
+    """Informa o estado da conexão somente leitura sem nunca retornar tokens."""
+    cred = repo.obter_credencial_agenda(estudante_id)
+    if cred is not None:
+        return AgendaStatusOut(
+            conectada=True,
+            modo="somente_leitura",
+            escopo=cred.escopo,
+            calendar_id=cred.calendar_id,
+            origem="banco",
+        )
+    if settings.google_calendar_access_token.strip():
+        return AgendaStatusOut(
+            conectada=True,
+            modo="somente_leitura",
+            escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+            calendar_id=settings.google_calendar_id.strip() or "primary",
+            origem="env",
+        )
+    return AgendaStatusOut(
+        conectada=False,
+        modo="somente_leitura",
+        escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+        calendar_id=settings.google_calendar_id.strip() or "primary",
+        origem="nenhuma",
+    )
+
+
+def conectar_agenda_somente_leitura(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: AgendaConectarIn,
+) -> AgendaStatusOut:
+    """Salva o token OAuth somente leitura no banco do Research e marca a agenda como conectada."""
+    cred = CredencialAgenda(
+        estudante_id=estudante_id,
+        access_token=dados.access_token.strip(),
+        refresh_token=dados.refresh_token.strip() if dados.refresh_token else None,
+        escopo=dados.escopo,
+        calendar_id=dados.calendar_id.strip(),
+        expira_em=dados.expira_em,
+    )
+    repo.salvar_credencial_agenda(cred)
+    perfil = repo.obter_perfil(estudante_id)
+    if perfil is not None and not perfil.agenda_conectada:
+        repo.salvar_perfil(perfil.model_copy(update={"agenda_conectada": True}))
+    return obter_status_agenda(repo, estudante_id)
+
+
+def desconectar_agenda(repo: RepositorioEstudante, estudante_id: str) -> None:
+    """Remove a credencial OAuth salva no banco e desmarca a conexão no perfil."""
+    repo.remover_credencial_agenda(estudante_id)
+    perfil = repo.obter_perfil(estudante_id)
+    if perfil is not None and perfil.agenda_conectada:
+        repo.salvar_perfil(perfil.model_copy(update={"agenda_conectada": False}))
+
+
+def finalizar_oauth_agenda(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    code: str,
+    *,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> AgendaStatusOut:
+    """Troca o `code` OAuth pelo token `calendar.readonly`, salva no banco e devolve apenas o status."""
+    client_id = settings.google_calendar_client_id.strip()
+    client_secret = settings.google_calendar_client_secret.strip()
+    if not client_id or not client_secret:
+        raise RuntimeError("OAuth do Google Calendar não está configurado no servidor.")
+
+    trocado = trocar_codigo_oauth_google(
+        code=code,
+        client_id=client_id,
+        client_secret=client_secret,
+        redirect_uri=settings.google_calendar_redirect_uri,
+        token_client=token_client,
+    )
+    return conectar_agenda_somente_leitura(
+        repo,
+        estudante_id,
+        AgendaConectarIn(
+            access_token=trocado["access_token"],
+            refresh_token=trocado["refresh_token"],
+            escopo=trocado["escopo"],
+            calendar_id=settings.google_calendar_id.strip() or "primary",
+            expira_em=trocado["expira_em"],
+        ),
+    )
+
+
+# ---------------------------------------------------------------- Confirmação local do plano (ADR-0007)
+def confirmar_plano(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: ConfirmarPlanoIn,
+    *,
+    provedor_agenda: ProvedorAgenda | None = None,
+) -> ConfirmarPlanoOut:
+    """Salva o plano semanal confirmado exclusivamente no produto — nunca grava no Google Calendar."""
+    if dados.proposta is not None:
+        proposta = dados.proposta.model_copy(update={"estudante_id": estudante_id})
+    else:
+        semana = dados.semana_inicio or _segunda_da_semana()
+        perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
+        agenda = resolver_provedor_agenda(
+            repo,
+            estudante_id,
+            perfil,
+            semana,
+            provedor_agenda=provedor_agenda,
+        )
+        research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+        ctx = research.montar_contexto(
+            estudante_id=estudante_id,
+            semana_inicio=semana,
+            persistir=False,
+        )
+        proposta = AgenteAnalysis().propor(ctx)
+
+    salvo = repo.salvar_plano_confirmado(proposta)
+    return ConfirmarPlanoOut(
+        confirmado=True,
+        destino="produto",
+        escrito_no_google_calendar=False,
+        semana_inicio=salvo.semana_inicio,
+        blocos_salvos=len(salvo.proposta.blocos),
+        confirmado_em=salvo.confirmado_em,
+    )
+
+
+def obter_plano_confirmado(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    semana_inicio: date | None = None,
+) -> PlanoConfirmado | None:
+    return repo.obter_plano_confirmado(estudante_id, semana_inicio=semana_inicio)

@@ -1,6 +1,6 @@
 """Agente Planejador: transforma evidências em orientação concreta para ESTE estudante.
 
-1. Escopo: busca a pergunta (k=5) e aplica o porteiro. Barrada -> recusa sem LLM.
+1. Evidência: busca a pergunta (k=5) e aplica o porteiro. Longe da base -> só marca `sem_evidencia` ([4.7]).
 2. Evidências: além da pergunta, busca as consultas da Triagem (k=3 cada) e junta os trechos novos,
    sem repetir e sem passar de MAX_TRECHOS. Assim a resposta cobre aspectos que a pergunta crua não achava.
 3. Resposta: o formato depende da decisão da Triagem.
@@ -38,7 +38,7 @@ Monte um PLANO DE AÇÃO para este estudante:
   proponha nada que exija mais tempo do que isso. Se um fragmento recomendar outro horário ou mais tempo,
   mencione como sugestão, sem trocar o plano.
 - Cada passo deve vir dos fragmentos e terminar com o nome do arquivo de onde saiu, no formato
-  [Fonte: artigo_NN_nome.txt] (copie o nome que aparece no cabeçalho do fragmento, nunca "Fragmento #N").
+  [Fonte: <fonte>] (copie a fonte que aparece no cabeçalho do fragmento, nunca "Fragmento #N").
 - Se alguma parte da pergunta não estiver nos fragmentos, diga isso nessa parte, sem inventar.
 
 PLANO FUNDAMENTADO:"""

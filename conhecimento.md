@@ -1,7 +1,7 @@
 ---
 type: Project Knowledge
 title: StudyBuddy
-description: Assistente de estudos em RAG sobre 20 artigos científicos, com backend FastAPI, frontend Next.js e fluxo de planejamento semanal.
+description: Assistente de estudos em RAG sobre artigos científicos de acesso aberto, com backend FastAPI, frontend Next.js e fluxo de planejamento semanal.
 tags: [studybuddy, rag, fastapi, nextjs, agente, okf]
 status: reviewed
 generated: { by: process:claude-code, at: 2026-12-03T00:00:00Z }
@@ -13,16 +13,17 @@ sources:
     resource: api/app/modules/assistente/schemas.py
     title: Contrato da API do assistente
   - id: plano-assistente
-    resource: docs/plano-frontend-assistente.md
+    resource: https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-frontend-assistente.md
     title: Plano da tela do assistente
   - id: plano-fluxo
-    resource: docs/plano-web-fluxo-estudo.md
+    resource: https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-web-fluxo-estudo.md
     title: Plano do fluxo de estudo
 ---
 
 # O que é
 
-O StudyBuddy responde perguntas de organização de estudos fundamentadas em 20 artigos científicos,
+O StudyBuddy responde perguntas de organização de estudos fundamentadas em artigos científicos de acesso aberto
+(a camada ouro da ingestão; os 20 resumos antigos estão aposentados em `pesquisa/dados/base_legada/`),
 citando a fonte no próprio texto, e monta um plano semanal a partir do contexto do estudante
 (cronotipo, sono, refeições, check-in diário e materiais).[^contratos]
 
@@ -110,10 +111,10 @@ O que vale saber antes de mexer:
 
 # Relacionados
 
-- [Plano da tela do assistente](./docs/plano-frontend-assistente.md)
-- [Plano do fluxo de estudo](./docs/plano-web-fluxo-estudo.md)
+- [Plano da tela do assistente](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-frontend-assistente.md)
+- [Plano do fluxo de estudo](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/plano-web-fluxo-estudo.md)
 
 [^contratos]: Contratos JSON entre o Maestro e as skills — `api/app/modules/agentes/contratos.py`
 [^schemas]: Contrato da API do assistente — `api/app/modules/assistente/schemas.py`
-[^plano-assistente]: Plano da tela do assistente — `docs/plano-frontend-assistente.md`
-[^plano-fluxo]: Plano do fluxo de estudo — `docs/plano-web-fluxo-estudo.md`
+[^plano-assistente]: Plano da tela do assistente — `docs/plataforma/plano-frontend-assistente.md` (repositório de documentação)
+[^plano-fluxo]: Plano do fluxo de estudo — `docs/plataforma/plano-web-fluxo-estudo.md` (repositório de documentação)

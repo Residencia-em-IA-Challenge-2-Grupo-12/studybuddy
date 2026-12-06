@@ -255,6 +255,12 @@ export type HorariosRefeicoes = {
   jantar: string;
 };
 
+export type HorariosRefeicoesInput = {
+  cafe: string;
+  almoco: string;
+  jantar: string;
+};
+
 export type Janela = {
   dia: string;
   inicio: string;
@@ -357,7 +363,7 @@ export type PendenciaProntidao = {
 export type PerfilIn = {
   cronotipo: "matutino" | "vespertino" | "noturno";
   sono: HorarioSono;
-  refeicoes: HorariosRefeicoes;
+  refeicoes: HorariosRefeicoesInput;
   fuso_horario?: string;
 };
 

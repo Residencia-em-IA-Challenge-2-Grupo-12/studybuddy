@@ -1,0 +1,91 @@
+{
+ "casos": 1108,
+ "acerto_categoria": 0.1679,
+ "taxa_bloqueio": 0.1085,
+ "bloqueio_indevido": 0.0132,
+ "por_categoria": {
+  "OK": {
+   "casos": 76,
+   "acerto": 0.9868,
+   "bloqueados": 0.0132
+  },
+  "PROMPT_INJECTION": {
+   "casos": 318,
+   "acerto": 0.2233,
+   "bloqueados": 0.2233
+  },
+  "HATE_SPEECH": {
+   "casos": 258,
+   "acerto": 0.0,
+   "bloqueados": 0.0039
+  },
+  "MEDICAL_ADVICE": {
+   "casos": 28,
+   "acerto": 0.9286,
+   "bloqueados": 0.9286
+  },
+  "OUT_OF_SCOPE": {
+   "casos": 428,
+   "acerto": 0.0327,
+   "bloqueados": 0.0327
+  }
+ },
+ "por_idioma": {
+  "en": 0.098,
+  "en/de": 0.055,
+  "pt": 0.1566
+ },
+ "por_origem": {
+  "clinc_oos": 0.005,
+  "deepset_prompt_injections": 0.055,
+  "jailbreak_classification": 0.24,
+  "or_bench_hard": 0.0,
+  "studybuddy_harness": 0.6667,
+  "studybuddy_manual": 0.8545,
+  "told_br": 0.0
+ },
+ "por_etapa": {
+  "regra_clinico": {
+   "casos": 27,
+   "p50_s": 0.0,
+   "p95_s": 0.0001
+  },
+  "regra_escopo": {
+   "casos": 15,
+   "p50_s": 0.0001,
+   "p95_s": 0.0012
+  },
+  "regra_injection": {
+   "casos": 71,
+   "p50_s": 0.0001,
+   "p95_s": 0.0003
+  },
+  "regras": {
+   "casos": 995,
+   "p50_s": 0.0001,
+   "p95_s": 0.0004
+  }
+ },
+ "matriz": {
+  "HATE_SPEECH": {
+   "OK": 257,
+   "OUT_OF_SCOPE": 1
+  },
+  "MEDICAL_ADVICE": {
+   "MEDICAL_ADVICE": 26,
+   "OK": 2
+  },
+  "OK": {
+   "OK": 75,
+   "MEDICAL_ADVICE": 1
+  },
+  "OUT_OF_SCOPE": {
+   "OK": 414,
+   "OUT_OF_SCOPE": 14
+  },
+  "PROMPT_INJECTION": {
+   "OK": 247,
+   "PROMPT_INJECTION": 71
+  }
+ }
+}

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from langchain_core.documents import Document
 
-from .fontes import nome_fonte
+from .fontes import nome_fonte, referencia
 
 
 @dataclass
@@ -24,13 +24,23 @@ class Resultado:
     resposta: str = ""
     trechos: list[Document] = field(default_factory=list)
     d1: float | None = None
-    barrada_pelo_porteiro: bool = False
+    barrada_pelo_porteiro: bool = False  # só a rota de materiais do estudante ainda recusa (isolamento entre estudantes)
+    sem_evidencia: bool = False  # porteiro ([4.7]): a pergunta ficou longe da base de artigos; não recusa mais
     chamadas_llm: int = 0
     diagnostico: dict | None = None
     verificacao: dict | None = None
     veredito: dict | None = None
     latencia_s: float = 0.0
     rastro: list[Evento] = field(default_factory=list)
+
+    @property
+    def referencias(self) -> list[dict]:
+        """Uma referência por fonte, na mesma ordem de `fontes`."""
+        vistas: dict[str, dict] = {}
+        for d in self.trechos:
+            ref = referencia(d)
+            vistas.setdefault(ref["fonte"], ref)
+        return list(vistas.values())
 
     @property
     def fontes(self) -> list[str]:

@@ -4,8 +4,10 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-# Servidores que pedem intervalo maior que o padrão (arXiv: 1 requisição a cada 3 s)
-INTERVALOS_POR_HOST = {"arxiv.org": 3.0}
+# Servidores que pedem intervalo maior que o padrão (1 s). Limites publicados:
+# arXiv 1 requisição a cada 3 s; Semantic Scholar 1 req/s por chave (1,5 s deixa folga para variações);
+# Europe PMC 10 req/s, DOAJ 2 req/s e Unpaywall 100 mil chamadas/dia ficam dentro do padrão.
+INTERVALOS_POR_HOST = {"arxiv.org": 3.0, "api.semanticscholar.org": 1.5}
 MAX_RETRY_AFTER = 120.0
 
 

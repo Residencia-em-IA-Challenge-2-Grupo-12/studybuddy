@@ -152,7 +152,7 @@ export function FluxoUploadConfirmacao() {
         </button>
       </nav>
 
-      {erro && <p role="alert">{erro}</p>}
+      {erro && <p className="sb-alert sb-alert-danger" role="alert">{erro}</p>}
 
       {passo === "upload" && <UploadCard onExtraido={aoExtrair} />}
 
