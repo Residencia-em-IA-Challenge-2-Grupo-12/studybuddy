@@ -132,6 +132,18 @@ def expurgar(conn: sqlite3.Connection | None = None) -> int:
             conn.close()
 
 
+def expurgar_estudante(estudante_id: str) -> int:
+    """Apaga as chamadas de LLM de um estudante (pelo pseudônimo), na exclusão da conta ([8.3])."""
+    if not settings.auditoria_ativa:
+        return 0
+    conn = _conectar()
+    try:
+        with conn:
+            return conn.execute("DELETE FROM chamada_llm WHERE estudante_id = ?", (pseudonimo(estudante_id),)).rowcount
+    finally:
+        conn.close()
+
+
 def registrar(*, agente: str, modelo: str | None, prompt: str, resposta: str | None, json_valido: bool | None,
               latencia_s: float | None, tokens_entrada: int | None = None, tokens_saida: int | None = None,
               erro: str | None = None) -> None:

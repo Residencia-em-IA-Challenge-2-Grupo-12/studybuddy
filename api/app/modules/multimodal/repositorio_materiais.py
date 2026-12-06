@@ -284,6 +284,15 @@ class RepositorioMateriaisChroma:
         logger.info("Removidos %d trecho(s) de %s na coleção %s", len(ids), documento_id, col.name)
         return len(ids)
 
+    def excluir_estudante(self, estudante_id: str) -> bool:
+        """Apaga a coleção inteira do estudante ([8.3]). Devolve se havia coleção."""
+        nome = nome_colecao_estudante(estudante_id)
+        try:
+            self._obter_client().delete_collection(nome)
+            return True
+        except Exception:  # coleção inexistente: nada a apagar
+            return False
+
     def contar_trechos(self, estudante_id: str) -> int:
         if self._client is None and not self._persist_directory.exists():
             return 0

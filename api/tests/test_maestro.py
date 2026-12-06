@@ -5,7 +5,13 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from fakes import AnalysisFake, CommunicationFake, GuardrailsFake, ResearchFake, ValidationFake
+from fakes import (
+    AnalysisFake,
+    CommunicationFake,
+    GuardrailsFake,
+    ResearchFake,
+    ValidationFake,
+)
 from fastapi.testclient import TestClient
 
 from app.main import app

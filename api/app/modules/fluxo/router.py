@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
@@ -18,6 +18,7 @@ from app.modules.agentes.research.banco import (
     RegistroCheckIn,
     RepositorioEstudante,
 )
+from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
 from . import service
 from .schemas import (
@@ -41,8 +42,6 @@ from .schemas import (
     RecalcularIn,
     RecalculoOut,
 )
-
-ESTUDANTE_PADRAO = "estudante_padrao"
 
 router = APIRouter(prefix="/fluxo", tags=["fluxo"])
 
@@ -69,15 +68,7 @@ def get_maestro():
     return maestro_padrao(research=None)
 
 
-def get_estudante_id(
-    estudante_id: str | None = Query(default=None, min_length=1, max_length=120),
-    x_estudante_id: str | None = Header(default=None, alias="X-Estudante-Id"),
-) -> str:
-    """Resolve o estudante alvo via query param, header `X-Estudante-Id` ou padrão único local."""
-    valor = (estudante_id or x_estudante_id or ESTUDANTE_PADRAO).strip()
-    return valor or ESTUDANTE_PADRAO
-
-
+# Quem é o estudante: pela sessão ([8.2]); ver app/modules/conta/sessao.py
 # ---------------------------------------------------------------- Perfil e Onboarding
 @router.post("/contexto", response_model=ContextoEstudante)
 def criar_contexto_onboarding(
