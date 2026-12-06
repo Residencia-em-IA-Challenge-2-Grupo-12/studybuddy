@@ -1,0 +1,328 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+
+import chromadb
+import pytest
+from cryptography.exceptions import InvalidTag
+from pydantic import SecretStr
+
+from app.modules.agenda_escrita.contratos import AcaoAgenda, ApprovalClaim, PassoEscrita
+from app.modules.agentes.research.banco import CredencialAgenda, PerfilEstudante, RepositorioEstudante
+from app.modules.jornada import criptografia
+from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+from app.modules.jornada.criptografia import CriptografiaCredenciais
+from app.modules.jornada.repositorio import (
+    ContaIndisponivelError, CredencialEscrita, EstadoOAuth, RepositorioJornadaSQLite,
+)
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma, nome_colecao_estudante
+
+
+def conta(repo, estudante_id="ana"):
+    return repo.criar_conta(
+        estudante_id, estudante_id.title(), f"{estudante_id}@teste.org",
+        senha_sal=b"sal", senha_hash=b"hash", lgpd_versao="1",
+    )
+
+
+def credencial(estudante_id="ana", *, provedor="google_calendar", refresh=True):
+    return CredencialEscrita(
+        estudante_id, provedor, "primary", SecretStr("access-confidencial"), "calendar.events",
+        SecretStr("refresh-confidencial") if refresh else None,
+    )
+
+
+def claim(estudante_id="ana"):
+    return ApprovalClaim(
+        claim_id=f"claim-{estudante_id}", estudante_id=estudante_id, plano_id="plano",
+        secao="semana_atual", provedor="google_calendar", aprovacao_humana_explicita=True,
+        revisao_entrada=1, digest_agenda="a" * 64,
+        acoes=(AcaoAgenda(acao_id="acao", tipo="delete", calendar_id="primary", event_id="sb123", etag='"etag"'),),
+    )
+
+
+def test_criptografia_isola_titular_e_finalidade_e_reconhece_base64():
+    chave = bytes(range(32))
+    cripto = CriptografiaCredenciais(chave)
+    outra = CriptografiaCredenciais(base64.urlsafe_b64encode(chave).decode().rstrip("="))
+    segredo = SecretStr("segredo-em-repouso")
+    cifrado = cripto.cifrar(segredo, estudante_id="ana", finalidade="access")
+    assert b"segredo-em-repouso" not in cifrado
+    assert cripto.cifrar(segredo, estudante_id="ana", finalidade="access") != cifrado
+    assert outra.decifrar(cifrado, estudante_id="ana", finalidade="access") == segredo
+    for titular, finalidade in [("bia", "access"), ("ana", "refresh"), (None, "access")]:
+        with pytest.raises(InvalidTag):
+            outra.decifrar(cifrado, estudante_id=titular, finalidade=finalidade)
+    with pytest.raises(ValueError):
+        CriptografiaCredenciais("invalida")
+
+
+def test_chave_efemera_e_chave_persistida_privada(tmp_path, monkeypatch):
+    default = tmp_path / "nao-criar" / ".chave_credenciais"
+    monkeypatch.setattr(criptografia, "CHAVE_CREDENCIAIS", default)
+    efemero = RepositorioJornadaSQLite(":memory:", chave="")
+    conta(efemero)
+    efemero.salvar_credencial_escrita(credencial())
+    assert not default.parent.exists()
+
+    caminho = tmp_path / "estudantes.db"
+    sincronia = Barrier(4)
+
+    def abrir(_):
+        sincronia.wait(timeout=5)
+        return RepositorioJornadaSQLite(caminho, chave="", diretorio_chave=tmp_path)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        repos = list(pool.map(abrir, range(4)))
+    arquivo = tmp_path / ".chave_credenciais"
+    assert arquivo.stat().st_mode & 0o777 == 0o600
+    assert len(arquivo.read_bytes()) == 32
+    assert list(tmp_path.glob(".chave_credenciais*")) == [arquivo]
+
+    conta(repos[0])
+    repos[0].salvar_credencial_escrita(credencial())
+    for repo in repos[1:]:
+        assert repo.obter_credencial_escrita("ana") == credencial()
+    arquivo.chmod(0o644)
+    with pytest.raises(PermissionError):
+        CriptografiaCredenciais(diretorio=tmp_path)
+    with pytest.raises(ValueError, match=r"\.git"):
+        CriptografiaCredenciais(diretorio=tmp_path / ".git")
+
+
+def test_uploads_isolados_rejeitam_travessia_e_retomam_limpeza(tmp_path, monkeypatch):
+    armazenamento = ArmazenamentoArquivos(tmp_path / "uploads")
+    estudante = "../titular"
+    armazenamento.salvar(estudante, "arquivo.pdf", b"primeiro")
+    armazenamento.salvar(estudante, "arquivo.pdf", b"atualizado")
+    armazenamento.salvar("bia", "arquivo.pdf", b"outra titular")
+    digest = hashlib.sha256(estudante.encode()).hexdigest()
+    pasta = armazenamento.base_dir / digest
+    assert (pasta / "arquivo.pdf").read_bytes() == b"atualizado"
+    for caminho in ("/tmp/arquivo", "..", ".", "../arquivo", r"..\arquivo", "%2e%2e", "x/y", "x\0y"):
+        with pytest.raises(ValueError):
+            armazenamento.salvar(estudante, caminho, b"upload")
+    externo = tmp_path / "fora"
+    externo.write_bytes(b"preservado")
+    (pasta / "link").symlink_to(externo)
+    with pytest.raises(OSError):
+        armazenamento.ler(estudante, "link")
+    armazenamento.salvar(estudante, "link", b"substitui link")
+    assert externo.read_bytes() == b"preservado"
+    link_pasta = armazenamento.base_dir / hashlib.sha256(b"outro").hexdigest()
+    link_pasta.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError):
+        armazenamento.salvar("outro", "fora", b"upload")
+    link_pasta.unlink()
+
+    with monkeypatch.context() as patch:
+        def falhar(_):
+            raise OSError("falha de remoção")
+
+        patch.setattr("app.modules.jornada.armazenamento.shutil.rmtree", falhar)
+        with pytest.raises(OSError):
+            armazenamento.apagar_tudo_estudante(estudante)
+        assert not pasta.exists()
+        assert (armazenamento.base_dir / f".apagando-{digest}").is_dir()
+        with pytest.raises(FileNotFoundError):
+            armazenamento.salvar(estudante, "retentativa.pdf", b"upload")
+    armazenamento.apagar_tudo_estudante(estudante)
+    armazenamento.apagar_tudo_estudante(estudante)
+    assert [item.name for item in armazenamento.base_dir.iterdir()] == [hashlib.sha256(b"bia").hexdigest()]
+    assert armazenamento.ler("bia", "arquivo.pdf") == b"outra titular"
+
+
+def test_sessoes_ttl_revogacao_e_hash_em_arquivo(tmp_path):
+    agora = datetime(2026, 12, 6, tzinfo=UTC)
+    caminho = tmp_path / "estudantes.db"
+    repo = RepositorioJornadaSQLite(caminho, chave=b"k" * 32, agora=lambda: agora, sessao_ttl_horas=2)
+    conta(repo)
+    primeira, segunda = repo.criar_sessao("ana"), repo.criar_sessao("ana")
+    token = primeira.token.get_secret_value()
+    assert token not in repr(primeira) and token not in str(primeira)
+    with repo._conexao() as conn:
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        hashes = {row[0] for row in conn.execute("SELECT token_hash FROM jornada_sessoes")}
+    assert hashes == {
+        hashlib.sha256(sessao.token.get_secret_value().encode()).hexdigest() for sessao in (primeira, segunda)
+    }
+    assert token.encode() not in caminho.read_bytes()
+    assert repo.autenticar_sessao(token, exigir_lgpd=True).estudante_id == "ana"
+    repo.revogar_sessao(token)
+    repo.revogar_sessao(token)
+    assert repo.autenticar_sessao(token) is None
+    agora += timedelta(hours=2)
+    assert segunda.expira_em == agora
+    assert repo.autenticar_sessao(segunda.token.get_secret_value()) is None
+
+
+def test_consumo_concorrente_de_estado_e_troca(tmp_path):
+    caminho = tmp_path / "estudantes.db"
+    repos = [RepositorioJornadaSQLite(caminho, chave=b"k" * 32) for _ in range(2)]
+    inicio = repos[0]
+    conta(inicio)
+    estado = EstadoOAuth("agenda_google_rw", "ana", SecretStr("pkce-secreto"), "http://localhost/cb", "calendar.events")
+    inicio.salvar_estado_oauth("state", estado)
+
+    def consumir(operacao):
+        sincronia = Barrier(2)
+
+        def executar(repo):
+            sincronia.wait(timeout=5)
+            return operacao(repo)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(executar, repos))
+
+    assert [item for item in consumir(lambda repo: repo.consumir_estado_oauth(
+        "state", "agenda_google_rw", estudante_id="ana",
+    )) if item is not None] == [estado]
+    codigo = inicio.emitir_troca_google(sub="google-ana", email="ana@teste.org", nome="Ana", email_verificado=True)
+    sessoes = consumir(lambda repo: repo.trocar_codigo_por_sessao(codigo.get_secret_value()))
+    assert [item.estudante_id for item in sessoes if item is not None] == ["ana"]
+    with inicio._conexao() as conn:
+        assert conn.execute("SELECT count(*) FROM jornada_sessoes").fetchone()[0] == 1
+
+
+def test_credenciais_escrita_separadas_e_refresh_isolado(tmp_path):
+    caminho = tmp_path / "estudantes.db"
+    legado = RepositorioEstudante(caminho)
+    legado.salvar_perfil(PerfilEstudante(estudante_id="ana"))
+    leitura = CredencialAgenda(estudante_id="ana", access_token="token-leitura")
+    legado.salvar_credencial_agenda(leitura)
+    repo = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
+    conta(repo)
+    repo.salvar_credencial_escrita(credencial())
+    with repo._conexao() as conn:
+        row = conn.execute("SELECT * FROM jornada_credenciais_escrita").fetchone()
+        assert b"access-confidencial" not in row["access_token_enc"]
+        assert b"refresh-confidencial" not in row["refresh_token_enc"]
+    recuperada = repo.obter_credencial_escrita("ana")
+    assert recuperada == credencial()
+    assert "access-confidencial" not in str(recuperada) and "refresh-confidencial" not in repr(recuperada)
+    repo.salvar_credencial_escrita(credencial(refresh=False))
+    assert repo.obter_credencial_escrita("ana") == credencial()
+    repo.salvar_credencial_escrita(credencial(provedor="calendarpit", refresh=False))
+    assert repo.obter_credencial_escrita("ana").refresh_token is None
+    assert legado.obter_credencial_agenda("ana") == leitura
+
+
+def test_claim_imutavel_com_auditoria_e_idempotencia_por_estudante():
+    repo = RepositorioJornadaSQLite(":memory:")
+    for estudante in ("ana", "bia"):
+        conta(repo, estudante)
+    original = claim()
+    repo.salvar_claim(original)
+    assert repo.obter_claim("ana", original.claim_id) == original
+    assert repo.obter_claim("bia", original.claim_id) is None
+    with pytest.raises(sqlite3.IntegrityError):
+        repo.salvar_claim(original)
+    enviado = PassoEscrita(acao_id="acao", status="enviado")
+    assert repo.registrar_passo_claim("ana", original.claim_id, enviado, status_anterior="pendente",
+                                     status="enviado", etag_verificado=True)
+    assert not repo.registrar_passo_claim("ana", original.claim_id, enviado, status_anterior="pendente",
+                                         status="enviado", etag_verificado=True)
+    assert repo.obter_claim("ana", original.claim_id).passos == (enviado,)
+    with pytest.raises(sqlite3.IntegrityError), repo._transacao() as conn:
+        conn.execute("UPDATE jornada_claims_escrita SET aprovacao_humana_explicita = 0")
+    for estudante in ("ana", "bia"):
+        with repo._transacao() as conn:
+            conn.execute("INSERT INTO jornada_confirmacoes VALUES (?, 'id', 'previa', '{}', '{}')", (estudante,))
+            conn.execute("INSERT INTO jornada_conversas VALUES (?, 'conversa')", (estudante,))
+            conn.execute("INSERT INTO jornada_turnos VALUES (?, 'id', 'conversa', '{}', '{}')", (estudante,))
+    for insercao in (
+        "INSERT INTO jornada_confirmacoes VALUES ('ana', 'id', 'outro', '{}', '{}')",
+        "INSERT INTO jornada_turnos VALUES ('ana', 'id', 'conversa', '{}', '{}')",
+    ):
+        with pytest.raises(sqlite3.IntegrityError), repo._transacao() as conn:
+            conn.execute(insercao)
+
+
+_PREPARAR_DADOS = (
+    "INSERT INTO materiais VALUES (?, 'm', 'D', 'T', 'baixa', 1, 1, NULL, 0)",
+    "INSERT INTO metas_estudo VALUES (?, 'meta', 'T', 1, NULL, 1, 0)",
+    """INSERT INTO checkins (estudante_id, data_referencia, energia, horas_sono, estresse, indice_capacidade, criado_em)
+       VALUES (?, '2026-12-06', 2, 8, 2, 0.5, 'agora')""",
+    "INSERT INTO historico_estudo VALUES (?, 'hist', 'm', '2026-12-06', 30, '', 1)",
+    "INSERT INTO compromissos_fixos VALUES (?, 'fixo', 'T', '0', '10:00', '11:00', 0)",
+    "INSERT INTO contextos_snapshot VALUES (?, '2026-12-06', '{}', 'agora')",
+    "INSERT INTO planos_confirmados VALUES (?, '2026-12-06', '{}', 'agora')",
+    "INSERT INTO jornada_perfil VALUES (?, '{}')",
+    "INSERT INTO jornada_consentimentos_llm VALUES (?, 'consent', 1, 'agora', '{}')",
+    "INSERT INTO jornada_compromissos VALUES (?, '{}')",
+    "INSERT INTO jornada_materiais VALUES (?, 'material', '{}')",
+    "INSERT INTO jornada_arquivos VALUES (?, 'upload', 'material.pdf', 'hash', 2, 'agora')",
+    "INSERT INTO jornada_extracoes VALUES (?, 'extracao', 'upload', '{}', NULL)",
+    "INSERT INTO jornada_janelas_extraidas VALUES (?, 'janela', 'extracao', '{}')",
+    "INSERT INTO jornada_fontes_materiais VALUES (?, 'fonte', 'material', '{}')",
+    "INSERT INTO jornada_checkins_diarios VALUES (?, '2026-12-06', '{}')",
+    "INSERT INTO jornada_checkins_sessoes VALUES (?, 'bloco', '{}')",
+    "INSERT INTO jornada_previas VALUES (?, 'previa', '2026-12-06', 0, 'digest', '{}', '{}')",
+    "INSERT INTO jornada_planos VALUES (?, 'plano', '2026-12-06', 1, '{}')",
+    "INSERT INTO jornada_confirmacoes VALUES (?, 'pedido', 'previa', '{}', '{}')",
+    "INSERT INTO jornada_conversas VALUES (?, 'conversa')",
+    "INSERT INTO jornada_turnos VALUES (?, 'turno', 'conversa', '{}', '{}')",
+)
+
+
+def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path, monkeypatch):
+    caminho = tmp_path / "estudantes.db"
+    repo = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
+    legado = RepositorioEstudante(caminho)
+    uploads = ArmazenamentoArquivos(tmp_path / "uploads")
+    client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
+    chroma = RepositorioMateriaisChroma(client=client)
+    tokens, colecoes = {}, {}
+    for estudante in ("ana", "bia"):
+        conta(repo, estudante)
+        tokens[estudante] = repo.criar_sessao(estudante).token.get_secret_value()
+        repo.salvar_credencial_escrita(credencial(estudante))
+        repo.salvar_claim(claim(estudante))
+        repo.salvar_estado_oauth(estudante, EstadoOAuth("calendarpit", estudante, SecretStr("pkce"), "http://localhost", "cal"))
+        repo.emitir_troca_google(sub=estudante, email=f"{estudante}@teste.org", nome=estudante, email_verificado=True)
+        legado.salvar_perfil(PerfilEstudante(estudante_id=estudante))
+        legado.salvar_credencial_agenda(CredencialAgenda(estudante_id=estudante, access_token="legado"))
+        uploads.salvar(estudante, "upload", b"ab")
+        colecoes[estudante] = nome_colecao_estudante(estudante)
+        client.create_collection(colecoes[estudante])
+        with repo._transacao() as conn:
+            for sql in _PREPARAR_DADOS:
+                conn.execute(sql, (estudante,))
+    client.create_collection("artigos")
+
+    def indisponivel(_):
+        raise RuntimeError("Chroma indisponível")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chroma, "apagar_colecao_estudante", indisponivel)
+        with pytest.raises(RuntimeError, match="Chroma indisponível"):
+            repo.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+    with pytest.raises(ContaIndisponivelError):
+        repo.obter_conta("ana")
+    assert repo.autenticar_sessao(tokens["ana"]) is None
+    assert repo.obter_credencial_escrita("ana") is None
+    assert repo.obter_claim("ana", "claim-ana") is None
+    assert legado.obter_perfil("ana") is not None
+    with pytest.raises(FileNotFoundError):
+        uploads.ler("ana", "upload")
+
+    reiniciado = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
+    for _ in range(2):  # inclui a remoção com coleção já ausente
+        reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+    with reiniciado._conexao() as conn:
+        tabelas = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name != 'sqlite_sequence'")
+        for (tabela,) in tabelas:
+            assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'ana'").fetchone()[0] == 0, tabela
+            if tabela != "jornada_exclusoes_pendentes":
+                assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'bia'").fetchone()[0] == 1, tabela
+    assert legado.obter_perfil("ana") is None
+    assert reiniciado.autenticar_sessao(tokens["bia"]).estudante_id == "bia"
+    assert uploads.ler("bia", "upload") == b"ab"
+    assert {item.name for item in client.list_collections()} == {colecoes["bia"], "artigos"}

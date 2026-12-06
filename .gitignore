@@ -38,4 +38,8 @@ dados/
 
 # banco SQLite do estudante (dados pessoais)
 api/data/*.db
+api/data/*.db-shm
+api/data/*.db-wal
 api/data/.sal_auditoria
+api/data/.chave_credenciais*
+api/data/uploads/

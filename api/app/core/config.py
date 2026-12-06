@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[2]  # api/
@@ -80,6 +81,16 @@ class Settings(BaseSettings):
 
     # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
+
+    estudante_crypto_key: str | bytes = Field(default="", repr=False)
+    sessao_ttl_horas: int = Field(default=168, gt=0)
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = Field(default="", repr=False)
+    google_oauth_redirect_uri: str = ""
+    google_calendar_rw_redirect_uri: str = ""
+    google_calendar_rw_escopo: str = "https://www.googleapis.com/auth/calendar.events"
+    calendarpit_origin: str = ""
+    arquivos_upload_dir: Path = API_DIR / "data" / "uploads"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""
