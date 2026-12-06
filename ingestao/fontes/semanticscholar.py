@@ -5,7 +5,7 @@ from ingestao.bronze import Candidato
 from ingestao.fontes.base import ClienteFonte, converter, fonte_pela_url, licenca_aberta, normalizar_doi
 
 URL = "https://api.semanticscholar.org/graph/v1/paper/search/bulk"
-CAMPOS = "title,abstract,year,authors,externalIds,openAccessPdf"
+CAMPOS = "title,abstract,year,authors,externalIds,openAccessPdf,venue,journal"
 
 
 def para_candidato(artigo: dict, tema: str) -> Candidato | None:
@@ -23,6 +23,7 @@ def para_candidato(artigo: dict, tema: str) -> Candidato | None:
             "autores": [a["name"] for a in artigo.get("authors") or [] if a.get("name")],
             "ano": artigo.get("year"),
             "resumo": artigo.get("abstract"),
+            "revista": (artigo.get("journal") or {}).get("name") or artigo.get("venue") or None,
             "s2_id": artigo.get("paperId"),
             "tema": tema,
         },

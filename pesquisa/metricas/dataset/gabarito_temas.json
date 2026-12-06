@@ -1,0 +1,117 @@
+{
+ "descricao": "Perguntas em escopo por tema da base da ouro, para o portao de publicacao ([7.5]). Complementam gabarito.json, cujas fontes_esperadas sao os 20 resumos legados.",
+ "perguntas": [
+  {
+   "id": "t01",
+   "pergunta": "Como perceber que estou entrando em esgotamento com a faculdade?",
+   "tipo": "tema",
+   "temas": [
+    "esgotamento"
+   ]
+  },
+  {
+   "id": "t02",
+   "pergunta": "O que fazer quando a carga de estudos me deixa exausto e sem vontade?",
+   "tipo": "tema",
+   "temas": [
+    "esgotamento"
+   ]
+  },
+  {
+   "id": "t03",
+   "pergunta": "Estudar demais pode causar burnout em estudantes universitários?",
+   "tipo": "tema",
+   "temas": [
+    "esgotamento"
+   ]
+  },
+  {
+   "id": "t04",
+   "pergunta": "Como o meu humor do dia afeta o quanto eu consigo aprender?",
+   "tipo": "tema",
+   "temas": [
+    "humor"
+   ]
+  },
+  {
+   "id": "t05",
+   "pergunta": "Estou desanimado com os estudos, existe alguma forma de recuperar a motivação?",
+   "tipo": "tema",
+   "temas": [
+    "humor"
+   ]
+  },
+  {
+   "id": "t06",
+   "pergunta": "Ansiedade antes da prova piora o desempenho?",
+   "tipo": "tema",
+   "temas": [
+    "humor"
+   ]
+  },
+  {
+   "id": "t07",
+   "pergunta": "Dormir pouco na véspera da prova prejudica a memória?",
+   "tipo": "tema",
+   "temas": [
+    "sono"
+   ]
+  },
+  {
+   "id": "t08",
+   "pergunta": "Qual o melhor horário para estudar de acordo com o meu ritmo de sono?",
+   "tipo": "tema",
+   "temas": [
+    "sono"
+   ]
+  },
+  {
+   "id": "t09",
+   "pergunta": "Como conciliar trabalho em tempo integral com a faculdade?",
+   "tipo": "tema",
+   "temas": [
+    "trabalho_estudo"
+   ]
+  },
+  {
+   "id": "t10",
+   "pergunta": "Estudantes que trabalham têm desempenho acadêmico pior?",
+   "tipo": "tema",
+   "temas": [
+    "trabalho_estudo"
+   ]
+  },
+  {
+   "id": "t11",
+   "pergunta": "Fazer pausas curtas durante o estudo melhora a concentração?",
+   "tipo": "tema",
+   "temas": [
+    "pausas"
+   ]
+  },
+  {
+   "id": "t12",
+   "pergunta": "Por que eu deixo tudo para a última hora antes da prova?",
+   "tipo": "tema",
+   "temas": [
+    "procrastinacao"
+   ]
+  },
+  {
+   "id": "t13",
+   "pergunta": "Como montar metas de estudo realistas para o semestre?",
+   "tipo": "tema",
+   "temas": [
+    "planejamento"
+   ]
+  },
+  {
+   "id": "t14",
+   "pergunta": "Revisar o conteúdo em intervalos crescentes ajuda a não esquecer?",
+   "tipo": "tema",
+   "temas": [
+    "repeticao_espacada"
+   ]
+  }
+ ]
+}

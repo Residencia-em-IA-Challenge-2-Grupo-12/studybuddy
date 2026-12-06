@@ -35,9 +35,6 @@ class AgendaGoogleDemo:
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
         return [], [j for j in self.ocupados if inicio <= j.dia <= fim]
 
-    def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
-        return [f"gcal-{b.id}" for b in blocos]
-
 
 def carregar_contexto(nome: str) -> ContextoEstudante:
     return ContextoEstudante.model_validate_json((FIXTURES / "contexto" / f"{nome}.json").read_text(encoding="utf-8"))

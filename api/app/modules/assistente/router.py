@@ -1,13 +1,31 @@
 # Camada de apresentação: rotas HTTP do assistente.
+from __future__ import annotations
+
+from collections.abc import Callable
+
 import httpx
 import ollama
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
+
+from app.modules.fluxo.router import get_estudante_id
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import service
 from .schemas import InfoOut, PerguntaIn, RespostaOut
 
 router = APIRouter(prefix="/assistente", tags=["assistente"])
+
+
+def get_gerador_material() -> Callable[[str, str], str] | None:
+    """Dependência injetável do gerador de respostas sobre materiais (sobrescrevível nos testes)."""
+    return None
+
+
+def get_corte_tau_material() -> float | None:
+    """Dependência injetável do corte do porteiro de materiais (sobrescrevível nos testes)."""
+    return None
 
 
 @router.get("/info", response_model=InfoOut)
@@ -17,10 +35,24 @@ def info():
 
 
 @router.post("/perguntar", response_model=RespostaOut)
-async def perguntar(dados: PerguntaIn):
-    """Responde com o pipeline do ambiente (PIPELINE) ou o pedido no corpo. Devolve o rastro de cada etapa."""
+async def perguntar(
+    dados: PerguntaIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repositorio_materiais: RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
+    gerador_material: Callable[[str, str], str] | None = Depends(get_gerador_material),
+    corte_tau_material: float | None = Depends(get_corte_tau_material),
+):
+    """Responde usando a base de artigos ou a coleção isolada de materiais do estudante da sessão."""
     try:
-        return await run_in_threadpool(service.responder, dados.pergunta, dados.pipeline)
+        return await run_in_threadpool(
+            service.responder,
+            dados.pergunta,
+            dados.pipeline,
+            estudante_id=estudante_id,
+            repositorio_materiais=repositorio_materiais,
+            gerador_material=gerador_material,
+            corte_tau_material=corte_tau_material,
+        )
     except httpx.TimeoutException as exc:  # Ollama demorou mais que OLLAMA_TIMEOUT_*
         raise HTTPException(status_code=504, detail=f"O modelo local não respondeu a tempo: {exc}") from exc
     except (RuntimeError, ConnectionError, ollama.ResponseError, ollama.RequestError) as exc:

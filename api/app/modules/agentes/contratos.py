@@ -109,7 +109,7 @@ class BlocoEstudo(Contrato):
     foco_min: int = Field(gt=0)
     pausa_min: int = Field(ge=0)
     justificativa: str = ""
-    fontes: list[str] = []  # ex.: ["artigo_10_pomodoro.txt"]
+    fontes: list[str] = []  # ex.: ["artigo_400535161ee2"] (id da camada ouro)
 
     @model_validator(mode="after")
     def _ordem(self):
@@ -173,14 +173,10 @@ class MensagemFinal(Contrato):
 
 
 class ProvedorAgenda(Protocol):
-    """Research -> Maestro: Google Calendar de verdade ou AgendaFake nos testes."""
+    """Research -> Maestro: Google Calendar somente leitura (ADR-0007) ou AgendaFake nos testes."""
 
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
-        """Devolve (livres, ocupados) entre as duas datas."""
-        ...
-
-    def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
-        """Grava os blocos e devolve os ids dos eventos criados."""
+        """Devolve (livres, ocupados) entre as duas datas. Somente leitura (nenhuma escrita externa)."""
         ...
 
 

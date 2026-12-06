@@ -285,6 +285,8 @@ class RepositorioMateriaisChroma:
         return len(ids)
 
     def contar_trechos(self, estudante_id: str) -> int:
+        if self._client is None and not self._persist_directory.exists():
+            return 0
         col = self._colecao(estudante_id)
         return len(col.get(where={"estudante_id": estudante_id}, include=[]).get("ids") or [])
 

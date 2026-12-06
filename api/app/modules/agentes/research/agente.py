@@ -17,7 +17,6 @@ Responsabilidades no sistema multiagente:
 from __future__ import annotations
 
 import logging
-import re
 import time as time_mod
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -39,12 +38,20 @@ from app.modules.agentes.contratos import (
     esquema,
 )
 from app.modules.rag import repository as rag_repo
-from app.modules.rag.fontes import formatar_trechos, nome_fonte
+from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
+from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
 from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
 from .agenda import AgendaFake
-from .banco import HorarioSono, HorariosRefeicoes, PerfilEstudante, RegistroCheckIn, RepositorioEstudante
+from .banco import (
+    HorarioSono,
+    HorariosRefeicoes,
+    PerfilEstudante,
+    RegistroCheckIn,
+    RepositorioEstudante,
+    expandir_compromissos_em_janelas,
+)
 from .circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -59,7 +66,6 @@ from .circadiano import (
 logger = logging.getLogger("studybuddy.research")
 
 K_TRECHOS_RESEARCH = 4
-_ARTIGO = re.compile(r"artigo_(\d{2})")
 
 
 class SaidaResearchLLM(Contrato):
@@ -87,7 +93,7 @@ TRECHOS DA BASE CIENTÍFICA:
 Responda APENAS com um objeto JSON com as três chaves abaixo:
 - "foco_recomendado": diretriz curta sobre o ritmo de foco/pausa e priorização de carga para o estado '{estado_capacidade}'.
 - "orientacao_circadiana": como distribuir materiais de alta e baixa carga nos picos ({faixa_pico}) e vales ({faixa_vale}) do cronotipo '{cronotipo}' preservando o sono ({horas_sono:g}h).
-- "sintese_evidencias": de 2 a 3 frases justificando cientificamente a recomendação APENAS com o que os trechos acima dizem, citando ao menos uma fonte recebida no formato [Fonte: artigo_XX_nome.txt]. Não invente autores, números ou fontes fora dos trechos."""
+- "sintese_evidencias": de 2 a 3 frases justificando cientificamente a recomendação APENAS com o que os trechos acima dizem, citando ao menos uma fonte recebida no formato [Fonte: <fonte>], copiando a fonte do cabeçalho do trecho. Não invente autores, números ou fontes fora dos trechos."""
 
 
 @dataclass
@@ -177,12 +183,7 @@ def montar_prompt_research(ctx: ContextoEstudante, trechos: list[Document]) -> s
 
 
 def _fontes_resolvidas(citadas: list[str], trechos: list[Document]) -> list[str]:
-    por_numero = {
-        m_.group(1): nome_fonte(d.metadata.get("source", ""))
-        for d in trechos
-        if (m_ := _ARTIGO.search(nome_fonte(d.metadata.get("source", ""))))
-    }
-    return [por_numero[c.removeprefix("artigo_")] for c in citadas if c.removeprefix("artigo_") in por_numero]
+    return resolver_citadas(citadas, trechos)
 
 
 def _sintese_deterministica(
@@ -329,18 +330,50 @@ class AgenteResearch:
             duracao_min=perfil.refeicoes.duracao_min,
         )
 
-        # 4. Leitura da Agenda (Google Calendar / ProvedorAgenda)
+        # 4. Leitura da Agenda (Google Calendar / ProvedorAgenda) + Compromissos Fixos do Estudante
+        compromissos_fixos = self.repositorio.listar_compromissos(estudante_id)
+        janelas_compromissos = expandir_compromissos_em_janelas(compromissos_fixos, dias)
+        ocupados_base = [*(ocupados_override or []), *janelas_compromissos]
+
         agenda = provedor_agenda or self.provedor_agenda
         if livres_override is not None:
             janelas_livres = list(livres_override)
-            janelas_ocupadas = list(ocupados_override or [])
+            janelas_ocupadas = list(ocupados_base)
+            if janelas_compromissos:
+                livres_por_dia = por_dia(janelas_livres)
+                comp_por_dia = por_dia(janelas_compromissos)
+                janelas_livres = [
+                    Janela(dia=d, inicio=hora(ini), fim=hora(fim))
+                    for d in sorted(livres_por_dia)
+                    for ini, fim in subtrair(
+                        [(minutos(j.inicio), minutos(j.fim)) for j in livres_por_dia[d]],
+                        [(minutos(j.inicio), minutos(j.fim)) for j in comp_por_dia.get(d, [])],
+                    )
+                    if ini < fim
+                ]
         elif agenda is not None:
             janelas_livres, janelas_ocupadas = agenda.ler_janelas(dias[0], dias[-1])
             if ocupados_override is not None:
                 janelas_ocupadas = list(ocupados_override)
+            if janelas_compromissos:
+                janelas_ocupadas = sorted(
+                    [*janelas_ocupadas, *janelas_compromissos],
+                    key=lambda j: (j.dia, j.inicio, j.fim),
+                )
+                livres_por_dia = por_dia(janelas_livres)
+                comp_por_dia = por_dia(janelas_compromissos)
+                janelas_livres = [
+                    Janela(dia=d, inicio=hora(ini), fim=hora(fim))
+                    for d in sorted(livres_por_dia)
+                    for ini, fim in subtrair(
+                        [(minutos(j.inicio), minutos(j.fim)) for j in livres_por_dia[d]],
+                        [(minutos(j.inicio), minutos(j.fim)) for j in comp_por_dia.get(d, [])],
+                    )
+                    if ini < fim
+                ]
         else:
             agenda_padrao = AgendaFake(
-                ocupados=list(ocupados_override or []),
+                ocupados=ocupados_base,
                 sono=janelas_sono,
                 refeicoes=janelas_refeicoes,
                 expediente_estudo=(perfil.expediente_inicio, perfil.expediente_fim),
@@ -437,7 +470,7 @@ class AgenteResearch:
         trechos_docs = [
             Document(
                 page_content=e.texto,
-                metadata={"source": f"../api/data/{e.source}", "chunk_id": e.chunk_id},
+                metadata={"source": e.source, "chunk_id": e.chunk_id},
             )
             for e in evidencias
         ]
@@ -483,15 +516,3 @@ class AgenteResearch:
         relato.fontes_citadas = _fontes_resolvidas(ver.citadas, trechos_docs)
         relato.segundos = round(time_mod.perf_counter() - inicio, 2)
         return relato
-
-    def sincronizar_agenda(
-        self,
-        blocos: list[BlocoEstudo],
-        *,
-        provedor_agenda: ProvedorAgenda | None = None,
-    ) -> list[str]:
-        """Grava os blocos de estudo aprovados pelo Validation no Google Calendar (`ProvedorAgenda`)."""
-        agenda = provedor_agenda or self.provedor_agenda
-        if agenda is None:
-            raise ValueError("Nenhum ProvedorAgenda configurado para sincronizar os blocos de estudo.")
-        return agenda.gravar_blocos(blocos)

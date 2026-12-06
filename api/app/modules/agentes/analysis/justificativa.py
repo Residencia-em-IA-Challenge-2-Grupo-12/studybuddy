@@ -14,7 +14,6 @@ Chamado só depois que o Validation aprova a grade, para o loop de reajuste não
 """
 
 import logging
-import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -23,7 +22,7 @@ from langchain_core.documents import Document
 from pydantic import Field, ValidationError
 
 from app.modules.agentes.contratos import BlocoEstudo, ContextoEstudante, Contrato, Material, PropostaGrade, esquema
-from app.modules.rag.fontes import formatar_trechos, nome_fonte
+from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
 from .janelas import minutos, por_dia, sobrepoe
@@ -32,7 +31,6 @@ from .pomodoro import ritmo
 logger = logging.getLogger("studybuddy.agentes")
 
 K_TRECHOS = 4
-_ARTIGO = re.compile(r"artigo_(\d{2})")
 
 
 class JustificativaLLM(Contrato):
@@ -60,7 +58,7 @@ Responda em JSON:
   apareça nos fragmentos (ex.: "Prática intercalada", "Flashcards com repetição espaçada").
 - "justificativa": 1 a 3 frases em português explicando por que a técnica e esse horário servem para este
   material, usando SÓ o que está nos fragmentos. Atribua cada ideia ao fragmento de onde ela saiu. Cada frase termina com a fonte no formato
-  [Fonte: artigo_NN_nome.txt], copiando o nome do arquivo do cabeçalho do fragmento.
+  [Fonte: <fonte>], copiando exatamente a fonte que aparece no cabeçalho do fragmento.
 Não invente artigos nem dados que não estejam nos fragmentos."""
 
 # A busca e o leque de técnicas dependem da carga: sem isso, o modelo chegou a sugerir flashcards para
@@ -133,10 +131,8 @@ def estado_da_proposta(proposta: PropostaGrade, ctx: ContextoEstudante) -> str:
 
 
 def fontes_citadas(citadas: list[str], trechos: list[Document]) -> list[str]:
-    """["artigo_03"] -> ["artigo_03_interleaving_rohwer.txt"], com o nome do arquivo dos trechos recebidos."""
-    por_numero = {m_.group(1): nome_fonte(d.metadata.get("source", ""))
-                  for d in trechos if (m_ := _ARTIGO.search(nome_fonte(d.metadata.get("source", ""))))}
-    return [por_numero[c.removeprefix("artigo_")] for c in citadas if c.removeprefix("artigo_") in por_numero]
+    """["artigo_03"] -> ["artigo_03_interleaving_rohwer.txt"], com o nome da fonte dos trechos recebidos."""
+    return resolver_citadas(citadas, trechos)
 
 
 def justificar_material(

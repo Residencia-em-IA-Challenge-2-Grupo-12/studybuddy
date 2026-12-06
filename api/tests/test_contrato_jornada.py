@@ -71,6 +71,7 @@ def erro(resposta, status, codigo):
     detalhe = s.ErroAPI.model_validate(resposta.json()).erro
     assert detalhe.codigo == codigo
     assert detalhe.mensagem and detalhe.request_id
+    assert detalhe.request_id == resposta.headers["X-Request-ID"]
     return detalhe
 
 
@@ -133,8 +134,11 @@ def test_openapi_registra_o_contrato_e_preserva_rotas_legadas(ambiente, monkeypa
     }
     assert {p.removeprefix(PREFIXO): set(v) for p, v in spec["paths"].items() if p.startswith(PREFIXO)} == caminhos
     schemas = spec["components"]["schemas"]
-    assert schemas["ConfirmarPlanoIn"]["additionalProperties"] is False
-    assert schemas["ConfirmarPlanoIn"]["properties"]["aprovacao_humana_explicita"]["const"] is True
+    confirmar = spec["paths"][PREFIXO + "/planos/{previa_id}/confirmar"]["post"]
+    referencia = confirmar["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+    entrada_confirmacao = schemas[referencia.rsplit("/", 1)[1]]
+    assert entrada_confirmacao["additionalProperties"] is False
+    assert entrada_confirmacao["properties"]["aprovacao_humana_explicita"]["const"] is True
     assert schemas["CheckinSessaoOut"]["properties"]["chamadas_llm"]["const"] == 0
     turno = spec["paths"][PREFIXO + "/mentor/turnos"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
     assert set(turno["discriminator"]["mapping"]) == {"resposta", "precisa_entrada", "proposta", "recusa"}
@@ -142,11 +146,16 @@ def test_openapi_registra_o_contrato_e_preserva_rotas_legadas(ambiente, monkeypa
     assert ivalido["schema"]["$ref"].endswith("/ErroAPI")
     assert spec["paths"][PREFIXO + "/eu"]["get"]["security"] == [{"HTTPBearer": []}]
 
-    def indisponivel(*_args):
+    def indisponivel(*_args, **_kwargs):
         raise RuntimeError("índice de teste indisponível")
 
     monkeypatch.setattr(assistente, "responder", indisponivel)
-    assert cliente.get("/health").json() == {"status": "ok"}
+    health = cliente.get("/health")
+    assert health.status_code == 200
+    estado = health.json()
+    assert estado["status"] in {"ok", "degraded"}
+    assert {"ollama", "indice"} <= estado.keys()
+    assert health.headers["X-Request-ID"]
     assert cliente.get("/examples").status_code == cliente.get("/assistente/info").status_code == 200
     assert cliente.get("/example").json() == {"detail": "Not Found"}
     assert cliente.post("/assistente/perguntar", json={}).json()["detail"]
@@ -398,8 +407,9 @@ def test_consentimento_recusa_e_entradas_do_mentor(ambiente):
 
 def test_erro_api_e_validacao_estrita(ambiente):
     cliente, _ = ambiente
-    r = req(cliente, "GET", "/eu")
+    r = cliente.get(PREFIXO + "/eu", headers={"X-Request-ID": "jornada-sem-sessao"})
     erro(r, 401, "SESSAO_INVALIDA")
+    assert r.headers["X-Request-ID"] == "jornada-sem-sessao"
     assert r.headers["www-authenticate"] == "Bearer"
     sessao, _ = conta(cliente)
     erro(req(cliente, "POST", "/auth/login", json={"email": "lu@example.org", "senha": "errada"}), 401, "CREDENCIAIS_INVALIDAS")

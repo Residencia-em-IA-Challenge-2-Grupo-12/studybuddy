@@ -11,9 +11,8 @@ from langchain_core.documents import Document
 
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Janela, Material
 from app.modules.agentes.research.acervo import (
-    CATALOGO_ARTIGOS,
     buscar_evidencias,
-    carregar_e_segmentar_acervo,
+    metadados_do_artigo,
     criar_material,
     inferir_carga_cognitiva,
 )
@@ -221,23 +220,13 @@ def test_quebra_meia_noite_sono_e_picos_vales_nas_fixtures():
 # ==============================================================================
 # [2.3] Testes do Acervo de Materiais e Metadados (Issue #14)
 # ==============================================================================
-def test_carregar_e_segmentar_acervo_20_artigos():
-    chunks = carregar_e_segmentar_acervo()
-    assert len(chunks) >= 40
-    arquivos_encontrados = {c.metadata["arquivo"] for c in chunks}
-    assert len(arquivos_encontrados) == 20
-    assert arquivos_encontrados == set(CATALOGO_ARTIGOS.keys())
-
-    for c in chunks:
-        assert len(c.page_content) <= 500
-        assert c.metadata["bloco_tematico"] in {
-            "retencao_neurociencia",
-            "foco_produtividade",
-            "comportamento_procrastinacao",
-            "planejamento_editais",
-        }
-        assert c.metadata["carga_recomendada"] in {"alta", "baixa", "ambas"}
-        assert c.metadata["tecnica_principal"]
+def test_metadados_do_research_vem_do_tema_e_dos_autores_da_ouro():
+    meta = metadados_do_artigo({"tema": "pausas", "autores": "Nyak Mutia Ismail; Zaiyana Putri", "ano": 2022})
+    assert meta == {"bloco_tematico": "foco_produtividade", "carga_recomendada": "ambas",
+                    "tecnica_principal": "Pausas e blocos de foco", "autor_ano": "Ismail et al. (2022)"}
+    assert metadados_do_artigo({"tema": "sono", "autores": "Louis Lafleur", "ano": 2020})["autor_ano"] == "Lafleur (2020)"
+    sem_tema = metadados_do_artigo({})
+    assert sem_tema["bloco_tematico"] == "geral" and sem_tema["autor_ano"] == ""
 
 
 def test_inferencia_carga_cognitiva_e_criacao_material():
@@ -259,40 +248,34 @@ def test_inferencia_carga_cognitiva_e_criacao_material():
 
 
 def test_buscar_evidencias_com_filtros_e_porteiro():
+    def doc(texto, artigo, tema, chunk):
+        meta = {"source": artigo, "chunk_id": chunk, "tema": tema, "autores": "Ana Souza; Bruno Lima", "ano": 2022}
+        return Document(page_content=texto, metadata=meta)
+
     docs_fakes = [
-        (
-            Document(
-                page_content="TÍTULO: Deep Work\nAUTORES: Cal Newport",
-                metadata={"source": "../api/data/artigo_06_deep_work_newport.txt", "chunk_id": 10},
-            ),
-            0.35,
-        ),
-        (
-            Document(
-                page_content="O trabalho profundo consiste em atividades realizadas em foco ininterrupto de 2 a 4 horas.",
-                metadata={"source": "../api/data/artigo_06_deep_work_newport.txt", "chunk_id": 11},
-            ),
-            0.40,
-        ),
-        (
-            Document(
-                page_content="A prática distribuída (repetição espaçada) supera o estudo de última hora.",
-                metadata={"source": "../api/data/artigo_02_spaced_repetition_cepeda.txt", "chunk_id": 3},
-            ),
-            0.45,
-        ),
+        (doc("TÍTULO: Pomodoro em sala de aula", "artigo_400535161ee2", "pausas", 10), 0.35),
+        (doc("Blocos de 25 minutos com pausas curtas mantêm a atenção dos estudantes.", "artigo_400535161ee2",
+             "pausas", 11), 0.40),
+        (doc("A prática distribuída (repetição espaçada) supera o estudo de última hora.", "artigo_79facf527fea",
+             "repeticao_espacada", 3), 0.45),
     ]
 
-    # Filtrando apenas conteúdo denso e carga 'alta'
-    ev_alta = buscar_evidencias(
-        "foco profundo",
+    # Só conteúdo (sem cabeçalho) do bloco de foco e produtividade
+    ev_foco = buscar_evidencias(
+        "foco e pausas",
         k=3,
-        carga_filtro="alta",
+        bloco_tematico="foco_produtividade",
         apenas_conteudo=True,
         aplicar_porteiro=False,
         buscador=lambda q, k: docs_fakes,
     )
-    assert len(ev_alta) == 1
-    assert ev_alta[0].source == "artigo_06_deep_work_newport.txt"
-    assert ev_alta[0].chunk_id == 11
-    assert ev_alta[0].tecnica_principal == "Deep Work"
+    assert len(ev_foco) == 1
+    assert ev_foco[0].source == "artigo_400535161ee2"
+    assert ev_foco[0].chunk_id == 11
+    assert ev_foco[0].tecnica_principal == "Pausas e blocos de foco"
+    assert ev_foco[0].autor_ano == "Souza et al. (2022)"
+
+    # Bloco de retenção pega o artigo de repetição espaçada
+    ev_ret = buscar_evidencias("revisão", k=3, bloco_tematico="retencao_neurociencia", aplicar_porteiro=False,
+                               buscador=lambda q, k: docs_fakes)
+    assert [e.source for e in ev_ret] == ["artigo_79facf527fea"]

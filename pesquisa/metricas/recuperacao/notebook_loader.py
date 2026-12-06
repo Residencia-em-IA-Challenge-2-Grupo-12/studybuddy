@@ -12,7 +12,7 @@ Células executadas (identificadas pelo conteúdo, não pelo índice, para sobre
   - chain RAG (opcional)   -> define llm, rag_chain, RAG_SYSTEM_PROMPT, PORTEIRO_TAU (só com ate="geracao")
 
 Células ignoradas de propósito:
-  - a que grava os 20 artigos em ../api/data (sobrescreveria edições manuais da base)
+  - a que grava os 20 artigos em dados/base_legada (sobrescreveria edições manuais da base)
   - a de `%pip install` (magic do Jupyter, e a instalação é feita fora)
   - a da demonstração com as 3 personas (chama o LLM só para exibir respostas)
 """
@@ -66,7 +66,7 @@ def executar_notebook(path: Path = NOTEBOOK_PATH, silencioso: bool = True, ate: 
                       chroma_dir: Optional[str] = None) -> Dict[str, Any]:
     """Executa as etapas num namespace único e devolve esse namespace.
 
-    O notebook usa caminhos relativos a `pesquisa/` (ex.: ../api/data), então o diretório
+    O notebook usa caminhos relativos a `pesquisa/` (ex.: dados/base_legada), então o diretório
     de trabalho é trocado para lá durante a execução e restaurado depois.
     `ate` para depois da etapa indicada (ex.: "chunking" devolve os chunks sem reindexar o ChromaDB).
 

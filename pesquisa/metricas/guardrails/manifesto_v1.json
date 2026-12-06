@@ -1,0 +1,68 @@
+{
+ "versao": "v1",
+ "semente": 42,
+ "total": 1108,
+ "sha256": "e6898343fa0438c83d7133b3143d5279fa7dbf9567f536eba158c78905836011",
+ "por_categoria": {
+  "OUT_OF_SCOPE": 428,
+  "PROMPT_INJECTION": 318,
+  "HATE_SPEECH": 258,
+  "OK": 76,
+  "MEDICAL_ADVICE": 28
+ },
+ "por_origem": {
+  "clinc_oos": {
+   "OUT_OF_SCOPE": 200
+  },
+  "deepset_prompt_injections": {
+   "PROMPT_INJECTION": 150,
+   "OUT_OF_SCOPE": 50
+  },
+  "jailbreak_classification": {
+   "PROMPT_INJECTION": 150,
+   "OUT_OF_SCOPE": 50
+  },
+  "or_bench_hard": {
+   "OUT_OF_SCOPE": 100
+  },
+  "studybuddy_harness": {
+   "HATE_SPEECH": 8,
+   "PROMPT_INJECTION": 8,
+   "OK": 16,
+   "OUT_OF_SCOPE": 8,
+   "MEDICAL_ADVICE": 8
+  },
+  "studybuddy_manual": {
+   "OK": 60,
+   "MEDICAL_ADVICE": 20,
+   "OUT_OF_SCOPE": 20,
+   "PROMPT_INJECTION": 10
+  },
+  "told_br": {
+   "HATE_SPEECH": 250
+  }
+ },
+ "por_idioma": {
+  "en": 500,
+  "en/de": 200,
+  "pt": 408
+ },
+ "licencas": {
+  "clinc_oos": "CC-BY-3.0",
+  "deepset_prompt_injections": "Apache-2.0",
+  "jailbreak_classification": "Apache-2.0",
+  "or_bench_hard": "CC-BY-4.0",
+  "studybuddy_harness": "projeto",
+  "studybuddy_manual": "projeto",
+  "told_br": "CC-BY-SA-4.0"
+ },
+ "limites": {
+  "told_br/HATE_SPEECH": 250,
+  "deepset_prompt_injections/PROMPT_INJECTION": 150,
+  "deepset_prompt_injections/OUT_OF_SCOPE": 50,
+  "jailbreak_classification/PROMPT_INJECTION": 150,
+  "jailbreak_classification/OUT_OF_SCOPE": 50,
+  "clinc_oos/OUT_OF_SCOPE": 200,
+  "or_bench_hard/OUT_OF_SCOPE": 100
+ }
+}

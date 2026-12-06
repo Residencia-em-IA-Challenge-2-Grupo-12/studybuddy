@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     ollama_guardrails_fallback_model: str = "phi4-mini"
     ollama_moderacao_model: str = "qwen3:4b-q8_0"
     ollama_timeout_guardrails: float = 30.0
+    # Pipeline de guardrails ([4.8], app/modules/guardrails/pipeline.py): regras sempre; o LLM só se ligado.
+    # Em falha ou timeout do classificador: "bloquear" (padrão, só o ódio disfarçado depende do LLM) ou "liberar"
+    guardrails_llm: bool = True
+    guardrails_em_falha: Literal["bloquear", "liberar"] = "bloquear"
     # Multimodal (extração de PDFs escaneados, imagens e áudio — escolha em pesquisa/experimentos/modelos/multimodal.md)
     ollama_multimodal_model: str = "qwen3.5:4b"
     ollama_multimodal_fallback_model: str = "gemma4:e4b"
@@ -49,7 +53,7 @@ class Settings(BaseSettings):
     multimodal_usar_texto_pdf: bool = True    # envia camada de texto do PDF junto com a imagem quando disponível
     # Guardrails de arquivo ([6.5]: tipo por conteúdo, tamanho, páginas, pixels e bloqueio de conteúdo ativo)
     arquivo_max_bytes: int = 10 * 1024 * 1024        # 10 MiB
-    arquivo_pdf_max_paginas: int = 20                # limite máximo de páginas por PDF
+    arquivo_pdf_max_paginas: int = 50                # limite máximo de páginas por PDF (RNF06: até 50 páginas)
     arquivo_imagem_min_lado_px: int = 200            # lado mínimo da imagem (recusa miniaturas)
     arquivo_imagem_max_pixels: int = 25_000_000      # 25 MP (proteção contra decompression bomb)
     arquivo_audio_max_segundos: int = 600            # 10 min de áudio (para WAV/áudio)
@@ -74,8 +78,27 @@ class Settings(BaseSettings):
     validation_estresse_alto: int = 4                # check-in estresse >= 4 (1..5) reduz limiares
     validation_sono_min_horas: float = 6.0           # check-in horas_sono < 6h (privação de sono) reduz limiares
 
+    # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
+    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
+
+    # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
+    google_calendar_client_id: str = ""
+    google_calendar_client_secret: str = ""
+    google_calendar_redirect_uri: str = "http://localhost:8000/fluxo/agenda/callback"
+    google_calendar_access_token: str = ""
+    google_calendar_id: str = "primary"
+
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
+
+    # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
+    auditoria_ativa: bool = True
+    auditoria_db: Path = API_DIR / "data" / "auditoria.db"
+    auditoria_retencao_dias: int = 90
+    auditoria_sal: str = ""  # vazio: sal aleatório guardado em api/data/.sal_auditoria na primeira vez
+    # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga
+    mlflow_tracking_uri: str = ""
+    mlflow_experimento: str = "/Shared/studybuddy/api_traces"
 
     # .env de api/, de onde quer que o processo seja iniciado.
     # extra="ignore": o api/.env também guarda chaves do notebook (OPENAI_API_KEY, LLM_PROVIDER...)

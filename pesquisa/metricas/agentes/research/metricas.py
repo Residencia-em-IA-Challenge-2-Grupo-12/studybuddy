@@ -1,6 +1,6 @@
 """Fórmulas das métricas do Research Agent ([2.6] Issue #41).
 
-Definições formais, metas e referências em `docs/research_metrics.md` e `METRICAS.md`.
+Definições formais, metas e referências em `docs/plataforma/research-metrics.md` (repositório de documentação) e `METRICAS.md`.
 """
 
 from __future__ import annotations

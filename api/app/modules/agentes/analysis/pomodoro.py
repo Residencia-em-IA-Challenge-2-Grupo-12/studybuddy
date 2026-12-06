@@ -7,9 +7,9 @@
 | <  ANALYSIS_INDICE_BAIXO (0,4)     | fadiga        | 25   | 10    |
 | rota reducao_danos (Maestro)       | dia leve      | 25   | ANALYSIS_REDUCAO_PAUSA_MIN (15) |
 
-Com energia alta, blocos longos aproveitam o foco profundo [Fonte: artigo_06_deep_work_newport.txt];
-no normal fica o ciclo clássico 25/5 [Fonte: artigo_10_pomodoro_cirillo.txt]; com fadiga o foco continua
-curto e a pausa cresce, porque o autocontrole se esgota mais rápido [Fonte: artigo_14_willpower_depletion_baumeister.txt].
+Com energia alta, blocos longos aproveitam o foco profundo; no normal fica o ciclo clássico 25/5 da técnica
+Pomodoro (Ismail et al., 2022, artigo_400535161ee2 da camada ouro); com fadiga o foco continua curto e a pausa
+cresce, porque o cansaço reduz a atenção sustentada (tema `pausas` e `sono` da base).
 Os limiares ficam em config.py e podem ser trocados por variável de ambiente.
 """
 

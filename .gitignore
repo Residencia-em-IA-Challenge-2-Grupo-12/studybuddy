@@ -38,3 +38,4 @@ dados/
 
 # banco SQLite do estudante (dados pessoais)
 api/data/*.db
+api/data/.sal_auditoria
