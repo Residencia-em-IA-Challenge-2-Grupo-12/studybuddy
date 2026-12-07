@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api";
 
 import { cadastrar, entrar, obterTermo } from "../service";
 import type { Termo } from "../types";
+import { sanitizarVolta } from "../volta";
 
 /** Entrar ou criar conta ([8.2]). Criar conta exige aceitar o termo, que vem da API ([8.3]). */
 export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
@@ -33,7 +34,7 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
       } else {
         await entrar(email, senha);
       }
-      window.location.assign(volta.startsWith("/") ? volta : "/onboarding");
+      window.location.assign(sanitizarVolta(volta, window.location.origin));
     } catch (exc) {
       setErro(exc instanceof ApiError || exc instanceof Error ? exc.message : "Não foi possível continuar.");
     } finally {

@@ -60,6 +60,15 @@ test("contas diferentes nos armazenamentos exigem novo login", () => {
   assert.equal(window.sessionStorage.getItem(CHAVE), null);
 });
 
+test("o retorno após login aceita só caminhos locais", () => {
+  const { sanitizarVolta } = carregar("modules/conta/volta.ts", {});
+  const origin = "https://studybuddy.example";
+  for (const destino of ["//evil.example/login", "/\\evil.example", "https://evil.example", "//studybuddy.example"]) {
+    assert.equal(sanitizarVolta(destino, origin), "/onboarding", destino);
+  }
+  assert.equal(sanitizarVolta("/plano?semana=2026-11-30", origin), "/plano?semana=2026-11-30");
+});
+
 test("401 tardio e autorização explícita preservam a sessão atual", async () => {
   const { window, navegacoes } = navegador(ANA);
   const sessao = carregar("lib/sessao.ts", { window });

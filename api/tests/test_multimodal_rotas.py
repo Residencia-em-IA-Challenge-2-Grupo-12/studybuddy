@@ -221,6 +221,10 @@ def test_confirmar_extracao_salva_no_acervo_e_na_colecao_vetorial_do_estudante(
     assert resumo["documento_id"] == extracao["documento"]["id"]
     assert resumo["materiais_salvos"] == len(materiais_aprovados)
     assert resumo["compromissos_salvos"] == 1
+    assert resumo["janelas"] == [
+        {**janela, "janela": {**janela["janela"], "inicio": "19:00:00", "fim": "21:00:00"}}
+        for janela in janelas_aprovadas
+    ]
     assert resumo["prazos_salvos"] >= 1
     assert resumo["colecao_vetorial"] == nome_colecao_estudante("est-ana")
     assert resumo["trechos_indexados"] >= 3  # 2 páginas do PDF + resumo confirmado

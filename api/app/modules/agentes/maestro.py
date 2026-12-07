@@ -20,6 +20,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from inspect import Parameter, signature
 
 from app.core.config import settings
 from app.modules.agentes.contratos import (
@@ -191,10 +192,13 @@ class Maestro:
         if pedido.strip():
             eventos: list[Evento] = []
             with Cronometro() as c:
-                try:
-                    r.veredito = self.guardrails.verificar(pedido, rastro=eventos)
-                except TypeError:  # fakes sem rastro
-                    r.veredito = self.guardrails.verificar(pedido)
+                verificar = self.guardrails.verificar
+                aceita_rastro = any(
+                    p.kind == Parameter.VAR_KEYWORD
+                    or (p.name == "rastro" and p.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY))
+                    for p in signature(verificar).parameters.values()
+                )
+                r.veredito = verificar(pedido, rastro=eventos) if aceita_rastro else verificar(pedido)
             r.rastro += eventos or [Evento("Guardrails", "liberou" if r.veredito.permitido else "bloqueou",
                                            r.veredito.categoria, c.segundos)]
             if not r.veredito.permitido:

@@ -28,3 +28,4 @@ class ConfirmarExtracaoOut(BaseModel):
     trechos_indexados: int = Field(ge=0)
     tempo_processamento_s: float = Field(ge=0.0)
     materiais: list[Material]
+    janelas: list[JanelaExtraida] = Field(default_factory=list)

@@ -314,4 +314,5 @@ def confirmar_extracao(
         trechos_indexados=registro_vetorial.trechos_indexados,
         tempo_processamento_s=duracao_s,
         materiais=dados.materiais,
+        janelas=dados.janelas,
     )

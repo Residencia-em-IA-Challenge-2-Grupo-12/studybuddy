@@ -55,26 +55,33 @@ async def com_request_id(request: Request, call_next):
     token = rastreio.request_id.set(rid)
     try:
         bearer = token_do_header(request.headers.get("Authorization"))
-        request.state.sessao = None
+        caminho = request.url.path
+        serializar = caminho.startswith("/api/v1/") or (request.method, caminho.rstrip("/")) in {
+            ("POST", "/conta/sair"),
+            ("DELETE", "/conta"),
+        }
+        sessao = None
         operacao = nullcontext()
         titular = None
         if bearer:
             servico = await run_in_threadpool(resolver_servico, request.app)
             request.state.servico_jornada = servico
             resolver_sessao = servico.repositorio.resolver_sessao
-            if sessao := await run_in_threadpool(resolver_sessao, bearer):
+            sessao = await run_in_threadpool(resolver_sessao, bearer)
+            if serializar and sessao is not None:
                 operacao = servico.operacao(sessao.conta.estudante_id)
-        elif request.url.path.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta")):
+        elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta")):
             titular = estudante_sem_sessao(
                 request.query_params.get("estudante_id"), request.headers.get("X-Estudante-Id"),
             )
 
         async with operacao:
-            if bearer and sessao is not None:
+            if serializar and sessao is not None:
                 # A sessão pode ter sido revogada enquanto a requisição esperava pela operação anterior.
-                request.state.sessao = await run_in_threadpool(resolver_sessao, bearer)
-                if request.state.sessao is not None:
-                    titular = request.state.sessao.conta.estudante_id
+                sessao = await run_in_threadpool(resolver_sessao, bearer)
+            request.state.sessao = sessao
+            if sessao is not None:
+                titular = sessao.conta.estudante_id
             estudante = rastreio.estudante.set(titular)
             try:
                 resposta = verificar_lgpd(request) or await call_next(request)

@@ -94,4 +94,5 @@ export interface ConfirmacaoExtracaoResposta {
   trechos_indexados: number;
   tempo_processamento_s: number;
   materiais: Material[];
+  janelas: JanelaExtraida[];
 }

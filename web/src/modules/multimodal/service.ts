@@ -140,7 +140,7 @@ export async function confirmarExtracao(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ documento: resultado.documento, materiais, janelas }),
   });
-  return { materiais: confirmado.materiais, janelas };
+  return { materiais: confirmado.materiais, janelas: confirmado.janelas };
 }
 
 export async function removerMaterialDoAcervo(id: string) {

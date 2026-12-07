@@ -574,9 +574,12 @@ def _research(repo: RepositorioEstudante, estudante_id: str, semana: date,
     return AgenteResearch(repositorio=repo, provedor_agenda=agenda)
 
 
-def _escalas(repo: RepositorioEstudante, estudante_id: str) -> dict | None:
+def _escalas(repo: RepositorioEstudante, estudante_id: str, *, semana: date, hoje: date) -> dict | None:
     ultimo = repo.obter_ultimo_checkin(estudante_id)
     if ultimo is None:
+        return None
+    data_ref = ultimo.data_referencia
+    if data_ref != hoje and not semana <= data_ref <= semana + timedelta(days=6):
         return None
     return {"humor": ultimo.humor, "qualidade_sono": ultimo.qualidade_sono, "fadiga": ultimo.fadiga}
 
@@ -591,17 +594,19 @@ def _plano_out(r) -> PlanoOut:
     )
 
 
-def _executar(repo, estudante_id, semana, maestro, provedor_agenda, **kw):
+def _executar(repo, estudante_id, semana, maestro, provedor_agenda, *, hoje: date, **kw):
     if getattr(maestro, "research", None) is None:
         maestro.research = _research(repo, estudante_id, semana, provedor_agenda)
-    return maestro.planejar(estudante_id, semana, escalas=_escalas(repo, estudante_id), **kw)
+    escalas = _escalas(repo, estudante_id, semana=semana, hoje=hoje)
+    return maestro.planejar(estudante_id, semana, escalas=escalas, **kw)
 
 
 def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
                 provedor_agenda: ProvedorAgenda | None = None) -> PlanoOut:
     """Monta o plano da semana pelo Maestro. Não grava nada: confirmar é `POST /fluxo/confirmar`."""
-    semana = dados.semana_inicio or _segunda_da_semana()
-    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, pedido=dados.pedido)
+    hoje = date.today()
+    semana = dados.semana_inicio or _segunda_da_semana(hoje)
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje, pedido=dados.pedido)
     return _plano_out(r)
 
 
@@ -618,8 +623,8 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -
     elif motivo == "checkin":
         mudancas.append("O plano foi refeito com o seu check-in mais recente.")
     if motivo == "sessoes_nao_cumpridas" and n_perdidas:
-        mudancas.append(f"{n_perdidas} sessão(ões) não cumprida(s) voltaram para a fila e foram redistribuídas "
-                        "nos dias que ainda faltam. Nenhuma punição: só reorganizamos.")
+        sessoes = "sessão não cumprida" if n_perdidas == 1 else "sessões não cumpridas"
+        mudancas.append(f"Com {n_perdidas} {sessoes}, a proposta reorganiza os dias restantes a partir de hoje.")
     if nova is None:
         return mudancas
     if atual is None:
@@ -646,17 +651,18 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -
 def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: RecalcularIn, *, maestro,
                      provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None) -> RecalculoOut:
     """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
+    hoje = hoje or date.today()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
     salvo = repo.obter_plano_confirmado(estudante_id, semana_inicio=semana)
     atual = salvo.proposta if salvo else None
-    hoje = hoje or date.today()
 
     filtrar = None
     if dados.motivo == "sessoes_nao_cumpridas":
         def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
             return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
 
-    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, rota="reajustar", filtrar_contexto=filtrar)
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje,
+                  rota="reajustar", filtrar_contexto=filtrar)
     plano = _plano_out(r)
     mudancas = descrever_mudancas(atual, r.proposta, motivo=dados.motivo,
                                   n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva)
