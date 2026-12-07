@@ -13,6 +13,10 @@ langchain-chroma==1.1.0
 langchain-ollama==1.1.0
 chromadb==1.5.9
 
+# Credenciais da jornada e verificação de tokens OIDC do Google
+cryptography==51.0.1
+google-auth==2.63.3
+
 # Multimodal (leitura de PDF, upload multipart e redimensionamento de imagens — [6.0]/[6.2])
 pypdf==7.2.0
 pillow==13.0.0
