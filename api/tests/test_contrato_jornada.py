@@ -1,22 +1,29 @@
 """Testes do contrato HTTP em memória, com relógio e identificadores controlados."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time
 from io import BytesIO
 from itertools import count
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
+from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar
 from app.modules.agentes.contratos import Evidencia, Janela
 from app.modules.assistente import service as assistente
 from app.modules.jornada import schemas as s
+from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.router import obter_servico
 from app.modules.jornada.service import ServicoJornada
 from app.modules.guardrails import clinico
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 
 PREFIXO = "/api/v1"
 SEMANA = "2026-11-30"
@@ -33,12 +40,79 @@ MATERIAL = {
 }
 
 
+class ServicoDeTeste(ServicoJornada):
+    """Expõe o estado ao teste e simula o provedor na fronteira HTTP."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.estudantes = {}
+        self.eventos_provedor = {}
+
+    @property
+    def sessoes(self):
+        with self.repositorio._conexao() as conn:
+            return {row[0] for row in conn.execute("SELECT token_hash FROM jornada_sessoes")}
+
+    @property
+    def emails(self):
+        with self.repositorio._conexao() as conn:
+            return {row[0] for row in conn.execute("SELECT email FROM jornada_contas")}
+
+    def cadastrar(self, entrada):
+        conta = super().cadastrar(entrada)
+        self.carregar(conta.estudante_id)
+        return conta
+
+    def carregar(self, estudante_id):
+        if estudante_id not in self.estudantes:
+            self.estudantes[estudante_id] = super().carregar(estudante_id)
+        return self.estudantes[estudante_id]
+
+    def apagar(self, estudante):
+        super().apagar(estudante)
+        self.estudantes.pop(estudante.id)
+
+    def cliente_agenda(self, estudante):
+        if estudante.provedor_agenda == "nenhum":
+            return None
+        eventos = self.eventos_provedor.setdefault(estudante.id, {})
+
+        def evento(id_):
+            return eventos.get(id_, {"id": id_, "transparency": "transparent"}) | {"etag": estudante.eventos[id_]}
+
+        def responder(requisicao):
+            id_ = requisicao.url.path.rsplit("/", 1)[-1]
+            if requisicao.method == "GET":
+                if id_ == "events":
+                    return httpx.Response(200, json={"items": [evento(chave) for chave in estudante.eventos]})
+                return httpx.Response(200, json=evento(id_)) if id_ in estudante.eventos else httpx.Response(404)
+            if requisicao.method == "POST":
+                dados = json.loads(requisicao.content)
+                id_ = dados["id"]
+                if id_ in estudante.eventos:
+                    return httpx.Response(409)
+            else:
+                dados = eventos[id_] | json.loads(requisicao.content)
+            eventos[id_] = dados
+            estudante.eventos[id_] = '"v' + str(len(estudante.eventos) + estudante.revisao) + '"'
+            return httpx.Response(200, json=evento(id_))
+
+        return ClaimedCalendar(
+            estudante_id=estudante.id, calendar_id=f"{estudante.id}-calendar", provedor="calendarpit",
+            access_token=SecretStr("sintetico"), origem="http://localhost:4173",
+            obter_claim=self.repositorio.obter_claim, transport=httpx.MockTransport(responder), gate=self.write_gate,
+        )
+
+
 @pytest.fixture
-def ambiente():
+def ambiente(tmp_path):
     ids = count(1)
-    servico = ServicoJornada(
-        gerar_id=lambda: f"id_{next(ids)}",
-        agora=lambda: datetime(2026, 11, 30, 12, tzinfo=UTC),
+    agora = lambda: datetime(2026, 11, 30, 12, tzinfo=UTC)
+    servico = ServicoDeTeste(
+        gerar_id=lambda: f"id_{next(ids)}", agora=agora,
+        repositorio=RepositorioJornadaSQLite(":memory:", agora=agora),
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
     )
     app.dependency_overrides[obter_servico] = lambda: servico
     try:
@@ -122,6 +196,9 @@ def test_openapi_registra_o_contrato_e_preserva_rotas_legadas(ambiente, monkeypa
     spec = cliente.get("/openapi.json").json()
     caminhos = {
         "/auth/cadastro": {"post"}, "/auth/login": {"post"}, "/auth/sessao": {"delete"},
+        "/auth/google/iniciar": {"get"}, "/auth/google/callback": {"get"}, "/auth/google/trocar": {"post"},
+        "/auth/lgpd/consentir": {"post"}, "/agenda/google/iniciar": {"get"}, "/agenda/google/callback": {"get"},
+        "/agenda/calendarpit/conectar": {"post"}, "/agenda/conexao": {"delete"},
         "/eu": {"get", "delete"}, "/eu/perfil": {"put"}, "/eu/consentimentos/llm": {"put"},
         "/eu/exportacao": {"get"}, "/eu/compromissos": {"get", "put"},
         "/materiais": {"get", "post"}, "/materiais/{material_id}": {"put", "delete"},
@@ -357,10 +434,10 @@ def test_writegate_preserva_plano_quando_etag_muda_apos_a_leitura(ambiente, monk
     plano = previa(cliente, sessao)
     sincronizar = servico.sincronizar
 
-    def alteracao_simultanea(estudante, plano, claim, etags):
-        primeiro = next(iter(etags))
+    def alteracao_simultanea(estudante, plano, claim, previa):
+        primeiro = next(iter(previa.etags))
         estudante.eventos[primeiro] = "alteracao_externa"
-        sincronizar(estudante, plano, claim, etags)
+        sincronizar(estudante, plano, claim, previa)
 
     monkeypatch.setattr(servico, "sincronizar", alteracao_simultanea)
     resposta = confirmar(cliente, sessao, plano, sincronizar_agenda=True)
@@ -371,6 +448,52 @@ def test_writegate_preserva_plano_quando_etag_muda_apos_a_leitura(ambiente, monk
     assert claim["status"] == "conflito_versao" and not claim["etag_verificado"]
     assert estudante.eventos == {claim["acoes_aprovadas"][0]["event_id"]: "alteracao_externa"}
     assert estudante.planos[date.fromisoformat(SEMANA)].plano_id == confirmou["plano_id"]
+
+
+def test_preflight_aborta_em_exclusao_externa_e_exige_fuso_em_correspondencia(ambiente):
+    from zoneinfo import ZoneInfo
+
+    from app.modules.jornada.integracao_agenda import _corresponde_ao_evento, _evento_para_bloco
+
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    estudante = servico.estudantes[sessao["estudante_id"]]
+    estudante.provedor_agenda = "calendarpit"
+    material(cliente, sessao, horas_estimadas=4)
+
+    primeira = previa(cliente, sessao, duracao_bloco_min=60)
+    assert len(primeira["proposta"]["blocos"]) >= 2
+    confirmada = confirmar(cliente, sessao, primeira, sincronizar_agenda=True).json()
+    assert confirmada["reivindicacao_escrita"]["status"] == "sincronizado"
+
+    nova = previa(cliente, sessao, plano_base_id=confirmada["plano_id"], revisao_base=1, duracao_bloco_min=60)
+    id_ultimo = nova["proposta"]["blocos"][-1]["bloco_ocorrencia_id"]
+    from app.modules.agenda_escrita.contratos import id_evento_studybuddy
+
+    event_id_excluido = id_evento_studybuddy(id_ultimo)
+    servico.eventos_provedor[estudante.id].pop(event_id_excluido)
+    estudante.eventos.pop(event_id_excluido)
+    etags_antes = dict(estudante.eventos)
+
+    resposta = confirmar(
+        cliente, sessao, nova, client_request_id="confirmacao_exclusao_externa", sincronizar_agenda=True,
+    )
+    assert resposta.status_code == 200, resposta.text
+    claim = resposta.json()["reivindicacao_escrita"]
+    assert claim["status"] == "conflito_versao" and not claim["etag_verificado"]
+    assert estudante.eventos == etags_antes
+
+    fuso = ZoneInfo("America/Sao_Paulo")
+    bloco = s.BlocoPlano.model_validate(nova["proposta"]["blocos"][0])
+    esperado = _evento_para_bloco(bloco, date.fromisoformat(SEMANA), fuso)
+    naive_sem_fuso = esperado | {"start": {"dateTime": esperado["start"]["dateTime"][:19]}}
+    assert _corresponde_ao_evento(naive_sem_fuso, esperado) is False
+    naive_com_fuso = esperado | {"start": {"dateTime": esperado["start"]["dateTime"][:19], "timeZone": fuso.key}}
+    assert _corresponde_ao_evento(naive_com_fuso, esperado) is True
+    utc_equivalente = esperado | {
+        "start": {"dateTime": datetime.fromisoformat(esperado["start"]["dateTime"]).astimezone(UTC).isoformat()},
+    }
+    assert _corresponde_ao_evento(utc_equivalente, esperado) is True
 
 
 def test_consentimento_recusa_e_entradas_do_mentor(ambiente):
@@ -476,7 +599,7 @@ def test_isolamento_de_titular_logout_e_apagamento(ambiente):
 
 
 def test_servico_deriva_sinais_deterministicamente_e_upsert_e_estavel():
-    servico = ServicoJornada(gerar_id=lambda: "estudante")
+    servico = ServicoDeTeste(gerar_id=lambda: "estudante", repositorio=RepositorioJornadaSQLite(":memory:"))
     conta_nova = servico.cadastrar(s.CadastroIn(
         nome="Lu", email="lu@example.org", senha="senha-local-123",
         consentimento_lgpd=s.ConsentimentoLGPDIn(versao_termo="v1", aceito=True),
@@ -539,3 +662,324 @@ def test_confirmar_extracao_preserva_evidencia_de_janela(ambiente):
         j.dia == date.fromisoformat(SEMANA) and j.inicio == time(14, 0) and j.fim == time(15, 0)
         for j in intervalo.ocupados
     )
+
+
+def _servico_real_sqlite(tmp_path):
+    ids = count(1)
+    agora = lambda: datetime(2026, 11, 30, 12, tzinfo=UTC)
+    return ServicoJornada(
+        gerar_id=lambda: f"real_{next(ids)}", agora=agora,
+        repositorio=RepositorioJornadaSQLite(tmp_path / "estudantes.db", chave=b"k" * 32, agora=agora),
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+
+
+def test_sessao_revogada_no_meio_da_requisicao_retorna_401_em_vez_de_500(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            original = servico.criar_material
+
+            def criar_e_revogar(estudante, entrada):
+                saida = original(estudante, entrada)
+                servico.repositorio.revogar_sessao(sessao["token"])
+                return saida
+
+            monkeypatch.setattr(servico, "criar_material", criar_e_revogar)
+            erro(req(cliente, "POST", "/materiais", sessao=sessao, json=MATERIAL), 401, "SESSAO_INVALIDA")
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_confirmacao_offline_aceita_com_ou_sem_sincronizacao(tmp_path, monkeypatch):
+    from app.modules.jornada.service import FalhaJornada
+
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    try:
+        with TestClient(app) as cliente:
+            sessao_app, _ = conta(cliente, "Ana")
+            material(cliente, sessao_app)
+            previa_app = previa(cliente, sessao_app)
+
+            sessao_sync, _ = conta(cliente, "Bia")
+            material(cliente, sessao_sync)
+            previa_sync = previa(cliente, sessao_sync)
+
+            chamadas_escrita = []
+            monkeypatch.setattr(
+                servico, "_observar_agenda",
+                lambda *_args, **_kwargs: (_ for _ in ()).throw(FalhaJornada(502, "AGENDA_INDISPONIVEL", "fora")),
+            )
+            monkeypatch.setattr(servico, "sincronizar", lambda *args: chamadas_escrita.append(args))
+
+            r_app = confirmar(cliente, sessao_app, previa_app, client_request_id="offline_app", sincronizar_agenda=False)
+            assert r_app.status_code == 200, r_app.text
+            dados_app = r_app.json()
+            assert dados_app["reivindicacao_escrita"]["status"] == "nao_solicitada"
+            assert dados_app["reivindicacao_escrita"]["provedor"] == "somente_app"
+            assert dados_app["reivindicacao_escrita"]["etag_verificado"] is False
+            assert req(cliente, "GET", "/planos", sessao=sessao_app, params={"semana": SEMANA}).status_code == 200
+
+            r_sync = confirmar(
+                cliente, sessao_sync, previa_sync, client_request_id="offline_sync", sincronizar_agenda=True,
+            )
+            assert r_sync.status_code == 200, r_sync.text
+            dados_sync = r_sync.json()
+            assert dados_sync["reivindicacao_escrita"]["status"] == "erro"
+            assert dados_sync["reivindicacao_escrita"]["etag_verificado"] is False
+            assert req(cliente, "GET", "/planos", sessao=sessao_sync, params={"semana": SEMANA}).status_code == 200
+            assert chamadas_escrita == []
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_claim_persistido_prevalece_sobre_concorrencia_apos_escrita_remota(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    eventos_remotos: dict[str, dict] = {}
+    etags_remotos: dict[str, str] = {}
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            estudante_id = sessao["estudante_id"]
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_contas SET provedor_agenda = 'calendarpit' WHERE estudante_id = ?", (estudante_id,),
+                )
+
+            def responder(requisicao):
+                id_ = requisicao.url.path.rsplit("/", 1)[-1]
+                if requisicao.method == "GET":
+                    if id_ == "events":
+                        return httpx.Response(200, json={
+                            "items": [ev | {"etag": etags_remotos[k]} for k, ev in eventos_remotos.items()],
+                        })
+                    return (
+                        httpx.Response(200, json=eventos_remotos[id_] | {"etag": etags_remotos[id_]})
+                        if id_ in eventos_remotos else httpx.Response(404)
+                    )
+                if requisicao.method == "POST":
+                    dados = json.loads(requisicao.content)
+                    id_ = dados["id"]
+                    eventos_remotos[id_] = dados
+                    etags_remotos[id_] = f'"etag-{len(etags_remotos) + 1}"'
+                    return httpx.Response(200, json=dados | {"etag": etags_remotos[id_]})
+                dados = eventos_remotos[id_] | json.loads(requisicao.content)
+                eventos_remotos[id_] = dados
+                etags_remotos[id_] = f'"etag-{len(etags_remotos) + 1}"'
+                return httpx.Response(200, json=dados | {"etag": etags_remotos[id_]})
+
+            monkeypatch.setattr(
+                servico, "cliente_agenda",
+                lambda estudante: ClaimedCalendar(
+                    estudante_id=estudante.id, calendar_id="cal-teste", provedor="calendarpit",
+                    access_token=SecretStr("sintetico"), origem="http://localhost:4173",
+                    obter_claim=servico.repositorio.obter_claim,
+                    transport=httpx.MockTransport(responder), gate=servico.write_gate,
+                ),
+            )
+            material(cliente, sessao)
+            plano = previa(cliente, sessao)
+
+            sincronizar_original = servico.sincronizar
+
+            def sincronizar_com_concorrencia(estudante, p, claim, prev):
+                sincronizar_original(estudante, p, claim, prev)
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante.id,),
+                    )
+
+            monkeypatch.setattr(servico, "sincronizar", sincronizar_com_concorrencia)
+            conf = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True)
+            assert conf.status_code == 200, conf.text
+            dados = conf.json()
+            assert dados["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert dados["reivindicacao_escrita"]["etag_verificado"] is True
+            assert dados["reivindicacao_escrita"]["acoes_aprovadas"]
+            assert eventos_remotos
+
+            lido = req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA})
+            assert lido.status_code == 200
+            assert lido.json()["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert lido.json()["reivindicacao_escrita"]["etag_verificado"] is True
+
+            repetido = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True)
+            assert repetido.status_code == 200
+            assert repetido.json()["idempotente"] is True
+            assert repetido.json()["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert repetido.json()["reivindicacao_escrita"]["etag_verificado"] is True
+
+            claim_id = dados["reivindicacao_escrita"]["claim_id"]
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET status = 'enviado', etag_verificado = 0, passos_json = '[]' "
+                    "WHERE claim_id = ?", (claim_id,),
+                )
+            assert req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()[
+                "reivindicacao_escrita"
+            ]["status"] == "erro"
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET passos_json = ? WHERE claim_id = ?",
+                    (json.dumps([{"acao_id": "create:x", "status": "sincronizado"}]), claim_id),
+                )
+            assert req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()[
+                "reivindicacao_escrita"
+            ]["status"] == "falha_parcial"
+
+            # Claims legados sem acoes_aprovadas no JSON são reconstruídos a partir de jornada_claims_escrita
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET status = 'sincronizado', etag_verificado = 1 WHERE claim_id = ?",
+                    (claim_id,),
+                )
+                for tabela, coluna in (("jornada_planos", "plano_json"), ("jornada_confirmacoes", "resposta_json")):
+                    for row in conn.execute(f"SELECT rowid, {coluna} FROM {tabela} WHERE estudante_id = ?", (estudante_id,)):
+                        payload = json.loads(row[1])
+                        payload["reivindicacao_escrita"]["acoes_aprovadas"] = []
+                        conn.execute(
+                            f"UPDATE {tabela} SET {coluna} = ? WHERE rowid = ?", (json.dumps(payload), row[0]),
+                        )
+            plano_reconstruido = req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()
+            assert plano_reconstruido["reivindicacao_escrita"]["acoes_aprovadas"] == dados["reivindicacao_escrita"]["acoes_aprovadas"]
+            retry_reconstruido = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True).json()
+            assert retry_reconstruido["reivindicacao_escrita"]["acoes_aprovadas"] == dados["reivindicacao_escrita"]["acoes_aprovadas"]
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    chamadas_chroma = []
+    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", lambda *args: chamadas_chroma.append(args))
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            mat = material(cliente, sessao)
+            persistir_original = servico.persistir
+
+            def persistir_com_conflito(estudante, **kwargs):
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante.id,),
+                    )
+                persistir_original(estudante, **kwargs)
+
+            monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
+            erro(req(cliente, "DELETE", f"/materiais/{mat['id']}", sessao=sessao), 409, "ESTADO_CONCORRENTE")
+            assert chamadas_chroma == []
+            monkeypatch.setattr(servico, "persistir", persistir_original)
+            assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [mat["id"]]
+
+            monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
+            r_ext = req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+                "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
+            })
+            erro(r_ext, 409, "ESTADO_CONCORRENTE")
+            assert [p for p in (tmp_path / "uploads").rglob("*") if p.is_file()] == []
+
+            # Interleaving A: sem bump externo, o rollback avança versao_estado e impede ressurreição por leitor par
+            from app.modules.jornada.estado import EstadoConcorrenteError, salvar_estado
+
+            monkeypatch.setattr(servico, "persistir", persistir_original)
+            snapshot_par = []
+
+            def salvar_com_leitura_par_e_falha(estudante_id, arquivo_id, dados):
+                snapshot_par.append(servico.carregar(estudante_id))
+                raise OSError("disco cheio")
+
+            monkeypatch.setattr(servico.armazenamento, "salvar", salvar_com_leitura_par_e_falha)
+            with pytest.raises(OSError, match="disco cheio"):
+                req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+                    "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
+                })
+            par = snapshot_par[0]
+            par.materiais["outro_mat"] = s.MaterialOut(**{**MATERIAL, "id": "outro_mat"})
+            par.registrar_entrada()
+            with pytest.raises(EstadoConcorrenteError):
+                salvar_estado(servico.repositorio, par)
+            with servico.repositorio._conexao() as conn:
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_arquivos WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_extracoes WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+
+            # Interleaving B: falha de disco após outro escritor avançar versao_estado ainda remove as linhas órfãs
+            def salvar_com_concorrencia_e_falha(estudante_id, arquivo_id, dados):
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante_id,),
+                    )
+                raise OSError("disco cheio")
+
+            monkeypatch.setattr(servico.armazenamento, "salvar", salvar_com_concorrencia_e_falha)
+            with pytest.raises(OSError, match="disco cheio"):
+                req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+                    "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
+                })
+            with servico.repositorio._conexao() as conn:
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_arquivos WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_extracoes WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    apagados = []
+    falhar = True
+
+    def apagar_chroma(estudante_id, documento_id):
+        if falhar:
+            raise OSError("chroma indisponível")
+        apagados.append((estudante_id, documento_id))
+
+    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", apagar_chroma)
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            estudante_id = sessao["estudante_id"]
+            primeiro = material(cliente, sessao)
+            segundo = material(cliente, sessao, titulo="Derivadas")
+
+            with pytest.raises(OSError, match="chroma indisponível"):
+                req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao)
+            assert servico.repositorio.tem_exclusao_material_pendente(estudante_id, primeiro["id"])
+            assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [segundo["id"]]
+
+            # Retentativa após recuperação do Chroma conclui limpeza e responde 204 (não 404)
+            falhar = False
+            assert req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao).status_code == 204
+            assert apagados == [(estudante_id, primeiro["id"])]
+            assert not servico.repositorio.tem_exclusao_material_pendente(estudante_id, primeiro["id"])
+            erro(req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao), 404, "NAO_ENCONTRADO")
+
+            # Nova falha também pode ser retomada na inicialização do serviço
+            falhar = True
+            with pytest.raises(OSError, match="chroma indisponível"):
+                req(cliente, "DELETE", f"/materiais/{segundo['id']}", sessao=sessao)
+            assert servico.repositorio.listar_exclusoes_materiais_pendentes() == [(estudante_id, segundo["id"])]
+            falhar = False
+            servico.repositorio.retomar_exclusoes_pendentes(
+                armazenamento=servico.armazenamento, chroma_repo=servico.chroma_repo,
+            )
+            assert servico.repositorio.listar_exclusoes_materiais_pendentes() == []
+            assert apagados == [(estudante_id, primeiro["id"]), (estudante_id, segundo["id"])]
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)

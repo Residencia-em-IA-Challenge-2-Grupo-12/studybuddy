@@ -103,9 +103,29 @@ class LoginIn(DTO):
 
 
 class SessaoOut(DTO):
-    token: str
+    token: str = Field(repr=False)
     tipo: Literal["Bearer"] = "Bearer"
     estudante_id: str
+    consentimento_lgpd_pendente: bool = False
+
+
+class GoogleIniciarOut(DTO):
+    url_autorizacao: str
+
+
+class GoogleCodigoOut(DTO):
+    codigo: Annotated[str, Field(min_length=1, max_length=128, repr=False)]
+
+
+class ConectarCalendarPitIn(DTO):
+    estudante_sintetico: Identificador | None = None
+    client_id: Identificador | None = None
+    client_secret: Annotated[str, Field(min_length=1, max_length=512)] | None = Field(default=None, repr=False)
+    redirect_uri: Annotated[str, Field(min_length=1, max_length=512)] | None = None
+
+
+class ConexaoAgendaOut(DTO):
+    provedor_agenda: ProvedorAgenda
 
 
 class CadastroOut(DTO):
@@ -163,6 +183,7 @@ class PerfilProntidaoOut(DTO):
     consentimento_llm: bool
     agenda_conectada: bool
     provedor_agenda: ProvedorAgenda
+    consentimento_lgpd_pendente: bool = False
 
 
 class ConsentimentoLLMIn(DTO):
@@ -379,7 +400,7 @@ class AcaoEscrita(DTO):
 class ReivindicacaoEscrita(DTO):
     claim_id: str
     provedor: Literal["somente_app", "calendarpit", "google_calendar"]
-    status: Literal["nao_solicitada", "sincronizado", "conflito_versao", "erro"]
+    status: Literal["nao_solicitada", "sincronizado", "conflito_versao", "falha_parcial", "erro"]
     acoes_aprovadas: list[AcaoEscrita]
     etag_verificado: bool
 

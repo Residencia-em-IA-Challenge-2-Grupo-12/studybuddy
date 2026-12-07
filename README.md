@@ -28,7 +28,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --reload    # http://localhost:8000/docs
+uvicorn app.main:app --reload --no-proxy-headers    # http://localhost:8000/docs
 ```
 O índice `api/chroma_db/` não é versionado. Gere-o executando `pesquisa/rag_pipeline_semana2.ipynb` de dentro
 de `pesquisa/`, com o Ollama aberto (o notebook grava em `../api/chroma_db`). Sem o índice, `/assistente/perguntar`

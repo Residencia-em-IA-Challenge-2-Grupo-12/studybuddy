@@ -1,6 +1,6 @@
 """Contratos da [0.1] e fixtures da [0.2]. Sem LLM: rodam no CI.
 
-Cada subpasta de tests/fixtures/ guarda exemplos de um contrato; todos precisam validar.
+Cada subpasta de contratos em tests/fixtures/ guarda exemplos que precisam validar.
 """
 
 import json
@@ -42,7 +42,8 @@ def carregar(pasta: str, nome: str):
     return CONTRATO_DA_PASTA[pasta].model_validate_json((FIXTURES / pasta / f"{nome}.json").read_text(encoding="utf-8"))
 
 
-TODAS = sorted((p.parent.name, p) for p in FIXTURES.glob("*/*.json"))
+# O serviço CalendarPit carrega e valida seu próprio JSON durante a integração Docker.
+TODAS = sorted((p.parent.name, p) for p in FIXTURES.glob("*/*.json") if p.parent.name != "calendarpit")
 
 
 @pytest.mark.parametrize("pasta,caminho", TODAS, ids=[f"{p}/{c.stem}" for p, c in TODAS])

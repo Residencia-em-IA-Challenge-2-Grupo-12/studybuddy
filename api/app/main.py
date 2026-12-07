@@ -1,4 +1,9 @@
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core import rastreio
@@ -6,19 +11,26 @@ from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
 from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
-from app.modules.jornada.router import registrar_erros, router as jornada_router
+from app.modules.jornada.router import obter_servico, registrar_erros, resolver_servico, router as jornada_router, verificar_lgpd
 from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
 
-app = FastAPI(title=settings.app_name, debug=settings.debug)
+def _retomar_exclusoes(app: FastAPI) -> None:
+    if obter_servico in app.dependency_overrides or Path(settings.estudantes_db_path).is_file():
+        servico = resolver_servico(app)
+        try:
+            servico.repositorio.retomar_exclusoes_pendentes(armazenamento=servico.armazenamento, chroma_repo=servico.chroma_repo)
+        except Exception:
+            logging.getLogger(__name__).warning("Há exclusões LGPD pendentes de nova tentativa.")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["X-Request-ID"],
-)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_in_threadpool(_retomar_exclusoes, app)
+    yield
+
+
+app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 
 rastreio.iniciar_mlflow()
 
@@ -30,12 +42,21 @@ async def com_request_id(request: Request, call_next):
     token = rastreio.request_id.set(rid)
     estudante = rastreio.estudante.set(request.headers.get("X-Estudante-Id"))
     try:
-        resposta = await call_next(request)
+        resposta = await run_in_threadpool(verificar_lgpd, request) or await call_next(request)
     finally:
         rastreio.request_id.reset(token)
         rastreio.estudante.reset(estudante)
     resposta.headers["X-Request-ID"] = rid
     return resposta
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
+)
 
 app.include_router(example_router)
 app.include_router(assistente_router)

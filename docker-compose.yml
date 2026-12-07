@@ -44,7 +44,7 @@ x-api-comparacao: &api-comparacao
     - ./api/chroma_db:/indice:ro
     - ./pesquisa/dados/base_legada:/pesquisa/dados/base_legada:ro
   # Cada ambiente com a sua cópia do índice: dois processos não abrem o mesmo SQLite do Chroma
-  command: ["sh", "-c", "cp -r /indice/. /app/chroma_db/ && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+  command: ["sh", "-c", "cp -r /indice/. /app/chroma_db/ && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
 
 services:
   api:
@@ -72,6 +72,16 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  calendarpit:
+    profiles: [calendarpit]
+    image: ghcr.io/iktakahiro/calendarpit:0.9.7@sha256:6baaca2eb2e587dbc52f9e63f7bc787188569578a6cba2981b1e380c91e54e96
+    ports: ["127.0.0.1:${CALENDARPIT_PORT:-4173}:4173"]
+    environment:
+      CALENDARPIT_DATABASE: ":memory:"
+      CALENDARPIT_CONFIG: /fixtures/startup.json
+    volumes:
+      - ./api/tests/fixtures/calendarpit/estudante_demo.json:/fixtures/startup.json:ro
 
   api-classico:
     <<: *api-comparacao

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import chromadb
+from chromadb.errors import NotFoundError
 from langchain_core.documents import Document
 
 from app.core.config import settings
@@ -273,7 +274,13 @@ class RepositorioMateriaisChroma:
 
     def apagar_documento(self, estudante_id: str, documento_id: str) -> int:
         """Remove todos os trechos do documento na coleção do estudante. Retorna quantos foram apagados."""
-        col = self._colecao(estudante_id)
+        nome = nome_colecao_estudante(estudante_id)
+        if self._client is None and not self._persist_directory.exists():
+            return 0
+        try:
+            col = self._obter_client().get_collection(name=nome)
+        except NotFoundError:
+            return 0
         existentes = col.get(
             where={"$and": [{"estudante_id": estudante_id}, {"documento_id": documento_id}]}, include=[]
         )
@@ -283,6 +290,15 @@ class RepositorioMateriaisChroma:
         col.delete(ids=ids)
         logger.info("Removidos %d trecho(s) de %s na coleção %s", len(ids), documento_id, col.name)
         return len(ids)
+
+    def apagar_colecao_estudante(self, estudante_id: str) -> None:
+        nome = nome_colecao_estudante(estudante_id)
+        if self._client is None and not self._persist_directory.exists():
+            return
+        try:
+            self._obter_client().delete_collection(name=nome)
+        except NotFoundError:
+            pass
 
     def contar_trechos(self, estudante_id: str) -> int:
         if self._client is None and not self._persist_directory.exists():
