@@ -343,3 +343,82 @@ def test_pdf_com_javascript_e_pedido_injection_sao_recusados(ambiente_multimodal
     )
     assert resp_inj.status_code == 400
     assert resp_inj.json()["detail"].strip()
+
+
+# ==============================================================================
+# [17.2] Excluir material apaga os trechos do upload no Chroma
+# ==============================================================================
+_CAMPOS_MATERIAL = ("id", "disciplina", "titulo", "carga", "horas_estimadas", "dificuldade", "prazo")
+
+
+def _subir_e_confirmar(client: TestClient, estudante: str) -> list[dict]:
+    extracao = client.post(
+        "/multimodal/extrair",
+        files={"arquivo": ("apostila.pdf", _pdf_com_n_paginas(2, "Conteudo de Derivadas Parciais"), "application/pdf")},
+        headers={"X-Estudante-Id": estudante},
+    ).json()
+    materiais = [{k: m[k] for k in _CAMPOS_MATERIAL} for m in extracao["materiais"]]
+    assert materiais, "o ExtratorFake deveria devolver ao menos um material"
+    resp = client.post(
+        "/multimodal/confirmar",
+        json={"documento": extracao["documento"], "materiais": materiais, "janelas": []},
+        headers={"X-Estudante-Id": estudante},
+    )
+    assert resp.status_code == 200
+    return materiais
+
+
+def test_remover_o_ultimo_material_do_upload_apaga_os_trechos(ambiente_multimodal):
+    client, _, repo_vetorial, _ = ambiente_multimodal
+    materiais = _subir_e_confirmar(client, "est-ana")
+    h = {"X-Estudante-Id": "est-ana"}
+
+    for m in materiais[:-1]:
+        assert client.delete(f"/fluxo/materiais/{m['id']}", headers=h).status_code == 204
+        assert repo_vetorial.contar_trechos("est-ana") > 0  # ainda há material do upload
+
+    assert client.delete(f"/fluxo/materiais/{materiais[-1]['id']}", headers=h).status_code == 204
+    assert repo_vetorial.contar_trechos("est-ana") == 0
+    assert repo_vetorial.buscar("est-ana", "Derivadas Parciais") == []
+
+
+def test_salvar_lote_sem_os_materiais_do_upload_apaga_os_trechos(ambiente_multimodal):
+    client, _, repo_vetorial, _ = ambiente_multimodal
+    _subir_e_confirmar(client, "est-ana")
+    manual = {"id": "mat-manual", "disciplina": "Física", "titulo": "Lista 1", "carga": "alta",
+              "horas_estimadas": 2, "dificuldade": 3, "prazo": None}
+
+    resp = client.post("/fluxo/materiais", json={"materiais": [manual]}, headers={"X-Estudante-Id": "est-ana"})
+
+    assert resp.status_code == 200
+    assert repo_vetorial.contar_trechos("est-ana") == 0
+
+
+def test_falha_no_chroma_nao_remove_o_material(ambiente_multimodal, monkeypatch):
+    client, repo_estudante, repo_vetorial, _ = ambiente_multimodal
+    materiais = _subir_e_confirmar(client, "est-ana")
+    trechos = repo_vetorial.contar_trechos("est-ana")
+
+    def _falha(*args, **kwargs):
+        raise RuntimeError("chroma fora do ar")
+
+    monkeypatch.setattr(repo_vetorial, "apagar_documento", _falha)
+    h = {"X-Estudante-Id": "est-ana"}
+    for m in materiais[:-1]:
+        client.delete(f"/fluxo/materiais/{m['id']}", headers=h)
+
+    resp = client.delete(f"/fluxo/materiais/{materiais[-1]['id']}", headers=h)
+
+    assert resp.status_code == 503
+    assert [m.id for m in repo_estudante.listar_materiais("est-ana")] == [materiais[-1]["id"]]
+    assert repo_vetorial.contar_trechos("est-ana") == trechos
+
+
+def test_remover_material_de_outro_estudante_nao_mexe_nos_trechos(ambiente_multimodal):
+    client, _, repo_vetorial, _ = ambiente_multimodal
+    materiais = _subir_e_confirmar(client, "est-ana")
+
+    resp = client.delete(f"/fluxo/materiais/{materiais[0]['id']}", headers={"X-Estudante-Id": "est-outro"})
+
+    assert resp.status_code == 404
+    assert repo_vetorial.contar_trechos("est-ana") > 0

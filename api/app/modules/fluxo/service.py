@@ -226,11 +226,35 @@ def listar_materiais(repo: RepositorioEstudante, estudante_id: str) -> list[Mate
     return repo.listar_materiais(estudante_id)
 
 
+class ErroApagarTrechos(RuntimeError):
+    """O Chroma não apagou os trechos de um upload; nada foi removido do SQLite."""
+
+
+def apagar_trechos_orfaos(repo: RepositorioEstudante, repo_vetorial, estudante_id: str,
+                          material_ids_restantes: set[str]) -> list[str]:
+    """Apaga do Chroma os uploads que ficariam sem nenhum material ([17.2]).
+
+    Roda ANTES de mexer no SQLite: se o Chroma falhar, a exceção sobe e nada é removido,
+    então o material nunca some da lista com os trechos ainda pesquisáveis pelo assistente.
+    """
+    orfaos = repo.documentos_orfaos_sem(estudante_id, material_ids_restantes)
+    for documento_id in orfaos:
+        try:
+            repo_vetorial.apagar_documento(estudante_id, documento_id)
+        except Exception as exc:
+            raise ErroApagarTrechos(documento_id) from exc
+        repo.esquecer_documento(estudante_id, documento_id)
+    return orfaos
+
+
 def substituir_materiais(
     repo: RepositorioEstudante,
     estudante_id: str,
     materiais: list[Material],
+    repo_vetorial=None,
 ) -> list[Material]:
+    if repo_vetorial is not None:
+        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, {m.id for m in materiais})
     return repo.salvar_materiais(estudante_id, materiais, substituir=True)
 
 
@@ -281,7 +305,12 @@ def atualizar_material(
     return atualizado
 
 
-def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str) -> bool:
+def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str, repo_vetorial=None) -> bool:
+    if repo_vetorial is not None:
+        restantes = {m.id for m in repo.listar_materiais(estudante_id)}
+        if material_id not in restantes:
+            return False
+        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, restantes - {material_id})
     return repo.remover_material(estudante_id, material_id)
 
 

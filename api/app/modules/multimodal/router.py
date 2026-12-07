@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_estudante_id, get_repositorio
+from app.modules.fluxo.router import get_estudante_id, get_repositorio, get_repositorio_vetorial  # noqa: F401
 
 from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
@@ -24,11 +24,6 @@ router = APIRouter(prefix="/multimodal", tags=["multimodal"])
 _BLOCO_LEITURA = 1024 * 1024
 
 _CACHE_PAGINAS = service.CachePaginasPendentes()
-
-
-def get_repositorio_vetorial() -> RepositorioMateriaisChroma:
-    """Dependência injetável do repositório vetorial isolado por estudante (sobrescrevível nos testes)."""
-    return RepositorioMateriaisChroma(persist_directory=settings.chroma_dir)
 
 
 def get_extrator_documentos() -> ExtratorDocumentos | None:
