@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS jornada_exclusoes_pendentes (
     estudante_id TEXT PRIMARY KEY NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS jornada_exclusoes_materiais_pendentes (
+    estudante_id TEXT NOT NULL REFERENCES jornada_contas(estudante_id) ON DELETE CASCADE,
+    material_id TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, material_id)
+);
+
 CREATE TABLE IF NOT EXISTS jornada_sessoes (
     token_hash TEXT PRIMARY KEY NOT NULL,
     estudante_id TEXT NOT NULL REFERENCES jornada_contas(estudante_id) ON DELETE CASCADE,

@@ -559,14 +559,27 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
         assert servico.cliente_agenda(estudante) is not None
         assert len(google.requisicoes) == reqs_antes
 
-        # Renova proativamente quando faltam <= 60s (avança +61s -> 59s restantes)
+        # Com falha transitória de renovação e token ainda não expirado (59s restantes), reaproveita a credencial válida
         relogio[0] += timedelta(seconds=61)
+        google.resposta_token = httpx.Response(503)
+        assert servico.cliente_agenda(estudante) is not None
+
+        # Renova proativamente quando faltam <= 60s e o provedor responde
         google.resposta_token = httpx.Response(200, json={
             "access_token": "access-proativo", "expires_in": 3600,
         })
+        reqs_antes = len(google.requisicoes)
         renovado = servico.cliente_agenda(estudante)
         assert renovado is not None and len(google.requisicoes) == reqs_antes + 1
         assert repo.obter_credencial_escrita(conta.estudante_id).access_token.get_secret_value() == "access-proativo"
+
+        # Após expiração real da credencial renovada, falha de renovação bloqueia o acesso
+        relogio[0] += timedelta(seconds=3601)
+        google.resposta_token = httpx.Response(503)
+        from app.modules.agenda_escrita.claimed_calendar import ErroAgendaEscrita
+
+        with pytest.raises(ErroAgendaEscrita, match="renovar"):
+            servico.cliente_agenda(estudante)
         google.resposta_token = None
 
         # Desconectar com falha de rede na revogação ainda remove localmente e responde 204
@@ -587,12 +600,68 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
         assert repo.obter_conta_por_email("ana@teste.org") is None
         cliente.headers.pop("Authorization", None)
 
-        # Rate limit via rota HTTP retorna 429 LIMITE_OAUTH
-        for _ in range(16):
-            assert cliente.get("/api/v1/auth/google/iniciar").status_code == 200
-        limitado = cliente.get("/api/v1/auth/google/iniciar")
+        # Rate limit via rota HTTP retorna 429 LIMITE_OAUTH mesmo variando X-Forwarded-For
+        for indice in range(16):
+            assert cliente.get(
+                "/api/v1/auth/google/iniciar", headers={"X-Forwarded-For": f"198.51.100.{indice}"},
+            ).status_code == 200
+        limitado = cliente.get("/api/v1/auth/google/iniciar", headers={"X-Forwarded-For": "198.51.100.99"})
         assert limitado.status_code == 429
         assert limitado.json()["erro"]["codigo"] == "LIMITE_OAUTH"
+
+
+def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_desabilitados(ambiente, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.main import app
+    from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+    from app.modules.jornada.router import obter_servico
+    from app.modules.jornada.service import ServicoJornada
+    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+
+    raiz = Path(__file__).resolve().parents[2]
+    assert "--no-proxy-headers" in (raiz / "api" / "Dockerfile").read_text(encoding="utf-8")
+    assert "--no-proxy-headers" in (raiz / "docker-compose.yml").read_text(encoding="utf-8")
+
+    auth, repo, google, relogio, _ = ambiente
+    servico = ServicoJornada(
+        agora=lambda: relogio[0], repositorio=repo, google_auth=auth,
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+    monkeypatch.setattr(settings, "calendarpit_origin", "")
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+
+    with TestClient(app) as cliente:
+        assert cliente.post("/api/v1/auth/cadastro", json={
+            "nome": "Ana", "email": "ana@teste.org", "senha": "senha-local-123",
+            "consentimento_lgpd": {"versao_termo": "v1", "aceito": True},
+        }).status_code == 201
+        token = cliente.post("/api/v1/auth/login", json={
+            "email": "ana@teste.org", "senha": "senha-local-123",
+        }).json()["token"]
+        cliente.headers["Authorization"] = f"Bearer {token}"
+
+        def conectar_e_corromper():
+            inicio = cliente.get("/api/v1/agenda/google/iniciar")
+            state = google.iniciar(inicio.json()["url_autorizacao"])
+            assert cliente.get("/api/v1/agenda/google/callback", params={"state": state, "code": "c"}).status_code == 200
+            with repo._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_credenciais_escrita SET access_token_enc = ?, refresh_token_enc = ?",
+                    (b"cifra-invalida-1234", b"refresh-invalido-1234"),
+                )
+
+        conectar_e_corromper()
+        assert cliente.delete("/api/v1/agenda/conexao").status_code == 204
+        assert cliente.get("/api/v1/eu").json()["provedor_agenda"] == "nenhum"
+
+        conectar_e_corromper()
+        assert cliente.delete("/api/v1/eu").status_code == 204
+        assert repo.obter_conta_por_email("ana@teste.org") is None
 
 
 def test_renovacao_de_credencial_preserva_refresh_e_nao_restaura_conexao_apagada(ambiente):

@@ -283,6 +283,7 @@ _PREPARAR_DADOS = (
     "INSERT INTO jornada_confirmacoes VALUES (?, 'pedido', 'previa', '{}', '{}')",
     "INSERT INTO jornada_conversas VALUES (?, 'conversa')",
     "INSERT INTO jornada_turnos VALUES (?, 'turno', 'conversa', '{}', '{}')",
+    "INSERT INTO jornada_exclusoes_materiais_pendentes VALUES (?, 'material_pendente')",
 )
 
 
@@ -346,13 +347,14 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
         patch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
         with TestClient(app):
             assert reiniciado.listar_exclusoes_pendentes() == []
+            assert reiniciado.listar_exclusoes_materiais_pendentes() == []
     reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
     assert reiniciado.listar_exclusoes_pendentes() == []
     with reiniciado._conexao() as conn:
         tabelas = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name != 'sqlite_sequence'")
         for (tabela,) in tabelas:
             assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'ana'").fetchone()[0] == 0, tabela
-            if tabela != "jornada_exclusoes_pendentes":
+            if tabela not in ("jornada_exclusoes_pendentes", "jornada_exclusoes_materiais_pendentes"):
                 esperado = 2 if tabela == "jornada_oauth_trocas" else 1
                 assert conn.execute(f"SELECT count(*) FROM {tabela} WHERE estudante_id = 'bia'").fetchone()[0] == esperado, tabela
     assert legado.obter_perfil("ana") is None

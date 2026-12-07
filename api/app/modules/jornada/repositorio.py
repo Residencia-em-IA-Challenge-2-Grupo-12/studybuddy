@@ -6,15 +6,16 @@ import hashlib
 import json
 import secrets
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import RLock
 from time import monotonic, sleep
-from typing import Literal
+from typing import Any, Literal
 
+from cryptography.exceptions import InvalidTag
 from pydantic import SecretStr
 
 from app.core.config import settings
@@ -489,7 +490,7 @@ class RepositorioJornadaSQLite:
                 (credencial.provedor, agora, estudante),
             )
 
-    def _montar_credencial_escrita(self, estudante_id: str, row: sqlite3.Row) -> CredencialEscrita:
+    def _montar_credencial_escrita(self, estudante_id: str, row: Mapping[str, Any]) -> CredencialEscrita:
         finalidade = f"agenda_escrita:{row['provedor']}:{row['calendar_id']}"
         access = self._cripto.decifrar(
             row["access_token_enc"], estudante_id=estudante_id, finalidade=f"{finalidade}:access",
@@ -504,6 +505,16 @@ class RepositorioJornadaSQLite:
             datetime.fromisoformat(row["expira_em"]) if row["expira_em"] else None,
         )
 
+    def _decifrar_credencial_melhor_esforco(
+        self, estudante_id: str, row: Mapping[str, Any] | None,
+    ) -> CredencialEscrita | None:
+        if row is None:
+            return None
+        try:
+            return self._montar_credencial_escrita(estudante_id, row)
+        except (InvalidTag, ValueError, UnicodeDecodeError):
+            return None
+
     def obter_credencial_escrita(self, estudante_id: str) -> CredencialEscrita | None:
         with self._conexao() as conn:
             row = conn.execute(
@@ -516,6 +527,18 @@ class RepositorioJornadaSQLite:
         if row is None:
             return None
         return self._montar_credencial_escrita(estudante_id, row)
+
+    def obter_credencial_escrita_para_revogacao(self, estudante_id: str) -> CredencialEscrita | None:
+        with self._conexao() as conn:
+            row = conn.execute(
+                """SELECT c.* FROM jornada_credenciais_escrita c JOIN jornada_contas a USING (estudante_id)
+                   WHERE c.estudante_id = ? AND a.lgpd_pendente = 0 AND a.lgpd_versao IS NOT NULL
+                     AND a.lgpd_aceito_em IS NOT NULL
+                     AND c.estudante_id NOT IN (SELECT estudante_id FROM jornada_exclusoes_pendentes)""",
+                (estudante_id,),
+            ).fetchone()
+            dados = dict(row) if row is not None else None
+        return self._decifrar_credencial_melhor_esforco(estudante_id, dados)
 
     def obter_credencial_somente_leitura(self, estudante_id: str) -> CredencialAgenda | None:
         with self._conexao() as conn:
@@ -535,7 +558,7 @@ class RepositorioJornadaSQLite:
             row = conn.execute(
                 "SELECT * FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,),
             ).fetchone()
-            credencial = self._montar_credencial_escrita(estudante_id, row) if row is not None else None
+            dados = dict(row) if row is not None else None
             apagada = conn.execute("DELETE FROM jornada_credenciais_escrita WHERE estudante_id = ?", (estudante_id,))
             conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
             if apagada.rowcount:
@@ -544,7 +567,7 @@ class RepositorioJornadaSQLite:
                                versao_estado = versao_estado + 1 WHERE estudante_id = ?""",
                     (self.agora().isoformat(), estudante_id),
                 )
-            return credencial
+        return self._decifrar_credencial_melhor_esforco(estudante_id, dados)
 
     def renovar_credencial_escrita(self, anterior: CredencialEscrita, nova: CredencialEscrita) -> bool:
         estudante = anterior.estudante_id
@@ -634,6 +657,59 @@ class RepositorioJornadaSQLite:
         conn.execute("DELETE FROM jornada_oauth_estados WHERE estudante_id = ?", (estudante_id,))
         conn.execute("DELETE FROM jornada_oauth_trocas WHERE estudante_id = ?", (estudante_id,))
 
+    def tem_exclusao_material_pendente(self, estudante_id: str, material_id: str) -> bool:
+        with self._conexao() as conn:
+            return conn.execute(
+                "SELECT 1 FROM jornada_exclusoes_materiais_pendentes WHERE estudante_id = ? AND material_id = ?",
+                (estudante_id, material_id),
+            ).fetchone() is not None
+
+    def concluir_exclusao_material_pendente(self, estudante_id: str, material_id: str) -> None:
+        with self._transacao() as conn:
+            conn.execute(
+                "DELETE FROM jornada_exclusoes_materiais_pendentes WHERE estudante_id = ? AND material_id = ?",
+                (estudante_id, material_id),
+            )
+
+    def listar_exclusoes_materiais_pendentes(self, estudante_id: str | None = None) -> list[tuple[str, str]]:
+        with self._conexao() as conn:
+            if estudante_id is not None:
+                rows = conn.execute(
+                    "SELECT estudante_id, material_id FROM jornada_exclusoes_materiais_pendentes "
+                    "WHERE estudante_id = ? ORDER BY 1, 2",
+                    (estudante_id,),
+                )
+            else:
+                rows = conn.execute(
+                    "SELECT estudante_id, material_id FROM jornada_exclusoes_materiais_pendentes ORDER BY 1, 2",
+                )
+            return [(row[0], row[1]) for row in rows]
+
+    def retomar_exclusoes_materiais_pendentes(
+        self, *, chroma_repo: RepositorioMateriaisChroma | None = None, estudante_id: str | None = None,
+    ) -> None:
+        chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        erros = []
+        for titular_id, material_id in self.listar_exclusoes_materiais_pendentes(estudante_id):
+            try:
+                chroma_repo.apagar_documento(titular_id, material_id)
+                self.concluir_exclusao_material_pendente(titular_id, material_id)
+            except Exception as erro:
+                erros.append(erro)
+        if erros:
+            raise ExceptionGroup("Ainda há exclusões de materiais pendentes.", erros)
+
+    def remover_extracao_falha(self, estudante_id: str, extracao_id: str) -> None:
+        with self._transacao() as conn:
+            conn.execute(
+                "DELETE FROM jornada_extracoes WHERE estudante_id = ? AND extracao_id = ?",
+                (estudante_id, extracao_id),
+            )
+            conn.execute(
+                "DELETE FROM jornada_arquivos WHERE estudante_id = ? AND arquivo_id = ?",
+                (estudante_id, extracao_id),
+            )
+
     def listar_exclusoes_pendentes(self) -> list[str]:
         with self._conexao() as conn:
             return [row[0] for row in conn.execute("SELECT estudante_id FROM jornada_exclusoes_pendentes ORDER BY 1")]
@@ -648,6 +724,10 @@ class RepositorioJornadaSQLite:
                 self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
             except Exception as erro:
                 erros.append(erro)
+        try:
+            self.retomar_exclusoes_materiais_pendentes(chroma_repo=chroma_repo)
+        except ExceptionGroup as grupo:
+            erros.extend(grupo.exceptions)
         if erros:
             raise ExceptionGroup("Ainda há exclusões pendentes.", erros)
 

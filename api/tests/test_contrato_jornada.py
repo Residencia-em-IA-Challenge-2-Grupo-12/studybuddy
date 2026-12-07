@@ -832,6 +832,24 @@ def test_claim_persistido_prevalece_sobre_concorrencia_apos_escrita_remota(tmp_p
             assert req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()[
                 "reivindicacao_escrita"
             ]["status"] == "falha_parcial"
+
+            # Claims legados sem acoes_aprovadas no JSON são reconstruídos a partir de jornada_claims_escrita
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET status = 'sincronizado', etag_verificado = 1 WHERE claim_id = ?",
+                    (claim_id,),
+                )
+                for tabela, coluna in (("jornada_planos", "plano_json"), ("jornada_confirmacoes", "resposta_json")):
+                    for row in conn.execute(f"SELECT rowid, {coluna} FROM {tabela} WHERE estudante_id = ?", (estudante_id,)):
+                        payload = json.loads(row[1])
+                        payload["reivindicacao_escrita"]["acoes_aprovadas"] = []
+                        conn.execute(
+                            f"UPDATE {tabela} SET {coluna} = ? WHERE rowid = ?", (json.dumps(payload), row[0]),
+                        )
+            plano_reconstruido = req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()
+            assert plano_reconstruido["reivindicacao_escrita"]["acoes_aprovadas"] == dados["reivindicacao_escrita"]["acoes_aprovadas"]
+            retry_reconstruido = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True).json()
+            assert retry_reconstruido["reivindicacao_escrita"]["acoes_aprovadas"] == dados["reivindicacao_escrita"]["acoes_aprovadas"]
     finally:
         app.dependency_overrides.pop(obter_servico, None)
 
@@ -847,13 +865,13 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
             mat = material(cliente, sessao)
             persistir_original = servico.persistir
 
-            def persistir_com_conflito(estudante):
+            def persistir_com_conflito(estudante, **kwargs):
                 with servico.repositorio._transacao() as conn:
                     conn.execute(
                         "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
                         (estudante.id,),
                     )
-                persistir_original(estudante)
+                persistir_original(estudante, **kwargs)
 
             monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
             erro(req(cliente, "DELETE", f"/materiais/{mat['id']}", sessao=sessao), 409, "ESTADO_CONCORRENTE")
@@ -867,5 +885,75 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
             })
             erro(r_ext, 409, "ESTADO_CONCORRENTE")
             assert [p for p in (tmp_path / "uploads").rglob("*") if p.is_file()] == []
+
+            # Falha de disco após outro escritor avançar versao_estado ainda remove as linhas órfãs da extração
+            monkeypatch.setattr(servico, "persistir", persistir_original)
+
+            def salvar_com_concorrencia_e_falha(estudante_id, arquivo_id, dados):
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante_id,),
+                    )
+                raise OSError("disco cheio")
+
+            monkeypatch.setattr(servico.armazenamento, "salvar", salvar_com_concorrencia_e_falha)
+            with pytest.raises(OSError, match="disco cheio"):
+                req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+                    "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
+                })
+            with servico.repositorio._conexao() as conn:
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_arquivos WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+                assert conn.execute(
+                    "SELECT count(*) FROM jornada_extracoes WHERE estudante_id = ?", (sessao["estudante_id"],),
+                ).fetchone()[0] == 0
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    apagados = []
+    falhar = True
+
+    def apagar_chroma(estudante_id, documento_id):
+        if falhar:
+            raise OSError("chroma indisponível")
+        apagados.append((estudante_id, documento_id))
+
+    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", apagar_chroma)
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            estudante_id = sessao["estudante_id"]
+            primeiro = material(cliente, sessao)
+            segundo = material(cliente, sessao, titulo="Derivadas")
+
+            with pytest.raises(OSError, match="chroma indisponível"):
+                req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao)
+            assert servico.repositorio.tem_exclusao_material_pendente(estudante_id, primeiro["id"])
+            assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [segundo["id"]]
+
+            # Retentativa após recuperação do Chroma conclui limpeza e responde 204 (não 404)
+            falhar = False
+            assert req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao).status_code == 204
+            assert apagados == [(estudante_id, primeiro["id"])]
+            assert not servico.repositorio.tem_exclusao_material_pendente(estudante_id, primeiro["id"])
+            erro(req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao), 404, "NAO_ENCONTRADO")
+
+            # Nova falha também pode ser retomada na inicialização do serviço
+            falhar = True
+            with pytest.raises(OSError, match="chroma indisponível"):
+                req(cliente, "DELETE", f"/materiais/{segundo['id']}", sessao=sessao)
+            assert servico.repositorio.listar_exclusoes_materiais_pendentes() == [(estudante_id, segundo["id"])]
+            falhar = False
+            servico.repositorio.retomar_exclusoes_pendentes(
+                armazenamento=servico.armazenamento, chroma_repo=servico.chroma_repo,
+            )
+            assert servico.repositorio.listar_exclusoes_materiais_pendentes() == []
+            assert apagados == [(estudante_id, primeiro["id"]), (estudante_id, segundo["id"])]
     finally:
         app.dependency_overrides.pop(obter_servico, None)

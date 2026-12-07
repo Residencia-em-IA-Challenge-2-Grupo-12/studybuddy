@@ -179,9 +179,12 @@ class ServicoJornada:
                 pass
         raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
 
-    def persistir(self, estudante: Estudante):
+    def persistir(self, estudante: Estudante, *, materiais_chroma_pendentes: tuple[str, ...] = ()):
         try:
-            salvar_estado(self.repositorio, estudante, token=estudante.token_sessao)
+            salvar_estado(
+                self.repositorio, estudante, token=estudante.token_sessao,
+                materiais_chroma_pendentes=materiais_chroma_pendentes,
+            )
         except EstadoConcorrenteError:
             raise FalhaJornada(409, "ESTADO_CONCORRENTE", "A jornada mudou. Tente novamente.") from None
         except ContaIndisponivelError:
@@ -192,7 +195,7 @@ class ServicoJornada:
 
     def apagar(self, estudante: Estudante):
         self.write_gate.drain(estudante.id)
-        credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+        credencial = self.repositorio.obter_credencial_escrita_para_revogacao(estudante.id)
         try:
             self.repositorio.apagar_conta_completa(
                 estudante.id, armazenamento=self.armazenamento, chroma_repo=self.chroma_repo,
@@ -267,7 +270,13 @@ class ServicoJornada:
         return material
 
     def remover_material(self, estudante: Estudante, material_id: str):
-        material_anterior = localizar(estudante.materiais, material_id, "Material não encontrado.")
+        if material_id not in estudante.materiais:
+            if self.repositorio.tem_exclusao_material_pendente(estudante.id, material_id):
+                self.chroma_repo.apagar_documento(estudante.id, material_id)
+                self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
+                return
+            localizar(estudante.materiais, material_id, "Material não encontrado.")
+        material_anterior = estudante.materiais[material_id]
         fontes_removidas = {
             fonte_id: valor for fonte_id, valor in estudante.fontes_materiais.items() if valor[0] == material_id
         }
@@ -277,13 +286,14 @@ class ServicoJornada:
             del estudante.fontes_materiais[fonte_id]
         estudante.registrar_entrada()
         try:
-            self.persistir(estudante)
+            self.persistir(estudante, materiais_chroma_pendentes=(material_id,))
         except BaseException:
             estudante.materiais[material_id] = material_anterior
             estudante.fontes_materiais.update(fontes_removidas)
             estudante.revisao = revisao_anterior
             raise
         self.chroma_repo.apagar_documento(estudante.id, material_id)
+        self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
 
     def extrair(self, estudante: Estudante, nome: str, dados: bytes, pedido: str | None) -> s.ExtracaoOut:
         veredito = avaliar_pedido_acompanhamento(pedido)
@@ -348,10 +358,8 @@ class ServicoJornada:
         except BaseException:
             estudante.arquivos.pop(extracao_id, None)
             estudante.extracoes.pop(extracao_id, None)
-            try:
-                self.persistir(estudante)
-            except Exception:
-                pass
+            sincronizar_base(estudante)
+            self.repositorio.remover_extracao_falha(estudante.id, extracao_id)
             raise
         return extracao
 
@@ -497,7 +505,11 @@ class ServicoJornada:
                     self.google_auth.renovar_agenda_rw(credencial)
                     credencial = self.repositorio.obter_credencial_escrita(estudante.id)
             except (ErroGoogleOAuth, WriteGateError):
-                raise ErroAgendaEscrita("Não foi possível renovar a conexão com a agenda.") from None
+                atual = self.repositorio.obter_credencial_escrita(estudante.id)
+                if (atual is None or atual != credencial or atual.expira_em is None
+                        or atual.expira_em <= self.repositorio.agora()):
+                    raise ErroAgendaEscrita("Não foi possível renovar a conexão com a agenda.") from None
+                credencial = atual
             if credencial is None:
                 return None
         origem = settings.calendarpit_origin if credencial.provedor == "calendarpit" else ""

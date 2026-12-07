@@ -13,4 +13,4 @@ COPY demo.py .
 # o `python -m ingestao publicar` troca a coleção ativa sem reiniciar o container.
 ENV CHROMA_DIR=/app/chroma_db
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

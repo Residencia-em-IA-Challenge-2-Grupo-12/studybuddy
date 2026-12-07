@@ -8,6 +8,8 @@ from datetime import date
 
 from pydantic import TypeAdapter
 
+from app.modules.agenda_escrita.contratos import id_evento_studybuddy
+
 from . import schemas as s
 from .repositorio import ContaIndisponivelError, RepositorioJornadaSQLite
 
@@ -104,17 +106,43 @@ def _status_publico_claim(status: str, passos_json: str) -> str:
     return status
 
 
+def _bloco_da_acao(acao: dict, blocos_por_evento: dict[str, str]) -> str | None:
+    payload = acao.get("payload")
+    if isinstance(payload, dict):
+        privadas = payload.get("extendedProperties", {}).get("private", {})
+        if isinstance(privadas, dict) and isinstance(privadas.get("studybuddyBlocoId"), str):
+            return privadas["studybuddyBlocoId"]
+    return blocos_por_evento.get(acao["event_id"])
+
+
+def _acoes_publicas_claim(acoes_cruas: list[dict], blocos_por_evento: dict[str, str]) -> list[s.AcaoEscrita]:
+    acoes: list[s.AcaoEscrita] = []
+    for acao in acoes_cruas:
+        bloco_id = _bloco_da_acao(acao, blocos_por_evento)
+        if bloco_id is None:
+            continue
+        acoes.append(s.AcaoEscrita(
+            event_id=acao["event_id"],
+            bloco_ocorrencia_id=bloco_id,
+            etag_observado=acao.get("etag"),
+        ))
+    return acoes
+
+
 def _aplicar_claim_persistido(
     reivindicacao: s.ReivindicacaoEscrita,
-    claims: dict[str, tuple[str, str, bool]],
+    claims: dict[str, tuple[str, str, bool, list[dict]]],
+    blocos_por_evento: dict[str, str],
 ) -> None:
     persistido = claims.get(reivindicacao.claim_id)
     if persistido is None:
         return
-    provedor, status, etag_verificado = persistido
+    provedor, status, etag_verificado, acoes_cruas = persistido
     reivindicacao.provedor = provedor  # type: ignore[assignment]
     reivindicacao.status = status  # type: ignore[assignment]
     reivindicacao.etag_verificado = etag_verificado
+    if not reivindicacao.acoes_aprovadas and acoes_cruas:
+        reivindicacao.acoes_aprovadas = _acoes_publicas_claim(acoes_cruas, blocos_por_evento)
 
 
 def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estudante:
@@ -128,9 +156,10 @@ def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estuda
                     row["provedor"],
                     _status_publico_claim(row["status"], row["passos_json"]),
                     bool(row["etag_verificado"]),
+                    json.loads(row["acoes_json"]),
                 )
                 for row in conn.execute(
-                    "SELECT claim_id, provedor, status, etag_verificado, passos_json "
+                    "SELECT claim_id, provedor, status, etag_verificado, acoes_json, passos_json "
                     "FROM jornada_claims_escrita WHERE estudante_id = ?",
                     (estudante_id,),
                 )
@@ -169,16 +198,26 @@ def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estuda
             s.CriarPreviaIn.model_validate(detalhes["entrada"]), s.PreviaPlanoOut.model_validate_json(saida),
             detalhes["etags"], detalhes["digest_ocupacao"], detalhes["blocos_anteriores"],
         )
+    blocos_por_evento: dict[str, str] = {}
+    for previa in aluno.previas.values():
+        for bloco in previa.saida.proposta.blocos:
+            blocos_por_evento[id_evento_studybuddy(bloco.bloco_ocorrencia_id)] = bloco.bloco_ocorrencia_id
+        blocos_por_evento.update(previa.blocos_anteriores)
+    planos_carregados = []
     for _, semana, _, item in dados["planos"]:
         plano = s.PlanoConfirmadoOut.model_validate_json(item)
-        _aplicar_claim_persistido(plano.reivindicacao_escrita, claims)
+        for bloco in plano.proposta.blocos:
+            blocos_por_evento[id_evento_studybuddy(bloco.bloco_ocorrencia_id)] = bloco.bloco_ocorrencia_id
+        planos_carregados.append((semana, plano))
+    for semana, plano in planos_carregados:
+        _aplicar_claim_persistido(plano.reivindicacao_escrita, claims, blocos_por_evento)
         aluno.historico_planos.append(plano)
         aluno.planos[date.fromisoformat(semana)] = plano
         aluno.ocorrencias.update({b.bloco_ocorrencia_id: b for b in plano.proposta.blocos})
     aluno.confirmacoes = {}
     for id_, previa, entrada, saida in dados["confirmacoes"]:
         confirmacao = s.ConfirmarPlanoOut.model_validate_json(saida)
-        _aplicar_claim_persistido(confirmacao.reivindicacao_escrita, claims)
+        _aplicar_claim_persistido(confirmacao.reivindicacao_escrita, claims, blocos_por_evento)
         aluno.confirmacoes[id_] = (previa, s.ConfirmarPlanoIn.model_validate_json(entrada), confirmacao)
     aluno.conversas = {id_ for (id_,) in dados["conversas"]}
     aluno.turnos = {id_: (s.TurnoIn.model_validate_json(entrada), _TURNO.validate_json(saida))
@@ -237,11 +276,14 @@ def _linhas(aluno: Estudante) -> dict[str, list[tuple]]:
     }
 
 
-def salvar_estado(repo: RepositorioJornadaSQLite, aluno: Estudante, *, token: str | None = None) -> None:
+def salvar_estado(
+    repo: RepositorioJornadaSQLite, aluno: Estudante, *, token: str | None = None,
+    materiais_chroma_pendentes: tuple[str, ...] = (),
+) -> None:
     if aluno.apagado:
         return
     novos = _linhas(aluno)
-    if novos == aluno.base and aluno.revisao == aluno.revisao_base:
+    if novos == aluno.base and aluno.revisao == aluno.revisao_base and not materiais_chroma_pendentes:
         return
     with repo._transacao() as conn:
         conta = repo._exigir_conta(conn, aluno.id, exigir_lgpd=True)
@@ -256,6 +298,11 @@ def salvar_estado(repo: RepositorioJornadaSQLite, aluno: Estudante, *, token: st
             if linhas:
                 parametros = ", ".join("?" for _ in range(len(linhas[0]) + 1))
                 conn.executemany(f"INSERT INTO jornada_{tabela} VALUES ({parametros})", [(aluno.id, *linha) for linha in linhas])
+        for material_id in materiais_chroma_pendentes:
+            conn.execute(
+                "INSERT OR IGNORE INTO jornada_exclusoes_materiais_pendentes (estudante_id, material_id) VALUES (?, ?)",
+                (aluno.id, material_id),
+            )
         conn.execute(
             "UPDATE jornada_contas SET revisao = ?, versao_estado = versao_estado + 1, atualizado_em = ? WHERE estudante_id = ?",
             (aluno.revisao, repo.agora().isoformat(), aluno.id),
