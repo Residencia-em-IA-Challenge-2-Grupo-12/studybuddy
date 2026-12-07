@@ -17,6 +17,10 @@ _FRAGMENTO = re.compile(r"(?:Fragmento\s*)?#\s*(\d+)", re.IGNORECASE)
 _IDENTIFICADOR = re.compile(r"card_[\w-]+|material_pagina_[\w-]+|[\w-]+:p\d+", re.IGNORECASE)
 _EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
 _PAGINA = re.compile(r"p(?:[aá]g(?:ina)?\.?|\.)?\s*(\d+)", re.IGNORECASE)
+_PAGINA_PARENTESES_FIM = re.compile(
+    rf"\s*\(\s*({_PAGINA.pattern}(?:\s*[,;]\s*{_PAGINA.pattern})*)\s*\)$",
+    re.IGNORECASE,
+)
 _SEPARADOR = re.compile(
     r"[()]|\s*[,;|]\s*|\s+e\s+(?=(?:artigo_|card_|material_pagina_|#|p\.\s*\d))", re.IGNORECASE,
 )
@@ -168,11 +172,22 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
                     registrar(chave, rotulo)
                 continue
             else:
+                paginas_par = None
+                if (m_par := _PAGINA_PARENTESES_FIM.search(token)):
+                    candidato_base = token[:m_par.start()].strip()
+                    if _id_fonte(candidato_base) is None and nome_fonte(candidato_base).lower().endswith(_EXTENSOES_MATERIAL):
+                        token = candidato_base
+                        paginas_par = [int(p.group(1)) for p in _PAGINA.finditer(m_par.group(1))]
                 id_fonte = _id_fonte(token)
                 chave = id_fonte or token
                 nome = nome_fonte(token)
                 ultimo_arquivo = nome if id_fonte is None and nome.lower().endswith(_EXTENSOES_MATERIAL) else None
                 if ultimo_arquivo:
+                    if paginas_par:
+                        for num_pag in paginas_par:
+                            chave_pag = f"{ultimo_arquivo}, p. {num_pag}"
+                            registrar(chave_pag, recebidos.get(chave_pag.lower()))
+                        continue
                     chave = ultimo_arquivo
                     if i + 1 < len(tokens) and _PAGINA.fullmatch(tokens[i + 1]):
                         continue

@@ -15,7 +15,8 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
 from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar
-from app.modules.agentes.contratos import Evidencia, Janela
+from app.modules.agentes.contratos import Evidencia, Janela, Veredito
+from app.modules.agentes.maestro import ResultadoPlano
 from app.modules.assistente import service as assistente
 from app.modules.jornada import schemas as s
 from app.modules.jornada.armazenamento import ArmazenamentoArquivos
@@ -1049,3 +1050,17 @@ def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_pa
             assert apagados == [(estudante_id, primeiro["id"]), (estudante_id, segundo["id"])]
     finally:
         app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_previa_sem_proposta_do_motor_retorna_503_plano_indisponivel(ambiente, monkeypatch):
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    material(cliente, sessao)
+
+    class MotorVazio:
+        def planejar_contexto(self, *_args, **_kwargs):
+            return ResultadoPlano(veredito=Veredito(permitido=True), proposta=None, validacao=None)
+
+    monkeypatch.setattr(servico, "criar_motor", lambda: MotorVazio())
+    r = req(cliente, "POST", "/planos/previas", sessao=sessao, json={"semana_inicio": SEMANA})
+    erro(r, 503, "PLANO_INDISPONIVEL")

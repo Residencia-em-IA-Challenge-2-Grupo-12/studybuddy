@@ -71,6 +71,28 @@ def test_citacao_de_pdf_paginado_sem_pagina_fica_intacta():
     assert v.citadas == [] and v.fora_do_contexto == ["apostila.pdf, p. 99"]
 
 
+def test_citacao_de_pdf_com_pagina_entre_parenteses():
+    trechos = [
+        Document(page_content="material", metadata={"arquivo": "Apostila.pdf", "pagina": 4}),
+        Document(page_content="material v2", metadata={"arquivo": "Apostila (v2).pdf", "pagina": 4}),
+    ]
+    for citacao in ("[Fonte: Apostila.pdf (p. 4)]", "[Fonte: Apostila.pdf (pág. 4)]"):
+        texto, v = verificar(f"Ponto {citacao}.", trechos)
+        assert texto == "Ponto [Fonte: Apostila.pdf, p. 4]."
+        assert v.citadas == ["Apostila.pdf, p. 4"] and v.normalizadas == 1 and not v.sem_citacao
+
+    texto, v = verificar("Ponto [Fonte: Apostila (v2).pdf (p. 4)].", trechos)
+    assert texto == "Ponto [Fonte: Apostila (v2).pdf, p. 4]."
+    assert v.citadas == ["Apostila (v2).pdf, p. 4"] and v.normalizadas == 1
+
+    texto, v = verificar("Ponto [Fonte: Apostila.pdf (p. 4, p. 99)].", trechos)
+    assert texto == "Ponto [Fonte: Apostila.pdf, p. 4]."
+    assert v.citadas == ["Apostila.pdf, p. 4"] and v.fora_do_contexto == ["Apostila.pdf, p. 99"]
+
+    texto, v = verificar("Ponto [Fonte: Apostila.pdf (p. 99)].", trechos)
+    assert "[Fonte:" not in texto and v.citadas == [] and v.fora_do_contexto == ["Apostila.pdf, p. 99"] and v.sem_citacao
+
+
 def test_citacao_de_material_com_id_de_artigo_no_meio_do_nome():
     trechos = [Document(page_content="material", metadata={"arquivo": "Aula sobre artigo_03.pdf", "pagina": 2})]
     resposta = "Ponto [Fonte: Aula sobre artigo_03.pdf, p. 2]."

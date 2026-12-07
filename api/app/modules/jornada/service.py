@@ -624,7 +624,8 @@ class ServicoJornada:
         restricoes = RestricoesPlanejamento(duracao_bloco_min=entrada.duracao_bloco_min, teto_semanal_min=teto)
         plano = self.criar_motor().planejar_contexto(ctx, restricoes, rota="reajustar" if iteracao else "planejar")
         proposta, resultado = plano.proposta, plano.validacao
-        assert proposta is not None and resultado is not None  # uma prévia sem pedido livre sempre produz um plano
+        if proposta is None or resultado is None:
+            raise FalhaJornada(503, "PLANO_INDISPONIVEL", "O motor de planejamento não gerou uma prévia válida.")
 
         saida_blocos = []
         for bloco in proposta.blocos:
