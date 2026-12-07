@@ -423,6 +423,21 @@ def test_previa_e_recalculo_usam_motor_com_contexto_preparado(ambiente, monkeypa
     assert alta["id"] in segunda["proposta"]["deficit_min"]
 
 
+def test_previa_de_30_minutos_preserva_pausa_do_checkin_com_fadiga(ambiente):
+    cliente, _ = ambiente
+    sessao, _ = conta(cliente)
+    material(cliente, sessao, carga="baixa")
+    checkin = req(cliente, "PUT", f"/checkins/diarios/{SEMANA}", sessao=sessao, json={
+        "humor": 3, "estresse": 2, "qualidade_sono": 4, "fadiga": 4, "horas_sono": 7,
+    })
+    assert checkin.status_code == 200, checkin.text
+
+    plano = previa(cliente, sessao, duracao_bloco_min=30, checkin_id=checkin.json()["checkin_id"])
+    assert plano["validacao"]["status"] == "APROVADO"
+    assert plano["proposta"]["modo"] == "normal"
+    assert {(b["foco_min"], b["pausa_min"]) for b in plano["proposta"]["blocos"]} == {(20, 10)}
+
+
 def test_previa_obsoleta_confirmacao_concorrente_e_etags(ambiente):
     cliente, servico = ambiente
     sessao, _ = conta(cliente)

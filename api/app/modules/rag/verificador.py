@@ -18,7 +18,7 @@ _IDENTIFICADOR = re.compile(r"card_[\w-]+|material_pagina_[\w-]+|[\w-]+:p\d+", r
 _EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
 _PAGINA = re.compile(r"p(?:[aá]g(?:ina)?\.?|\.)?\s*(\d+)", re.IGNORECASE)
 _SEPARADOR = re.compile(
-    r"\s*[,;|]\s*|\s+[eE]\s+(?=(?:artigo_|card_|material_pagina_|#|p\.\s*\d))", re.IGNORECASE,
+    r"[()]|\s*[,;|]\s*|\s+e\s+(?=(?:artigo_|card_|material_pagina_|#|p\.\s*\d))", re.IGNORECASE,
 )
 
 NOTA_SEM_CITACAO = "Trechos consultados (a resposta não citou a fonte): {fontes}."
@@ -71,6 +71,21 @@ def _id_fonte(rotulo: str) -> str | None:
     return id_ if _IDENTIFICADOR.fullmatch(id_) else None
 
 
+def _separar_referencias(referencias: str) -> list[str]:
+    tokens = []
+    inicio = profundidade = 0
+    for separador in _SEPARADOR.finditer(referencias):
+        if separador.group() == "(":
+            profundidade += 1
+        elif separador.group() == ")":
+            profundidade = max(0, profundidade - 1)
+        elif profundidade == 0:
+            tokens.append(referencias[inicio:separador.start()].strip())
+            inicio = separador.end()
+    tokens.append(referencias[inicio:].strip())
+    return tokens
+
+
 def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str, str] | None]]:
     recebidos: dict[str, str] = {}
     ordem = []
@@ -82,6 +97,7 @@ def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str,
         if id_:
             principal = id_, nome if id_.startswith("artigo_") else id_
         elif nome.lower().endswith(_EXTENSOES_MATERIAL):
+            recebidos.setdefault(nome.lower(), nome)
             pagina = meta.get("pagina")
             if pagina is None:
                 principal = nome.lower(), nome
@@ -104,7 +120,10 @@ def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str,
 
 def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
     """Mantém referências resolvidas, incluindo IDs de artigo, cartão e arquivo/página."""
-    v = Verificacao(recusa=e_recusa(resposta))
+    if e_recusa(resposta):
+        return resposta, Verificacao(recusa=True)
+
+    v = Verificacao()
     recebidos, ordem = _catalogar(trechos)
 
     def conferir(m: re.Match) -> str:
@@ -114,17 +133,40 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
         referencias = partes[-1].strip() if len(partes) == 2 else _CABECALHO.sub("", conteudo).strip()
         referencias = re.split(r"\s*\|\s*Chunk ID\s*:", referencias, maxsplit=1, flags=re.IGNORECASE)[0]
         rotulos = []
+
+        def registrar(chave: str, rotulo: str | None) -> None:
+            if rotulo is not None:
+                identificador = _id_fonte(chave) or rotulo
+                if identificador not in v.citadas:
+                    v.citadas.append(identificador)
+                rotulos.append(rotulo)
+            elif chave not in v.fora_do_contexto:
+                v.fora_do_contexto.append(chave)
+
         ultimo_arquivo = None
-        tokens = _SEPARADOR.split(referencias)
+        tokens = _separar_referencias(referencias)
         for i, token in enumerate(tokens):
             if not token:
                 continue
             if (frag := _FRAGMENTO.fullmatch(token)):
                 n = int(frag.group(1))
-                chave, rotulo = ordem[n - 1] if 1 <= n <= len(ordem) and ordem[n - 1] else (f"fragmento_{n}", None)
+                chave, rotulo = f"fragmento_{n}", None
+                if 1 <= n <= len(ordem):
+                    chave, rotulo = ordem[n - 1] or (chave, f"Fragmento #{n}")
             elif (pagina := _PAGINA.fullmatch(token)) and ultimo_arquivo:
                 chave = f"{ultimo_arquivo}, p. {int(pagina.group(1))}"
                 rotulo = recebidos.get(chave.lower())
+            elif (artigos := list(_ARTIGO.finditer(token))) and (
+                len(artigos) > 1 or artigos[0].start() == 0 or token[artigos[0].start() - 1] in "/\\"
+            ):
+                ultimo_arquivo = None
+                for artigo in artigos:
+                    chave = f"artigo_{artigo.group(1).lower()}"
+                    rotulo = recebidos.get(chave)
+                    if rotulo and fonte_direta and len(artigos) == 1:
+                        rotulo = token[artigo.start():]
+                    registrar(chave, rotulo)
+                continue
             else:
                 id_fonte = _id_fonte(token)
                 chave = id_fonte or token
@@ -135,22 +177,15 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
                     if i + 1 < len(tokens) and _PAGINA.fullmatch(tokens[i + 1]):
                         continue
                 rotulo = recebidos.get(chave.lower())
-                if rotulo and fonte_direta and chave.startswith("artigo_"):
-                    rotulo = nome
-
-            if rotulo is not None:
-                identificador = _id_fonte(chave) or rotulo
-                if identificador not in v.citadas:
-                    v.citadas.append(identificador)
-                rotulos.append(rotulo)
-            elif chave not in v.fora_do_contexto:
-                v.fora_do_contexto.append(chave)
+            registrar(chave, rotulo)
 
         if not referencias:
             if conteudo not in v.fora_do_contexto:
                 v.fora_do_contexto.append(conteudo)
         if not rotulos:
             return ""
+        if rotulos == [conteudo] and _FRAGMENTO.fullmatch(conteudo):
+            return m.group(0)
         formatada = f"{espaco}[Fonte: {', '.join(dict.fromkeys(rotulos))}]"
         if formatada != m.group(0):
             v.normalizadas += 1
@@ -158,7 +193,7 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
 
     texto = _CITACAO.sub(conferir, resposta).strip()
     fontes = list(dict.fromkeys(item[1] for item in ordem if item))
-    if not v.recusa and not v.citadas and fontes:
+    if not v.citadas and fontes:
         v.sem_citacao = True
         nota = NOTA_SEM_EVIDENCIA if sem_evidencia else NOTA_SEM_CITACAO.format(fontes=", ".join(fontes))
         texto = f"{texto}\n\n{nota}"

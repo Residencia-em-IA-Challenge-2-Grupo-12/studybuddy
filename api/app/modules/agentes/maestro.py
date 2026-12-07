@@ -147,10 +147,8 @@ class Maestro:
         self.max_reajustes = settings.maestro_max_reajustes if max_reajustes is None else max_reajustes
 
     # -- etapas
-    def _diretiva(self, ctx: ContextoEstudante, escalas: dict | None, rota_pedida: str, pedido: str) -> DiretivaMaestro:
-        escalas = escalas or {}
-        estado = estado_checkin(ctx.checkin, humor=escalas.get("humor", ctx.humor),
-                                fadiga=escalas.get("fadiga", ctx.fadiga))
+    def _diretiva(self, ctx: ContextoEstudante, rota_pedida: str, pedido: str) -> DiretivaMaestro:
+        estado = estado_checkin(ctx.checkin, humor=ctx.humor, fadiga=ctx.fadiga)
         rota = "reducao_danos" if estado == "descanso" else rota_pedida
         return DiretivaMaestro(intencao=pedido or "planejar a semana", rota=rota)
 
@@ -254,7 +252,7 @@ class Maestro:
         if escalas:
             sinais = {nome: escalas[nome] for nome in ("humor", "fadiga") if escalas.get(nome) is not None}
             r.contexto = r.contexto.model_copy(update=sinais)
-        r.diretiva = self._diretiva(r.contexto, escalas, rota, pedido)
+        r.diretiva = self._diretiva(r.contexto, rota, pedido)
         r.rastro.append(Evento("Maestro", f"rota {r.diretiva.rota}", r.diretiva.intencao, 0.0))
         self._loop(r, restricoes)
         self._justificar(r)

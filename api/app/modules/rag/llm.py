@@ -29,8 +29,9 @@ class ProvedorLLM:
                 model=modelo, temperature=0, reasoning=reasoning, format=formato or "",
                 num_predict=max_tokens, base_url=config.ollama_base_url, client_kwargs={"timeout": timeout},
             )
-        chave = config.llm_openai_compat_api_key
-        headers = {"Authorization": f"Bearer {chave.get_secret_value()}"} if chave else {}
+        segredo = config.llm_openai_compat_api_key
+        chave = segredo.get_secret_value() if segredo else ""
+        headers = {"Authorization": f"Bearer {chave}"} if chave else {}
         return ChatOpenAICompat(
             model=(config.llm_openai_compat_model or modelo) if substituir_modelo else modelo,
             base_url=config.llm_openai_compat_base_url,

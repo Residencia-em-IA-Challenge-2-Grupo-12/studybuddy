@@ -94,7 +94,7 @@ def rotulo(p: PropostaGrade, ctx: ContextoEstudante, esp: dict) -> tuple[float, 
     erros = []
     if "modo" in esp and p.modo != esp["modo"]:
         erros.append(f"modo {p.modo} != {esp['modo']}")
-    if "ritmo" in esp and pausas_adequadas(p, esp["ritmo"]) != 1.0:
+    if "ritmo" in esp and pausas_adequadas(p, esp["ritmo"]) not in (1.0, None):
         erros.append(f"ritmo diferente de {esp['ritmo']}")
     if "fora_da_grade" in esp and sorted(p.fora_da_grade) != sorted(esp["fora_da_grade"]):
         erros.append(f"fora_da_grade {sorted(p.fora_da_grade)} != {sorted(esp['fora_da_grade'])}")

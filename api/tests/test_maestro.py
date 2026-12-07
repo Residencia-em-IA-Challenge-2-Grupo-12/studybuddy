@@ -97,6 +97,14 @@ def test_sem_fadiga_extrema_a_rota_e_planejar():
     assert r.diretiva.rota == "planejar" and r.proposta.modo == "normal"
 
 
+def test_escala_nula_preserva_fadiga_extrema_do_contexto():
+    m = _maestro(analysis=AgenteAnalysis(), validation=AgenteValidation())
+    r = m.planejar("est-1", SEMANA, escalas={"fadiga": None},
+                   filtrar_contexto=lambda ctx: ctx.model_copy(update={"fadiga": 5}))
+    assert r.contexto.fadiga == 5
+    assert r.diretiva.rota == "reducao_danos" and r.proposta.modo == "reducao_danos"
+
+
 def test_communication_fora_do_ar_nao_derruba_o_plano():
     class Quebrado:
         def montar_mensagem(self, *a, **kw):

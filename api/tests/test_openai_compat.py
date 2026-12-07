@@ -109,6 +109,22 @@ def test_provedor_exige_opt_in_e_usa_ollama_por_padrao():
     assert isinstance(llm.ProvedorLLM(Settings(llm_provedor="ollama")).chat("ollama", timeout=1), ChatOllama)
 
 
+def test_provedor_nao_envia_authorization_com_segredo_vazio(monkeypatch):
+    def responder(req):
+        assert "Authorization" not in req.headers
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Olá"}}]})
+
+    def cliente(**kwargs):
+        return httpx.Client(transport=httpx.MockTransport(responder), **kwargs)
+
+    monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=cliente))
+    config = Settings(llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
+                      llm_openai_compat_api_key=SecretStr(""))
+    chat = llm.ProvedorLLM(config).chat("teste", timeout=1)
+    with chat.client:
+        assert chat.invoke("Cumprimente").content == "Olá"
+
+
 def test_selecao_do_provedor_so_se_aplica_aos_nove_papeis_textuais(monkeypatch, servidor):
     client, _, _ = servidor
     monkeypatch.setattr(llm, "settings", Settings(

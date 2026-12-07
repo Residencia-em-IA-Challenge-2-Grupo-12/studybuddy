@@ -20,7 +20,7 @@ import logging
 import time as time_mod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, time
+from datetime import date, time, timedelta
 from typing import Any
 
 from langchain_core.documents import Document
@@ -307,8 +307,12 @@ class AgenteResearch:
             checkin_obj = checkin
         else:
             ultimo = self.repositorio.obter_ultimo_checkin(estudante_id)
-            sinais = ultimo
-            checkin_obj = ultimo.checkin if ultimo else CheckIn(energia=3, horas_sono=7.0, estresse=2)
+            hoje = date.today()
+            if ultimo:
+                data_ref = ultimo.data_referencia
+                if data_ref == hoje or semana_inicio <= data_ref <= semana_inicio + timedelta(days=6):
+                    sinais = ultimo
+            checkin_obj = sinais.checkin if sinais else CheckIn(energia=3, horas_sono=7.0, estresse=2)
 
         indice = calcular_indice_capacidade(checkin_obj)
 

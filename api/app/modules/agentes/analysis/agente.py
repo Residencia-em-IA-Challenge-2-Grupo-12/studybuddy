@@ -42,8 +42,8 @@ class AgenteAnalysis:
         teto_semana = restricoes.teto_semanal_min if restricoes else None
         pausa = ritmo.pausa_min
         if duracao is not None:
-            pausa = min(pausa, max(5, duracao // 3)) if reducao else 5
-        foco_desejado = ritmo.foco_min if duracao is None else duracao - min(pausa, duracao - 1)
+            pausa = min(ritmo.pausa_min, duracao - 1)
+        foco_desejado = ritmo.foco_min if duracao is None else duracao - pausa
         foco = min(foco_desejado, limiares.bloco_continuo_max_min)
         pausa = pausa if duracao is None else duracao - foco
         max_dia = limiares.carga_max_diaria_min // (duracao or foco)

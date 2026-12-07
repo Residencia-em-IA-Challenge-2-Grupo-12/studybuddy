@@ -9,6 +9,7 @@ from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.analysis import invariantes as inv
 from app.modules.agentes.analysis.janelas import subtrair, unir
 from app.modules.agentes.contratos import ContextoEstudante, PropostaGrade
+from app.modules.agentes.maestro import RestricoesPlanejamento
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONTEXTOS = sorted(p.stem for p in (FIXTURES / "contexto").glob("*.json"))
@@ -114,6 +115,18 @@ def test_fadiga_e_alta_energia_geram_blocos_de_tamanhos_diferentes():
     fadiga, energia = AgenteAnalysis().propor(contexto("fadiga")), AgenteAnalysis().propor(contexto("alta_energia"))
     assert {b.foco_min for b in fadiga.blocos} == {25} and {b.pausa_min for b in fadiga.blocos} == {10}
     assert {b.foco_min for b in energia.blocos} == {50} and {b.pausa_min for b in energia.blocos} == {10}
+
+
+@pytest.mark.parametrize("nome,duracao,foco,pausa,preset", [
+    ("fadiga", 30, 20, 10, None),
+    ("fadiga", 35, 25, 10, "pomodoro_25_10"),
+    ("alta_energia", 60, 50, 10, "pomodoro_50_10"),
+    ("matutino", 30, 25, 5, "pomodoro_25_5"),
+])
+def test_duracao_reservada_preserva_pausa_do_checkin(nome, duracao, foco, pausa, preset):
+    ctx = contexto(nome)
+    p = AgenteAnalysis().propor(ctx, restricoes=RestricoesPlanejamento(duracao_bloco_min=duracao))
+    assert {(b.foco_min, b.pausa_min, b.preset_id) for b in p.blocos} == {(foco, pausa, preset)}
 
 
 def test_material_com_prazo_em_2_dias_e_agendado_antes_do_prazo():

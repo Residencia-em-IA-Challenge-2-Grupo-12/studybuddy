@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, time
+from datetime import date, time, timedelta
 from pathlib import Path
 
 import pytest
 from langchain_core.documents import Document
 
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material
+from app.modules.agentes.research.agente import AgenteResearch
 from app.modules.agentes.research.acervo import (
     buscar_evidencias,
     metadados_do_artigo,
@@ -37,6 +38,22 @@ from app.modules.agentes.research.circadiano import (
 )
 
 FIXTURES_CONTEXTO = Path(__file__).resolve().parent / "fixtures" / "contexto"
+
+
+@pytest.mark.parametrize("dia_da_semana,usa_checkin", [(-1, False), (0, True), (6, True), (7, False), (14, True)])
+def test_contexto_usa_checkin_salvo_de_hoje_ou_da_semana_planejada(dia_da_semana, usa_checkin):
+    semana = date.today() - timedelta(days=14)
+    repo = RepositorioEstudante(":memory:")
+    registro = repo.registrar_checkin(RegistroCheckIn(
+        estudante_id="est-01", data_referencia=semana + timedelta(days=dia_da_semana),
+        checkin=CheckIn(energia=1, horas_sono=5, estresse=4),
+        indice_capacidade=0.2, humor=2, fadiga=5,
+    ))
+    ctx = AgenteResearch(repositorio=repo).montar_contexto(registro.estudante_id, semana, persistir=False)
+    if usa_checkin:
+        assert (ctx.checkin, ctx.humor, ctx.fadiga) == (registro.checkin, 2, 5)
+    else:
+        assert (ctx.checkin, ctx.humor, ctx.fadiga) == (CheckIn(energia=3, horas_sono=7, estresse=2), None, None)
 
 
 # ==============================================================================
