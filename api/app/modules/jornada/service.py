@@ -2,14 +2,12 @@
 
 import hashlib
 import json
-import math
 import re
 import secrets
 import sqlite3
-from collections import Counter
 from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TypeVar
@@ -26,12 +24,15 @@ from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar, ErroAge
 from app.modules.agenda_escrita.contratos import id_evento_studybuddy
 from app.modules.agenda_escrita.write_gate import WriteGate, WriteGateError
 
-from app.modules.agentes import guardrails, validation
-from app.modules.agentes.analysis import alocacao, janelas, prioridade
+from app.modules.agentes import guardrails
+from app.modules.agentes.analysis import janelas
+from app.modules.agentes.analysis.alocacao import deficit_por_material
+from app.modules.agentes.analysis.tecnicas import CARDS, CardId
 from app.modules.agentes.contratos import (
     CheckIn, ContextoEstudante, DocumentoEnviado, Evidencia, Janela,
-    Material, MaterialExtraido, MensagemFinal, PropostaGrade, Veredito,
+    Material, MaterialExtraido, MensagemFinal, Veredito, gerar_bloco_ocorrencia_id,
 )
+from app.modules.agentes.maestro import MotorPlanejamento, RestricoesPlanejamento, maestro_padrao
 from app.modules.agentes.research import circadiano
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.agentes.research.agenda import ErroAgenda, GoogleCalendarProvedor
@@ -63,13 +64,7 @@ class FalhaJornada(Exception):
 
 INTERVALO_COMPLETO = (date.min, date.max)
 _MARGEM_RENOVACAO_TOKEN = timedelta(seconds=60)
-CARTAO = s.FonteDetalheOut(
-    fonte_id="card_recuperacao_ativa", tipo="card", titulo="Recuperação ativa",
-    trecho="Feche o material, responda uma pergunta de memória e confira a resposta na fonte.",
-    limites=["Use para praticar conteúdo já estudado.", "Confira os erros antes de repetir."],
-    evitar_uso_indevido="Evite usar a técnica como substituta de uma primeira leitura.",
-    fronteira_nao_medica="A técnica serve para organizar o estudo.",
-)
+CARTAO_ID = CardId.RECUPERACAO_ATIVA
 
 
 def _digest(*valores: object) -> str:
@@ -110,6 +105,7 @@ class ServicoJornada:
         write_gate: WriteGate | None = None,
         google_auth: GoogleAuth | None = None,
         agenda_leitura: Callable[[str], AgendaSomenteLeitura | None] | None = None,
+        criar_motor: Callable[[], MotorPlanejamento] = lambda: maestro_padrao(usar_llm=False),
     ):
         self.gerar_id = gerar_id
         self.agora = agora
@@ -121,6 +117,7 @@ class ServicoJornada:
         self.write_gate = write_gate if write_gate is not None else WriteGate()
         self.google_auth = google_auth if google_auth is not None else GoogleAuth(self.repositorio)
         self.agenda_leitura = agenda_leitura or self._agenda_legada
+        self.criar_motor = criar_motor
 
     @asynccontextmanager
     async def operacao(self, estudante_id: str):
@@ -621,61 +618,43 @@ class ServicoJornada:
             )
 
         ctx = self.contexto(estudante, entrada, checkin)
-        duracao = entrada.duracao_bloco_min
-        limiares = validation.calcular_limiares(ctx.checkin)
-        foco = min(duracao - 5, limiares.bloco_continuo_max_min)
-        dia_max = limiares.carga_max_diaria_min // duracao
-        materiais = prioridade.ordenar(ctx.materiais, semana)
-        blocos, _ = alocacao.alocar(
-            ctx, foco_min=foco, pausa_min=duracao - foco, max_blocos_dia=dia_max, materiais=materiais,
-            urgentes={m.id for m in materiais if prioridade.urgente(m, semana)},
-        )
-        if entrada.meta_horas_semana is not None:
-            blocos = blocos[:math.floor(entrada.meta_horas_semana * 60 / duracao)]
+        if checkin is not None:
+            ctx = ctx.model_copy(update={"humor": diario.humor, "fadiga": diario.fadiga})
+        teto = None if entrada.meta_horas_semana is None else int(entrada.meta_horas_semana * 60)
+        restricoes = RestricoesPlanejamento(duracao_bloco_min=entrada.duracao_bloco_min, teto_semanal_min=teto)
+        plano = self.criar_motor().planejar_contexto(ctx, restricoes, rota="reajustar" if iteracao else "planejar")
+        proposta, resultado = plano.proposta, plano.validacao
+        assert proposta is not None and resultado is not None  # uma prévia sem pedido livre sempre produz um plano
 
-        minutos_por_material = Counter()
         saida_blocos = []
-        for bloco in blocos:
-            preferidas = ctx.picos if bloco.carga == "alta" else ctx.vales
-            preferido = any(j.dia == bloco.dia and j.inicio <= bloco.inicio and bloco.fim <= j.fim for j in preferidas)
-            ocorrencia = f"bloco_{_digest(estudante.id, bloco.dia, bloco.inicio, bloco.fim, bloco.material_id)[:32]}"
-            minutos_por_material[bloco.material_id] += bloco.foco_min
-            saida_blocos.append(s.BlocoPlano(
-                **bloco.model_dump(), bloco_ocorrencia_id=ocorrencia,
-                alinhamento="preferido" if preferido else "aceitavel",
-                motivo_escolha="Horário preferencial para a carga." if preferido else "Horário livre compatível com a carga.",
-            ))
-        deficit = {
-            m.id: math.ceil(m.horas_estimadas * 60) - minutos_por_material[m.id]
-            for m in materiais if minutos_por_material[m.id] < math.ceil(m.horas_estimadas * 60)
-        }
-        proposta = PropostaGrade(
-            estudante_id=estudante.id, semana_inicio=semana, blocos=blocos, iteracao=iteracao,
-            fora_da_grade=list(deficit),
-        )
-        resultado = validation.validar(proposta, ctx)
-        avisos = []
-        if deficit:
-            avisos.append(s.AvisoValidacao(codigo="DEFICIT_ESTUDO", mensagem="Parte do tempo estimado ficou fora da grade."))
+        for bloco in proposta.blocos:
+            ocorrencia = gerar_bloco_ocorrencia_id(estudante.id, bloco.dia, bloco.inicio, bloco.fim, bloco.material_id)
+            saida_blocos.append(s.BlocoPlano(**{
+                **bloco.model_dump(), "bloco_ocorrencia_id": ocorrencia,
+                "alinhamento": bloco.alinhamento or "aceitavel",
+                "motivo_escolha": bloco.motivo_escolha or "Horário livre compatível com a carga.",
+            }))
+        deficit = deficit_por_material(ctx.materiais, proposta.blocos)
+        avisos = list(resultado.avisos)
         if estudante.perfil is None:
             avisos.append(s.AvisoValidacao(codigo="PERFIL_PENDENTE", mensagem="Complete seu perfil para ajustar os horários."))
         if checkin is None:
-            avisos.append(s.AvisoValidacao(codigo="CHECKIN_INCOMPLETO", mensagem="A prévia usa a referência de capacidade padrão."))
+            avisos.append(s.AvisoValidacao(codigo="CHECKIN_INCOMPLETO", mensagem="A prévia usa os valores de referência do check-in."))
         elif diario.horas_sono is None:
             avisos.append(s.AvisoValidacao(codigo="HORAS_SONO_AUSENTES", mensagem="A prévia usa a referência de sono padrão."))
-        if foco != duracao - 5:
-            avisos.append(s.AvisoValidacao(codigo="LIMITE_FOCO", mensagem="A duração inclui uma pausa para respeitar o limite de foco."))
 
         previa = s.PreviaPlanoOut(
             previa_id=self.gerar_id(), revisao_entrada=estudante.revisao, digest_agenda=self.digest_agenda(estudante, semana),
             proposta=s.PropostaPlano(
-                **proposta.model_dump(exclude={"blocos"}), blocos=saida_blocos, deficit_min=deficit,
+                estudante_id=proposta.estudante_id, semana_inicio=proposta.semana_inicio,
+                modo=proposta.modo, blocos=saida_blocos, fora_da_grade=proposta.fora_da_grade,
+                iteracao=iteracao + proposta.iteracao, deficit_min=deficit,
             ),
-            validacao=s.ValidacaoPlano(**resultado.model_dump(), avisos=avisos),
+            validacao=s.ValidacaoPlano(status=resultado.status, violacoes=resultado.violacoes, avisos=avisos),
             mensagem=MensagemFinal(
-                markdown=f"A prévia tem **{len(blocos)} blocos**. Revise os horários antes de confirmar.",
+                markdown=f"A prévia tem **{len(saida_blocos)} blocos**. Revise os horários antes de confirmar.",
                 tom="direto",
-            ),
+            ) if plano.aprovado else plano.mensagem,
         )
         ids_observados = dict.fromkeys([*(event_id(b) for b in saida_blocos), *sorted(estudante.blocos_agenda)])
         etags = {id_: estudante.eventos.get(id_) for id_ in ids_observados}
@@ -702,19 +681,12 @@ class ServicoJornada:
         refeicoes = circadiano.expandir_janelas_refeicoes(dias, **perfil.refeicoes.model_dump()) if perfil else []
         picos, vales = circadiano.derivar_picos_e_vales(cronotipo, dias, livres=livres, ocupados=ocupados)
         checkin = checkin or CheckIn(energia=3, horas_sono=7, estresse=3)
-        ctx = ContextoEstudante(
+        return ContextoEstudante(
             estudante_id=estudante.id, cronotipo=cronotipo, semana_inicio=entrada.semana_inicio,
             livres=livres, ocupados=ocupados, sono=sono, refeicoes=refeicoes, picos=picos, vales=vales,
             materiais=[Material(**m.model_dump()) for m in estudante.materiais.values()],
             checkin=checkin, indice_capacidade=circadiano.calcular_indice_capacidade(checkin),
         )
-        higiene = validation.janelas_higiene_sono(ctx.sono)
-        for dia, intervalos in higiene.items():
-            for inicio, fim in intervalos:
-                fim = min(fim, 23 * 3600 + 59 * 60)
-                if inicio < fim:
-                    ctx.ocupados.append(Janela(dia=dia, inicio=janelas.hora(inicio // 60), fim=janelas.hora(fim // 60)))
-        return ctx
 
     def recalcular(self, estudante: Estudante, previa_id: str) -> s.PreviaPlanoOut:
         previa: Previa = localizar(estudante.previas, previa_id, "Prévia não encontrada.")
@@ -801,8 +773,8 @@ class ServicoJornada:
             claim.status = "erro"
 
     def fonte(self, estudante: Estudante, fonte_id: str) -> s.FonteDetalheOut:
-        if fonte_id == CARTAO.fonte_id:
-            return CARTAO
+        if card := CARDS.get(fonte_id):
+            return s.FonteDetalheOut(fonte_id=fonte_id, tipo="card", **asdict(card))
         if re.fullmatch(r"artigo_\d{2}", fonte_id):
             arquivo = next(iter(sorted(self.pasta_artigos.glob(f"{fonte_id}_*.txt"))), None)
             if arquivo:
@@ -850,7 +822,7 @@ class ServicoJornada:
                                     escopo="dia", destino="cartao"),
             ])
         else:
-            detalhe = self.fonte(estudante, CARTAO.fonte_id)
+            detalhe = self.fonte(estudante, CARTAO_ID)
             fontes = [detalhe]
             if any(self.pasta_artigos.glob("artigo_01_*.txt")):
                 fontes.append(self.fonte(estudante, "artigo_01"))

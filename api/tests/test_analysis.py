@@ -386,3 +386,102 @@ def test_reducao_de_danos_aparece_no_estado_do_prompt():
 def test_modelo_do_analysis_e_configuravel_por_variavel_de_ambiente(monkeypatch):
     monkeypatch.setenv("OLLAMA_ANALYSIS_MODEL", "gemma3:12b")
     assert Settings().ollama_analysis_model == "gemma3:12b"
+
+def test_alocacao_contigua_usa_pico_neutro_e_so_entao_o_vale():
+    from app.modules.agentes.contratos import Janela, gerar_bloco_ocorrencia_id
+    from app.modules.agentes.validation import validar
+
+    ctx = contexto("matutino")
+    dia = ctx.semana_inicio
+
+    def janela(ini, fim):
+        return Janela(dia=dia, inicio=time.fromisoformat(ini), fim=time.fromisoformat(fim))
+
+    m = ctx.materiais[1].model_copy(update={"horas_estimadas": 1.5, "dificuldade": 3, "prazo": None})
+    assert m.carga == "alta"
+    ctx = ctx.model_copy(update={
+        "materiais": [m], "livres": [janela("08:00", "08:30"), janela("10:30", "11:00"), janela("13:00", "13:30")],
+        "picos": [janela("08:10", "08:20")], "vales": [janela("13:00", "14:00")],
+    })
+    agente = AgenteAnalysis()
+    p = agente.propor(ctx)
+    cruzando, neutro, vale = p.blocos
+    assert cruzando.inicio == time(8) and cruzando.fim == time(8, 25)
+    assert [b.alinhamento for b in p.blocos] == ["preferido", "aceitavel", "fallback_vale"]
+    assert vale.bloco_ocorrencia_id == gerar_bloco_ocorrencia_id(ctx.estudante_id, dia, vale.inicio, vale.fim, m.id)
+    assert p.deficit_min == 15
+    validacao = validar(p, ctx)
+    assert validacao.status == "APROVADO"
+    assert [a.codigo for a in validacao.avisos] == ["FALLBACK_VALE", "DEFICIT_ESTUDO"]
+    assert validacao.avisos[0].blocos_ids == [vale.bloco_ocorrencia_id]
+
+    v = Violacao(regra="CONFLITO_AGENDA", dia=dia, bloco_id=neutro.id, mensagem="Evento chegou depois da prévia.")
+    revisada = agente.reajustar(p, [v], ctx)
+    assert revisada.blocos == [cruzando, vale] and revisada.deficit_min == 40
+    assert validar(revisada, ctx).avisos == validacao.avisos
+
+    meta_menor = ctx.model_copy(update={"materiais": [m.model_copy(update={"horas_estimadas": 0.8})]})
+    assert [b.alinhamento for b in agente.propor(meta_menor).blocos] == ["preferido", "aceitavel"]
+
+
+def test_intervalos_rigidos_retirados_antes_de_ranquear_alinhamento():
+    from app.modules.agentes.analysis.janelas import trechos_livres
+    from app.modules.agentes.contratos import Janela
+
+    ctx = contexto("matutino")
+
+    def janela(ini, fim):
+        return Janela(dia=ctx.semana_inicio, inicio=time.fromisoformat(ini), fim=time.fromisoformat(fim))
+
+    ctx = ctx.model_copy(update={
+        "livres": [janela("06:00", "23:00")], "sono": [janela("22:00", "23:00")],
+        "refeicoes": [janela("12:00", "13:00")], "ocupados": [janela("08:00:01", "09:00:01")],
+    })
+    assert [(t.ini, t.fim) for t in trechos_livres(ctx)] == [(360, 480), (541, 720), (780, 1260)]
+
+
+def test_justificativa_respeita_catalogo_e_preserva_reserva():
+    saida = {**BOA, "preset_id": "pomodoro_25_5", "card_id": "card_recuperacao_ativa"}
+    p, atualizada, relatos, chat = justificar(saida)
+    assert campos_fixos(p) == campos_fixos(atualizada)
+    assert len(relatos) == len(chat.prompts) and all(r.usou_llm for r in relatos)
+    assert {b.card_id for b in atualizada.blocos} == {"card_recuperacao_ativa"}
+    assert {b.preset_id for b in atualizada.blocos} == {"pomodoro_25_5"}
+
+    p, atualizada, relatos, chat = justificar({**saida, "card_id": "card_inventado"})
+    assert atualizada == p and all(r.motivo_padrao.startswith("JSON fora do esquema") for r in relatos)
+    assert len(relatos) == len(chat.prompts)
+
+
+def test_justificativa_porteiro_somente_por_opcao(monkeypatch):
+    from app.modules.rag import repository
+
+    documentos = buscar_fake("")
+    monkeypatch.setattr(repository, "buscar", lambda *_a, **_kw: [(documentos[0], 1.2)])
+    monkeypatch.setattr(repository, "barrada", lambda dist: dist > 1.0)
+    agente = AgenteAnalysis()
+    ctx = contexto("matutino")
+    p = agente.propor(ctx)
+    chat = ChatFake(BOA)
+    _, relatos = agente.justificar(p, ctx, chat=chat)
+    assert chat.prompts and all(r.usou_llm for r in relatos)
+    chat.prompts.clear()
+    p2, _ = agente.justificar(p, ctx, chat=chat, aplicar_porteiro=True)
+    assert p2 == p and chat.prompts == []
+
+def test_preferencia_por_pico_preserva_encaixes_nas_bordas():
+    from app.modules.agentes.contratos import Janela
+
+    ctx = contexto("matutino")
+    dia = ctx.semana_inicio
+    m = ctx.materiais[1].model_copy(update={"horas_estimadas": 0.8, "dificuldade": 3, "prazo": None})
+    ctx = ctx.model_copy(update={
+        "materiais": [m],
+        "livres": [Janela(dia=dia, inicio=time(8), fim=time(9))],
+        "picos": [Janela(dia=dia, inicio=time(8, 10), fim=time(8, 35))],
+        "vales": [],
+    })
+    p = AgenteAnalysis().propor(ctx)
+    assert [b.inicio for b in p.blocos] == [time(8), time(8, 30)]
+    assert all(b.alinhamento == "preferido" for b in p.blocos)
+    assert p.deficit_min == 0

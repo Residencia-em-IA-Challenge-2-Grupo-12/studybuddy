@@ -1,37 +1,83 @@
-"""[3.1] Alocação por carga cognitiva: heurística determinística, sem LLM.
-
-1. O tempo disponível (livres - ocupados - sono - refeições) é recortado em fatias de pico, vale e neutro.
-2. Cada material precisa de N blocos (`necessidade`, por padrão ceil(horas*60 / foco_min)).
-   Cada bloco ocupa foco + pausa dentro de uma fatia.
-3. Preferência de fatia pela carga:
-   - alta:  pico -> neutro  (NUNCA vale)
-   - baixa: vale -> neutro -> pico (usa a sobra do pico)
-4. Os materiais entram em fases: primeiro os `urgentes` ([3.2]), depois o resto. Dentro de cada fase,
-   eles se intercalam (um bloco de cada por rodada, na ordem de prioridade). Na mesma preferência, ganha o
-   dia com menos blocos daquele material: espalha a matéria pela semana (prática intercalada e repetição
-   espaçada) em vez de empilhar tudo na segunda-feira.
-5. Com prazo, o bloco só entra em dia ANTES do prazo. `max_blocos_dia` limita os blocos por dia.
-   O que não couber vai para fora_da_grade.
-"""
+"""Alocação determinística em disponibilidade contígua."""
 
 import math
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import date
 
-from app.modules.agentes.contratos import BlocoEstudo, CargaCognitiva, ContextoEstudante, Material
+from app.modules.agentes.contratos import (
+    AlinhamentoBloco,
+    AvisoValidacao,
+    BlocoEstudo,
+    CargaCognitiva,
+    ContextoEstudante,
+    Material,
+    gerar_bloco_ocorrencia_id,
+)
 
-from .janelas import Fatia, fatias, hora
-from .tecnicas import TECNICA_PADRAO
+from .janelas import Intervalo, TrechoLivre, hora, por_dia, recortar, trechos_livres
+from .tecnicas import TECNICA_PADRAO, CardId, PresetId
 
-PREFERENCIA: dict[CargaCognitiva, tuple[str, ...]] = {
-    "alta": ("pico", "neutro"),
-    "baixa": ("vale", "neutro", "pico"),
+_MOTIVOS: dict[AlinhamentoBloco, str] = {
+    "preferido": "O foco aproveita o período circadiano preferencial para a carga.",
+    "aceitavel": "O foco cabe em horário livre compatível com a carga.",
+    "fallback_vale": "O foco usa parte do vale porque a demanda restante não coube em pico ou horário neutro.",
 }
 
 
 def blocos_necessarios(m: Material, foco_min: int) -> int:
     return math.ceil(m.horas_estimadas * 60 / foco_min)
+
+
+def deficit_por_material(materiais: list[Material], blocos: list[BlocoEstudo]) -> dict[str, int]:
+    feito: Counter[str] = Counter()
+    for b in blocos:
+        feito[b.material_id] += b.foco_min
+    return {m.id: falta for m in materiais if (falta := math.ceil(m.horas_estimadas * 60) - feito[m.id]) > 0}
+
+
+def avisos_alocacao(blocos: list[BlocoEstudo], deficit_min: int) -> list[AvisoValidacao]:
+    avisos = [
+        AvisoValidacao(
+            codigo="FALLBACK_VALE", mensagem=_MOTIVOS["fallback_vale"], dia=b.dia, disciplina=b.disciplina,
+            blocos_ids=[b.bloco_ocorrencia_id or b.id],
+        )
+        for b in blocos if b.alinhamento == "fallback_vale"
+    ]
+    if deficit_min:
+        avisos.append(AvisoValidacao(
+            codigo="DEFICIT_ESTUDO", mensagem="Parte do tempo estimado ficou fora da grade.",
+        ))
+    return avisos
+
+
+def _minutos_em(ini: int, fim: int, intervalos: list[Intervalo]) -> int:
+    return sum(max(0, min(fim, b) - max(ini, a)) for a, b in intervalos)
+
+
+def _candidatas(
+    trecho: TrechoLivre, foco: int, pausa: int, carga: CargaCognitiva,
+    picos: list[Intervalo], vales: list[Intervalo],
+) -> Iterator[tuple[int, int, int, int]]:
+    reserva = foco + pausa
+    ultimo = trecho.fim - reserva
+    if ultimo < trecho.ini:
+        return
+    # A sobreposição muda de inclinação quando uma das bordas do foco cruza uma borda circadiana.
+    # Encaixes múltiplos, medidos das duas bordas, evitam perder um bloco por um corte no meio.
+    inicios = set(range(trecho.ini, ultimo + 1, reserva)) | set(range(ultimo, trecho.ini - 1, -reserva))
+    total = (trecho.fim - trecho.ini) // reserva
+    for a, b in [*picos, *vales]:
+        inicios.update(i for i in (a - foco, b - foco, a, b) if trecho.ini <= i <= ultimo)
+    for ini in sorted(inicios):
+        pico = _minutos_em(ini, ini + foco, picos)
+        vale = _minutos_em(ini, ini + foco, vales)
+        perda = total - 1 - (ini - trecho.ini) // reserva - (ultimo - ini) // reserva
+        if carga == "alta":
+            categoria, desvio = (2, vale) if vale else (0 if pico else 1, -pico)
+        else:
+            categoria, desvio = (0, -vale) if vale else (1 if pico == 0 else 2, pico)
+        yield categoria, perda, desvio, ini
 
 
 def alocar(
@@ -41,55 +87,73 @@ def alocar(
     pausa_min: int = 5,
     materiais: list[Material] | None = None,
     necessidade: Callable[[Material], int] | None = None,
-    urgentes: set[str] = frozenset(),
+    urgentes: set[str] | frozenset[str] = frozenset(),
     max_blocos_dia: int | None = None,
-    fatias_base: list[Fatia] | None = None,
+    max_blocos_semana: int | None = None,
+    trechos_base: list[TrechoLivre] | None = None,
     carga_inicial: dict[date, int] | None = None,
+    preset_id: PresetId | None = None,
 ) -> tuple[list[BlocoEstudo], list[str]]:
-    """Devolve (blocos ordenados por dia e horário, ids dos materiais que não couberam inteiros).
+    """Intercala materiais em ordem de prioridade e espalha seus blocos pela semana."""
+    materiais = materiais if materiais is not None else sorted(ctx.materiais, key=lambda m: m.id)
+    faltam = {m.id: (necessidade(m) if necessidade else blocos_necessarios(m, foco_min)) for m in materiais}
+    livres = trechos_base if trechos_base is not None else trechos_livres(ctx)
+    picos, vales = por_dia(ctx.picos), por_dia(ctx.vales)
+    do_material: Counter[tuple[str, date]] = Counter()
+    do_dia: Counter[date] = Counter(carga_inicial or {})
+    blocos: list[BlocoEstudo] = []
+    reserva = foco_min + pausa_min
 
-    `materiais` já vem na ordem de prioridade (padrão: os do contexto, por id). `necessidade` e `urgentes`
-    são os ganchos da [3.2]. No reajuste ([3.3]), `fatias_base` é o que sobrou da proposta anterior e
-    `carga_inicial` conta os blocos que já estão em cada dia (para o `max_blocos_dia` valer no total).
-    """
-    materiais = list(materiais) if materiais is not None else sorted(ctx.materiais, key=lambda m: m.id)
-    faltam = {m.id: (necessidade or (lambda m: blocos_necessarios(m, foco_min)))(m) for m in materiais}
-    livres = [Fatia(f.dia, f.ini, f.fim, f.tipo) for f in (fatias_base if fatias_base is not None else fatias(ctx))]
-    do_material: Counter = Counter()  # (material_id, dia) -> blocos já postos
-    do_dia: Counter = Counter(carga_inicial or {})  # dia -> blocos já postos
-    colocados: list[tuple[Fatia, Material]] = []
-    precisa = foco_min + pausa_min
+    def candidatas(m: Material, *, fallback: bool):
+        for trecho in livres:
+            dia = trecho.dia
+            if (m.prazo is not None and dia >= m.prazo) or (
+                max_blocos_dia is not None and do_dia[dia] >= max_blocos_dia
+            ):
+                continue
+            for categoria, perda, desvio, inicio in _candidatas(
+                trecho, foco_min, pausa_min, m.carga, picos.get(dia, []), vales.get(dia, []),
+            ):
+                if (m.carga == "alta" and categoria == 2) == fallback:
+                    yield categoria, perda, desvio, do_material[m.id, dia], dia, inicio
 
-    def cabe(f: Fatia, m: Material) -> bool:
-        return (f.tipo in PREFERENCIA[m.carga] and f.livre_min >= precisa
-                and (m.prazo is None or f.dia < m.prazo)
-                and (max_blocos_dia is None or do_dia[f.dia] < max_blocos_dia))
+    prioritarios = [m for m in materiais if m.id in urgentes]
+    demais = [m for m in materiais if m.id not in urgentes]
+    for fallback in (False, True):
+        for grupo in (prioritarios, demais):
+            pendentes = [m for m in grupo if faltam[m.id] > 0 and (not fallback or m.carga == "alta")]
+            while pendentes and (max_blocos_semana is None or len(blocos) < max_blocos_semana):
+                rodada = []
+                for m in pendentes:
+                    if max_blocos_semana is not None and len(blocos) >= max_blocos_semana:
+                        break
+                    melhor = min(candidatas(m, fallback=fallback), default=None)
+                    if melhor is None:
+                        continue
+                    categoria, _, _, _, dia, ini = melhor
+                    inicio, fim = hora(ini), hora(ini + foco_min)
+                    alinhamento: AlinhamentoBloco = (
+                        "fallback_vale" if fallback else "preferido" if categoria == 0 else "aceitavel"
+                    )
+                    tecnica, justificativa, fontes = TECNICA_PADRAO[m.carga]
+                    blocos.append(BlocoEstudo(
+                        id="", dia=dia, inicio=inicio, fim=fim, disciplina=m.disciplina,
+                        material_id=m.id, carga=m.carga, tecnica=tecnica, foco_min=foco_min, pausa_min=pausa_min,
+                        justificativa=justificativa, fontes=list(fontes),
+                        bloco_ocorrencia_id=gerar_bloco_ocorrencia_id(ctx.estudante_id, dia, inicio, fim, m.id),
+                        alinhamento=alinhamento, motivo_escolha=_MOTIVOS[alinhamento], preset_id=preset_id,
+                        card_id=CardId.RECUPERACAO_ATIVA if m.carga == "alta" else None,
+                    ))
+                    livres = recortar(livres, {dia: [(ini, ini + reserva)]})
+                    do_material[m.id, dia] += 1
+                    do_dia[dia] += 1
+                    faltam[m.id] -= 1
+                    if faltam[m.id] > 0:
+                        rodada.append(m)
+                pendentes = rodada
 
-    fases = [[m for m in materiais if m.id in urgentes], [m for m in materiais if m.id not in urgentes]]
-    for fase in fases:
-        pendentes = [m for m in fase if faltam[m.id] > 0]
-        while pendentes:
-            for m in list(pendentes):
-                candidatas = [f for f in livres if cabe(f, m)]
-                if not candidatas:
-                    pendentes.remove(m)  # não cabe mais nada: o resto fica fora da grade
-                    continue
-                f = min(candidatas,
-                        key=lambda f: (PREFERENCIA[m.carga].index(f.tipo), do_material[m.id, f.dia], f.dia, f.ini))
-                colocados.append((Fatia(f.dia, f.ini, f.ini + foco_min, f.tipo), m))
-                f.ini += precisa
-                do_material[m.id, f.dia] += 1
-                do_dia[f.dia] += 1
-                faltam[m.id] -= 1
-                if faltam[m.id] == 0:
-                    pendentes.remove(m)
-
-    blocos = []
-    for i, (f, m) in enumerate(sorted(colocados, key=lambda c: (c[0].dia, c[0].ini)), start=1):
-        tecnica, justificativa, fontes = TECNICA_PADRAO[m.carga]
-        blocos.append(BlocoEstudo(
-            id=f"b{i:02d}", dia=f.dia, inicio=hora(f.ini), fim=hora(f.fim), disciplina=m.disciplina,
-            material_id=m.id, carga=m.carga, tecnica=tecnica, foco_min=foco_min, pausa_min=pausa_min,
-            justificativa=justificativa, fontes=list(fontes),
-        ))
-    return blocos, [m.id for m in materiais if faltam[m.id] > 0]
+    blocos.sort(key=lambda b: (b.dia, b.inicio))
+    return (
+        [b.model_copy(update={"id": f"b{i:02d}"}) for i, b in enumerate(blocos, start=1)],
+        [m.id for m in materiais if faltam[m.id] > 0],
+    )

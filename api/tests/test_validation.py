@@ -139,6 +139,7 @@ FIXTURES_COM_VIOLACAO_PLANTADA = [
         "matutino",
         [
             (REGRA_INTEGRIDADE_CIRCADIANA, date(2026, 11, 30), "b_higiene", None),
+            (REGRA_INTEGRIDADE_CIRCADIANA, date(2026, 12, 1), "b_leve_ok", None),
         ],
     ),
     (
@@ -211,10 +212,10 @@ def test_formatar_relatorio_estruturado_aprovado_e_reprovado():
 # ---------------------------------------------------------------- CONFLITO_AGENDA (aprova e reprova + Google Agenda)
 def test_conflito_agenda_aprova_sem_sobreposicao_e_eventos_adjacentes():
     ctx = carregar_contexto("matutino")  # ocupado segunda 2026-11-30 das 09:00 às 10:00
-    # Blocos colados nas bordas (08:35-09:00 e 10:00-10:25) não sobrepõem [09:00, 10:00)
+    # A pausa do primeiro bloco termina às 09:00. O segundo começa às 10:00.
     p = proposta_com(
         ctx,
-        bloco("b1", date(2026, 11, 30), time(8, 35), time(9, 0)),
+        bloco("b1", date(2026, 11, 30), time(8, 30), time(8, 55)),
         bloco("b2", date(2026, 11, 30), time(10, 0), time(10, 25)),
         # Mesmo horário em outro dia sem compromisso não conflita
         bloco("b3", date(2026, 12, 1), time(9, 0), time(9, 25)),
@@ -274,7 +275,7 @@ def test_conflito_agenda_reprova_jornada_clt_na_fixture_agenda_cheia():
 
 
 # ---------------------------------------------------------------- INTEGRIDADE_CIRCADIANA (aprova e reprova)
-def test_integridade_circadiana_aprova_alta_fora_das_janelas_e_baixa_em_higiene_e_vale():
+def test_integridade_circadiana_aprova_alta_no_pico_e_neutro_e_baixa_no_vale():
     # agenda_cheia: sono começa 22:30 (higiene 21:30-22:30), vale 21:00-22:00, pico 19:00-20:30
     ctx = carregar_contexto("agenda_cheia")
     p = proposta_com(
@@ -283,8 +284,8 @@ def test_integridade_circadiana_aprova_alta_fora_das_janelas_e_baixa_em_higiene_
         # Alta carga imediatamente antes da higiene do sono (21:00-21:30 seria neutro se não fosse vale;
         # 20:30-21:00 é neutro e fora da higiene 21:30-22:30)
         bloco("b_neutro", date(2026, 11, 30), time(20, 30), time(20, 55), carga="alta"),
-        # Baixa carga na higiene do sono e no vale é permitida
-        bloco("b_baixa_higiene", date(2026, 11, 30), time(21, 30), time(21, 55), carga="baixa", disciplina="Inglês"),
+        # O vale começa antes da janela de higiene. A pausa termina no início da higiene.
+        bloco("b_baixa_vale", date(2026, 11, 30), time(21), time(21, 25), carga="baixa", disciplina="Inglês"),
     )
     assert verificar_integridade_circadiana(p, ctx) == []
     assert validar(p, ctx).status == "APROVADO"
@@ -315,7 +316,7 @@ def test_integridade_circadiana_reprova_alta_carga_em_higiene_do_sono_nos_cronot
     ctx_mat = carregar_contexto("matutino")
     p_mat = proposta_com(
         ctx_mat,
-        bloco("b_ok", date(2026, 11, 30), time(20, 30), time(21, 0), carga="alta"),
+        bloco("b_ok", date(2026, 11, 30), time(20, 30), time(20, 55), carga="alta"),
         bloco("b_higiene", date(2026, 11, 30), time(21, 15), time(21, 40), carga="alta"),
     )
     res_mat = validar(p_mat, ctx_mat)

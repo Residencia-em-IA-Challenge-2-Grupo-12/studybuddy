@@ -26,6 +26,11 @@ RELATORIOS = Path(__file__).resolve().parents[2] / "relatorios"
 # ---------------------------------------------------------------- parte determinística
 def avaliar(e: Entrada) -> tuple[dict, dict]:
     agente = AgenteAnalysis()
+
+    def alocacao(p):
+        return {"fallback_vale": mt.fallback_vale(p), "cruza_pico": mt.cruza_pico(p, e.ctx),
+                "deficit_min": p.deficit_min, "avisos": ";".join(a.codigo for a in p.avisos)}
+
     if e.reajuste:
         p = agente.reajustar(e.proposta, e.violacoes, e.ctx)
         r = mt.reajuste(e.proposta, p, e.violacoes, e.ctx)
@@ -39,7 +44,7 @@ def avaliar(e: Entrada) -> tuple[dict, dict]:
                  "integridade": mt.integridade(p, e.ctx), "alta_no_vale": mt.alta_no_vale(p, e.ctx),
                  "violacoes": r["violacoes"], "resolvidas": r["resolvidas"], "novas": ";".join(r["novas"]),
                  "rotulo": float(not erros), "erros": "; ".join(erros), "blocos": len(p.blocos),
-                 "fora_da_grade": ";".join(p.fora_da_grade)}
+                 "fora_da_grade": ";".join(p.fora_da_grade), **alocacao(p)}
         return linha, {"antes": e.proposta.model_dump(mode="json"), "depois": p.model_dump(mode="json"),
                        "violacoes": [v.model_dump(mode="json") for v in e.violacoes]}
     p = agente.propor(e.ctx, e.diretiva)
@@ -51,7 +56,7 @@ def avaliar(e: Entrada) -> tuple[dict, dict]:
              "ocupacao": round(mt.ocupacao(p, e.ctx), 4), "pico_diario_min": mt.pico_diario(p),
              "pausas_adequadas": mt.pausas_adequadas(p, e.esperado["ritmo"]),
              "rotulo": ok, "erros": "; ".join(erros), "blocos": len(p.blocos), "fora_da_grade": ";".join(p.fora_da_grade),
-             **mt.ciclo_validation(p, e.ctx, e.esperado.get("prazos_a_tempo", []))}
+             **alocacao(p), **mt.ciclo_validation(p, e.ctx, e.esperado.get("prazos_a_tempo", []))}
     return linha, {"proposta": p.model_dump(mode="json")}
 
 
@@ -105,7 +110,7 @@ def _csv(caminho: Path, linhas: list[dict], ignorar: tuple[str, ...] = ()) -> No
         return
     campos = list(dict.fromkeys(k for l in linhas for k in l if k not in ignorar))
     with caminho.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=campos, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=campos, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(linhas)
 

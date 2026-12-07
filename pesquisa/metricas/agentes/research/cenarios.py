@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import time
 from pathlib import Path
 from typing import Any
 
@@ -101,9 +101,8 @@ def montar(c: dict) -> EntradaResearch:
         eventos_mock = ajustes["eventos_calendar"]
 
         def _http_fake(metodo: str, url: str, corpo: dict | None, headers: dict) -> dict:
-            if metodo == "GET":
-                return {"items": eventos_mock}
-            return {"id": "gcal-created-mock"}
+            assert metodo == "GET", "O provedor do Research é somente leitura"
+            return {"items": eventos_mock}
 
         agenda: Any = GoogleCalendarProvedor(
             calendar_id="primary",

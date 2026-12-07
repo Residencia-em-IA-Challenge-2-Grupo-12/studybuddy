@@ -78,7 +78,7 @@ class AnalysisFake:
         self.proposta, self.reajuste = proposta, reajuste
         self.chamadas: list[str] = []
 
-    def propor(self, ctx: ContextoEstudante, diretiva: DiretivaMaestro | None = None) -> PropostaGrade:
+    def propor(self, ctx: ContextoEstudante, diretiva: DiretivaMaestro | None = None, *, restricoes=None) -> PropostaGrade:
         self.chamadas.append("propor")
         return fixture("proposta", self.proposta, PropostaGrade)
 

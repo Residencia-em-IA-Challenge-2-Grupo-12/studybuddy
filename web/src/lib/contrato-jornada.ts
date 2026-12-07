@@ -9,6 +9,10 @@ export type AcaoEscrita = {
 export type AvisoValidacao = {
   codigo: string;
   mensagem: string;
+  severidade?: "info" | "aviso";
+  dia?: string | null;
+  disciplina?: string | null;
+  blocos_ids?: Array<string>;
 };
 
 export type BlocoPlano = {
@@ -27,6 +31,8 @@ export type BlocoPlano = {
   bloco_ocorrencia_id: string;
   alinhamento: "preferido" | "aceitavel" | "fallback_vale";
   motivo_escolha: string;
+  preset_id?: string | null;
+  card_id?: string | null;
 };
 
 export type CadastroIn = {

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from app.modules.agentes.analysis import invariantes as inv
 from app.modules.agentes.analysis.janelas import contido, disponivel, minutos, por_dia, sobrepoe
 from app.modules.agentes.contratos import ContextoEstudante, PropostaGrade, Violacao
+from app.modules.agentes.validation import validar
 
 from . import regras
 
@@ -38,9 +39,20 @@ def aderencia_circadiana(p: PropostaGrade, ctx: ContextoEstudante) -> float | No
 
 
 def alta_no_vale(p: PropostaGrade, ctx: ContextoEstudante) -> int:
-    vales = por_dia(ctx.vales)
-    return sum(b.carga == "alta" and sobrepoe((minutos(b.inicio), minutos(b.fim)), vales.get(b.dia, []))
-               for b in p.blocos)
+    return len(inv.alta_em_vale(p, ctx))
+
+
+def cruza_pico(p: PropostaGrade, ctx: ContextoEstudante) -> int:
+    picos = por_dia(ctx.picos)
+    total = 0
+    for b in p.blocos:
+        foco, janelas = (minutos(b.inicio), minutos(b.fim)), picos.get(b.dia, [])
+        total += b.carga == "alta" and sobrepoe(foco, janelas) and not contido(foco, janelas)
+    return total
+
+
+def fallback_vale(p: PropostaGrade) -> int:
+    return sum(b.alinhamento == "fallback_vale" for b in p.blocos)
 
 
 def cobertura_prazos(p: PropostaGrade, ctx: ContextoEstudante, ids: list[str]) -> float | None:
@@ -57,7 +69,7 @@ def cobertura_prazos(p: PropostaGrade, ctx: ContextoEstudante, ids: list[str]) -
 
 
 def ocupacao(p: PropostaGrade, ctx: ContextoEstudante) -> float:
-    """Tempo agendado (foco + pausa) / tempo disponível (livres - ocupados - sono - refeições)."""
+    """Tempo reservado (foco e pausa) / disponibilidade após todos os bloqueios rígidos."""
     total = sum(b - a for iv in disponivel(ctx).values() for a, b in iv)
     usado = sum(b.foco_min + b.pausa_min for b in p.blocos)
     return usado / total if total else 0.0
@@ -82,7 +94,7 @@ def rotulo(p: PropostaGrade, ctx: ContextoEstudante, esp: dict) -> tuple[float, 
     erros = []
     if "modo" in esp and p.modo != esp["modo"]:
         erros.append(f"modo {p.modo} != {esp['modo']}")
-    if "ritmo" in esp and pausas_adequadas(p, esp["ritmo"]) not in (1.0, None):
+    if "ritmo" in esp and pausas_adequadas(p, esp["ritmo"]) != 1.0:
         erros.append(f"ritmo diferente de {esp['ritmo']}")
     if "fora_da_grade" in esp and sorted(p.fora_da_grade) != sorted(esp["fora_da_grade"]):
         erros.append(f"fora_da_grade {sorted(p.fora_da_grade)} != {sorted(esp['fora_da_grade'])}")
@@ -100,6 +112,15 @@ def rotulo(p: PropostaGrade, ctx: ContextoEstudante, esp: dict) -> tuple[float, 
             erros.append(f"{mid} não devia ter blocos")
     if cobertura_prazos(p, ctx, esp.get("prazos_a_tempo", [])) not in (1.0, None):
         erros.append("material com prazo sem as horas inteiras antes do prazo")
+    for chave, valor in (
+        ("cruza_pico", cruza_pico(p, ctx)), ("fallback_vale", fallback_vale(p)), ("deficit_min", p.deficit_min),
+    ):
+        if chave in esp and valor != esp[chave]:
+            erros.append(f"{chave} {valor} != {esp[chave]}")
+    if "avisos" in esp:
+        resultado = validar(p, ctx)
+        if resultado.status != "APROVADO" or sorted(a.codigo for a in resultado.avisos) != sorted(esp["avisos"]):
+            erros.append("validação reprovou ou divergiu dos avisos esperados")
     return float(not erros), erros
 
 
@@ -134,7 +155,6 @@ def ciclo_validation(p: PropostaGrade, ctx: ContextoEstudante, prazos: list[str]
     """Roda o Validation real sobre a proposta e reajusta até aprovar (o loop que o Maestro fará na [1.3]).
     Informativa, sem meta: depende dos limiares do Validation, que não são do Analysis."""
     from app.modules.agentes.analysis import AgenteAnalysis
-    from app.modules.agentes.validation import validar
 
     r = validar(p, ctx)
     regras_iniciais = sorted({v.regra for v in r.violacoes})
@@ -162,7 +182,9 @@ class Meta:
 METAS = [
     Meta("contrato_valido", "Validade do contrato", "100%", lambda v: v == 1.0),
     Meta("integridade", "Integridade (regras duras)", "100%", lambda v: v == 1.0),
-    Meta("alta_no_vale", "Alta carga no vale", "0 blocos", lambda v: v == 0, "int"),
+    Meta("alta_no_vale", "Alta carga no vale sem justificativa", "0 blocos", lambda v: v == 0, "int"),
+    Meta("fallback_vale", "Blocos com fallback no vale", "–", lambda v: True, "int"),
+    Meta("cruza_pico", "Blocos de alta carga que cruzam bordas do pico", "–", lambda v: True, "int"),
     Meta("aderencia_circadiana", "Aderência circadiana", "≥ 80%", lambda v: v >= 0.8),
     Meta("cobertura_prazos", "Cobertura de prazos", "100%", lambda v: v == 1.0),
     Meta("ocupacao_max", "Uso das janelas (pior cenário)", "≤ 75%", lambda v: v <= 0.75),
@@ -195,6 +217,8 @@ def agregar(linhas: list[dict], llm: list[dict]) -> dict[str, float | None]:
         "contrato_valido": _media([l["contrato_valido"] for l in linhas]),
         "integridade": _media([l["integridade"] for l in linhas]),
         "alta_no_vale": sum(l["alta_no_vale"] for l in linhas),
+        "fallback_vale": sum(l["fallback_vale"] for l in linhas),
+        "cruza_pico": sum(l["cruza_pico"] for l in linhas),
         "aderencia_circadiana": _media([l["aderencia_circadiana"] for l in plan]),
         "cobertura_prazos": _media([l["cobertura_prazos"] for l in plan]),
         "ocupacao_max": max((l["ocupacao"] for l in plan), default=None),

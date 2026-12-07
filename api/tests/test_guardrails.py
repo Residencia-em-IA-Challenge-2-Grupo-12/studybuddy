@@ -36,10 +36,32 @@ def test_citacao_de_artigo_que_o_llm_nao_recebeu_sai_do_texto():
     assert v.fora_do_contexto == ["artigo_10"] and v.citadas == ["artigo_05"] and v.alterou
 
 
-def test_citacao_com_um_artigo_recebido_e_outro_nao_fica():
+def test_citacao_mista_mantem_apenas_o_artigo_recebido():
     resposta = "Ponto [Fonte: artigo_05_sleep.txt, artigo_10_pomodoro.txt]"
     texto, v = verificar(resposta, TRECHOS)
-    assert texto == resposta and v.citadas == ["artigo_05"] and v.fora_do_contexto == []
+    assert texto == "Ponto [Fonte: artigo_05_sleep.txt]"
+    assert v.citadas == ["artigo_05"] and v.fora_do_contexto == ["artigo_10"]
+
+
+def test_citacao_mista_filtra_cartoes_arquivos_e_paginas_individualmente():
+    trechos = [*TRECHOS,
+               Document(page_content="técnica", metadata={"source": "card_recuperacao_ativa"}),
+               Document(page_content="material", metadata={"arquivo": "aula de redes.pptx", "pagina": 2}),
+               Document(page_content="notas", metadata={"source": "notas.md", "pagina": 1,
+                                                        "fonte_id": "material_pagina_notas"})]
+    texto, v = verificar(
+        "Ponto [Fonte: artigo_05_sleep.txt, card_inventado, card_recuperacao_ativa, aula de redes.pptx, p. 2, p. 9, "
+        "outro.docx, p. 1, material_pagina_nao_recuperada, material_pagina_notas, livro de neurociência].",
+        trechos,
+    )
+    assert texto == (
+        "Ponto [Fonte: artigo_05_sleep.txt, card_recuperacao_ativa, aula de redes.pptx, p. 2, material_pagina_notas]."
+    )
+    assert v.citadas == ["artigo_05", "card_recuperacao_ativa", "aula de redes.pptx, p. 2", "material_pagina_notas"]
+    assert v.fora_do_contexto == [
+        "card_inventado", "aula de redes.pptx, p. 9", "outro.docx, p. 1", "material_pagina_nao_recuperada",
+        "livro de neurociência",
+    ]
 
 
 def test_resposta_sem_citacao_ganha_a_lista_dos_trechos_consultados():
@@ -53,9 +75,10 @@ def test_so_citacoes_inventadas_vira_sem_citacao():
     assert "[Fonte:" not in texto and v.fora_do_contexto == ["artigo_10"] and v.sem_citacao
 
 
-def test_citacao_sem_numero_de_artigo_nao_e_removida():
+def test_citacao_generica_de_livro_e_removida():
     texto, v = verificar("Ponto [Fonte: livro de neurociência]", TRECHOS)
-    assert texto.startswith("Ponto [Fonte: livro de neurociência]") and v.fora_do_contexto == [] and v.sem_citacao
+    assert "[Fonte:" not in texto and v.sem_citacao
+    assert v.fora_do_contexto == ["livro de neurociência"]
 
 
 def test_citacao_pelo_numero_do_fragmento_vira_o_artigo_do_trecho():

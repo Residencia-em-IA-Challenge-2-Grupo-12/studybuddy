@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import json
+import sqlite3
 from datetime import date, time
 from pathlib import Path
 
 import pytest
 from langchain_core.documents import Document
 
-from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Janela, Material
+from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material
 from app.modules.agentes.research.acervo import (
     buscar_evidencias,
     metadados_do_artigo,
@@ -279,3 +279,60 @@ def test_buscar_evidencias_com_filtros_e_porteiro():
     ev_ret = buscar_evidencias("revisão", k=3, bloco_tematico="retencao_neurociencia", aplicar_porteiro=False,
                                buscador=lambda q, k: docs_fakes)
     assert [e.source for e in ev_ret] == ["artigo_79facf527fea"]
+
+def test_historico_migra_restricao_legada_e_preserva_sessoes(tmp_path):
+    arquivo = tmp_path / "estudantes.db"
+    repo = RepositorioEstudante(arquivo)
+    repo.salvar_perfil(PerfilEstudante(estudante_id="aluno"))
+    with sqlite3.connect(arquivo) as conn:
+        conn.executescript("""
+            DROP TABLE historico_estudo;
+            CREATE TABLE historico_estudo (
+                estudante_id TEXT NOT NULL, id TEXT NOT NULL, material_id TEXT NOT NULL, dia TEXT NOT NULL,
+                minutos_estudados INTEGER NOT NULL CHECK (minutos_estudados > 0),
+                tecnica TEXT NOT NULL DEFAULT '', concluido INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (estudante_id, id),
+                FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+            );
+            INSERT INTO historico_estudo VALUES ('aluno', 'antigo', 'm', '2026-11-30', 20, 'Leitura', 1);
+        """)
+
+    repo = RepositorioEstudante(arquivo)
+    antigo, = repo.listar_historico_estudo("aluno")
+    assert antigo.minutos_estudados == 20 and antigo.tecnica == "Leitura" and antigo.planejado_min is None
+    sessao = RegistroHistoricoEstudo(
+        id="novo", estudante_id="aluno", material_id="m", dia=date(2026, 12, 1), minutos_estudados=0,
+        planejado_min=25, bloco_ocorrencia_id="bloco_abc", concluido=False,
+    )
+    assert repo.registrar_sessao_estudo(sessao) == sessao
+    repo = RepositorioEstudante(arquivo)
+    assert repo.listar_historico_estudo("aluno") == [sessao, antigo]
+    with sqlite3.connect(arquivo) as conn, pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        conn.execute("UPDATE historico_estudo SET minutos_estudados = -1 WHERE id = 'novo'")
+
+
+def test_historico_preserva_planejado_min_em_atualizacoes(tmp_path):
+    arquivo = tmp_path / "estudantes.db"
+    repo = RepositorioEstudante(arquivo)
+    sessao = RegistroHistoricoEstudo(
+        id="sessao", estudante_id="aluno", material_id="m", dia=date(2026, 11, 30),
+        minutos_estudados=0, planejado_min=25, bloco_ocorrencia_id="bloco_abc",
+    )
+    repo.registrar_sessao_estudo(sessao)
+    with pytest.raises(ValueError, match="frozen"):
+        sessao.planejado_min = 60
+    atualizada = repo.registrar_sessao_estudo(sessao.model_copy(update={"planejado_min": 60, "minutos_estudados": 15}))
+    assert atualizada == sessao.model_copy(update={"minutos_estudados": 15})
+    assert repo.listar_historico_estudo("aluno") == [atualizada]
+    with sqlite3.connect(arquivo) as conn, pytest.raises(sqlite3.IntegrityError, match="imutavel"):
+        conn.execute("UPDATE historico_estudo SET planejado_min = NULL")
+
+
+def test_acervo_porteiro_somente_por_opcao(monkeypatch):
+    from app.modules.rag import repository
+
+    monkeypatch.setattr(repository, "barrada", lambda dist: dist > 1.0)
+    docs = [(Document(page_content="evidência", metadata={"source": "artigo_05"}), 1.2)]
+    buscador = lambda *_: docs
+    assert len(buscar_evidencias("consulta", buscador=buscador)) == 1
+    assert buscar_evidencias("consulta", buscador=buscador, aplicar_porteiro=True) == []

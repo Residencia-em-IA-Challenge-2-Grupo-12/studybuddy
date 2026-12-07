@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[2]  # api/
@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     chroma_dir: Path = API_DIR / "chroma_db"
     chroma_collection: str = "residencia_ia_semana2"
     top_k: int = 5
+
+    # Alternativa para papéis textuais em um processo explícito de desenvolvimento/avaliação.
+    llm_provedor: Literal["ollama", "openai_compat"] = "ollama"
+    llm_permitir_remoto_dev: bool = False
+    llm_openai_compat_base_url: str = "http://localhost:8000/v1"
+    llm_openai_compat_api_key: SecretStr | None = None
+    llm_openai_compat_model: str | None = None
 
     # Modelos locais (Ollama). Mesmos nomes de variável do notebook.
     ollama_base_url: str = "http://localhost:11434"
@@ -63,7 +70,7 @@ class Settings(BaseSettings):
     ollama_timeout_llm: float = 300
     ollama_timeout_embedding: float = 30
 
-    # Analysis Agent: limiares do Pomodoro adaptativo (índice de capacidade do check-in, 0 a 1)
+    # Limiares legados de ritmo(indice_capacidade).
     analysis_indice_alto: float = 0.7    # >= isto: blocos longos (50/10)
     analysis_indice_baixo: float = 0.4   # < isto: fadiga (25/10)
     # Prioridade: prazo a até N dias do início da semana conta como urgente (entra primeiro e ganha +1 bloco)

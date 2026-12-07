@@ -1,19 +1,4 @@
-"""Verificador de citações: confere a resposta do LLM antes de ela sair. Só regras, sem LLM.
-
-O prompt manda citar a fonte como [Fonte: artigo_NN_nome.txt], mas é só instrução: o modelo pode citar
-um artigo que não recebeu (citação inventada) ou não citar nada. O verificador:
-  - remove do texto cada [Fonte: ...] que só aponta para artigos fora dos trechos entregues ao LLM;
-  - reconhece citações em outro formato que alguns modelos copiam do cabeçalho do trecho
-    ("[Fragmento #1 | Fonte: ../api/data/artigo_03_x.txt]", "[Fragmento #1: ...artigo_03_x.txt]") e as
-    reescreve no formato padrão [Fonte: artigo_03_x.txt]; as que já vêm no formato padrão ficam como estão;
-  - resolve citações só pelo número do trecho ("[Fragmento #2]", "[Fonte: Fragmento #2]"): os trechos chegam
-    numerados a partir de 1 (fontes.formatar_trechos), então #2 é o artigo do segundo trecho. Número que não
-    existe nos trechos conta como citação inventada e sai;
-  - quando não sobra nenhuma citação válida, acrescenta uma linha com os artigos consultados, para o
-    estudante ainda poder conferir (sem o formato [Fonte: ...]: não finge que o modelo citou);
-  - não mexe em recusas.
-As regras são as mesmas das métricas de citação (pesquisa/metricas/geracao/metrics.py).
-"""
+"""Confere cada referência de uma resposta contra os trechos entregues ao modelo."""
 
 import re
 import unicodedata
@@ -25,14 +10,15 @@ from .fontes import ID_ARTIGO as _ARTIGO
 from .fontes import nome_fonte
 from .prompts import FRASE_RECUSA
 
-# Qualquer colchete com "Fonte:" ou "Fragmento #N:" dentro. Grupo 1: espaço antes; grupo 2: o conteúdo.
 _CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#\s*\d+)[^\[\]]*)\]", re.IGNORECASE)
-_PADRAO = re.compile(r"^\s*Fonte\s*:", re.IGNORECASE)
-_FRAGMENTO = re.compile(r"#\s*(\d+)")
+_FONTE = re.compile(r"\bFonte\s*:\s*", re.IGNORECASE)
+_CABECALHO = re.compile(r"^\s*Fragmento\s*#\s*\d+\s*:\s*", re.IGNORECASE)
+_FRAGMENTO = re.compile(r"(?:Fragmento\s*)?#\s*(\d+)", re.IGNORECASE)
+_IDENTIFICADOR = re.compile(r"card_[\w-]+|material_pagina_[\w-]+|[\w-]+:p\d+", re.IGNORECASE)
 _EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
-_DOC_PAGINA = re.compile(
-    r"([^\s,;\[\]]+\.(?:pdf|docx|pptx|txt|md))(?:\s*,\s*p(?:[aá]g(?:ina)?|\.)?\s*(\d+))?",
-    re.IGNORECASE,
+_PAGINA = re.compile(r"p(?:[aá]g(?:ina)?\.?|\.)?\s*(\d+)", re.IGNORECASE)
+_SEPARADOR = re.compile(
+    r"\s*[,;|]\s*|\s+[eE]\s+(?=(?:artigo_|card_|material_pagina_|#|p\.\s*\d))", re.IGNORECASE,
 )
 
 NOTA_SEM_CITACAO = "Trechos consultados (a resposta não citou a fonte): {fontes}."
@@ -52,8 +38,8 @@ def e_recusa(resposta: str) -> bool:
 @dataclass
 class Verificacao:
     recusa: bool = False
-    citadas: list[str] = field(default_factory=list)            # artigos citados e presentes nos trechos
-    fora_do_contexto: list[str] = field(default_factory=list)   # citações removidas: só artigos que o LLM não recebeu
+    citadas: list[str] = field(default_factory=list)            # IDs citados e presentes nos trechos
+    fora_do_contexto: list[str] = field(default_factory=list)   # referências removidas
     sem_citacao: bool = False                                    # não sobrou nenhuma citação válida
     normalizadas: int = 0                                        # citações reescritas para o formato padrão
 
@@ -64,9 +50,9 @@ class Verificacao:
     def resumo(self) -> str:
         if self.recusa:
             return "recusa: nada a conferir"
-        partes = [f"{len(self.citadas)} artigo(s) citado(s) e presente(s) nos trechos"]
+        partes = [f"{len(self.citadas)} fonte(s) citada(s) e presente(s) nos trechos"]
         if self.fora_do_contexto:
-            partes.append(f"removida(s) citação(ões) de artigo(s) fora dos trechos: {', '.join(self.fora_do_contexto)}")
+            partes.append(f"removida(s) referência(s) fora dos trechos: {', '.join(self.fora_do_contexto)}")
         if self.normalizadas:
             partes.append(f"{self.normalizadas} citação(ões) reescrita(s) no formato [Fonte: ...]")
         if self.sem_citacao:
@@ -77,98 +63,102 @@ class Verificacao:
         return {**asdict(self), "alterou": self.alterou}
 
 
-def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
-    """(resposta conferida, o que foi encontrado). Suporta artigos (`artigo_NN`) e PDFs (`arquivo.pdf, p. N`)."""
-    if e_recusa(resposta):
-        return resposta, Verificacao(recusa=True)
+def _id_fonte(rotulo: str) -> str | None:
+    nome = nome_fonte(rotulo)
+    if (artigo := _ARTIGO.match(nome)) and re.fullmatch(r"[\w.-]+", nome):
+        return f"artigo_{artigo.group(1).lower()}"
+    id_ = nome.removesuffix(".txt").lower()
+    return id_ if _IDENTIFICADOR.fullmatch(id_) else None
 
-    ordem = [nome_fonte(d.metadata.get("source", "")) for d in trechos]  # Fragmento #1 = ordem[0]
-    fontes = []
-    recebidos_pdf: set[tuple[str, int]] = set()
-    arquivos_pdf: set[str] = set()
+
+def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str, str] | None]]:
+    recebidos: dict[str, str] = {}
+    ordem = []
     for d in trechos:
-        bruto = d.metadata.get("arquivo") or d.metadata.get("source", "")
-        nome = nome_fonte(bruto)
-        pagina = d.metadata.get("pagina")
-        if nome and nome.lower().endswith(_EXTENSOES_MATERIAL) and pagina is not None and not _ARTIGO.search(nome):
-            pag_int = int(pagina)
-            recebidos_pdf.add((nome.lower(), pag_int))
-            arquivos_pdf.add(nome.lower())
-            rotulo = f"{nome}, p. {pag_int}"
-            if rotulo not in fontes:
-                fontes.append(rotulo)
-        elif nome and nome not in fontes:
-            fontes.append(nome)
-    por_numero = {m.group(1).lower(): f for f in fontes if (m := _ARTIGO.search(f))}
-    recebidos = set(por_numero)
+        meta = d.metadata
+        nome = nome_fonte(meta.get("arquivo") or meta.get("source") or "")
+        id_ = _id_fonte(nome)
+        principal = None
+        if id_:
+            principal = id_, nome if id_.startswith("artigo_") else id_
+        elif nome.lower().endswith(_EXTENSOES_MATERIAL):
+            pagina = meta.get("pagina")
+            if pagina is None:
+                principal = nome.lower(), nome
+            else:
+                rotulo = f"{nome}, p. {int(pagina)}"
+                principal = rotulo.lower(), rotulo
+                if meta.get("documento_id"):
+                    id_pagina = f"{meta['documento_id']}:p{int(pagina)}".lower()
+                    recebidos.setdefault(id_pagina, id_pagina)
+        for extra in (meta.get("fonte_id"), meta.get("card_id"), d.id):
+            if extra and _IDENTIFICADOR.fullmatch(extra):
+                recebidos.setdefault(extra.lower(), extra)
+                if principal is None:
+                    principal = extra.lower(), extra
+        if principal:
+            recebidos.setdefault(*principal)
+        ordem.append(principal)
+    return recebidos, ordem
 
-    v = Verificacao()
+
+def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
+    """Mantém referências resolvidas, incluindo IDs de artigo, cartão e arquivo/página."""
+    v = Verificacao(recusa=e_recusa(resposta))
+    recebidos, ordem = _catalogar(trechos)
 
     def conferir(m: re.Match) -> str:
-        espaco, conteudo = m.group(1), m.group(2)
-        numeros = [n.lower() for n in _ARTIGO.findall(conteudo)]
-        if numeros:
-            validos = [n for n in numeros if n in recebidos]
-            # Com pelo menos um artigo recebido, a citação fica (o estudante consegue conferir); sem nenhum, sai.
-            destino = v.citadas if validos else v.fora_do_contexto
-            for n in validos or numeros:
-                if f"artigo_{n}" not in destino:
-                    destino.append(f"artigo_{n}")
-            if not validos:
-                return ""
-            if _PADRAO.match(conteudo):
-                return m.group(0)
+        espaco, conteudo = m.groups()
+        partes = _FONTE.split(conteudo, maxsplit=1)
+        fonte_direta = len(partes) == 2 and not partes[0].strip()
+        referencias = partes[-1].strip() if len(partes) == 2 else _CABECALHO.sub("", conteudo).strip()
+        referencias = re.split(r"\s*\|\s*Chunk ID\s*:", referencias, maxsplit=1, flags=re.IGNORECASE)[0]
+        rotulos = []
+        ultimo_arquivo = None
+        tokens = _SEPARADOR.split(referencias)
+        for i, token in enumerate(tokens):
+            if not token:
+                continue
+            if (frag := _FRAGMENTO.fullmatch(token)):
+                n = int(frag.group(1))
+                chave, rotulo = ordem[n - 1] if 1 <= n <= len(ordem) and ordem[n - 1] else (f"fragmento_{n}", None)
+            elif (pagina := _PAGINA.fullmatch(token)) and ultimo_arquivo:
+                chave = f"{ultimo_arquivo}, p. {int(pagina.group(1))}"
+                rotulo = recebidos.get(chave.lower())
+            else:
+                id_fonte = _id_fonte(token)
+                chave = id_fonte or token
+                nome = nome_fonte(token)
+                ultimo_arquivo = nome if id_fonte is None and nome.lower().endswith(_EXTENSOES_MATERIAL) else None
+                if ultimo_arquivo:
+                    chave = ultimo_arquivo
+                    if i + 1 < len(tokens) and _PAGINA.fullmatch(tokens[i + 1]):
+                        continue
+                rotulo = recebidos.get(chave.lower())
+                if rotulo and fonte_direta and chave.startswith("artigo_"):
+                    rotulo = nome
+
+            if rotulo is not None:
+                identificador = _id_fonte(chave) or rotulo
+                if identificador not in v.citadas:
+                    v.citadas.append(identificador)
+                rotulos.append(rotulo)
+            elif chave not in v.fora_do_contexto:
+                v.fora_do_contexto.append(chave)
+
+        if not referencias:
+            if conteudo not in v.fora_do_contexto:
+                v.fora_do_contexto.append(conteudo)
+        if not rotulos:
+            return ""
+        formatada = f"{espaco}[Fonte: {', '.join(dict.fromkeys(rotulos))}]"
+        if formatada != m.group(0):
             v.normalizadas += 1
-            return f"{espaco}[Fonte: {', '.join(dict.fromkeys(por_numero[n] for n in validos))}]"
-
-        docs_mat = _DOC_PAGINA.findall(conteudo)
-        if docs_mat:
-            validos_pdf: list[str] = []
-            invalidos_pdf: list[str] = []
-            for arq, pag_str in docs_mat:
-                arq_nome = nome_fonte(arq)
-                arq_lower = arq_nome.lower()
-                if pag_str:
-                    pag_int = int(pag_str)
-                    rotulo = f"{arq_nome}, p. {pag_int}"
-                    if (arq_lower, pag_int) in recebidos_pdf:
-                        validos_pdf.append(rotulo)
-                    else:
-                        invalidos_pdf.append(rotulo)
-                else:
-                    if arq_lower in arquivos_pdf:
-                        validos_pdf.append(arq_nome)
-                    else:
-                        invalidos_pdf.append(arq_nome)
-
-            destino = v.citadas if validos_pdf else v.fora_do_contexto
-            for item in validos_pdf or invalidos_pdf:
-                if item not in destino:
-                    destino.append(item)
-            return m.group(0) if validos_pdf else ""
-
-        if "fragmento" in conteudo.lower():  # "[Fragmento #2]": resolve pelo número do trecho
-            frags = [int(n) for n in _FRAGMENTO.findall(conteudo)]
-            fora = [f"fragmento_{n}" for n in frags if not 1 <= n <= len(ordem)]
-            numeros_frag = [a.group(1).lower() for n in frags if 1 <= n <= len(ordem) and (a := _ARTIGO.search(ordem[n - 1]))]
-            if not numeros_frag:
-                v.fora_do_contexto.extend(f for f in fora if f not in v.fora_do_contexto)
-                return "" if fora else m.group(0)
-            if fora:
-                v.fora_do_contexto.extend(f for f in fora if f not in v.fora_do_contexto)
-            validos = list(dict.fromkeys(numeros_frag))
-            for n in validos:
-                if f"artigo_{n}" not in v.citadas:
-                    v.citadas.append(f"artigo_{n}")
-            v.normalizadas += 1
-            return f"{espaco}[Fonte: {', '.join(dict.fromkeys(por_numero[n] for n in validos))}]"
-
-        # Título solto ou "[Fonte: livro X]": não rastreável, mas não é um artigo/PDF inventado
-        return m.group(0)
+        return formatada
 
     texto = _CITACAO.sub(conferir, resposta).strip()
-
-    if not v.citadas and fontes:
+    fontes = list(dict.fromkeys(item[1] for item in ordem if item))
+    if not v.recusa and not v.citadas and fontes:
         v.sem_citacao = True
         nota = NOTA_SEM_EVIDENCIA if sem_evidencia else NOTA_SEM_CITACAO.format(fontes=", ".join(fontes))
         texto = f"{texto}\n\n{nota}"

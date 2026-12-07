@@ -8,7 +8,7 @@ from langchain_core.documents import Document
 
 # ID do artigo dentro do nome da fonte: legados (`artigo_01`..`artigo_20`, ou qualquer número com 2+ dígitos)
 # e os da camada ouro (`artigo_<sha256[:12]>`). Grupo 1: o identificador sem o prefixo.
-ID_ARTIGO = re.compile(r"artigo_([0-9a-f]{8,16}|\d{2,})", re.IGNORECASE)
+ID_ARTIGO = re.compile(r"(?<![\w-])artigo_([0-9a-f]{8,16}|\d{2,})(?=_|\.|$|[^\w-])", re.IGNORECASE)
 
 
 def nome_fonte(source: str) -> str:
