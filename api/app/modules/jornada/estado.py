@@ -9,7 +9,7 @@ from datetime import date
 from pydantic import TypeAdapter
 
 from . import schemas as s
-from .repositorio import RepositorioJornadaSQLite
+from .repositorio import ContaIndisponivelError, RepositorioJornadaSQLite
 
 @dataclass
 class Previa:
@@ -97,12 +97,44 @@ def _ler_tabelas(conn, estudante_id: str) -> dict[str, list[tuple]]:
     }
 
 
+def _status_publico_claim(status: str, passos_json: str) -> str:
+    if status in ("pendente", "enviado"):
+        passos = json.loads(passos_json)
+        return "falha_parcial" if any(p.get("status") == "sincronizado" for p in passos) else "erro"
+    return status
+
+
+def _aplicar_claim_persistido(
+    reivindicacao: s.ReivindicacaoEscrita,
+    claims: dict[str, tuple[str, str, bool]],
+) -> None:
+    persistido = claims.get(reivindicacao.claim_id)
+    if persistido is None:
+        return
+    provedor, status, etag_verificado = persistido
+    reivindicacao.provedor = provedor  # type: ignore[assignment]
+    reivindicacao.status = status  # type: ignore[assignment]
+    reivindicacao.etag_verificado = etag_verificado
+
+
 def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estudante:
     with repo._conexao() as conn:
         conn.execute("BEGIN")
         try:
             conta = repo._exigir_conta(conn, estudante_id)
             dados = _ler_tabelas(conn, estudante_id)
+            claims = {
+                row["claim_id"]: (
+                    row["provedor"],
+                    _status_publico_claim(row["status"], row["passos_json"]),
+                    bool(row["etag_verificado"]),
+                )
+                for row in conn.execute(
+                    "SELECT claim_id, provedor, status, etag_verificado, passos_json "
+                    "FROM jornada_claims_escrita WHERE estudante_id = ?",
+                    (estudante_id,),
+                )
+            }
         finally:
             conn.rollback()
 
@@ -139,18 +171,25 @@ def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estuda
         )
     for _, semana, _, item in dados["planos"]:
         plano = s.PlanoConfirmadoOut.model_validate_json(item)
+        _aplicar_claim_persistido(plano.reivindicacao_escrita, claims)
         aluno.historico_planos.append(plano)
         aluno.planos[date.fromisoformat(semana)] = plano
         aluno.ocorrencias.update({b.bloco_ocorrencia_id: b for b in plano.proposta.blocos})
-    aluno.confirmacoes = {
-        id_: (previa, s.ConfirmarPlanoIn.model_validate_json(entrada), s.ConfirmarPlanoOut.model_validate_json(saida))
-        for id_, previa, entrada, saida in dados["confirmacoes"]
-    }
+    aluno.confirmacoes = {}
+    for id_, previa, entrada, saida in dados["confirmacoes"]:
+        confirmacao = s.ConfirmarPlanoOut.model_validate_json(saida)
+        _aplicar_claim_persistido(confirmacao.reivindicacao_escrita, claims)
+        aluno.confirmacoes[id_] = (previa, s.ConfirmarPlanoIn.model_validate_json(entrada), confirmacao)
     aluno.conversas = {id_ for (id_,) in dados["conversas"]}
     aluno.turnos = {id_: (s.TurnoIn.model_validate_json(entrada), _TURNO.validate_json(saida))
                    for id_, _, entrada, saida in dados["turnos"]}
-    aluno.base = _linhas(aluno)
+    sincronizar_base(aluno)
     return aluno
+
+
+def sincronizar_base(aluno: Estudante) -> None:
+    aluno.base = _linhas(aluno)
+    aluno.revisao_base = aluno.revisao
 
 
 def _linhas(aluno: Estudante) -> dict[str, list[tuple]]:

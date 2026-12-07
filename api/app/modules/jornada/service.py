@@ -44,9 +44,9 @@ from app.modules.rag.indice import DEFAULT_DATA_DIR
 
 from . import schemas as s
 from .armazenamento import ArmazenamentoArquivos
-from .estado import Estudante, EstadoConcorrenteError, Previa, carregar_estado, salvar_estado
+from .estado import Estudante, EstadoConcorrenteError, Previa, carregar_estado, salvar_estado, sincronizar_base
 from .google_auth import ErroGoogleOAuth, GoogleAuth
-from .integracao_agenda import observar_agenda, sincronizar_agenda
+from .integracao_agenda import acoes_aprovadas_plano, observar_agenda, sincronizar_agenda
 from .repositorio import ContaIndisponivelError, CredencialEscrita, RepositorioJornadaSQLite, SessaoJornada
 
 
@@ -58,6 +58,7 @@ class FalhaJornada(Exception):
 
 
 INTERVALO_COMPLETO = (date.min, date.max)
+_MARGEM_RENOVACAO_TOKEN = timedelta(seconds=60)
 CARTAO = s.FonteDetalheOut(
     fonte_id="card_recuperacao_ativa", tipo="card", titulo="Recuperação ativa",
     trecho="Feche o material, responda uma pergunta de memória e confira a resposta na fonte.",
@@ -191,8 +192,14 @@ class ServicoJornada:
 
     def apagar(self, estudante: Estudante):
         self.write_gate.drain(estudante.id)
-        self.repositorio.apagar_conta_completa(estudante.id, armazenamento=self.armazenamento, chroma_repo=self.chroma_repo)
-        estudante.apagado = True
+        credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+        try:
+            self.repositorio.apagar_conta_completa(
+                estudante.id, armazenamento=self.armazenamento, chroma_repo=self.chroma_repo,
+            )
+            estudante.apagado = True
+        finally:
+            self.google_auth.revogar_credencial_agenda(credencial)
 
     def aceitar_lgpd(self, estudante: Estudante, entrada: s.ConsentimentoLGPDIn) -> s.PerfilProntidaoOut:
         self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo)
@@ -260,13 +267,23 @@ class ServicoJornada:
         return material
 
     def remover_material(self, estudante: Estudante, material_id: str):
-        localizar(estudante.materiais, material_id, "Material não encontrado.")
-        self.chroma_repo.apagar_documento(estudante.id, material_id)
+        material_anterior = localizar(estudante.materiais, material_id, "Material não encontrado.")
+        fontes_removidas = {
+            fonte_id: valor for fonte_id, valor in estudante.fontes_materiais.items() if valor[0] == material_id
+        }
+        revisao_anterior = estudante.revisao
         del estudante.materiais[material_id]
-        for fonte_id, (titular, _) in list(estudante.fontes_materiais.items()):
-            if titular == material_id:
-                del estudante.fontes_materiais[fonte_id]
+        for fonte_id in fontes_removidas:
+            del estudante.fontes_materiais[fonte_id]
         estudante.registrar_entrada()
+        try:
+            self.persistir(estudante)
+        except BaseException:
+            estudante.materiais[material_id] = material_anterior
+            estudante.fontes_materiais.update(fontes_removidas)
+            estudante.revisao = revisao_anterior
+            raise
+        self.chroma_repo.apagar_documento(estudante.id, material_id)
 
     def extrair(self, estudante: Estudante, nome: str, dados: bytes, pedido: str | None) -> s.ExtracaoOut:
         veredito = avaliar_pedido_acompanhamento(pedido)
@@ -318,9 +335,24 @@ class ServicoJornada:
             ),
             materiais=candidatos, janelas=[], avisos=avisos,
         )
-        self.armazenamento.salvar(estudante.id, extracao_id, dados)
         estudante.arquivos[extracao_id] = (nome, extracao.documento.hash, len(dados), self.agora().isoformat())
         estudante.extracoes[extracao_id] = extracao
+        try:
+            self.persistir(estudante)
+        except BaseException:
+            estudante.arquivos.pop(extracao_id, None)
+            estudante.extracoes.pop(extracao_id, None)
+            raise
+        try:
+            self.armazenamento.salvar(estudante.id, extracao_id, dados)
+        except BaseException:
+            estudante.arquivos.pop(extracao_id, None)
+            estudante.extracoes.pop(extracao_id, None)
+            try:
+                self.persistir(estudante)
+            except Exception:
+                pass
+            raise
         return extracao
 
     def confirmar_extracao(self, estudante: Estudante, entrada: s.ConfirmarExtracaoIn) -> s.ExtracaoConfirmadaOut:
@@ -449,16 +481,17 @@ class ServicoJornada:
     def desconectar_agenda(self, estudante: Estudante) -> None:
         try:
             with self.write_gate.escrita(estudante.id):
-                self.repositorio.apagar_credencial_escrita(estudante.id)
+                credencial = self.repositorio.apagar_credencial_escrita(estudante.id)
         except WriteGateError:
             raise FalhaJornada(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.") from None
+        self.google_auth.revogar_credencial_agenda(credencial)
 
     def cliente_agenda(self, estudante: Estudante) -> ClaimedCalendar | None:
         credencial = self.repositorio.obter_credencial_escrita(estudante.id)
         if credencial is None:
             return None
         if (credencial.provedor == "google_calendar" and credencial.expira_em is not None
-                and credencial.expira_em <= self.repositorio.agora()):
+                and credencial.expira_em <= self.repositorio.agora() + _MARGEM_RENOVACAO_TOKEN):
             try:
                 with self.write_gate.escrita(estudante.id):
                     self.google_auth.renovar_agenda_rw(credencial)
@@ -675,7 +708,7 @@ class ServicoJornada:
         try:
             self._observar_agenda(estudante, semana, semana + timedelta(days=6), semana=semana)
         except FalhaJornada as erro:
-            if erro.codigo != "AGENDA_INDISPONIVEL" or not entrada.sincronizar_agenda:
+            if erro.codigo != "AGENDA_INDISPONIVEL":
                 raise
             agenda_indisponivel = True
         if (not agenda_indisponivel and self.digest_agenda(estudante, semana) != saida.digest_agenda
@@ -702,14 +735,18 @@ class ServicoJornada:
             claim.status = "erro"
             if estudante.provedor_agenda != "nenhum":
                 claim.provedor = estudante.provedor_agenda
+                if not agenda_indisponivel:
+                    claim.acoes_aprovadas = acoes_aprovadas_plano(plano, previa.etags, previa.blocos_anteriores)
         resposta = s.ConfirmarPlanoOut(
             plano_id=plano_id, versao_plano=versao, idempotente=False, reivindicacao_escrita=claim,
         )
         estudante.confirmacoes[entrada.client_request_id] = previa_id, entrada, resposta
         self.persistir(estudante)
         if entrada.sincronizar_agenda and not agenda_indisponivel:
-            self.sincronizar(estudante, plano, claim, previa)
-            self.persistir(estudante)
+            try:
+                self.sincronizar(estudante, plano, claim, previa)
+            finally:
+                sincronizar_base(estudante)
         return resposta
 
     def sincronizar(

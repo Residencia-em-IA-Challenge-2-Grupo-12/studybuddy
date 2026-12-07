@@ -43,17 +43,31 @@ class ProvedorGoogle:
         self.claims = {}
         self.resposta_token = None
         self.ao_trocar = lambda: None
+        self.revogados = []
+        self.resposta_revogacao = None
 
     def __call__(self, request):
         self.requisicoes.append(request)
         if request.url.path == "/oauth2/v1/certs":
             assert request.method == "GET" and request.url.host == "www.googleapis.com"
             return httpx.Response(200, json={"kid-teste": self.publica})
+        if str(request.url) == "https://oauth2.googleapis.com/revoke":
+            assert request.method == "POST"
+            form = parse_qs(request.content.decode())
+            self.revogados.append(form["token"][0])
+            if callable(self.resposta_revogacao):
+                return self.resposta_revogacao(request)
+            return self.resposta_revogacao if self.resposta_revogacao is not None else httpx.Response(200)
 
         assert request.method == "POST" and str(request.url) == "https://oauth2.googleapis.com/token"
         assert request.extensions["timeout"]["read"] == 15
         form = parse_qs(request.content.decode())
         assert form["client_id"] == ["aplicacao"] and form["client_secret"] == ["segredo-do-cliente"]
+        if form.get("grant_type") == ["refresh_token"]:
+            assert form["refresh_token"] == ["refresh-secreto"]
+            self.ao_trocar()
+            assert self.resposta_token is not None
+            return self.resposta_token
         assert form["redirect_uri"] == [self.params["redirect_uri"]]
         verifier = form["code_verifier"][0]
         digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -254,7 +268,9 @@ def test_oauth_escrita_exige_sessao_titular_e_escopo_e_isola_leitura(ambiente):
     state = google.iniciar(auth.iniciar_agenda_rw(token))
     assert google.params["scope"] == WRITE_SCOPE
     assert google.params["include_granted_scopes"] == "true"
-    assert google.params["access_type"] == "offline" and "nonce" not in google.params
+    assert google.params["access_type"] == "offline"
+    assert google.params["prompt"] == "consent"
+    assert "nonce" not in google.params
     with pytest.raises(ErroGoogleOAuth, match="Estado OAuth"):
         auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=outra_sessao)
     with pytest.raises(ErroGoogleOAuth, match="Estado OAuth"):
@@ -415,26 +431,168 @@ def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_
         for segredo in ("access-secreto", "refresh-secreto", sessao["token"], antiga):
             assert segredo not in exportacao.text and segredo not in conn.text
         assert cliente.delete("/api/v1/agenda/conexao").status_code == 204
+        assert google.revogados == ["refresh-secreto"]
         assert cliente.get("/api/v1/eu").json()["provedor_agenda"] == "nenhum"
         assert cliente.delete("/api/v1/auth/sessao").status_code == 204
 
 
-def test_limite_estado_publico_e_pruning(ambiente):
+def test_oauth_escrita_exige_refresh_token_na_conexao_inicial(ambiente):
+    auth, repo, google, _, config = ambiente
+    _conta_local(repo, "ana")
+    token = repo.criar_sessao("ana").token.get_secret_value()
+    state = google.iniciar(auth.iniciar_agenda_rw(token))
+    google.resposta_token = httpx.Response(200, json={
+        "scope": WRITE_SCOPE, "access_token": "access-sem-refresh", "expires_in": 3600,
+    })
+    with pytest.raises(ErroGoogleOAuth, match="Credencial de escrita"):
+        auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=token)
+    assert repo.obter_credencial_escrita("ana") is None
+
+    google.resposta_token = None
+    state = google.iniciar(auth.iniciar_agenda_rw(token))
+    auth.callback_agenda_rw(state=state, code="codigo-google", token_sessao=token)
+    credencial = repo.obter_credencial_escrita("ana")
+    assert credencial is not None and credencial.refresh_token is not None
+    renovacao = GoogleAuth(
+        repo, config=config,
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={
+            "access_token": "access-renovado", "expires_in": 3600,
+        })),
+    )
+    assert renovacao.renovar_agenda_rw(credencial).access_token.get_secret_value() == "access-renovado"
+
+
+def test_limite_estado_publico_por_origem_eviccao_global_e_migracao(ambiente, tmp_path):
+    import sqlite3
+
     from app.modules.jornada.repositorio import LimiteEstadoOAuthError
 
     auth, repo, _, relogio, _ = ambiente
-    expira = (relogio[0] + timedelta(minutes=10)).isoformat()
-    with repo._transacao() as conn:
-        conn.executemany(
-            "INSERT INTO jornada_oauth_estados VALUES (?, 'login_google', NULL, ?, '', '', ?, NULL)",
-            [(str(n), b"estado", expira) for n in range(1024)],
-        )
+    for _ in range(16):
+        assert auth.iniciar_login(cliente="203.0.113.1").startswith("https://accounts.google.com/")
     with pytest.raises(LimiteEstadoOAuthError):
-        auth.iniciar_login()
+        auth.iniciar_login(cliente="203.0.113.1")
+    assert auth.iniciar_login(cliente="203.0.113.2").startswith("https://accounts.google.com/")
+
     relogio[0] += timedelta(minutes=10)
-    assert auth.iniciar_login().startswith("https://accounts.google.com/")
+    assert auth.iniciar_login(cliente="203.0.113.1").startswith("https://accounts.google.com/")
+
+    with repo._transacao() as conn:
+        conn.execute("DELETE FROM jornada_oauth_estados")
+        conn.executemany(
+            "INSERT INTO jornada_oauth_estados VALUES (?, 'login_google', NULL, ?, '', '', ?, NULL, ?)",
+            [
+                (f"state-{n}", b"estado", (relogio[0] + timedelta(seconds=n + 1)).isoformat(), f"origem-{n}")
+                for n in range(4096)
+            ],
+        )
+    assert auth.iniciar_login(cliente="203.0.113.99").startswith("https://accounts.google.com/")
     with repo._conexao() as conn:
-        assert conn.execute("SELECT count(*) FROM jornada_oauth_estados").fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM jornada_oauth_estados").fetchone()[0] == 4096
+        assert conn.execute("SELECT 1 FROM jornada_oauth_estados WHERE state_hash = 'state-0'").fetchone() is None
+
+    legado = tmp_path / "legado.db"
+    with sqlite3.connect(legado) as conn:
+        conn.executescript("""
+            CREATE TABLE jornada_contas (
+                estudante_id TEXT PRIMARY KEY NOT NULL, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+                senha_sal BLOB, senha_hash BLOB, google_sub TEXT UNIQUE,
+                email_verificado INTEGER NOT NULL DEFAULT 0, lgpd_versao TEXT, lgpd_aceito_em TEXT,
+                lgpd_pendente INTEGER NOT NULL DEFAULT 0, revisao INTEGER NOT NULL DEFAULT 0,
+                provedor_agenda TEXT NOT NULL DEFAULT 'nenhum', criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
+            );
+            CREATE TABLE jornada_oauth_estados (
+                state_hash TEXT PRIMARY KEY NOT NULL, finalidade TEXT NOT NULL, estudante_id TEXT,
+                code_verifier_enc BLOB NOT NULL, redirect_uri TEXT NOT NULL, escopos TEXT NOT NULL,
+                expira_em TEXT NOT NULL, consumido_em TEXT
+            );
+        """)
+    migrado = RepositorioJornadaSQLite(legado, chave=b"k" * 32, agora=lambda: relogio[0])
+    with migrado._conexao() as conn:
+        colunas = {row[1] for row in conn.execute("PRAGMA table_info(jornada_oauth_estados)")}
+        indices = {row[1] for row in conn.execute("PRAGMA index_list(jornada_oauth_estados)")}
+        assert "origem_hash" in colunas
+        assert "jornada_oauth_estados_origem" in indices
+
+
+def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(ambiente, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.main import app
+    from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+    from app.modules.jornada.router import obter_servico
+    from app.modules.jornada.service import ServicoJornada
+    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+
+    auth, repo, google, relogio, _ = ambiente
+    servico = ServicoJornada(
+        agora=lambda: relogio[0], repositorio=repo, google_auth=auth,
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+    monkeypatch.setattr(settings, "calendarpit_origin", "")
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+
+    with TestClient(app) as cliente:
+        assert cliente.post("/api/v1/auth/cadastro", json={
+            "nome": "Ana", "email": "ana@teste.org", "senha": "senha-local-123",
+            "consentimento_lgpd": {"versao_termo": "v1", "aceito": True},
+        }).status_code == 201
+        token = cliente.post("/api/v1/auth/login", json={
+            "email": "ana@teste.org", "senha": "senha-local-123",
+        }).json()["token"]
+        cliente.headers["Authorization"] = f"Bearer {token}"
+
+        def conectar_google():
+            inicio = cliente.get("/api/v1/agenda/google/iniciar")
+            state = google.iniciar(inicio.json()["url_autorizacao"])
+            assert cliente.get("/api/v1/agenda/google/callback", params={"state": state, "code": "c"}).status_code == 200
+
+        conectar_google()
+        conta = repo.obter_conta_por_email("ana@teste.org")
+        estudante = servico.carregar(conta.estudante_id)
+
+        # Não renova quando falta mais de 60s (expira em 3600s -> avança 3480s = 120s restantes)
+        relogio[0] += timedelta(seconds=3480)
+        reqs_antes = len(google.requisicoes)
+        assert servico.cliente_agenda(estudante) is not None
+        assert len(google.requisicoes) == reqs_antes
+
+        # Renova proativamente quando faltam <= 60s (avança +61s -> 59s restantes)
+        relogio[0] += timedelta(seconds=61)
+        google.resposta_token = httpx.Response(200, json={
+            "access_token": "access-proativo", "expires_in": 3600,
+        })
+        renovado = servico.cliente_agenda(estudante)
+        assert renovado is not None and len(google.requisicoes) == reqs_antes + 1
+        assert repo.obter_credencial_escrita(conta.estudante_id).access_token.get_secret_value() == "access-proativo"
+        google.resposta_token = None
+
+        # Desconectar com falha de rede na revogação ainda remove localmente e responde 204
+        def falha_rede(_req):
+            raise httpx.ConnectError("rede indisponível")
+
+        google.resposta_revogacao = falha_rede
+        assert cliente.delete("/api/v1/agenda/conexao").status_code == 204
+        assert google.revogados == ["refresh-secreto"]
+        assert repo.obter_credencial_escrita(conta.estudante_id) is None
+
+        # Exclusão LGPD tenta revogar e conclui mesmo se Google retornar 503
+        google.revogados.clear()
+        google.resposta_revogacao = httpx.Response(503)
+        conectar_google()
+        assert cliente.delete("/api/v1/eu").status_code == 204
+        assert google.revogados == ["refresh-secreto"]
+        assert repo.obter_conta_por_email("ana@teste.org") is None
+        cliente.headers.pop("Authorization", None)
+
+        # Rate limit via rota HTTP retorna 429 LIMITE_OAUTH
+        for _ in range(16):
+            assert cliente.get("/api/v1/auth/google/iniciar").status_code == 200
+        limitado = cliente.get("/api/v1/auth/google/iniciar")
+        assert limitado.status_code == 429
+        assert limitado.json()["erro"]["codigo"] == "LIMITE_OAUTH"
 
 
 def test_renovacao_de_credencial_preserva_refresh_e_nao_restaura_conexao_apagada(ambiente):

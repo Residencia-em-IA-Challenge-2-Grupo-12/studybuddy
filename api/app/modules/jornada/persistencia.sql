@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS jornada_oauth_estados (
     escopos TEXT NOT NULL,
     expira_em TEXT NOT NULL,
     consumido_em TEXT,
+    origem_hash TEXT,
     CHECK ((finalidade = 'login_google') = (estudante_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS jornada_oauth_estados_estudante ON jornada_oauth_estados(estudante_id);

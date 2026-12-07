@@ -31,6 +31,7 @@ from .schemas import DTO, Email, Texto
 
 _GOOGLE_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 _GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+_GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke"
 _GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v1/certs"
 _GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 _ESCOPO_LOGIN = "openid email profile"
@@ -100,7 +101,7 @@ class GoogleAuth:
 
     def _iniciar(
         self, finalidade: FinalidadeOAuth, redirect_uri: str, escopo: str, *,
-        estudante_id: str | None = None,
+        estudante_id: str | None = None, cliente: str | None = None,
     ) -> str:
         self._configurado(redirect_uri)
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
@@ -117,15 +118,18 @@ class GoogleAuth:
         if finalidade == "login_google":
             params["nonce"] = _nonce(state)
         else:
-            params.update(include_granted_scopes="true", access_type="offline")
+            params.update(include_granted_scopes="true", access_type="offline", prompt="consent")
         try:
-            self._repo.salvar_estado_oauth(state, EstadoOAuth(finalidade, estudante_id, SecretStr(verifier), redirect_uri, escopo))
+            self._repo.salvar_estado_oauth(
+                state, EstadoOAuth(finalidade, estudante_id, SecretStr(verifier), redirect_uri, escopo),
+                cliente=cliente,
+            )
         except ContaIndisponivelError:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         return f"{_GOOGLE_AUTHORIZE}?{urlencode(params)}"
 
-    def iniciar_login(self) -> str:
-        return self._iniciar("login_google", self._config.google_oauth_redirect_uri, _ESCOPO_LOGIN)
+    def iniciar_login(self, *, cliente: str | None = None) -> str:
+        return self._iniciar("login_google", self._config.google_oauth_redirect_uri, _ESCOPO_LOGIN, cliente=cliente)
 
     def _estudante_consentido(self, token_sessao: str) -> str:
         conta = self._repo.autenticar_sessao(token_sessao, exigir_lgpd=True)
@@ -210,13 +214,15 @@ class GoogleAuth:
     def callback_agenda_rw(self, *, state: str, code: str, token_sessao: str) -> None:
         estudante_id = self._estudante_consentido(token_sessao)
         estado, tokens = self._trocar_google(state, code, "agenda_google_rw", estudante_id=estudante_id)
-        credencial = self._credencial_rw(tokens, estudante_id, estado.escopos)
+        credencial = self._credencial_rw(tokens, estudante_id, estado.escopos, exigir_refresh=True)
         try:
             self._repo.salvar_credencial_escrita(credencial, token_sessao=token_sessao)
         except ContaIndisponivelError:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
 
-    def _credencial_rw(self, tokens: dict, estudante_id: str, escopo_exigido: str) -> CredencialEscrita:
+    def _credencial_rw(
+        self, tokens: dict, estudante_id: str, escopo_exigido: str, *, exigir_refresh: bool = False,
+    ) -> CredencialEscrita:
         escopo, access = tokens.get("scope"), tokens.get("access_token")
         escopos = escopo.split() if isinstance(escopo, str) else []
         escopos_calendar = {s for s in escopos if s == _ESCOPO_CALENDAR or s.startswith(f"{_ESCOPO_CALENDAR}.")}
@@ -225,6 +231,7 @@ class GoogleAuth:
         if not (
             escopo_exigido in escopos and escopos_calendar <= _ESCOPOS_CALENDAR_PERMITIDOS
             and token_bearer_valido(access)
+            and (refresh is not None if exigir_refresh else True)
             and (refresh is None or isinstance(refresh, str) and 0 < len(refresh) <= 4096)
             and type(segundos) is int and 0 < segundos <= 2**31 - 1
             and isinstance(tipo, str) and tipo.casefold() == "bearer"
@@ -252,3 +259,14 @@ class GoogleAuth:
         if self._repo.renovar_credencial_escrita(anterior, nova):
             return nova
         raise ErroGoogleOAuth("A conexão com o Google Calendar mudou durante a renovação.")
+
+    def revogar_credencial_agenda(self, credencial: CredencialEscrita | None) -> bool:
+        if credencial is None or credencial.provedor != "google_calendar":
+            return False
+        token = credencial.refresh_token or credencial.access_token
+        try:
+            with httpx.Client(transport=self._transport, follow_redirects=False, timeout=5, trust_env=False) as client:
+                resposta = client.post(_GOOGLE_REVOKE, data={"token": token.get_secret_value()})
+            return resposta.status_code == 200
+        except httpx.HTTPError:
+            return False

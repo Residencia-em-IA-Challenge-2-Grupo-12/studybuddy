@@ -120,6 +120,24 @@ def _corresponde_ao_evento(atual: dict, esperado: dict) -> bool:
     return True
 
 
+def acoes_aprovadas_plano(
+    plano: s.PlanoConfirmadoOut, etags: dict[str, str | None], blocos_anteriores: dict[str, str],
+) -> list[s.AcaoEscrita]:
+    desejados: set[str] = set()
+    acoes: list[s.AcaoEscrita] = []
+    for bloco in plano.proposta.blocos:
+        id_ = id_evento_studybuddy(bloco.bloco_ocorrencia_id)
+        desejados.add(id_)
+        acoes.append(s.AcaoEscrita(
+            event_id=id_, bloco_ocorrencia_id=bloco.bloco_ocorrencia_id, etag_observado=etags.get(id_),
+        ))
+    for id_ in sorted(blocos_anteriores.keys() - desejados):
+        acoes.append(s.AcaoEscrita(
+            event_id=id_, bloco_ocorrencia_id=blocos_anteriores[id_], etag_observado=etags.get(id_),
+        ))
+    return acoes
+
+
 def _acoes(
     agenda: ClaimedCalendar, plano: s.PlanoConfirmadoOut, fuso: ZoneInfo,
     etags: dict[str, str | None], blocos_anteriores: dict[str, str],
@@ -170,12 +188,7 @@ def sincronizar_agenda(
 ) -> None:
     saida.provedor = estudante.provedor_agenda
     acoes = _acoes(agenda, plano, fuso_do_estudante(estudante), etags, blocos_anteriores)
-    blocos = {id_evento_studybuddy(b.bloco_ocorrencia_id): b.bloco_ocorrencia_id for b in plano.proposta.blocos}
-    blocos.update(blocos_anteriores)
-    saida.acoes_aprovadas = [
-        s.AcaoEscrita(event_id=a.event_id, bloco_ocorrencia_id=blocos[a.event_id], etag_observado=a.etag)
-        for a in acoes
-    ]
+    saida.acoes_aprovadas = acoes_aprovadas_plano(plano, etags, blocos_anteriores)
     with agenda.lote_escrita():
         repo.salvar_claim(ApprovalClaim(
             claim_id=saida.claim_id, estudante_id=estudante.id, plano_id=plano.plano_id, secao=plano.secao,

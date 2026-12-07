@@ -126,9 +126,13 @@ def _limpar_estado(resposta: Response, request: Request, cookie: str) -> Respons
     return resposta
 
 
+def _origem_cliente(request: Request) -> str:
+    return request.client.host if request.client and request.client.host else "desconhecido"
+
+
 @router.get("/auth/google/iniciar")
 def google_iniciar(request: Request, response: Response, servico: Servico) -> s.GoogleIniciarOut:
-    url = servico.google_auth.iniciar_login()
+    url = servico.google_auth.iniciar_login(cliente=_origem_cliente(request))
     return _guardar_estado(request, response, servico, _COOKIE_LOGIN, f"{PREFIXO}/auth/google/callback", url)
 
 

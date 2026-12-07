@@ -662,3 +662,210 @@ def test_confirmar_extracao_preserva_evidencia_de_janela(ambiente):
         j.dia == date.fromisoformat(SEMANA) and j.inicio == time(14, 0) and j.fim == time(15, 0)
         for j in intervalo.ocupados
     )
+
+
+def _servico_real_sqlite(tmp_path):
+    ids = count(1)
+    agora = lambda: datetime(2026, 11, 30, 12, tzinfo=UTC)
+    return ServicoJornada(
+        gerar_id=lambda: f"real_{next(ids)}", agora=agora,
+        repositorio=RepositorioJornadaSQLite(tmp_path / "estudantes.db", chave=b"k" * 32, agora=agora),
+        armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+
+
+def test_sessao_revogada_no_meio_da_requisicao_retorna_401_em_vez_de_500(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            original = servico.criar_material
+
+            def criar_e_revogar(estudante, entrada):
+                saida = original(estudante, entrada)
+                servico.repositorio.revogar_sessao(sessao["token"])
+                return saida
+
+            monkeypatch.setattr(servico, "criar_material", criar_e_revogar)
+            erro(req(cliente, "POST", "/materiais", sessao=sessao, json=MATERIAL), 401, "SESSAO_INVALIDA")
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_confirmacao_offline_aceita_com_ou_sem_sincronizacao(tmp_path, monkeypatch):
+    from app.modules.jornada.service import FalhaJornada
+
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    try:
+        with TestClient(app) as cliente:
+            sessao_app, _ = conta(cliente, "Ana")
+            material(cliente, sessao_app)
+            previa_app = previa(cliente, sessao_app)
+
+            sessao_sync, _ = conta(cliente, "Bia")
+            material(cliente, sessao_sync)
+            previa_sync = previa(cliente, sessao_sync)
+
+            chamadas_escrita = []
+            monkeypatch.setattr(
+                servico, "_observar_agenda",
+                lambda *_args, **_kwargs: (_ for _ in ()).throw(FalhaJornada(502, "AGENDA_INDISPONIVEL", "fora")),
+            )
+            monkeypatch.setattr(servico, "sincronizar", lambda *args: chamadas_escrita.append(args))
+
+            r_app = confirmar(cliente, sessao_app, previa_app, client_request_id="offline_app", sincronizar_agenda=False)
+            assert r_app.status_code == 200, r_app.text
+            dados_app = r_app.json()
+            assert dados_app["reivindicacao_escrita"]["status"] == "nao_solicitada"
+            assert dados_app["reivindicacao_escrita"]["provedor"] == "somente_app"
+            assert dados_app["reivindicacao_escrita"]["etag_verificado"] is False
+            assert req(cliente, "GET", "/planos", sessao=sessao_app, params={"semana": SEMANA}).status_code == 200
+
+            r_sync = confirmar(
+                cliente, sessao_sync, previa_sync, client_request_id="offline_sync", sincronizar_agenda=True,
+            )
+            assert r_sync.status_code == 200, r_sync.text
+            dados_sync = r_sync.json()
+            assert dados_sync["reivindicacao_escrita"]["status"] == "erro"
+            assert dados_sync["reivindicacao_escrita"]["etag_verificado"] is False
+            assert req(cliente, "GET", "/planos", sessao=sessao_sync, params={"semana": SEMANA}).status_code == 200
+            assert chamadas_escrita == []
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_claim_persistido_prevalece_sobre_concorrencia_apos_escrita_remota(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    eventos_remotos: dict[str, dict] = {}
+    etags_remotos: dict[str, str] = {}
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            estudante_id = sessao["estudante_id"]
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_contas SET provedor_agenda = 'calendarpit' WHERE estudante_id = ?", (estudante_id,),
+                )
+
+            def responder(requisicao):
+                id_ = requisicao.url.path.rsplit("/", 1)[-1]
+                if requisicao.method == "GET":
+                    if id_ == "events":
+                        return httpx.Response(200, json={
+                            "items": [ev | {"etag": etags_remotos[k]} for k, ev in eventos_remotos.items()],
+                        })
+                    return (
+                        httpx.Response(200, json=eventos_remotos[id_] | {"etag": etags_remotos[id_]})
+                        if id_ in eventos_remotos else httpx.Response(404)
+                    )
+                if requisicao.method == "POST":
+                    dados = json.loads(requisicao.content)
+                    id_ = dados["id"]
+                    eventos_remotos[id_] = dados
+                    etags_remotos[id_] = f'"etag-{len(etags_remotos) + 1}"'
+                    return httpx.Response(200, json=dados | {"etag": etags_remotos[id_]})
+                dados = eventos_remotos[id_] | json.loads(requisicao.content)
+                eventos_remotos[id_] = dados
+                etags_remotos[id_] = f'"etag-{len(etags_remotos) + 1}"'
+                return httpx.Response(200, json=dados | {"etag": etags_remotos[id_]})
+
+            monkeypatch.setattr(
+                servico, "cliente_agenda",
+                lambda estudante: ClaimedCalendar(
+                    estudante_id=estudante.id, calendar_id="cal-teste", provedor="calendarpit",
+                    access_token=SecretStr("sintetico"), origem="http://localhost:4173",
+                    obter_claim=servico.repositorio.obter_claim,
+                    transport=httpx.MockTransport(responder), gate=servico.write_gate,
+                ),
+            )
+            material(cliente, sessao)
+            plano = previa(cliente, sessao)
+
+            sincronizar_original = servico.sincronizar
+
+            def sincronizar_com_concorrencia(estudante, p, claim, prev):
+                sincronizar_original(estudante, p, claim, prev)
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante.id,),
+                    )
+
+            monkeypatch.setattr(servico, "sincronizar", sincronizar_com_concorrencia)
+            conf = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True)
+            assert conf.status_code == 200, conf.text
+            dados = conf.json()
+            assert dados["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert dados["reivindicacao_escrita"]["etag_verificado"] is True
+            assert dados["reivindicacao_escrita"]["acoes_aprovadas"]
+            assert eventos_remotos
+
+            lido = req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA})
+            assert lido.status_code == 200
+            assert lido.json()["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert lido.json()["reivindicacao_escrita"]["etag_verificado"] is True
+
+            repetido = confirmar(cliente, sessao, plano, client_request_id="req_race", sincronizar_agenda=True)
+            assert repetido.status_code == 200
+            assert repetido.json()["idempotente"] is True
+            assert repetido.json()["reivindicacao_escrita"]["status"] == "sincronizado"
+            assert repetido.json()["reivindicacao_escrita"]["etag_verificado"] is True
+
+            claim_id = dados["reivindicacao_escrita"]["claim_id"]
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET status = 'enviado', etag_verificado = 0, passos_json = '[]' "
+                    "WHERE claim_id = ?", (claim_id,),
+                )
+            assert req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()[
+                "reivindicacao_escrita"
+            ]["status"] == "erro"
+            with servico.repositorio._transacao() as conn:
+                conn.execute(
+                    "UPDATE jornada_claims_escrita SET passos_json = ? WHERE claim_id = ?",
+                    (json.dumps([{"acao_id": "create:x", "status": "sincronizado"}]), claim_id),
+                )
+            assert req(cliente, "GET", "/planos", sessao=sessao, params={"semana": SEMANA}).json()[
+                "reivindicacao_escrita"
+            ]["status"] == "falha_parcial"
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, monkeypatch):
+    servico = _servico_real_sqlite(tmp_path)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+    chamadas_chroma = []
+    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", lambda *args: chamadas_chroma.append(args))
+    try:
+        with TestClient(app) as cliente:
+            sessao, _ = conta(cliente)
+            mat = material(cliente, sessao)
+            persistir_original = servico.persistir
+
+            def persistir_com_conflito(estudante):
+                with servico.repositorio._transacao() as conn:
+                    conn.execute(
+                        "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
+                        (estudante.id,),
+                    )
+                persistir_original(estudante)
+
+            monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
+            erro(req(cliente, "DELETE", f"/materiais/{mat['id']}", sessao=sessao), 409, "ESTADO_CONCORRENTE")
+            assert chamadas_chroma == []
+            monkeypatch.setattr(servico, "persistir", persistir_original)
+            assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [mat["id"]]
+
+            monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
+            r_ext = req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
+                "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
+            })
+            erro(r_ext, 409, "ESTADO_CONCORRENTE")
+            assert [p for p in (tmp_path / "uploads").rglob("*") if p.is_file()] == []
+    finally:
+        app.dependency_overrides.pop(obter_servico, None)
