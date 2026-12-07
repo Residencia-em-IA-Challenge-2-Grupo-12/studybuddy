@@ -236,6 +236,8 @@ def confirmar_extracao(
         existentes[mat.id] = mat
     materiais_finais = [existentes[mid] for mid in ordem_ids]
     repo_estudante.salvar_materiais(estudante_id, materiais_finais, substituir=True)
+    if dados.materiais:
+        repo_estudante.vincular_documento(estudante_id, dados.documento.id, [m.id for m in dados.materiais])
 
     # 2. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
     compromissos_salvos = 0

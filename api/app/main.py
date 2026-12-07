@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import rastreio
 from app.core.config import settings
+from app.core.limite_upload import LimiteUploadMiddleware
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
 from app.modules.conta.sessao import estudante_sem_sessao, token_do_header
@@ -41,6 +42,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
+# O rastreio e o CORS envolvem o limite de upload para incluir seus headers no 413 ([17.1]).
+app.add_middleware(LimiteUploadMiddleware)
 
 rastreio.iniciar_mlflow()
 
