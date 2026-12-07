@@ -611,6 +611,7 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
 
 
 def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_desabilitados(ambiente, tmp_path, monkeypatch):
+    import json
     from pathlib import Path
 
     import uvicorn
@@ -624,12 +625,22 @@ def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_de
     from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 
     raiz = Path(__file__).resolve().parents[2]
-    for relativo in (
-        "api/Dockerfile", "docker-compose.yml", "README.md", "api/README.md", "conhecimento.md", "web/src/app/page.tsx",
-    ):
-        for linha in (raiz / relativo).read_text(encoding="utf-8").splitlines():
-            if "uvicorn app.main:app" in linha:
-                assert "--no-proxy-headers" in linha, (relativo, linha)
+    dockerfile_cmds = [
+        json.loads(linha.strip().removeprefix("CMD").strip())
+        for linha in (raiz / "api" / "Dockerfile").read_text(encoding="utf-8").splitlines()
+        if linha.strip().startswith("CMD [")
+    ]
+    assert len(dockerfile_cmds) == 1
+    assert dockerfile_cmds[0][:2] == ["uvicorn", "app.main:app"]
+    assert "--no-proxy-headers" in dockerfile_cmds[0]
+
+    for relativo in ("docker-compose.yml", "README.md", "api/README.md", "conhecimento.md", "web/src/app/page.tsx"):
+        linhas = [
+            linha for linha in (raiz / relativo).read_text(encoding="utf-8").splitlines()
+            if "uvicorn app.main:app" in linha
+        ]
+        assert linhas, relativo
+        assert all("--no-proxy-headers" in linha for linha in linhas), (relativo, linhas)
 
     cfg = uvicorn.Config(app, proxy_headers=False)
     cfg.load()
