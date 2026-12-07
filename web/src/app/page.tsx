@@ -10,7 +10,7 @@ import { obterInfo, perguntar } from "@/modules/assistente/service";
 import type { Pipeline, Resposta } from "@/modules/assistente/types";
 
 // O mesmo comando de api/README.md:15.
-const COMANDO_DO_BACKEND = "cd api && uvicorn app.main:app --reload";
+const COMANDO_DO_BACKEND = "cd api && uvicorn app.main:app --reload --no-proxy-headers";
 
 /** Um estado por causa (§5 do plano): 503, 504, 422, 500 e API fora do ar não são o mesmo erro. */
 type Falha = {

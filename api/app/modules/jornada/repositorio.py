@@ -699,16 +699,23 @@ class RepositorioJornadaSQLite:
         if erros:
             raise ExceptionGroup("Ainda há exclusões de materiais pendentes.", erros)
 
-    def remover_extracao_falha(self, estudante_id: str, extracao_id: str) -> None:
+    def remover_extracao_falha(self, estudante_id: str, extracao_id: str) -> bool:
         with self._transacao() as conn:
-            conn.execute(
+            ext = conn.execute(
                 "DELETE FROM jornada_extracoes WHERE estudante_id = ? AND extracao_id = ?",
                 (estudante_id, extracao_id),
             )
-            conn.execute(
+            arq = conn.execute(
                 "DELETE FROM jornada_arquivos WHERE estudante_id = ? AND arquivo_id = ?",
                 (estudante_id, extracao_id),
             )
+            removido = bool(ext.rowcount or arq.rowcount)
+            if removido:
+                conn.execute(
+                    "UPDATE jornada_contas SET versao_estado = versao_estado + 1, atualizado_em = ? WHERE estudante_id = ?",
+                    (self.agora().isoformat(), estudante_id),
+                )
+            return removido
 
     def listar_exclusoes_pendentes(self) -> list[str]:
         with self._conexao() as conn:

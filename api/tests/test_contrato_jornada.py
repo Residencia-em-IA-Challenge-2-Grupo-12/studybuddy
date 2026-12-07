@@ -886,10 +886,14 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
             erro(r_ext, 409, "ESTADO_CONCORRENTE")
             assert [p for p in (tmp_path / "uploads").rglob("*") if p.is_file()] == []
 
-            # Falha de disco após outro escritor avançar versao_estado ainda remove as linhas órfãs da extração
+            # Falha de disco após outro escritor ler/avançar versao_estado remove as linhas órfãs e impede ressurreição
+            from app.modules.jornada.estado import EstadoConcorrenteError, salvar_estado
+
             monkeypatch.setattr(servico, "persistir", persistir_original)
+            snapshot_par = []
 
             def salvar_com_concorrencia_e_falha(estudante_id, arquivo_id, dados):
+                snapshot_par.append(servico.carregar(estudante_id))
                 with servico.repositorio._transacao() as conn:
                     conn.execute(
                         "UPDATE jornada_contas SET versao_estado = versao_estado + 1 WHERE estudante_id = ?",
@@ -902,6 +906,11 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
                 req(cliente, "POST", "/materiais/extracoes", sessao=sessao, files={
                     "arquivo": ("edital.txt", b"Disciplina: Algebra\nTitulo: Matrizes", "text/plain"),
                 })
+            par = snapshot_par[0]
+            par.materiais["outro_mat"] = s.MaterialOut(**{**MATERIAL, "id": "outro_mat"})
+            par.registrar_entrada()
+            with pytest.raises(EstadoConcorrenteError):
+                salvar_estado(servico.repositorio, par)
             with servico.repositorio._conexao() as conn:
                 assert conn.execute(
                     "SELECT count(*) FROM jornada_arquivos WHERE estudante_id = ?", (sessao["estudante_id"],),

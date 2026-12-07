@@ -358,8 +358,9 @@ class ServicoJornada:
         except BaseException:
             estudante.arquivos.pop(extracao_id, None)
             estudante.extracoes.pop(extracao_id, None)
+            if self.repositorio.remover_extracao_falha(estudante.id, extracao_id):
+                estudante.versao_estado += 1
             sincronizar_base(estudante)
-            self.repositorio.remover_extracao_falha(estudante.id, extracao_id)
             raise
         return extracao
 

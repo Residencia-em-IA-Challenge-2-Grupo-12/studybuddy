@@ -613,6 +613,7 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
 def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_desabilitados(ambiente, tmp_path, monkeypatch):
     from pathlib import Path
 
+    import uvicorn
     from fastapi.testclient import TestClient
 
     from app.core.config import settings
@@ -623,8 +624,16 @@ def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_de
     from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
 
     raiz = Path(__file__).resolve().parents[2]
-    assert "--no-proxy-headers" in (raiz / "api" / "Dockerfile").read_text(encoding="utf-8")
-    assert "--no-proxy-headers" in (raiz / "docker-compose.yml").read_text(encoding="utf-8")
+    for relativo in (
+        "api/Dockerfile", "docker-compose.yml", "README.md", "api/README.md", "conhecimento.md", "web/src/app/page.tsx",
+    ):
+        for linha in (raiz / relativo).read_text(encoding="utf-8").splitlines():
+            if "uvicorn app.main:app" in linha:
+                assert "--no-proxy-headers" in linha, (relativo, linha)
+
+    cfg = uvicorn.Config(app, proxy_headers=False)
+    cfg.load()
+    assert cfg.proxy_headers is False and cfg.loaded_app is app
 
     auth, repo, google, relogio, _ = ambiente
     servico = ServicoJornada(
