@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core import rastreio
 from app.core.config import settings
+from app.core.limite_upload import LimiteUploadMiddleware
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
 from app.modules.conta.sessao import estudante_para_auditoria
@@ -13,6 +14,8 @@ from app.modules.rag import repository as rag_repository
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
 
+# Antes do CORS, para o 413 sair com os headers de CORS e o navegador conseguir ler a mensagem ([17.1])
+app.add_middleware(LimiteUploadMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
