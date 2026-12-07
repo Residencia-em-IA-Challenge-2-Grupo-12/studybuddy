@@ -1,27 +1,37 @@
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.assistente.router import router as assistente_router
+from app.modules.conta.router import router as conta_router
+from app.modules.conta.sessao import estudante_sem_sessao, token_do_header
 from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
-from app.modules.jornada.router import obter_servico, registrar_erros, resolver_servico, router as jornada_router, verificar_lgpd
+from app.modules.jornada.dependencias import get_repositorio_contas, obter_servico, resolver_servico
+from app.modules.jornada.exclusao import resolver_recursos_exclusao
+from app.modules.jornada.router import registrar_erros, verificar_lgpd
+from app.modules.jornada.router import router as jornada_router
 from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
 
+
 def _retomar_exclusoes(app: FastAPI) -> None:
-    if obter_servico in app.dependency_overrides or Path(settings.estudantes_db_path).is_file():
+    if not (
+        {obter_servico, get_repositorio_contas} & app.dependency_overrides.keys()
+        or Path(settings.estudantes_db_path).is_file()
+    ):
+        return
+    try:
         servico = resolver_servico(app)
-        try:
-            servico.repositorio.retomar_exclusoes_pendentes(armazenamento=servico.armazenamento, chroma_repo=servico.chroma_repo)
-        except Exception:
-            logging.getLogger(__name__).warning("Há exclusões LGPD pendentes de nova tentativa.")
+        servico.retomar_exclusoes_pendentes(resolver_recursos_exclusao(app))
+    except Exception:
+        logging.getLogger(__name__).warning("Há exclusões LGPD pendentes de nova tentativa.")
 
 
 @asynccontextmanager
@@ -40,12 +50,35 @@ async def com_request_id(request: Request, call_next):
     """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela chamada_llm."""
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
-    estudante = rastreio.estudante.set(request.headers.get("X-Estudante-Id"))
     try:
-        resposta = await run_in_threadpool(verificar_lgpd, request) or await call_next(request)
+        bearer = token_do_header(request.headers.get("Authorization"))
+        request.state.sessao = None
+        operacao = nullcontext()
+        titular = None
+        if bearer:
+            servico = await run_in_threadpool(resolver_servico, request.app)
+            request.state.servico_jornada = servico
+            resolver_sessao = servico.repositorio.resolver_sessao
+            if sessao := await run_in_threadpool(resolver_sessao, bearer):
+                operacao = servico.operacao(sessao.conta.estudante_id)
+        elif request.url.path.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta")):
+            titular = estudante_sem_sessao(
+                request.query_params.get("estudante_id"), request.headers.get("X-Estudante-Id"),
+            )
+
+        async with operacao:
+            if bearer and sessao is not None:
+                # A sessão pode ter sido revogada enquanto a requisição esperava pela operação anterior.
+                request.state.sessao = await run_in_threadpool(resolver_sessao, bearer)
+                if request.state.sessao is not None:
+                    titular = request.state.sessao.conta.estudante_id
+            estudante = rastreio.estudante.set(titular)
+            try:
+                resposta = verificar_lgpd(request) or await call_next(request)
+            finally:
+                rastreio.estudante.reset(estudante)
     finally:
         rastreio.request_id.reset(token)
-        rastreio.estudante.reset(estudante)
     resposta.headers["X-Request-ID"] = rid
     return resposta
 
@@ -61,6 +94,7 @@ app.add_middleware(
 app.include_router(example_router)
 app.include_router(assistente_router)
 app.include_router(fluxo_router)
+app.include_router(conta_router)
 app.include_router(multimodal_router)
 app.include_router(jornada_router)
 registrar_erros(app)

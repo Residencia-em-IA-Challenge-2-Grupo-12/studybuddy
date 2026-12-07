@@ -10,13 +10,13 @@ import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/Esta
 import { enviarCheckin } from "@/modules/fluxo/service";
 import type { EscalasCheckIn } from "@/modules/fluxo/types";
 
-import { paraCheckinDiario } from "../mapeamento";
+import { paraCheckIn } from "../mapeamento";
 
 const NOTAS = [1, 2, 3, 4, 5].map((nota) => ({ valor: nota, rotulo: String(nota) }));
 const AJUDA = "1 = muito baixo, 5 = muito alto";
 
 export function CheckinForm() {
-  const { definir, contexto } = useFluxo();
+  const { definir } = useFluxo();
   const router = useRouter();
 
   const [humor, setHumor] = useState<number | null>(null);
@@ -42,8 +42,8 @@ export function CheckinForm() {
     setBloqueio(null);
     try {
       const escalas: EscalasCheckIn = { humor, estresse, sono, fadiga };
-      const checkin = paraCheckinDiario(escalas, horasNumero);
-      const devolvido = await enviarCheckin(checkin, contexto?.fuso_horario);
+      const checkin = paraCheckIn(escalas, horasNumero);
+      const devolvido = await enviarCheckin(checkin, escalas);
       definir({ checkin: devolvido, escalas });
       router.push("/materiais");
     } catch (exc) {

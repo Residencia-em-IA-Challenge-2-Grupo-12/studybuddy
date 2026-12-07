@@ -17,6 +17,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from threading import Lock
 
 from app.modules.agentes.contratos import (
     DocumentoEnviado,
@@ -60,21 +61,32 @@ class CachePaginasPendentes:
 
     def __init__(self, capacidade: int = _MAX_CACHE_DOCUMENTOS) -> None:
         self._capacidade = max(1, capacidade)
+        self._trava = Lock()
         self._dados: OrderedDict[tuple[str, str], PaginasPendentes] = OrderedDict()
 
     def guardar(self, estudante_id: str, registro: PaginasPendentes) -> None:
         chave = (estudante_id, registro.documento_id)
-        if chave in self._dados:
-            self._dados.move_to_end(chave)
-        self._dados[chave] = registro
-        while len(self._dados) > self._capacidade:
-            self._dados.popitem(last=False)
+        with self._trava:
+            if chave in self._dados:
+                self._dados.move_to_end(chave)
+            self._dados[chave] = registro
+            while len(self._dados) > self._capacidade:
+                self._dados.popitem(last=False)
 
     def retirar(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
-        return self._dados.pop((estudante_id, documento_id), None)
+        with self._trava:
+            return self._dados.pop((estudante_id, documento_id), None)
+
+    def remover_estudante(self, estudante_id: str) -> int:
+        with self._trava:
+            chaves = [chave for chave in self._dados if chave[0] == estudante_id]
+            for chave in chaves:
+                del self._dados[chave]
+            return len(chaves)
 
     def limpar(self) -> None:
-        self._dados.clear()
+        with self._trava:
+            self._dados.clear()
 
 
 def extrair_upload(

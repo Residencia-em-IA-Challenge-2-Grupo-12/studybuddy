@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { AcessoJornada } from "@/modules/fluxo/components/AcessoJornada";
-
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -19,7 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <body>
-        <AcessoJornada>{children}</AcessoJornada>
+        {children}
       </body>
     </html>
   );

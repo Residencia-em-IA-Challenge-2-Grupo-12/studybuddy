@@ -68,8 +68,8 @@ class ServicoDeTeste(ServicoJornada):
             self.estudantes[estudante_id] = super().carregar(estudante_id)
         return self.estudantes[estudante_id]
 
-    def apagar(self, estudante):
-        super().apagar(estudante)
+    def apagar(self, estudante, **kwargs):
+        super().apagar(estudante, **kwargs)
         self.estudantes.pop(estudante.id)
 
     def cliente_agenda(self, estudante):

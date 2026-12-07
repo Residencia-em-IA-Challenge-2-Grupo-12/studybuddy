@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { sessaoAtual } from "@/lib/sessao-jornada";
+import { useSessao } from "@/lib/useSessao";
 import { modoApiAtual, removerMaterialDoAcervo } from "../service";
 import type { AcervoConfirmado, JanelaExtraida, Material, ResultadoExtracao } from "../types";
 import { AcervoConfirmadoView } from "./AcervoConfirmadoView";
@@ -19,6 +19,13 @@ const ACERVO_VAZIO: AcervoConfirmado = {
 };
 
 export function FluxoUploadConfirmacao() {
+  const estudanteId = useSessao()?.estudante_id;
+  const modo = modoApiAtual();
+  const chave = estudanteId ? `${STORAGE_KEY}.${estudanteId}` : modo === "mock" ? STORAGE_KEY : null;
+  return <UploadDoEstudante key={chave} chaveAcervo={chave} />;
+}
+
+function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
   const [passo, setPasso] = useState<Passo>("upload");
   const [resultadoAtual, setResultadoAtual] = useState<ResultadoExtracao | null>(null);
   const [extracaoSeq, setExtracaoSeq] = useState(0);
@@ -26,11 +33,10 @@ export function FluxoUploadConfirmacao() {
 
   const modo = modoApiAtual();
   const [erro, setErro] = useState<string | null>(null);
-  const chaveAcervo = modo === "real" ? `${STORAGE_KEY}.${sessaoAtual()?.estudante_id}` : STORAGE_KEY;
 
   useEffect(() => {
     try {
-      const salvo = window.localStorage.getItem(chaveAcervo);
+      const salvo = chaveAcervo && window.localStorage.getItem(chaveAcervo);
       if (salvo) {
         setAcervo(JSON.parse(salvo) as AcervoConfirmado);
       }
@@ -42,7 +48,7 @@ export function FluxoUploadConfirmacao() {
   function salvarAcervo(proximo: AcervoConfirmado) {
     setAcervo(proximo);
     try {
-      window.localStorage.setItem(chaveAcervo, JSON.stringify(proximo));
+      if (chaveAcervo) window.localStorage.setItem(chaveAcervo, JSON.stringify(proximo));
     } catch {
       // ignora erro de cota do localStorage
     }

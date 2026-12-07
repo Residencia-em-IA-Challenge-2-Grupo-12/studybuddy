@@ -1,9 +1,9 @@
 """Rotas e tradução de erros do contrato HTTP da jornada."""
 
 import hmac
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
+from datetime import timedelta
 from http import HTTPStatus
-from threading import Lock
 from typing import Annotated
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
@@ -18,11 +18,16 @@ from starlette.exceptions import HTTPException
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.agenda_escrita.write_gate import WriteGateError
+from app.modules.conta.sessao import token_do_header
+
+from .dependencias import obter_servico as obter_servico
+from .dependencias import servico_da_requisicao
+from .exclusao import recursos_exclusao
 
 from . import schemas as s
 from .google_auth import ErroGoogleOAuth, _redirect_valido
 from .repositorio import ContaIndisponivelError, LimiteEstadoOAuthError
-from .service import Estudante, FalhaJornada, ServicoJornada, localizar
+from .service import Estudante, FalhaJornada, RecursosExclusao, ServicoJornada, localizar
 
 PREFIXO = "/api/v1"
 router = APIRouter(
@@ -30,59 +35,34 @@ router = APIRouter(
     responses={status: {"model": s.ErroAPI} for status in (401, 403, 404, 409, 422)},
 )
 bearer = HTTPBearer(auto_error=False)
-_PERMITIDAS_LGPD_PENDENTE = {
-    ("GET", "/api/v1/eu"), ("POST", "/api/v1/auth/lgpd/consentir"),
-    ("DELETE", "/api/v1/auth/sessao"), ("DELETE", "/api/v1/eu"),
-}
+_ROTAS_LGPD_PENDENTE = frozenset({
+    "/conta/termo", "/conta/eu", "/conta/sair", "/api/v1/eu", "/health", "/docs", "/openapi.json",
+})
 _COOKIE_LOGIN = "sb_oauth_login_state"
 _COOKIE_AGENDA = "sb_oauth_agenda_state"
-_lock_servico = Lock()
-_servico_padrao: ServicoJornada | None = None
 
-
-def obter_servico() -> ServicoJornada:
-    global _servico_padrao
-    with _lock_servico:
-        if _servico_padrao is None:
-            _servico_padrao = ServicoJornada()
-        return _servico_padrao
-
-
-def resolver_servico(app: FastAPI) -> ServicoJornada:
-    return app.dependency_overrides.get(obter_servico, obter_servico)()
-
-
-async def servico_em_uso(
-    request: Request, servico: Annotated[ServicoJornada, Depends(obter_servico)],
-) -> AsyncIterator[ServicoJornada]:
-    titular = getattr(request.state, "titular_jornada", None)
-    if titular is None:
-        yield servico
-    else:
-        async with servico.operacao(titular):
-            yield servico
-
-
-Servico = Annotated[ServicoJornada, Depends(servico_em_uso, scope="function")]
+Servico = Annotated[ServicoJornada, Depends(servico_da_requisicao)]
 Credenciais = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
 IdPath = Annotated[s.Identificador, Path()]
 DataPath = Annotated[s.DataISO, Path()]
 DataQuery = Annotated[s.DataISO, Query()]
 
 
-def obter_token(credenciais: Credenciais) -> str:
-    if credenciais is None:
+def obter_token(request: Request, _credenciais: Credenciais) -> str:
+    token = token_do_header(request.headers.get("Authorization"))
+    if token is None:
         raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
-    return credenciais.credentials
+    return token
 
 
 Token = Annotated[str, Depends(obter_token)]
 
 
 def obter_estudante(request: Request, token: Token, servico: Servico) -> Iterator[Estudante]:
-    estudante = servico.autenticar(token)
-    if estudante.lgpd_pendente and (request.method, request.url.path) not in _PERMITIDAS_LGPD_PENDENTE:
-        raise FalhaJornada(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
+    sessao = request.state.sessao
+    if sessao is None:
+        raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+    estudante = servico.carregar_titular(sessao.conta.estudante_id, token)
     yield estudante
     servico.persistir(estudante)
 
@@ -233,8 +213,15 @@ def exportacao(estudante: Titular, servico: Servico) -> s.ExportacaoDadosOut:
 
 
 @router.delete("/eu", status_code=204)
-def apagar(estudante: Titular, servico: Servico) -> Response:
-    servico.apagar(estudante)
+def apagar(
+    request: Request, estudante: Titular, servico: Servico,
+    recursos: Annotated[RecursosExclusao, Depends(recursos_exclusao)],
+) -> Response:
+    autenticado_em = request.state.sessao.autenticado_em
+    idade_maxima = timedelta(minutes=settings.reautenticacao_exclusao_minutos)
+    if autenticado_em is None or not timedelta(0) <= servico.repositorio.agora() - autenticado_em <= idade_maxima:
+        raise FalhaJornada(403, "REAUTENTICACAO_NECESSARIA", "Entre novamente para excluir a conta.")
+    servico.apagar(estudante, recursos=recursos)
     return Response(status_code=204)
 
 
@@ -357,16 +344,14 @@ def _jornada(request: Request) -> bool:
 
 
 def verificar_lgpd(request: Request) -> Response | None:
-    if not _jornada(request):
-        return None
-    esquema, _, token = request.headers.get("Authorization", "").partition(" ")
-    if esquema.casefold() != "bearer" or not token:
-        return None
-    conta = resolver_servico(request.app).repositorio.autenticar_sessao(token)
-    if conta is None:
-        return None
-    request.state.titular_jornada = conta.estudante_id
-    if not conta.consentiu_lgpd and (request.method, request.url.path) not in _PERMITIDAS_LGPD_PENDENTE:
+    caminho = request.url.path.rstrip("/")
+    sessao = request.state.sessao
+    if (
+        sessao is not None and not sessao.conta.consentiu_lgpd
+        and caminho not in _ROTAS_LGPD_PENDENTE
+        and not caminho.startswith("/api/v1/auth/")
+        and caminho.startswith(("/api/v1/", "/fluxo/", "/multimodal/", "/assistente/"))
+    ):
         return _responder_erro(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
     return None
 

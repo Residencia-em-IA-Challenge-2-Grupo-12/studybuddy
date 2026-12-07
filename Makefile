@@ -5,7 +5,7 @@ DB_EXEC = docker compose exec -T -e PGOPTIONS=-cclient_min_messages=warning db
 PSQL = $(DB_EXEC) psql -U studybuddy -v ON_ERROR_STOP=1 -q
 TEST_DB = studybuddy_test
 
-.PHONY: up down db db-down migrate migrate-bronze ingestao-test indice
+.PHONY: up down db db-down migrate migrate-bronze ingestao-test indice smoke
 
 # Aplicação completa ([0.5]): api + web + banco; a jornada fica em http://localhost:3000 (Ollama no host)
 up:
@@ -35,3 +35,7 @@ ingestao-test:
 # Índice vetorial local reproduzível e idempotente (a partir de pesquisa/dados/base_legada/, sem abrir notebook)
 indice:
 	cd api && $(API_PY) -m app.modules.rag.indice
+
+# Jornada inteira contra a API rodando, com Ollama e agentes reais ([8.12]); fora do CI, para o ensaio da demo
+smoke:
+	cd api && $(API_PY) smoke.py

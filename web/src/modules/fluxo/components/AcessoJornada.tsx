@@ -1,40 +1,47 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { api, ApiError } from "@/lib/api";
-import type { CadastroIn, CadastroOut, LoginIn, PerfilProntidaoOut, SessaoOut } from "@/lib/contrato-jornada";
+import { ApiError } from "@/lib/api";
 import { MODO } from "@/lib/modo";
-import { guardarSessao, sessaoAtual, SESSAO_ENCERRADA } from "@/lib/sessao-jornada";
-import { FluxoProvider } from "../FluxoProvider";
-import { corpoJson } from "../service";
-import { PASSOS } from "./PassoShell";
+import { guardarSessao, sessaoAtual } from "@/lib/sessao";
+import { useSessao } from "@/lib/useSessao";
+import { obterTermo } from "@/modules/conta/service";
+import type { Termo } from "@/modules/conta/types";
+import { cadastrarNaJornada, entrarNaJornada, obterPerfilDaJornada, sairDaJornada } from "@/modules/jornada/service";
 
-function EntradaJornada({ aoEntrar }: { aoEntrar: (sessao: SessaoOut) => void }) {
+import { FluxoProvider } from "../FluxoProvider";
+
+function EntradaJornada() {
   const [cadastro, setCadastro] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [termo, setTermo] = useState<Termo | null>(null);
+
+  useEffect(() => {
+    if (!cadastro) return;
+    let ativo = true;
+    obterTermo().then((dados) => { if (ativo) setTermo(dados); })
+      .catch(() => { if (ativo) setErro("Não foi possível carregar o termo."); });
+    return () => { ativo = false; };
+  }, [cadastro]);
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const form = new FormData(evento.currentTarget);
-    const login: LoginIn = { email: String(form.get("email")), senha: String(form.get("senha")) };
-    if (cadastro && form.get("consentimento") !== "on") return;
+    const login = { email: String(form.get("email")), senha: String(form.get("senha")) };
+    if (cadastro && (!termo || form.get("consentimento") !== "on")) return;
     setErro(null);
     setEnviando(true);
     try {
-      if (cadastro) {
-        const entrada: CadastroIn = {
+      if (cadastro && termo) {
+        await cadastrarNaJornada({
           ...login,
           nome: String(form.get("nome")),
-          consentimento_lgpd: { aceito: true, versao_termo: "jornada-local-v1" },
-        };
-        await api<CadastroOut>("/api/v1/auth/cadastro", corpoJson(entrada));
+          consentimento_lgpd: { aceito: true, versao_termo: termo.versao },
+        });
       }
-      const sessao = await api<SessaoOut>("/api/v1/auth/login", corpoJson(login));
-      guardarSessao(sessao);
-      aoEntrar(sessao);
+      guardarSessao(await entrarNaJornada(login));
     } catch (exc) {
       setErro(exc instanceof Error ? exc.message : "Não foi possível entrar na jornada.");
       setEnviando(false);
@@ -61,14 +68,20 @@ function EntradaJornada({ aoEntrar }: { aoEntrar: (sessao: SessaoOut) => void })
             autoComplete={cadastro ? "new-password" : "current-password"} required />
         </label>
         {cadastro && (
-          <label className="texto-menor">
-            <input name="consentimento" type="checkbox" required />
-            {" "}Aceito o uso dos meus dados para manter meu perfil, materiais, check-ins e planos nesta jornada.
-          </label>
+          <section aria-labelledby="termo-jornada">
+            <h2 id="termo-jornada" className="plano__subtitulo">Termo de consentimento</h2>
+            <div className="prosa texto-menor" style={{ whiteSpace: "pre-wrap" }}>
+              {termo ? termo.texto : "Carregando o termo."}
+            </div>
+            <label className="texto-menor">
+              <input name="consentimento" type="checkbox" disabled={!termo} required />
+              {" "}Li e aceito o termo{termo ? ` (versão ${termo.versao})` : ""}.
+            </label>
+          </section>
         )}
         {erro && <p className="falha" role="alert">{erro}</p>}
         <div className="acoes">
-          <button type="submit" className="botao botao--principal" disabled={enviando}>
+          <button type="submit" className="botao botao--principal" disabled={enviando || (cadastro && !termo)}>
             {cadastro ? "Criar conta e entrar" : "Entrar"}
           </button>
           <button type="button" className="botao botao--secundario" disabled={enviando}
@@ -82,50 +95,37 @@ function EntradaJornada({ aoEntrar }: { aoEntrar: (sessao: SessaoOut) => void })
 }
 
 function JornadaAutenticada({ children }: { children: ReactNode }) {
-  const [sessao, setSessao] = useState<SessaoOut | null>(null);
-  const [carregando, setCarregando] = useState(true);
+  const sessao = useSessao();
   const [saindo, setSaindo] = useState(false);
   const [erroSaida, setErroSaida] = useState<string | null>(null);
 
   useEffect(() => {
-    let ativo = true;
-    const encerrar = () => setSessao(null);
-    window.addEventListener(SESSAO_ENCERRADA, encerrar);
-    const atual = sessaoAtual();
-    if (atual) {
-      api<PerfilProntidaoOut>("/api/v1/eu")
-        .then(() => { if (ativo) setSessao(atual); })
-        .catch(() => { if (ativo && sessaoAtual()) setSessao(atual); })
-        .finally(() => { if (ativo) setCarregando(false); });
-    } else {
-      setCarregando(false);
-    }
-    return () => {
-      ativo = false;
-      window.removeEventListener(SESSAO_ENCERRADA, encerrar);
-    };
-  }, []);
+    if (sessao) void obterPerfilDaJornada().catch(() => {});
+  }, [sessao]);
 
   async function sair() {
-    if (saindo) return;
+    if (!sessao || saindo) return;
+    const { token } = sessao;
     setSaindo(true);
     setErroSaida(null);
     try {
-      await api<void>("/api/v1/auth/sessao", { method: "DELETE" });
-      guardarSessao(null);
+      await sairDaJornada();
+      if (sessaoAtual()?.token === token) guardarSessao(null);
     } catch (exc) {
-      if (exc instanceof ApiError && exc.status === 401) guardarSessao(null);
+      if (exc instanceof ApiError && exc.status === 401) {
+        if (sessaoAtual()?.token === token) guardarSessao(null);
+      }
       else setErroSaida(exc instanceof Error ? exc.message : "Não foi possível encerrar a sessão.");
     } finally {
       setSaindo(false);
     }
   }
 
-  if (carregando) return <main className="pagina"><p role="status">Carregando a sessão.</p></main>;
-  if (!sessao) return <EntradaJornada aoEntrar={setSessao} />;
+  if (sessao === undefined) return <main className="pagina"><p role="status">Carregando a sessão.</p></main>;
+  if (!sessao) return <EntradaJornada />;
 
   return (
-    <FluxoProvider key={sessao.estudante_id} estudanteId={sessao.estudante_id}>
+    <FluxoProvider>
       {children}
       <footer className="pagina">
         {erroSaida && <p className="falha" role="alert">{erroSaida}</p>}
@@ -138,8 +138,6 @@ function JornadaAutenticada({ children }: { children: ReactNode }) {
 }
 
 export function AcessoJornada({ children }: { children: ReactNode }) {
-  const caminho = usePathname();
-  const jornada = caminho === "/upload" || PASSOS.some((passo) => passo.href === caminho);
-  if (MODO === "real" && jornada) return <JornadaAutenticada>{children}</JornadaAutenticada>;
+  if (MODO === "real") return <JornadaAutenticada>{children}</JornadaAutenticada>;
   return <FluxoProvider>{children}</FluxoProvider>;
 }

@@ -377,6 +377,9 @@ def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_
         local = cliente.post("/api/v1/auth/login", json=credenciais)
         assert local.status_code == 200
         antiga = local.json()["token"]
+        login_conta = cliente.post("/conta/login", json=credenciais)
+        assert login_conta.status_code == 200
+        token_conta = login_conta.json()["token"]
         inicio = cliente.get("/api/v1/auth/google/iniciar")
         assert inicio.status_code == 200
         state = google.iniciar(inicio.json()["url_autorizacao"])
@@ -402,13 +405,15 @@ def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_
         assert sessao["token"] not in resposta.headers["Location"]
         assert cliente.post("/api/v1/auth/google/trocar", json={"codigo": codigo}).status_code == 400
         assert cliente.get("/api/v1/eu", headers={"Authorization": f"Bearer {antiga}"}).status_code == 401
+        assert cliente.get("/conta/eu", headers={"Authorization": f"Bearer {token_conta}"}).status_code == 401
         assert cliente.post("/api/v1/auth/login", json=credenciais).status_code == 401
         cliente.headers["Authorization"] = f"Bearer {sessao['token']}"
         assert cliente.get("/api/v1/eu").json()["consentimento_lgpd_pendente"] is True
         for metodo, caminho in [
             ("GET", "/api/v1/eu/exportacao"), ("GET", "/api/v1/agenda/google/iniciar"),
-            ("GET", "/api/v1/auth/google/iniciar"), ("POST", "/api/v1/planos/previas"),
+            ("POST", "/api/v1/planos/previas"),
             ("POST", "/api/v1/agenda/calendarpit/conectar"), ("GET", "/api/v1/materiais"),
+            ("GET", "/fluxo/materiais"), ("POST", "/multimodal/extrair"), ("POST", "/assistente/perguntar"),
         ]:
             barrada = cliente.request(metodo, caminho)
             assert barrada.status_code == 403
@@ -591,6 +596,15 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
         assert google.revogados == ["refresh-secreto"]
         assert repo.obter_credencial_escrita(conta.estudante_id) is None
 
+        # A sessão envelheceu durante o teste de renovação. Reautentica antes da exclusão.
+        negada = cliente.delete("/api/v1/eu")
+        assert negada.status_code == 403 and negada.json()["erro"]["codigo"] == "REAUTENTICACAO_NECESSARIA"
+        reautenticacao = cliente.post("/api/v1/auth/login", json={
+            "email": "ana@teste.org", "senha": "senha-local-123",
+        })
+        assert reautenticacao.status_code == 200
+        cliente.headers["Authorization"] = f"Bearer {reautenticacao.json()['token']}"
+
         # Exclusão LGPD tenta revogar e conclui mesmo se Google retornar 503
         google.revogados.clear()
         google.resposta_revogacao = httpx.Response(503)
@@ -713,3 +727,54 @@ def test_renovacao_de_credencial_preserva_refresh_e_nao_restaura_conexao_apagada
     with pytest.raises(ErroGoogleOAuth, match="mudou durante"):
         auth.renovar_agenda_rw(renovada)
     assert repo.obter_credencial_escrita("ana") is None
+
+
+def test_google_reautentica_e_exclui_com_lgpd_pendente(ambiente, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.main import app
+    from app.modules.jornada.armazenamento import ArmazenamentoArquivos
+    from app.modules.jornada.router import obter_servico
+    from app.modules.jornada.service import ServicoJornada
+    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+
+    auth, repo, google, relogio, _ = ambiente
+    servico = ServicoJornada(
+        repositorio=repo, google_auth=auth, armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
+        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+    )
+    monkeypatch.setattr(settings, "google_oauth_frontend_url", "")
+    monkeypatch.setattr(settings, "auth_obrigatoria", True)
+    monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
+
+    with TestClient(app) as cliente:
+        def autenticar_google():
+            inicio = cliente.get("/api/v1/auth/google/iniciar")
+            assert inicio.status_code == 200
+            state = google.iniciar(inicio.json()["url_autorizacao"])
+            callback = cliente.get("/api/v1/auth/google/callback", params={"state": state, "code": "google"})
+            assert callback.status_code == 200
+            troca = cliente.post("/api/v1/auth/google/trocar", json=callback.json())
+            assert troca.status_code == 200
+            sessao = troca.json()
+            assert sessao["consentimento_lgpd_pendente"]
+            cliente.headers["Authorization"] = f"Bearer {sessao['token']}"
+            return sessao
+
+        primeira = autenticar_google()
+        assert cliente.get("/conta/termo").status_code == 200
+        assert cliente.get("/conta/eu").status_code == 200
+        sem_senha = cliente.post("/conta/login", json={"email": "ana@teste.org", "senha": "senha-incorreta"})
+        assert sem_senha.status_code == 401 and sem_senha.headers["WWW-Authenticate"] == "Bearer"
+        recusada = cliente.request("DELETE", "/conta", json={"senha": "senha-incorreta"})
+        assert recusada.status_code == 403 and "não tem senha local" in recusada.json()["detail"]
+
+        relogio[0] += timedelta(minutes=15, microseconds=1)
+        antiga = cliente.delete("/api/v1/eu")
+        assert antiga.status_code == 403 and antiga.json()["erro"]["codigo"] == "REAUTENTICACAO_NECESSARIA"
+        nova = autenticar_google()
+        assert nova["estudante_id"] == primeira["estudante_id"] and nova["token"] != primeira["token"]
+        assert cliente.delete("/api/v1/eu").status_code == 204
+        assert repo.autenticar_sessao(primeira["token"]) is None
+        assert repo.autenticar_sessao(nova["token"]) is None

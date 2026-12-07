@@ -2,13 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
-import type { ConfirmarPlanoOut, PreviaPlanoOut } from "@/lib/contrato-jornada";
 import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarPlano, confirmarPlano, novoIdentificador, recalcularPlano } from "@/modules/fluxo/service";
-import type { BlocoEstudo } from "@/modules/fluxo/types";
+import { carregarPlano, confirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
+import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
 
 import { MODO } from "@/lib/modo";
 
@@ -40,21 +38,22 @@ type Estado =
   | { tipo: "carregando" }
   | { tipo: "erro"; mensagem: string }
   | { tipo: "bloqueado"; bloqueio: BloqueioError }
-  | { tipo: "pronto"; dados: PreviaPlanoOut };
+  | { tipo: "pronto"; dados: PlanoResposta };
 
 export function PlanoSemana() {
-  const { materiais, contexto } = useFluxo();
+  const { materiais } = useFluxo();
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
-  const [confirmacao, setConfirmacao] = useState<ConfirmarPlanoOut | null>(null);
-  const [clientRequestId, setClientRequestId] = useState("");
-  const [desatualizado, setDesatualizado] = useState(false);
+  const [confirmado, setConfirmado] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
   const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
+  // Recálculo ([8.7]): a proposta nova só substitui a atual se o estudante confirmar.
+  const [recalculo, setRecalculo] = useState<{ mudancas: string[]; anterior: PlanoResposta } | null>(null);
+  const [recalculando, setRecalculando] = useState(false);
 
   useEffect(() => {
     let ativo = true;
-    carregarPlano(contexto?.fuso_horario)
+    carregarPlano()
       .then((dados) => {
         if (ativo) setEstado({ tipo: "pronto", dados });
       })
@@ -70,7 +69,7 @@ export function PlanoSemana() {
     return () => {
       ativo = false;
     };
-  }, [contexto?.fuso_horario]);
+  }, []);
 
   if (estado.tipo === "carregando") {
     return (
@@ -98,7 +97,6 @@ export function PlanoSemana() {
   }
 
   const { proposta, validacao, mensagem } = estado.dados;
-  const sincronizar = MODO === "mock" || Boolean(contexto?.agenda_conectada);
   const reprovado = validacao.status === "REPROVADO";
   const dias = diasDaSemana(proposta.semana_inicio);
   const porDia = new Map<string, BlocoEstudo[]>();
@@ -110,46 +108,67 @@ export function PlanoSemana() {
   const tituloDoMaterial = (id: string) =>
     materiais?.find((material) => material.id === id)?.titulo ?? "Material que não está na sua lista";
 
-  async function confirmar(previa: PreviaPlanoOut) {
+  async function confirmar() {
     if (reprovado || confirmando) return;
     setConfirmando(true);
     setErroConfirmacao(null);
     setBloqueioConfirmacao(null);
     try {
-      const chave = clientRequestId || novoIdentificador();
-      setClientRequestId(chave);
-      setConfirmacao(await confirmarPlano(previa, chave, sincronizar));
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else {
-        setDesatualizado(exc instanceof ApiError && exc.erro?.codigo === "CONFLITO_VERSAO_AGENDA");
-        setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
+      const resultado = await confirmarPlano(proposta);
+      if (resultado.confirmado) {
+        setConfirmado(true);
+        setRecalculo(null);
       }
-    } finally {
-      setConfirmando(false);
-    }
-  }
-
-  async function recalcular(previaId: string) {
-    setConfirmando(true);
-    try {
-      const dados = await recalcularPlano(previaId);
-      setEstado({ tipo: "pronto", dados });
-      setClientRequestId("");
-      setDesatualizado(false);
-      setErroConfirmacao(null);
+      else setErroConfirmacao("O plano não foi confirmado. Tente confirmar de novo.");
     } catch (exc) {
       if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível recalcular o plano.");
+      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
     } finally {
       setConfirmando(false);
     }
   }
 
-  const escrita = confirmacao?.reivindicacao_escrita.status;
+  async function recalcular() {
+    if (estado.tipo !== "pronto" || recalculando) return;
+    setRecalculando(true);
+    setErroConfirmacao(null);
+    try {
+      const r = await recalcularPlano("checkin");
+      setRecalculo({ mudancas: r.mudancas, anterior: estado.dados });
+      setEstado({ tipo: "pronto", dados: r.plano });
+      setConfirmado(false);
+    } catch (exc) {
+      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
+      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível refazer o plano.");
+    } finally {
+      setRecalculando(false);
+    }
+  }
+
+  function manterAtual() {
+    if (!recalculo) return;
+    setEstado({ tipo: "pronto", dados: recalculo.anterior });
+    setRecalculo(null);
+    setConfirmado(true);
+  }
 
   return (
     <div className="plano">
+      {recalculo ? (
+        <section className="plano__mensagem" aria-labelledby="titulo-mudancas">
+          <h2 id="titulo-mudancas" className="plano__subtitulo">
+            O que mudou nesta proposta
+          </h2>
+          <ul className="lista-simples">
+            {recalculo.mudancas.map((mudanca, indice) => (
+              <li key={indice}>{mudanca}</li>
+            ))}
+          </ul>
+          <p className="texto-menor secundario">
+            Seu plano confirmado continua valendo até você escolher usar este.
+          </p>
+        </section>
+      ) : null}
       {MODO === "mock" ? (
         <p className="texto-menor secundario" role="note">
           Plano de exemplo (modo mock): a grade não é calculada a partir do que você informou.
@@ -248,25 +267,33 @@ export function PlanoSemana() {
       ) : null}
 
       <div className="acoes">
-        {confirmacao?.confirmado ? (
-          <p className="texto-menor" role="status">
-            {escrita === "sincronizado"
-              ? `Plano confirmado e sincronizado${MODO === "mock" ? " (simulado neste modo)" : ""}.`
-              : escrita === "nao_solicitada"
-                ? "Plano confirmado no app."
-                : "Plano confirmado no app. A agenda não foi atualizada."}
-          </p>
+        {confirmado ? (
+          <>
+            <p className="texto-menor" role="status">
+              {MODO === "mock"
+                ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
+                : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
+            </p>
+            <button type="button" className="botao" disabled={recalculando} onClick={recalcular}>
+              {recalculando ? "Refazendo…" : "Refazer com meu check-in de hoje"}
+            </button>
+          </>
         ) : (
-          <button
-            type="button"
-            className="botao botao--principal"
-            disabled={reprovado || confirmando}
-            onClick={() => desatualizado ? recalcular(estado.dados.previa_id) : confirmar(estado.dados)}
-          >
-            {desatualizado
-              ? (confirmando ? "Recalculando…" : "Recalcular prévia")
-              : (confirmando ? "Confirmando…" : sincronizar ? "Confirmar e sincronizar" : "Confirmar plano")}
-          </button>
+          <>
+            <button
+              type="button"
+              className="botao botao--principal"
+              disabled={reprovado || confirmando}
+              onClick={confirmar}
+            >
+              {confirmando ? "Confirmando…" : recalculo ? "Usar este plano" : "Confirmar plano"}
+            </button>
+            {recalculo ? (
+              <button type="button" className="botao" onClick={manterAtual}>
+                Manter o plano atual
+              </button>
+            ) : null}
+          </>
         )}
       </div>
     </div>

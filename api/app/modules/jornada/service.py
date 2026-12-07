@@ -1,7 +1,6 @@
 """Regras da jornada e coordenação das operações do estudante."""
 
 import hashlib
-import hmac
 import json
 import math
 import re
@@ -10,6 +9,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TypeVar
@@ -33,8 +33,10 @@ from app.modules.agentes.contratos import (
     Material, MaterialExtraido, MensagemFinal, PropostaGrade, Veredito,
 )
 from app.modules.agentes.research import circadiano
+from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.agentes.research.agenda import ErroAgenda, GoogleCalendarProvedor
 from app.modules.agentes.contratos import ProvedorAgenda as AgendaSomenteLeitura
+from app.modules.conta.seguranca import conferir_senha, derivar_senha
 from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
@@ -47,7 +49,9 @@ from .armazenamento import ArmazenamentoArquivos
 from .estado import Estudante, EstadoConcorrenteError, Previa, carregar_estado, salvar_estado, sincronizar_base
 from .google_auth import ErroGoogleOAuth, GoogleAuth
 from .integracao_agenda import acoes_aprovadas_plano, observar_agenda, sincronizar_agenda
-from .repositorio import ContaIndisponivelError, CredencialEscrita, RepositorioJornadaSQLite, SessaoJornada
+from .repositorio import (
+    ContaIndisponivelError, CredencialEscrita, DadosExcluidos, RepositorioJornadaSQLite, SessaoJornada,
+)
 
 
 class FalhaJornada(Exception):
@@ -73,10 +77,6 @@ def _digest(*valores: object) -> str:
     return hashlib.sha256(serializado.encode()).hexdigest()
 
 
-def _senha(senha: str, sal: bytes) -> bytes:
-    return hashlib.scrypt(senha.encode(), salt=sal, n=2**14, r=8, p=1)
-
-
 T = TypeVar("T")
 K = TypeVar("K")
 
@@ -88,6 +88,13 @@ def localizar(itens: Mapping[K, T], chave: K, mensagem: str) -> T:
         raise FalhaJornada(404, "NAO_ENCONTRADO", mensagem) from None
 
 
+
+
+@dataclass(frozen=True)
+class RecursosExclusao:
+    remover_paginas: Callable[[str], int]
+    repo_estudante: RepositorioEstudante | None = None
+    vetorial: RepositorioMateriaisChroma | None = None
 
 
 class ServicoJornada:
@@ -136,7 +143,7 @@ class ServicoJornada:
         estudante_id, sal = self.gerar_id(), secrets.token_bytes(16)
         try:
             self.repositorio.criar_conta(
-                estudante_id, entrada.nome, entrada.email, senha_sal=sal, senha_hash=_senha(entrada.senha, sal),
+                estudante_id, entrada.nome, entrada.email, senha_sal=sal, senha_hash=derivar_senha(entrada.senha, sal),
                 lgpd_versao=entrada.consentimento_lgpd.versao_termo,
             )
         except sqlite3.IntegrityError as erro:
@@ -157,10 +164,10 @@ class ServicoJornada:
             conta = self.repositorio.obter_conta_por_email(entrada.email)
         except ContaIndisponivelError:
             conta = None
-        senha_hash = _senha(entrada.senha, conta.senha_sal if conta and conta.senha_sal else bytes(16))
-        if conta and conta.senha_hash and hmac.compare_digest(senha_hash, conta.senha_hash):
+        guardado = conta.senha_hash if conta else None
+        if conferir_senha(entrada.senha, guardado, conta.senha_sal if conta else None) and conta:
             try:
-                return self.sessao_out(self.repositorio.criar_sessao(conta.estudante_id, senha_validada=senha_hash))
+                return self.sessao_out(self.repositorio.criar_sessao(conta.estudante_id, senha_validada=guardado))
             except ContaIndisponivelError:
                 pass
         raise FalhaJornada(401, "CREDENCIAIS_INVALIDAS", "E-mail ou senha inválidos.")
@@ -168,16 +175,13 @@ class ServicoJornada:
     def carregar(self, estudante_id: str) -> Estudante:
         return carregar_estado(self.repositorio, estudante_id)
 
-    def autenticar(self, token: str) -> Estudante:
-        conta = self.repositorio.autenticar_sessao(token)
-        if conta is not None:
-            try:
-                estudante = self.carregar(conta.estudante_id)
-                estudante.token_sessao = token
-                return estudante
-            except ContaIndisponivelError:
-                pass
-        raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+    def carregar_titular(self, estudante_id: str, token: str) -> Estudante:
+        try:
+            estudante = self.carregar(estudante_id)
+        except ContaIndisponivelError:
+            raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.") from None
+        estudante.token_sessao = token
+        return estudante
 
     def persistir(self, estudante: Estudante, *, materiais_chroma_pendentes: tuple[str, ...] = ()):
         try:
@@ -193,16 +197,37 @@ class ServicoJornada:
     def encerrar_sessao(self, token: str):
         self.repositorio.revogar_sessao(token)
 
-    def apagar(self, estudante: Estudante):
-        self.write_gate.drain(estudante.id)
-        credencial = self.repositorio.obter_credencial_escrita_para_revogacao(estudante.id)
+    def apagar(self, estudante: Estudante, *, recursos: RecursosExclusao):
+        self.apagar_conta(estudante.id, recursos=recursos, token_sessao=estudante.token_sessao)
+        estudante.apagado = True
+
+    def apagar_conta(
+        self, estudante_id: str, *, recursos: RecursosExclusao,
+        token_sessao: str | None = None, senha_validada: str | bytes | None = None,
+    ) -> DadosExcluidos:
+        self.write_gate.drain(estudante_id)
+        credencial = None
+
+        def guardar_credencial():
+            nonlocal credencial
+            credencial = self.repositorio.obter_credencial_escrita_para_revogacao(estudante_id)
+
+        vetorial = recursos.vetorial if recursos.vetorial is not None else self.chroma_repo
         try:
-            self.repositorio.apagar_conta_completa(
-                estudante.id, armazenamento=self.armazenamento, chroma_repo=self.chroma_repo,
+            return self.repositorio.apagar_conta_completa(
+                estudante_id, armazenamento=self.armazenamento, chroma_repo=vetorial,
+                excluir_colecao=vetorial.excluir_estudante, repo_estudante=recursos.repo_estudante,
+                remover_paginas=recursos.remover_paginas, token_sessao=token_sessao, senha_validada=senha_validada,
+                antes_da_limpeza=guardar_credencial,
             )
-            estudante.apagado = True
         finally:
             self.google_auth.revogar_credencial_agenda(credencial)
+
+    def retomar_exclusoes_pendentes(self, recursos: RecursosExclusao) -> None:
+        self.repositorio.retomar_exclusoes_pendentes(
+            apagar=lambda estudante_id: self.apagar_conta(estudante_id, recursos=recursos),
+            chroma_repo=recursos.vetorial if recursos.vetorial is not None else self.chroma_repo,
+        )
 
     def aceitar_lgpd(self, estudante: Estudante, entrada: s.ConsentimentoLGPDIn) -> s.PerfilProntidaoOut:
         self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo)

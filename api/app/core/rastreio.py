@@ -132,6 +132,26 @@ def expurgar(conn: sqlite3.Connection | None = None) -> int:
             conn.close()
 
 
+def expurgar_estudante(estudante_id: str) -> int:
+    """Apaga as chamadas de LLM de um estudante (pelo pseudônimo), na exclusão da conta ([8.3])."""
+    caminho = Path(settings.auditoria_db)
+    with _trava:
+        try:
+            caminho.stat()
+        except FileNotFoundError:
+            return 0
+        conn = sqlite3.connect(f"{caminho.resolve().as_uri()}?mode=rw", uri=True, timeout=5)
+        try:
+            with conn:
+                if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'chamada_llm'").fetchone():
+                    return 0
+                return conn.execute(
+                    "DELETE FROM chamada_llm WHERE estudante_id = ?", (pseudonimo(estudante_id),),
+                ).rowcount
+        finally:
+            conn.close()
+
+
 def registrar(*, agente: str, modelo: str | None, prompt: str, resposta: str | None, json_valido: bool | None,
               latencia_s: float | None, tokens_entrada: int | None = None, tokens_saida: int | None = None,
               erro: str | None = None) -> None:

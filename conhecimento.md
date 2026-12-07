@@ -102,8 +102,6 @@ O que vale saber antes de mexer:
 
 # Lacunas conhecidas
 
-- As rotas HTTP do fluxo (`/fluxo/*`) e as de `/multimodal/*` (usadas por `/upload`) **não existem** no
-  backend (`api/app/main.py` só registra `/assistente/*` e o exemplo); hoje só o mock responde.
 - `MensagemFinal` não tem fixture na [0.2]; o mock sintetiza o texto do mentor, marcado como sintético.
 - `CheckIn` tem três campos, mas a issue do check-in pede quatro escalas (humor, estresse, sono,
   fadiga); a tela mapeia e guarda as duas que sobram no cliente.
