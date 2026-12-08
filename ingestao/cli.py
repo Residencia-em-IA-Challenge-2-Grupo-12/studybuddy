@@ -225,6 +225,27 @@ def _importar(args, cfg) -> int:
     return 0
 
 
+def _embutir(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    try:
+        with dados.conectar(cfg) as dbx:
+            resumo = modulo_publicar.embutir_ouro(
+                dbx,
+                versao=args.versao,
+                modelo=args.modelo or cfg.ollama_embedding_model,
+                lote_ollama=args.lote_ollama,
+                lote_merge=args.lote,
+                recalcular=args.recalcular,
+                limite=args.limite,
+                ollama_base_url=cfg.ollama_base_url,
+            )
+    except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
+        raise SystemExit(f"erro ao gerar embeddings da ouro: {erro}") from erro
+    print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _publicar(args, cfg) -> int:
     if not cfg.databricks_ativo:
         raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
@@ -325,6 +346,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("arquivo", type=Path)
     p.add_argument("--tema", required=True)
     p.set_defaults(func=_importar)
+
+    p = sub.add_parser("embutir", help="gera embeddings bge-m3 no Ollama e grava em studybuddy.gold.chunks em lote")
+    p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
+    p.add_argument("--modelo", help="modelo de embedding no Ollama (padrão: OLLAMA_EMBEDDING_MODEL / manifesto)")
+    p.add_argument("--lote", type=int, default=500, help="chunks por MERGE no Databricks (padrão: %(default)s)")
+    p.add_argument("--lote-ollama", type=int, default=32, help="textos por chamada /api/embed no Ollama (padrão: %(default)s)")
+    p.add_argument("--limite", type=int, help="limita a quantidade de chunks nesta execução (resumível)")
+    p.add_argument("--recalcular", action="store_true", help="recalcula mesmo os chunks que já possuem embedding")
+    p.set_defaults(func=_embutir)
 
     p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava numa coleção nova do Chroma local")
     p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")

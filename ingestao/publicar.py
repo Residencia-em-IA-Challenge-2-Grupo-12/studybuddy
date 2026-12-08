@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,7 @@ from ingestao import portao as modulo_portao
 from ingestao.databricks import Databricks
 
 TABELA_PORTAO = "gold.portao_recuperacao"  # portão de recuperação ([7.5]), uma linha por avaliação
+DIMENSAO_EMBEDDING = 1024
 
 ARQUIVO_ATIVA = "ativa.json"
 COLECAO_LEGADA = "residencia_ia_semana2"
@@ -134,7 +136,7 @@ def baixar_chunks_ouro(dbx: Databricks, versao: str, limite: int | None = None) 
         f"FROM {tabela} WHERE versao_publicacao = '{v}' "
         f"ORDER BY content_sha256, ordem_chunk{clausula_limite}"
     )
-    linhas = dados.consultar(dbx, sql)
+    linhas = dados.consultar(dbx, sql, links_externos=True)
     if not linhas:
         raise ErroPublicacao(f"nenhum chunk encontrado em {tabela} para a versão {v!r}")
 
@@ -197,6 +199,189 @@ def gerar_embeddings_ollama(
         dados_resp = resp.json()
         vetores.extend(dados_resp["embeddings"])
     return vetores
+
+
+def consultar_versao_modelo_ollama(cliente: httpx.Client, base_url: str, modelo: str) -> str | None:
+    """Identifica o nome completo e o digest curto do modelo no Ollama (ex.: `bge-m3:latest@790764642607`)."""
+    url = base_url.rstrip("/") + "/api/tags"
+    try:
+        resp = cliente.get(url)
+        resp.raise_for_status()
+        modelos = resp.json().get("models") or []
+    except (httpx.HTTPError, ValueError):
+        return None
+    candidatos = {modelo, f"{modelo}:latest"} if ":" not in modelo else {modelo}
+    for item in modelos:
+        nome = str(item.get("name") or "")
+        if nome in candidatos:
+            digest = str(item.get("digest") or "").strip()
+            return f"{nome}@{digest[:12]}" if digest else nome
+    return None
+
+
+def _validar_vetores(vetores: list[list[float]], esperado: int, dimensao: int) -> list[list[float]]:
+    if len(vetores) != esperado:
+        raise ErroPublicacao(f"quantidade de embeddings ({len(vetores)}) difere da de chunks ({esperado})")
+    validados: list[list[float]] = []
+    for idx, vetor in enumerate(vetores):
+        if dimensao > 0 and len(vetor) != dimensao:
+            raise ErroPublicacao(
+                f"embedding #{idx} tem dimensão {len(vetor)}, esperado {dimensao}"
+            )
+        floats = [float(x) for x in vetor]
+        if any(not math.isfinite(x) for x in floats):
+            raise ErroPublicacao(f"embedding #{idx} contém valor não finito")
+        validados.append(floats)
+    return validados
+
+
+def registrar_embedding_manifesto(
+    dbx: Databricks,
+    manifesto: dict,
+    *,
+    modelo: str,
+    versao_modelo: str | None,
+    dimensao: int,
+    total_com_embedding: int,
+    total_chunks: int,
+) -> dict:
+    """Atualiza `embedding_model` e grava metadados da geração em `gold.manifestos.metricas_avaliacao_json`."""
+    versao = _validar_versao(str(manifesto["versao_publicacao"]))
+    bruto = manifesto.get("metricas_avaliacao_json")
+    try:
+        metricas = json.loads(bruto) if isinstance(bruto, str) and bruto.strip() else {}
+        if not isinstance(metricas, dict):
+            metricas = {}
+    except ValueError:
+        metricas = {}
+
+    registro = {
+        "modelo": modelo,
+        "versao_modelo": versao_modelo or modelo,
+        "dimensao": dimensao,
+        "total_com_embedding": total_com_embedding,
+        "total_chunks": total_chunks,
+        "gerado_em": datetime.now(timezone.utc).isoformat(),
+    }
+    metricas["embedding_gerado"] = registro
+    tabela = f"`{dbx.catalogo}`.gold.manifestos"
+    dbx.sql(
+        f"UPDATE {tabela} "
+        f"SET embedding_model = {_sql_texto(modelo)}, "
+        f"metricas_avaliacao_json = {_sql_texto(json.dumps(metricas, ensure_ascii=False))} "
+        f"WHERE versao_publicacao = {_sql_texto(versao)}"
+    )
+    return registro
+
+
+def embutir_ouro(
+    dbx: Databricks,
+    *,
+    versao: str | None = None,
+    modelo: str | None = None,
+    dimensao_esperada: int = DIMENSAO_EMBEDDING,
+    lote_ollama: int = 32,
+    lote_merge: int = 500,
+    recalcular: bool = False,
+    limite: int | None = None,
+    ollama_base_url: str = "http://localhost:11434",
+    ollama_timeout: float = 120.0,
+    embedder: Callable[[list[str], str], list[list[float]]] | None = None,
+    versao_modelo: str | None = None,
+    log: Callable[[str], None] = print,
+) -> dict:
+    """Gera embeddings para os chunks sem vetor em `gold.chunks`, grava em lote via MERGE e registra no manifesto."""
+    manifesto = obter_manifesto_aprovado(dbx, versao)
+    versao_real = str(manifesto["versao_publicacao"])
+    modelo_emb = str(modelo or manifesto.get("embedding_model") or "bge-m3").strip()
+    tabela = f"`{dbx.catalogo}`.gold.chunks"
+
+    filtro = "" if recalcular else " AND (embedding IS NULL OR size(embedding) = 0)"
+    clausula_limite = f" LIMIT {int(limite)}" if limite and int(limite) > 0 else ""
+    sql_pendentes = (
+        "SELECT chunk_id, texto "
+        f"FROM {tabela} WHERE versao_publicacao = '{versao_real}'{filtro} "
+        f"ORDER BY content_sha256, ordem_chunk{clausula_limite}"
+    )
+    pendentes = dados.consultar(dbx, sql_pendentes, links_externos=True)
+    log(
+        f"embutir: versão {versao_real!r}, modelo={modelo_emb}, "
+        f"{len(pendentes)} chunk(s) pendente(s) (recalcular={recalcular})"
+    )
+
+    versao_resolvida = versao_modelo
+    gravados = 0
+    dimensao_real = dimensao_esperada
+
+    def _processar(cli_ollama: httpx.Client | None) -> None:
+        nonlocal versao_resolvida, gravados, dimensao_real
+        if versao_resolvida is None and cli_ollama is not None:
+            versao_resolvida = consultar_versao_modelo_ollama(cli_ollama, ollama_base_url, modelo_emb)
+        for inicio in range(0, len(pendentes), lote_merge):
+            fatia = pendentes[inicio:inicio + lote_merge]
+            textos = [str(c.get("texto") or "") for c in fatia]
+            if embedder is not None:
+                brutos = embedder(textos, modelo_emb)
+            else:
+                assert cli_ollama is not None
+                brutos = gerar_embeddings_ollama(
+                    cli_ollama, ollama_base_url, modelo_emb, textos, lote=lote_ollama
+                )
+            vetores = _validar_vetores(brutos, len(fatia), dimensao_esperada)
+            if vetores:
+                dimensao_real = len(vetores[0])
+            linhas_merge = [
+                {
+                    "chunk_id": str(c["chunk_id"]),
+                    "versao_publicacao": versao_real,
+                    "embedding": vetor,
+                }
+                for c, vetor in zip(fatia, vetores)
+            ]
+            dbx.carregar_embeddings_ouro(linhas_merge)
+            gravados += len(linhas_merge)
+            log(f"embutir: {gravados}/{len(pendentes)} chunks gravados em {dbx.catalogo}.gold.chunks ({versao_real})")
+
+    if embedder is not None:
+        _processar(None)
+    else:
+        with httpx.Client(timeout=ollama_timeout) as cli_ollama:
+            _processar(cli_ollama)
+
+    contagem = dados.consultar(
+        dbx,
+        f"SELECT count(*) AS total, count(embedding) AS com_embedding "
+        f"FROM {tabela} WHERE versao_publicacao = '{versao_real}'",
+    )
+    total_chunks = _int_opcional(contagem[0].get("total"), 0) if contagem else 0
+    total_com_embedding = _int_opcional(contagem[0].get("com_embedding"), 0) if contagem else 0
+
+    registro = registrar_embedding_manifesto(
+        dbx,
+        manifesto,
+        modelo=modelo_emb,
+        versao_modelo=versao_resolvida,
+        dimensao=dimensao_real,
+        total_com_embedding=total_com_embedding,
+        total_chunks=total_chunks,
+    )
+    log(
+        f"embutir: manifesto {versao_real!r} atualizado "
+        f"(modelo={registro['modelo']}, versao={registro['versao_modelo']}, "
+        f"com_embedding={total_com_embedding}/{total_chunks})"
+    )
+
+    return {
+        "versao": versao_real,
+        "embedding_model": modelo_emb,
+        "versao_modelo": registro["versao_modelo"],
+        "dimensao": dimensao_real,
+        "pendentes_encontrados": len(pendentes),
+        "gravados": gravados,
+        "total_chunks": total_chunks,
+        "total_com_embedding": total_com_embedding,
+        "completo": total_chunks > 0 and total_com_embedding == total_chunks,
+    }
 
 
 def metadados_bronze(dbx: Databricks) -> dict[str, dict]:
@@ -456,18 +641,30 @@ def publicar(
     for c in chunks:
         c.update(da_bronze.get(c["content_sha256"], {}))
 
-    # Reaproveita embeddings da ouro se todos existirem; senão gera no Ollama local
-    if all(c["embedding"] is not None for c in chunks):
-        embeddings = [c["embedding"] for c in chunks]
-        log("publicar: usando embeddings já presentes na camada ouro")
+    # Reaproveita embeddings já presentes no gold e só gera no Ollama os que faltarem
+    faltantes_idx = [i for i, c in enumerate(chunks) if not c["embedding"]]
+    embeddings: list[list[float]] = [c["embedding"] for c in chunks]  # type: ignore[list-item]
+    embeddings_do_gold = len(chunks) - len(faltantes_idx)
+    embeddings_gerados_local = len(faltantes_idx)
+    if not faltantes_idx:
+        log(f"publicar: usando {embeddings_do_gold} embeddings já presentes na camada ouro (sem chamar Ollama)")
     else:
-        textos = [c["texto"] for c in chunks]
+        textos_faltantes = [chunks[i]["texto"] for i in faltantes_idx]
         if embedder is not None:
-            embeddings = embedder(textos, modelo_emb)
+            novos = embedder(textos_faltantes, modelo_emb)
         else:
             with httpx.Client(timeout=ollama_timeout) as cli_ollama:
-                embeddings = gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo_emb, textos)
-        log(f"publicar: {len(embeddings)} embeddings gerados ({modelo_emb})")
+                novos = gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo_emb, textos_faltantes)
+        if len(novos) != len(faltantes_idx):
+            raise ErroPublicacao(
+                f"quantidade de embeddings gerados ({len(novos)}) difere dos faltantes ({len(faltantes_idx)})"
+            )
+        for idx, vetor in zip(faltantes_idx, novos):
+            embeddings[idx] = vetor
+        log(
+            f"publicar: {embeddings_do_gold} embeddings da ouro + "
+            f"{embeddings_gerados_local} gerados localmente ({modelo_emb})"
+        )
 
     if gravador is not None:
         gravados = gravador(chroma_dir, nome_colecao, chunks, embeddings, sobrescrever)
@@ -533,6 +730,8 @@ def publicar(
         "embedding_model": modelo_emb,
         "tau": _float_opcional(manifesto.get("tau")),
         "chunks_gravados": gravados,
+        "embeddings_do_gold": embeddings_do_gold,
+        "embeddings_gerados_local": embeddings_gerados_local,
         "ativada": ativar,
         "tau_ativo": (estado or {}).get("tau"),
         "portao": resultado_portao,

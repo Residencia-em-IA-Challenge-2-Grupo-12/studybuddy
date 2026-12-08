@@ -249,3 +249,148 @@ def test_resultado_do_portao_fica_gravado_numa_tabela_da_ouro(tmp_path):
 def test_tabela_do_portao_com_nome_invalido_e_recusada():
     with pytest.raises(ValueError):
         publicar.registrar_portao_databricks(None, "gold.x; DROP TABLE y", "v2", "c", {"aprovado": True}, ativada=True)
+
+
+# ---------------------------------------------------------------- embeddings no gold ([18.1])
+
+def test_publicar_usa_embeddings_do_gold_sem_chamar_ollama(tmp_path):
+    chunk = _linha_chunk("v2")
+    chunk[-1] = json.dumps([0.25, 0.5, 0.75])
+    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [chunk])
+    chamou_embedder = False
+    recebidos: list[list[float]] = []
+
+    def embedder_proibido(_textos, _modelo):
+        nonlocal chamou_embedder
+        chamou_embedder = True
+        raise AssertionError("não deveria chamar Ollama quando todos os vetores estão no gold")
+
+    def gravador(_d, _nome, _chunks, embs, _sobrescrever):
+        recebidos.extend(embs)
+        return len(embs)
+
+    res = publicar.publicar(
+        _dbx(falso), tmp_path, versao="v2",
+        embedder=embedder_proibido, gravador=gravador, portao=False, log=lambda *_: None,
+    )
+    assert not chamou_embedder
+    assert recebidos == [[0.25, 0.5, 0.75]]
+    assert res["embeddings_do_gold"] == 1
+    assert res["embeddings_gerados_local"] == 0
+
+
+def test_publicar_gera_localmente_apenas_embeddings_faltantes(tmp_path):
+    c1 = _linha_chunk("v2")
+    c1[0] = f"v2:{SHA_1}:0001"
+    c1[-1] = json.dumps([1.0, 2.0])
+    c2 = _linha_chunk("v2")
+    c2[0] = f"v2:{SHA_1}:0002"
+    c2[8] = "Chunk sem vetor no gold"
+    c2[-1] = None
+
+    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [c1, c2])
+    textos_chamados: list[str] = []
+    recebidos: list[list[float]] = []
+
+    def embedder_parcial(textos, _modelo):
+        textos_chamados.extend(textos)
+        return [[3.0, 4.0] for _ in textos]
+
+    res = publicar.publicar(
+        _dbx(falso), tmp_path, versao="v2",
+        embedder=embedder_parcial,
+        gravador=lambda _d, _n, _c, embs, _s: recebidos.extend(embs) or len(embs),
+        portao=False, log=lambda *_: None,
+    )
+    assert textos_chamados == ["Chunk sem vetor no gold"]
+    assert recebidos == [[1.0, 2.0], [3.0, 4.0]]
+    assert res["embeddings_do_gold"] == 1
+    assert res["embeddings_gerados_local"] == 1
+
+
+def test_embutir_ouro_grava_lotes_e_atualiza_manifesto():
+    comandos: list[str] = []
+    arquivos: dict[str, bytes] = {}
+    apagados: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/2.0/fs/files"):
+            arq = request.url.path.removeprefix("/api/2.0/fs/files")
+            if request.method == "PUT":
+                arquivos[arq] = request.content
+                return httpx.Response(204)
+            if request.method == "DELETE":
+                apagados.append(arq)
+                arquivos.pop(arq, None)
+                return httpx.Response(204)
+        if request.url.path == "/api/2.0/sql/statements":
+            sql = json.loads(request.content)["statement"]
+            comandos.append(sql)
+            if "FROM `studybuddy`.gold.manifestos" in sql:
+                cols = [
+                    "versao_publicacao", "embedding_model", "chunk_size", "chunk_overlap",
+                    "versao_chunker", "tau", "metricas_avaliacao_json", "aprovado_portao",
+                    "motivo_bloqueio", "total_docs_avaliados", "total_docs_publicados",
+                    "total_chunks_publicados", "publicado_em",
+                ]
+                linhas = [_linha_manifesto("v2")]
+            elif "SELECT chunk_id, texto" in sql:
+                cols = ["chunk_id", "texto"]
+                linhas = [[f"v2:{SHA_1}:0001", "texto 1"], [f"v2:{SHA_1}:0002", "texto 2"]]
+            elif "SELECT count(*) AS total, count(embedding) AS com_embedding" in sql:
+                cols = ["total", "com_embedding"]
+                linhas = [["2", "2"]]
+            else:
+                cols, linhas = [], []
+            return httpx.Response(200, json={
+                "statement_id": "s1",
+                "status": {"state": "SUCCEEDED"},
+                "manifest": {"schema": {"columns": [{"name": c} for c in cols]}},
+                "result": {"data_array": linhas},
+            })
+        return httpx.Response(404)
+
+    d = Databricks(httpx.Client(transport=httpx.MockTransport(handler)), "https://dbc", "tok", "wh", "studybuddy", espera_base=0)
+    res = publicar.embutir_ouro(
+        d, versao="v2", dimensao_esperada=3, lote_merge=1,
+        embedder=lambda textos, _m: [[0.1, 0.2, 0.3] for _ in textos],
+        versao_modelo="bge-m3:latest@790764642607",
+        log=lambda *_: None,
+    )
+    assert res["gravados"] == 2
+    assert res["completo"] is True
+    assert res["versao_modelo"] == "bge-m3:latest@790764642607"
+    merges = [c for c in comandos if "MERGE INTO `studybuddy`.gold.chunks" in c]
+    updates = [c for c in comandos if c.startswith("UPDATE `studybuddy`.gold.manifestos")]
+    assert len(merges) == 2  # lote_merge=1 -> dois MERGEs
+    assert len(updates) == 1
+    assert len(apagados) == 2 and not arquivos
+
+
+def test_embutir_ouro_recusa_dimensao_invalida():
+    def handler(request: httpx.Request) -> httpx.Response:
+        sql = json.loads(request.content)["statement"]
+        if "gold.manifestos" in sql:
+            cols = [
+                "versao_publicacao", "embedding_model", "chunk_size", "chunk_overlap",
+                "versao_chunker", "tau", "metricas_avaliacao_json", "aprovado_portao",
+                "motivo_bloqueio", "total_docs_avaliados", "total_docs_publicados",
+                "total_chunks_publicados", "publicado_em",
+            ]
+            linhas = [_linha_manifesto("v2")]
+        else:
+            cols, linhas = ["chunk_id", "texto"], [[f"v2:{SHA_1}:0001", "texto 1"]]
+        return httpx.Response(200, json={
+            "statement_id": "s1",
+            "status": {"state": "SUCCEEDED"},
+            "manifest": {"schema": {"columns": [{"name": c} for c in cols]}},
+            "result": {"data_array": linhas},
+        })
+
+    d = Databricks(httpx.Client(transport=httpx.MockTransport(handler)), "https://dbc", "tok", "wh", "studybuddy", espera_base=0)
+    with pytest.raises(publicar.ErroPublicacao, match="dimensão 2, esperado 1024"):
+        publicar.embutir_ouro(
+            d, versao="v2", dimensao_esperada=1024,
+            embedder=lambda textos, _m: [[0.1, 0.2] for _ in textos],
+            log=lambda *_: None,
+        )

@@ -83,12 +83,33 @@ class Databricks:
     def apagar_arquivo(self, caminho_volume: str) -> None:
         self._pedir("DELETE", f"/api/2.0/fs/files{caminho_volume}", aceitar=(404,))
 
-    def sql(self, comando: str, espera_max: float = 600) -> dict:
+    def baixar_link_externo(self, url: str) -> list:
+        """Baixa um chunk JSON_ARRAY de URL pré-assinada (`EXTERNAL_LINKS`, sem Bearer header)."""
+        for tentativa in range(1, self.tentativas + 1):
+            try:
+                resposta = self.cliente.get(url)
+            except httpx.TransportError as erro:
+                if tentativa == self.tentativas:
+                    raise ErroDatabricks(f"GET external_link: {type(erro).__name__}") from erro
+                time.sleep(espera_nova_tentativa(None, tentativa, self.espera_base))
+                continue
+            if resposta.is_success:
+                return resposta.json()
+            if resposta.status_code not in STATUS_REPETIR or tentativa == self.tentativas:
+                raise ErroDatabricks(f"GET external_link: status {resposta.status_code} {resposta.text[:300]}")
+            time.sleep(espera_nova_tentativa(resposta.headers.get("retry-after"), tentativa, self.espera_base))
+        raise ErroDatabricks("GET external_link: falhou")
+
+    def sql(self, comando: str, espera_max: float = 600, *, disposition: str = "INLINE") -> dict:
         """SQL Statement Execution API: executa e espera terminar."""
-        resposta = self._pedir("POST", "/api/2.0/sql/statements", json={
+        corpo = {
             "warehouse_id": self.warehouse_id, "statement": comando, "wait_timeout": "30s",
             "on_wait_timeout": "CONTINUE",
-        }).json()
+        }
+        if disposition != "INLINE":
+            corpo["disposition"] = disposition
+            corpo["format"] = "JSON_ARRAY"
+        resposta = self._pedir("POST", "/api/2.0/sql/statements", json=corpo).json()
         inicio = time.monotonic()
         while resposta["status"]["state"] in ("PENDING", "RUNNING"):
             if time.monotonic() - inicio > espera_max:
@@ -139,6 +160,27 @@ class Databricks:
             """)
         finally:
             self.apagar_arquivo(manifesto)
+
+    def carregar_embeddings_ouro(self, linhas: list[dict]) -> None:
+        """Grava um lote de embeddings em `<catalogo>.gold.chunks` via Volume + MERGE idempotente."""
+        if not linhas:
+            return
+        arquivo = f"{self.volume}/_embeddings/{uuid.uuid4()}.json"
+        corpo = "\n".join(json.dumps(linha, ensure_ascii=False) for linha in linhas).encode("utf-8")
+        self.enviar_arquivo(arquivo, corpo)
+        tabela_ouro = f"`{self.catalogo}`.gold.chunks"
+        esquema = "chunk_id STRING, versao_publicacao STRING, embedding ARRAY<FLOAT>"
+        try:
+            self._merge_com_nova_tentativa(f"""
+                MERGE INTO {tabela_ouro} AS t
+                USING (SELECT chunk_id, versao_publicacao, embedding
+                       FROM read_files('{arquivo}', format => 'json', schema => '{esquema}')
+                       QUALIFY row_number() OVER (PARTITION BY versao_publicacao, chunk_id ORDER BY chunk_id) = 1) AS s
+                ON t.versao_publicacao = s.versao_publicacao AND t.chunk_id = s.chunk_id
+                WHEN MATCHED THEN UPDATE SET t.embedding = s.embedding
+            """)
+        finally:
+            self.apagar_arquivo(arquivo)
 
 
 def linha_para_delta(linha: dict, caminho_volume: str) -> dict:

@@ -107,3 +107,68 @@ def test_linha_para_delta():
     assert {k for k, _ in databricks.COLUNAS} == set(delta)
     assert (delta["tema"], delta["titulo"], delta["autores"], delta["relevancia"]) == ("sono", "T", ["Ana"], 0.8)
     assert delta["received_at"] == "2026-12-02T00:00:00+00:00"
+
+
+def test_carregar_embeddings_ouro_faz_merge_e_limpa_temporario():
+    falso = DatabricksFalso()
+    dbx(falso).carregar_embeddings_ouro([
+        {"chunk_id": "v2:a:1", "versao_publicacao": "v2", "embedding": [0.1, 0.2]},
+    ])
+    (merge,) = falso.comandos
+    assert merge.strip().startswith("MERGE INTO `workspace`.gold.chunks AS t")
+    assert "ON t.versao_publicacao = s.versao_publicacao AND t.chunk_id = s.chunk_id" in merge
+    assert "WHEN MATCHED THEN UPDATE SET t.embedding = s.embedding" in merge
+    (arq,) = falso.apagados
+    assert arq.startswith("/Volumes/workspace/bronze/pdfs/_embeddings/") and arq not in falso.arquivos
+
+
+def test_carregar_embeddings_ouro_limpa_temporario_mesmo_se_falhar():
+    falso = DatabricksFalso(estados=["FAILED"])
+    with pytest.raises(ErroDatabricks):
+        dbx(falso).carregar_embeddings_ouro([{"chunk_id": "c1", "versao_publicacao": "v2", "embedding": [0.1]}])
+    assert len(falso.apagados) == 1
+
+
+def test_consultar_com_links_externos_percorre_paginas_sem_enviar_bearer():
+    from ingestao import dados
+
+    chamadas: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        chamadas.append((str(request.url), request.headers.get("authorization")))
+        if request.url.path == "/api/2.0/sql/statements":
+            corpo = json.loads(request.content)
+            assert corpo["disposition"] == "EXTERNAL_LINKS"
+            assert corpo["format"] == "JSON_ARRAY"
+            return httpx.Response(200, json={
+                "statement_id": "s1",
+                "status": {"state": "SUCCEEDED"},
+                "manifest": {"schema": {"columns": [{"name": "chunk_id"}]}},
+                "result": {
+                    "external_links": [{
+                        "chunk_index": 0,
+                        "external_link": "https://storage.exemplo/chunk0.json",
+                        "next_chunk_internal_link": "/api/2.0/sql/statements/s1/result/chunks/1",
+                    }],
+                },
+            })
+        if request.url.path == "/api/2.0/sql/statements/s1/result/chunks/1":
+            return httpx.Response(200, json={
+                "external_links": [{
+                    "chunk_index": 1,
+                    "external_link": "https://storage.exemplo/chunk1.json",
+                }],
+            })
+        if str(request.url) == "https://storage.exemplo/chunk0.json":
+            assert "authorization" not in request.headers
+            return httpx.Response(200, json=[["c1"], ["c2"]])
+        if str(request.url) == "https://storage.exemplo/chunk1.json":
+            assert "authorization" not in request.headers
+            return httpx.Response(200, json=[["c3"]])
+        return httpx.Response(404)
+
+    cliente = httpx.Client(transport=httpx.MockTransport(handler))
+    d = Databricks(cliente, "https://dbc.cloud.databricks.com", "tok", "wh", "studybuddy", espera_base=0)
+    linhas = dados.consultar(d, "SELECT chunk_id FROM t", links_externos=True)
+    assert [l["chunk_id"] for l in linhas] == ["c1", "c2", "c3"]
+    assert any(url.startswith("https://storage.exemplo") and auth is None for url, auth in chamadas)
