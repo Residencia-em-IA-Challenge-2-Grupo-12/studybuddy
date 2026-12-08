@@ -15,6 +15,7 @@ from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChr
 from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import seguranca
+from .exclusao_pg import excluir_conta_atomica_pg
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
     CadastroIn,
@@ -101,9 +102,19 @@ def excluir(
     achada = contas.por_id(estudante_id)
     if achada is None or not seguranca.conferir_senha(dados.senha, achada[1]):
         raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.")
-    linhas = repo.excluir_estudante(estudante_id)
-    colecao = vetorial.excluir_estudante(estudante_id)
-    chamadas = rastreio.expurgar_estudante(estudante_id)
-    contas.excluir(estudante_id)
+    if (
+        contas.usa_postgres
+        and repo.usa_postgres
+        and isinstance(vetorial, RepositorioMateriaisPgvector)
+        and contas.db_path == repo.db_path
+        and getattr(contas, "_conexao_externa", None) is None
+    ):
+        pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
+        linhas, colecao, chamadas = excluir_conta_atomica_pg(contas.db_path, estudante_id, pseudo)
+    else:
+        linhas = repo.excluir_estudante(estudante_id)
+        colecao = vetorial.excluir_estudante(estudante_id)
+        chamadas = rastreio.expurgar_estudante(estudante_id)
+        contas.excluir(estudante_id)
     logger.info("conta excluída", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return ExclusaoOut(linhas_apagadas=linhas, colecao_de_materiais_apagada=colecao, chamadas_de_llm_apagadas=chamadas)

@@ -18,6 +18,7 @@ from app.modules.agentes.research.banco import (
     PlanoConfirmado,
     RegistroCheckIn,
     RepositorioEstudante,
+    criar_repositorio_estudante,
 )
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
@@ -49,8 +50,8 @@ logger = logging.getLogger(__name__)
 
 
 def get_repositorio() -> RepositorioEstudante:
-    """Dependência injetável do repositório SQLite do Research (sobrescrevível nos testes)."""
-    return RepositorioEstudante(settings.estudantes_db_path)
+    """Dependência injetável do repositório do estudante (Postgres quando `DATABASE_URL` está ativa; SQLite nos testes)."""
+    return criar_repositorio_estudante()
 
 
 def get_repositorio_vetorial():

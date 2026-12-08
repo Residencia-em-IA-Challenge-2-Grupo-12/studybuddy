@@ -11,14 +11,14 @@ from fastapi import Depends, Header, HTTPException, Query, status
 
 from app.core.config import settings
 
-from .repositorio import RepositorioContas
+from .repositorio import RepositorioContas, criar_repositorio_contas
 
 ESTUDANTE_PADRAO = "estudante_padrao"
 
 
 def get_repositorio_contas() -> RepositorioContas:
     """Dependência injetável (sobrescrevível nos testes)."""
-    return RepositorioContas(settings.estudantes_db_path)
+    return criar_repositorio_contas()
 
 
 def token_do_header(authorization: str | None) -> str | None:
@@ -55,7 +55,7 @@ def estudante_para_auditoria(authorization: str | None, x_estudante_id: str | No
     token = token_do_header(authorization)
     if token:
         try:
-            return RepositorioContas(settings.estudantes_db_path).estudante_da_sessao(token)
+            return criar_repositorio_contas().estudante_da_sessao(token)
         except Exception:
             return None
     return None if settings.auth_obrigatoria else x_estudante_id

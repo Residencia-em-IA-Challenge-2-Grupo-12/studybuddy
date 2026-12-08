@@ -90,8 +90,9 @@ class Settings(BaseSettings):
     auth_obrigatoria: bool = True
     sessao_horas: float = 12.0
 
-    # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
+    # Banco SQLite do estudante (fallback para testes unitários até [18.5])
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
+    credenciais_chave: str = ""  # vazio: deriva de AUDITORIA_SAL ou gera em api/data/.chave_credenciais
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""

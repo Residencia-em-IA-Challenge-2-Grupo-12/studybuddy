@@ -43,11 +43,12 @@ jobs:
           cache-dependency-path: api/requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt pytest
-      - name: Apply rag and app migrations
+      - name: Apply rag, app and auditoria migrations
         working-directory: .
         run: |
           for f in scripts/sql/rag/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           for f in scripts/sql/app/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/auditoria/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
       - name: Check syntax
         run: python -m compileall -q app
       - name: Check app imports
@@ -81,11 +82,12 @@ jobs:
           cache-dependency-path: ingestao/requirements.txt
       - name: Install dependencies
         run: pip install -r ingestao/requirements.txt
-      - name: Apply bronze, rag and app migrations
+      - name: Apply bronze, rag, app and auditoria migrations
         run: |
           for f in scripts/sql/bronze/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           for f in scripts/sql/rag/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           for f in scripts/sql/app/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/auditoria/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
       - name: Lint (erros e pyflakes)
         run: pip install ruff && ruff check --isolated --select E9,F ingestao
       - name: Unit and integration tests
