@@ -14,7 +14,11 @@ class Settings(BaseSettings):
     # Qual pipeline responde em /perguntar: "classico" (T3 + porteiro) ou "agentes" (Triagem + Planejador)
     pipeline: Literal["classico", "agentes"] = "classico"
 
-    # Índice vetorial gerado pelo notebook (pesquisa/rag_pipeline_semana2.ipynb)
+    # Banco vetorial: PostgreSQL + pgvector ([18.2], usado automaticamente quando DATABASE_URL está definida)
+    database_url: str = ""
+    rag_backend: Literal["auto", "pgvector", "chroma"] = "auto"
+
+    # Índice vetorial legado (ChromaDB — mantido como fallback até [18.5])
     chroma_dir: Path = API_DIR / "chroma_db"
     chroma_collection: str = "residencia_ia_semana2"
     top_k: int = 5

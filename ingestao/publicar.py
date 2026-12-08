@@ -259,6 +259,9 @@ def registrar_embedding_manifesto(
         "modelo": modelo,
         "versao_modelo": versao_modelo or modelo,
         "dimensao": dimensao,
+        "metrica_distancia": "l2_quadrado",
+        "tau_euclidiano": round(math.sqrt(float(manifesto["tau"])), 4)
+        if manifesto.get("tau") not in (None, "") else None,
         "total_com_embedding": total_com_embedding,
         "total_chunks": total_chunks,
         "gerado_em": datetime.now(timezone.utc).isoformat(),
@@ -734,6 +737,205 @@ def publicar(
         "embeddings_gerados_local": embeddings_gerados_local,
         "ativada": ativar,
         "tau_ativo": (estado or {}).get("tau"),
+        "portao": resultado_portao,
+        "mlflow": run_mlflow,
+        "anterior": (estado or {}).get("anterior"),
+    }
+
+
+def _resolver_embeddings(
+    chunks: list[dict],
+    modelo_emb: str,
+    *,
+    embedder: Callable[[list[str], str], list[list[float]]] | None,
+    ollama_base_url: str,
+    ollama_timeout: float,
+    log: Callable[[str], None],
+) -> tuple[list[list[float]], int, int]:
+    """Reaproveita embeddings do gold e só aciona o Ollama para os chunks sem vetor."""
+    faltantes_idx = [i for i, c in enumerate(chunks) if not c["embedding"]]
+    embeddings: list[list[float]] = [c["embedding"] for c in chunks]  # type: ignore[list-item]
+    do_gold = len(chunks) - len(faltantes_idx)
+    locais = len(faltantes_idx)
+    if not faltantes_idx:
+        log(f"publicar: usando {do_gold} embeddings já presentes na camada ouro (sem chamar Ollama)")
+    else:
+        textos_faltantes = [chunks[i]["texto"] for i in faltantes_idx]
+        if embedder is not None:
+            novos = embedder(textos_faltantes, modelo_emb)
+        else:
+            with httpx.Client(timeout=ollama_timeout) as cli_ollama:
+                novos = gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo_emb, textos_faltantes)
+        if len(novos) != len(faltantes_idx):
+            raise ErroPublicacao(
+                f"quantidade de embeddings gerados ({len(novos)}) difere dos faltantes ({len(faltantes_idx)})"
+            )
+        for idx, vetor in zip(faltantes_idx, novos):
+            embeddings[idx] = vetor
+        log(f"publicar: {do_gold} embeddings da ouro + {locais} gerados localmente ({modelo_emb})")
+    return embeddings, do_gold, locais
+
+
+def avaliar_portao_pg(
+    conexao,
+    versao: str,
+    avaliador: Callable[[object, str], dict],
+    tolerancia: float,
+    verificar_versao: Callable[[object, str], bool] | None = None,
+) -> dict:
+    """Métricas da versão nova contra a ativa em `rag.publicacao_ativa` (ou legada se existir)."""
+    from ingestao import rag_pg
+
+    atual = rag_pg.ler_publicacao_ativa(conexao)
+    versao_ativa = (atual or {}).get("versao") or COLECAO_LEGADA
+    checar = verificar_versao or rag_pg.versao_existe_pg
+    metricas_ativa = None
+    if versao_ativa != versao and checar(conexao, versao_ativa):
+        metricas_ativa = {**avaliador(conexao, versao_ativa), "colecao": versao_ativa}
+    metricas_nova = {**avaliador(conexao, versao), "colecao": versao}
+    return modulo_portao.comparar(metricas_nova, metricas_ativa, tolerancia)
+
+
+def _avaliar_no_pg(conexao, versao, gabarito, modelo, embedder, ollama_base_url, ollama_timeout) -> dict:
+    from ingestao import rag_pg
+
+    perguntas = modulo_portao.carregar_gabarito(gabarito)
+    if embedder is not None:
+        def embutir(textos):
+            return embedder(textos, modelo)
+    else:
+        def embutir(textos):
+            with httpx.Client(timeout=ollama_timeout) as cli_ollama:
+                return gerar_embeddings_ollama(cli_ollama, ollama_base_url, modelo, textos)
+    return modulo_portao.avaliar(rag_pg.busca_pgvector(conexao, versao, embutir), perguntas)
+
+
+def publicar_pg(
+    dbx: Databricks,
+    conexao,
+    *,
+    versao: str | None = None,
+    colecao: str | None = None,
+    limite: int | None = None,
+    ativar: bool = True,
+    sobrescrever: bool = False,
+    embedder: Callable[[list[str], str], list[list[float]]] | None = None,
+    ollama_base_url: str = "http://localhost:11434",
+    ollama_timeout: float = 120.0,
+    portao: bool = True,
+    tolerancia: float = modulo_portao.TOLERANCIA_PADRAO,
+    gabarito: Path = modulo_portao.GABARITO_PADRAO,
+    avaliador: Callable[[object, str], dict] | None = None,
+    verificar_versao: Callable[[object, str], bool] | None = None,
+    experimento_mlflow: str | None = mlflow_dbx.EXPERIMENTO_PADRAO,
+    tabela_portao: str | None = TABELA_PORTAO,
+    migrar: bool = True,
+    log: Callable[[str], None] = print,
+) -> dict:
+    """Publica a versão aprovada do gold no Postgres + pgvector por COPY, com portão [7.5] e ponteiro SQL."""
+    from ingestao import rag_pg
+
+    if migrar:
+        rag_pg.migrar_rag(conexao)
+
+    manifesto = obter_manifesto_aprovado(dbx, versao)
+    versao_real = str(manifesto["versao_publicacao"])
+    nome_colecao = _validar_colecao(colecao or f"artigos_{versao_real}")
+    modelo_emb = str(manifesto.get("embedding_model") or "bge-m3")
+
+    log(f"publicar(pgvector): manifesto {versao_real!r} aprovado (embedding={modelo_emb}, tau={manifesto.get('tau')})")
+    chunks = baixar_chunks_ouro(dbx, versao_real, limite=limite)
+    log(f"publicar(pgvector): {len(chunks)} chunks baixados da camada ouro ({versao_real})")
+    da_bronze = metadados_bronze(dbx)
+    for c in chunks:
+        c.update(da_bronze.get(c["content_sha256"], {}))
+
+    embeddings, embeddings_do_gold, embeddings_gerados_local = _resolver_embeddings(
+        chunks, modelo_emb, embedder=embedder,
+        ollama_base_url=ollama_base_url, ollama_timeout=ollama_timeout, log=log,
+    )
+
+    try:
+        gravados = rag_pg.copiar_chunks_pg(
+            conexao, versao_real, chunks, embeddings, sobrescrever=sobrescrever
+        )
+    except rag_pg.ErroRagPg as erro:
+        raise ErroPublicacao(str(erro)) from erro
+    log(f"publicar(pgvector): {gravados} chunks gravados via COPY em rag.chunks (versao={versao_real!r})")
+
+    resultado_portao = None
+    if ativar and portao:
+        if avaliador is None:
+            def avaliador(conn_, ver_):
+                return _avaliar_no_pg(conn_, ver_, gabarito, modelo_emb, embedder, ollama_base_url, ollama_timeout)
+        resultado_portao = avaliar_portao_pg(conexao, versao_real, avaliador, tolerancia, verificar_versao)
+        if not resultado_portao["aprovado"]:
+            log(f"publicar(pgvector): portão de regressão barrou {versao_real!r}: {'; '.join(resultado_portao['motivos'])}")
+            ativar = False
+        else:
+            log(f"publicar(pgvector): portão de regressão aprovado (tau recalibrado: {resultado_portao['nova']['tau_calibrado']})")
+
+    estado = None
+    if ativar:
+        try:
+            estado = rag_pg.ativar_publicacao_pg(
+                conexao,
+                versao=versao_real,
+                colecao=nome_colecao,
+                manifesto=manifesto,
+                total_chunks_gravados=gravados,
+                tau=(resultado_portao or {}).get("nova", {}).get("tau_calibrado"),
+                portao=_resumo_portao(resultado_portao),
+            )
+        except rag_pg.ErroRagPg as erro:
+            raise ErroPublicacao(str(erro)) from erro
+        log(
+            f"publicar(pgvector): rag.publicacao_ativa atualizada para {versao_real!r} "
+            f"(tau={estado.get('tau')}, metrica={estado.get('metrica_distancia')})"
+        )
+
+    run_mlflow = None
+    if resultado_portao is not None and experimento_mlflow:
+        tau_ativo = (estado or {}).get("tau") or _float_opcional(manifesto.get("tau"))
+        contexto = {
+            "versao": versao_real, "colecao": nome_colecao, "destino": "pgvector",
+            "metrica_distancia": rag_pg.METRICA_DISTANCIA,
+            "tau_euclidiano": rag_pg.tau_euclidiano(tau_ativo),
+            "colecao_ativa": (resultado_portao.get("ativa") or {}).get("colecao"),
+            "embedding_model": modelo_emb, "versao_chunker": manifesto.get("versao_chunker"),
+            "chunk_size": manifesto.get("chunk_size"), "chunk_overlap": manifesto.get("chunk_overlap"),
+            "k": resultado_portao["nova"].get("k"), "tau_manifesto": manifesto.get("tau"),
+            "chunks_gravados": gravados, "limite": limite,
+        }
+        try:
+            run_mlflow = mlflow_dbx.registrar_portao(dbx, resultado_portao, contexto, ativada=ativar,
+                                                     nome_experimento=experimento_mlflow)
+            log(f"publicar(pgvector): portão registrado no MLflow: {run_mlflow['url']}")
+        except Exception as erro:
+            log(f"publicar(pgvector): aviso: não registrei o portão no MLflow ({type(erro).__name__}: {erro})")
+
+    if resultado_portao is not None and tabela_portao:
+        try:
+            registrar_portao_databricks(dbx, tabela_portao, versao_real, nome_colecao, resultado_portao,
+                                        ativada=ativar, run_mlflow=run_mlflow)
+            log(f"publicar(pgvector): portão gravado em {dbx.catalogo}.{tabela_portao}")
+        except Exception as erro:
+            log(f"publicar(pgvector): aviso: não gravei o portão em {tabela_portao} ({type(erro).__name__}: {erro})")
+
+    tau_final = (estado or {}).get("tau")
+    return {
+        "destino": "pgvector",
+        "versao": versao_real,
+        "colecao": nome_colecao,
+        "embedding_model": modelo_emb,
+        "metrica_distancia": rag_pg.METRICA_DISTANCIA,
+        "tau": _float_opcional(manifesto.get("tau")),
+        "tau_ativo": tau_final,
+        "tau_euclidiano": rag_pg.tau_euclidiano(tau_final if tau_final is not None else _float_opcional(manifesto.get("tau"))),
+        "chunks_gravados": gravados,
+        "embeddings_do_gold": embeddings_do_gold,
+        "embeddings_gerados_local": embeddings_gerados_local,
+        "ativada": ativar,
         "portao": resultado_portao,
         "mlflow": run_mlflow,
         "anterior": (estado or {}).get("anterior"),

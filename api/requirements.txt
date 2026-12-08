@@ -7,7 +7,8 @@ pydantic-settings==2.16.2
 httpx==0.29.0
 ollama==0.6.4
 
-# RAG (mesmas versões do .venv que gerou o índice em chroma_db/)
+# RAG (pgvector no Postgres + Chroma mantido até [18.5])
+psycopg[binary]==3.3.9
 langchain-core==1.7.6
 langchain-chroma==1.1.0
 langchain-ollama==1.1.0

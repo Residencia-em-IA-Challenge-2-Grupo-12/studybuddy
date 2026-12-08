@@ -21,6 +21,7 @@ x-api: &api
     - path: .env
       required: false
   environment: &env
+    DATABASE_URL: ${DATABASE_URL:-postgresql://studybuddy:studybuddy@db:5432/studybuddy}
     OLLAMA_BASE_URL: http://host.docker.internal:11434
     OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
     OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen3:8b}
@@ -51,6 +52,9 @@ services:
     container_name: studybuddy-api
     restart: unless-stopped
     ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       <<: *env
       PIPELINE: ${PIPELINE:-agentes}
