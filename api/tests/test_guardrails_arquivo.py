@@ -10,8 +10,8 @@ import io
 from datetime import date
 from pathlib import Path
 
-import chromadb
 import pytest
+from fakes_pg import ConexaoMateriaisPgFake
 from PIL import Image
 
 from app.core.config import Settings
@@ -41,7 +41,7 @@ from app.modules.multimodal.guardrails_arquivo import (
     validar_arquivo,
 )
 from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 
 FIXTURES_EXTRACAO = Path(__file__).parent / "fixtures" / "extracao"
 FIXTURES_ATAQUE = Path(__file__).parent / "fixtures" / "guardrails_arquivo"
@@ -250,8 +250,8 @@ def test_consulta_material_bloqueia_pedido_clinico_e_neutraliza_trecho_com_injec
         def embed_query(self, text):
             return [1.0, 0.0]
 
-    repo = RepositorioMateriaisChroma(
-        client=chromadb.PersistentClient(path=str(tmp_path / "chroma_guard")),
+    repo = RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
         embedding_function=EmbFixo(),
     )
     repo.indexar_paginas(

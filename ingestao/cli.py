@@ -225,24 +225,64 @@ def _importar(args, cfg) -> int:
     return 0
 
 
+def _embutir(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    try:
+        with dados.conectar(cfg) as dbx:
+            resumo = modulo_publicar.embutir_ouro(
+                dbx,
+                versao=args.versao,
+                modelo=args.modelo or cfg.ollama_embedding_model,
+                lote_ollama=args.lote_ollama,
+                lote_merge=args.lote,
+                recalcular=args.recalcular,
+                limite=args.limite,
+                ollama_base_url=cfg.ollama_base_url,
+            )
+    except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
+        raise SystemExit(f"erro ao gerar embeddings da ouro: {erro}") from erro
+    print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _publicar(args, cfg) -> int:
     if not cfg.databricks_ativo:
         raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
     try:
         with dados.conectar(cfg) as dbx:
-            resumo = modulo_publicar.publicar(
-                dbx,
-                args.chroma_dir,
-                versao=args.versao,
-                colecao=args.colecao,
-                limite=args.limite,
-                ativar=not args.nao_ativar,
-                sobrescrever=args.sobrescrever,
-                ollama_base_url=cfg.ollama_base_url,
-                portao=not args.sem_portao,
-                tolerancia=args.tolerancia,
-                experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
-            )
+            if args.destino == "pgvector":
+                from ingestao import db
+
+                database_url = args.database_url or cfg.database_url
+                with db.conectar(database_url) as conexao:
+                    resumo = modulo_publicar.publicar_pg(
+                        dbx,
+                        conexao,
+                        versao=args.versao,
+                        colecao=args.colecao,
+                        limite=args.limite,
+                        ativar=not args.nao_ativar,
+                        sobrescrever=args.sobrescrever,
+                        ollama_base_url=cfg.ollama_base_url,
+                        portao=not args.sem_portao,
+                        tolerancia=args.tolerancia,
+                        experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
+                    )
+            else:
+                resumo = modulo_publicar.publicar(
+                    dbx,
+                    args.chroma_dir,
+                    versao=args.versao,
+                    colecao=args.colecao,
+                    limite=args.limite,
+                    ativar=not args.nao_ativar,
+                    sobrescrever=args.sobrescrever,
+                    ollama_base_url=cfg.ollama_base_url,
+                    portao=not args.sem_portao,
+                    tolerancia=args.tolerancia,
+                    experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
+                )
     except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
         raise SystemExit(f"erro ao publicar: {erro}") from erro
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
@@ -277,8 +317,15 @@ def _dashboard(args, cfg) -> int:
 
 def _rollback(args, cfg) -> int:
     try:
-        estado = modulo_publicar.rollback(args.chroma_dir)
-    except modulo_publicar.ErroPublicacao as erro:
+        if args.destino == "pgvector":
+            from ingestao import db, rag_pg
+
+            database_url = args.database_url or cfg.database_url
+            with db.conectar(database_url) as conexao:
+                estado = rag_pg.rollback_pg(conexao)
+        else:
+            estado = modulo_publicar.rollback(args.chroma_dir)
+    except Exception as erro:
         raise SystemExit(f"erro no rollback: {erro}") from erro
     print(json.dumps(estado, ensure_ascii=False, indent=2))
     return 0
@@ -326,17 +373,29 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tema", required=True)
     p.set_defaults(func=_importar)
 
-    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava numa coleção nova do Chroma local")
+    p = sub.add_parser("embutir", help="gera embeddings bge-m3 no Ollama e grava em studybuddy.gold.chunks em lote")
     p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
-    p.add_argument("--colecao", help="nome da nova coleção Chroma (padrão: artigos_<versao>)")
-    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
+    p.add_argument("--modelo", help="modelo de embedding no Ollama (padrão: OLLAMA_EMBEDDING_MODEL / manifesto)")
+    p.add_argument("--lote", type=int, default=500, help="chunks por MERGE no Databricks (padrão: %(default)s)")
+    p.add_argument("--lote-ollama", type=int, default=32, help="textos por chamada /api/embed no Ollama (padrão: %(default)s)")
+    p.add_argument("--limite", type=int, help="limita a quantidade de chunks nesta execução (resumível)")
+    p.add_argument("--recalcular", action="store_true", help="recalcula mesmo os chunks que já possuem embedding")
+    p.set_defaults(func=_embutir)
+
+    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava em rag.chunks (pgvector) ou Chroma")
+    p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
+    p.add_argument("--colecao", help="nome da coleção/identificador (padrão: artigos_<versao>)")
+    p.add_argument("--destino", choices=("pgvector", "chroma"), default="pgvector",
+                   help="banco de destino da publicação (padrão: %(default)s)")
+    p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
+    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local (legado)")
     p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
-    p.add_argument("--nao-ativar", action="store_true", help="grava a coleção nova sem trocar a coleção ativa")
-    p.add_argument("--sobrescrever", action="store_true", help="recria a coleção de destino se ela já existir (nunca se for a ativa)")
+    p.add_argument("--nao-ativar", action="store_true", help="grava a nova versão sem trocar a versão ativa")
+    p.add_argument("--sobrescrever", action="store_true", help="recria a versão de destino se ela já existir (nunca se for a ativa)")
     p.add_argument("--tolerancia", type=float, default=modulo_portao.TOLERANCIA_PADRAO,
                    help="queda máxima aceita em cada métrica do portão de regressão (padrão: %(default)s)")
     p.add_argument("--sem-portao", action="store_true",
-                   help="ativa sem comparar com a coleção ativa (só para recuperar um índice quebrado)")
+                   help="ativa sem comparar com a versão ativa (só para recuperar um índice quebrado)")
     p.add_argument("--sem-mlflow", action="store_true",
                    help="não registra o portão no MLflow do Databricks (DATABRICKS_MLFLOW_EXPERIMENTO)")
     p.set_defaults(func=_publicar)
@@ -351,8 +410,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
     p.set_defaults(func=_dashboard)
 
-    p = sub.add_parser("rollback", help="volta a coleção ativa do Chroma local para a versão anterior")
-    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local")
+    p = sub.add_parser("rollback", help="volta rag.publicacao_ativa (pgvector) ou ativa.json (Chroma) para a versão anterior")
+    p.add_argument("--destino", choices=("pgvector", "chroma"), default="pgvector",
+                   help="banco do rollback (padrão: %(default)s)")
+    p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
+    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local (legado)")
     p.set_defaults(func=_rollback)
 
     args = parser.parse_args(argv)

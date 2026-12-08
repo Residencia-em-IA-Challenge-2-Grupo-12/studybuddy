@@ -30,15 +30,29 @@ def conectar(cfg: config.Config | None = None) -> Iterator[Databricks]:
                          cfg.databricks_warehouse_id, cfg.databricks_catalogo)
 
 
-def consultar(dbx: Databricks, sql: str) -> list[dict]:
-    """Executa o SQL no warehouse e devolve uma lista de dicts (valores como texto, NULL como None)."""
-    resposta = dbx.sql(sql)
+def consultar(dbx: Databricks, sql: str, *, links_externos: bool = False) -> list[dict]:
+    """Executa o SQL no warehouse e devolve uma lista de dicts (valores como texto, NULL como None).
+
+    Use `links_externos=True` em consultas volumosas (ex.: `gold.chunks` com embeddings) para usar
+    `EXTERNAL_LINKS` e evitar o teto de 25 MiB do modo `INLINE`.
+    """
+    resposta = dbx.sql(sql, disposition="EXTERNAL_LINKS" if links_externos else "INLINE")
     colunas = [c["name"] for c in resposta.get("manifest", {}).get("schema", {}).get("columns", [])]
     resultado = resposta.get("result") or {}
     linhas: list[dict] = []
     while resultado:
-        linhas.extend(dict(zip(colunas, valores)) for valores in resultado.get("data_array") or [])
-        link = resultado.get("next_chunk_internal_link")
+        externos = resultado.get("external_links")
+        if externos:
+            prox_link = None
+            for item in externos:
+                bloco = dbx.baixar_link_externo(item["external_link"])
+                linhas.extend(dict(zip(colunas, valores)) for valores in bloco or [])
+                if item.get("next_chunk_internal_link"):
+                    prox_link = item["next_chunk_internal_link"]
+            link = prox_link or resultado.get("next_chunk_internal_link")
+        else:
+            linhas.extend(dict(zip(colunas, valores)) for valores in resultado.get("data_array") or [])
+            link = resultado.get("next_chunk_internal_link")
         resultado = dbx.pagina_de_resultado(link) if link else None
     return linhas
 

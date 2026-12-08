@@ -31,7 +31,10 @@ from .extrator_imagem import ExtratorImagem
 from .extrator_pdf import ExtratorPDF
 from .guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from .leitor_pdf import PaginaPDFExtraida, ler_pdf
-from .repositorio_materiais import RepositorioMateriaisChroma, nome_colecao_estudante
+from .repositorio_materiais import (
+    RepositorioMateriaisPgvector,
+    nome_colecao_estudante,
+)
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 logger = logging.getLogger("studybuddy.multimodal.api")
@@ -209,10 +212,10 @@ def confirmar_extracao(
     *,
     estudante_id: str,
     repo_estudante: RepositorioEstudante,
-    repo_vetorial: RepositorioMateriaisChroma,
+    repo_vetorial: RepositorioMateriaisPgvector,
     cache_paginas: CachePaginasPendentes | None = None,
 ) -> ConfirmarExtracaoOut:
-    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa na coleção vetorial."""
+    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa no repositório vetorial."""
     inicio = time.perf_counter()
 
     # 1. Mescla materiais aprovados preservando itens já cadastrados do estudante
@@ -224,8 +227,6 @@ def confirmar_extracao(
         existentes[mat.id] = mat
     materiais_finais = [existentes[mid] for mid in ordem_ids]
     repo_estudante.salvar_materiais(estudante_id, materiais_finais, substituir=True)
-    if dados.materiais:
-        repo_estudante.vincular_documento(estudante_id, dados.documento.id, [m.id for m in dados.materiais])
 
     # 2. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
     compromissos_salvos = 0
@@ -276,6 +277,7 @@ def confirmar_extracao(
         documento_id=dados.documento.id,
         nome_arquivo=dados.documento.nome_arquivo,
         sha256=dados.documento.hash,
+        material_ids=[m.id for m in dados.materiais],
     )
 
     duracao_s = round(time.perf_counter() - inicio, 4)

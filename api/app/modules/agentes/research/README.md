@@ -1,6 +1,6 @@
 """# Research Agent
 
-Monta o `ContextoEstudante` (contrato em `../contratos.py`), integra o Google Calendar (`ProvedorAgenda`) e realiza a curadoria bibliotecária de evidências científicas no ChromaDB.
+Monta o `ContextoEstudante` (contrato em `../contratos.py`), integra o Google Calendar (`ProvedorAgenda`) e realiza a curadoria bibliotecária de evidências científicas no pgvector.
 
 | Arquivo | O que faz |
 | :-- | :-- |

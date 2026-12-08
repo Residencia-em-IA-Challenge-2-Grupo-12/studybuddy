@@ -16,7 +16,7 @@ from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
 from .imagem import ImagemInvalidaError
 from .leitor_pdf import PDFInvalidoError
-from .repositorio_materiais import RepositorioMateriaisChroma
+from .repositorio_materiais import RepositorioMateriaisPgvector
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 router = APIRouter(prefix="/multimodal", tags=["multimodal"])
@@ -87,7 +87,7 @@ def confirmar_extracao(
     response: Response,
     estudante_id: str = Depends(get_estudante_id),
     repo_estudante: RepositorioEstudante = Depends(get_repositorio),
-    repo_vetorial: RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
+    repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
 ):
     """Salva o que o estudante aprovou no acervo local (materiais/prazos) e na coleção vetorial isolada."""

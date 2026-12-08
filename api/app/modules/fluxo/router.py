@@ -18,6 +18,7 @@ from app.modules.agentes.research.banco import (
     PlanoConfirmado,
     RegistroCheckIn,
     RepositorioEstudante,
+    criar_repositorio_estudante,
 )
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
@@ -49,19 +50,19 @@ logger = logging.getLogger(__name__)
 
 
 def get_repositorio() -> RepositorioEstudante:
-    """Dependência injetável do repositório SQLite do Research (sobrescrevível nos testes)."""
-    return RepositorioEstudante(settings.estudantes_db_path)
+    """Dependência injetável do repositório do estudante (Postgres quando `DATABASE_URL` está ativa; SQLite nos testes)."""
+    return criar_repositorio_estudante()
 
 
 def get_repositorio_vetorial():
-    """Repositório vetorial isolado por estudante (sobrescrevível nos testes). Reexportado por `multimodal.router`."""
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    """Repositório vetorial isolado por estudante no PostgreSQL + pgvector (sobrescrevível nos testes)."""
+    from app.modules.multimodal.repositorio_materiais import criar_repositorio_materiais
 
-    return RepositorioMateriaisChroma(persist_directory=settings.chroma_dir)
+    return criar_repositorio_materiais()
 
 
-def _erro_chroma(exc: Exception) -> HTTPException:
-    logger.error("Falha ao apagar os trechos do upload %s no Chroma", exc, exc_info=exc.__cause__)
+def _erro_repositorio_vetorial(exc: Exception) -> HTTPException:
+    logger.error("Falha ao apagar os trechos do upload %s no pgvector", exc, exc_info=exc.__cause__)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Não foi possível apagar o conteúdo do material agora. Nada foi removido; tente de novo.",
@@ -174,7 +175,7 @@ def salvar_materiais_lote(
     try:
         return service.substituir_materiais(repo, estudante_id, dados.materiais, repo_vetorial)
     except service.ErroApagarTrechos as exc:
-        raise _erro_chroma(exc) from exc
+        raise _erro_repositorio_vetorial(exc) from exc
 
 
 @router.post("/materiais/itens", response_model=Material, status_code=status.HTTP_201_CREATED)
@@ -211,11 +212,11 @@ def remover_material(
     repo: RepositorioEstudante = Depends(get_repositorio),
     repo_vetorial=Depends(get_repositorio_vetorial),
 ):
-    """Remove um material do acervo do estudante e, se era o último do upload, os trechos dele no Chroma ([17.2])."""
+    """Remove um material do acervo do estudante; se era o último do upload, o CASCADE remove os trechos no pgvector."""
     try:
         removido = service.remover_material(repo, estudante_id, material_id, repo_vetorial)
     except service.ErroApagarTrechos as exc:
-        raise _erro_chroma(exc) from exc
+        raise _erro_repositorio_vetorial(exc) from exc
     if not removido:
         raise HTTPException(status_code=404, detail=f"Material {material_id!r} não encontrado.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

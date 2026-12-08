@@ -1,18 +1,28 @@
 # StudyBuddy
 
 Assistente de estudos e bem-estar para estudantes. Responde perguntas de organização de estudo com base em
-artigos científicos de acesso aberto (a camada ouro da ingestão, ver `ingestao/`), citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
-das refeições, do check-in diário e dos materiais do estudante.
+artigos científicos de acesso aberto (a camada ouro da ingestão, ver `ingestao/`), citando a fonte no texto,
+e monta um plano semanal a partir do cronotipo, do sono, das refeições, do check-in diário e dos materiais
+do estudante.
 
-As respostas vêm de RAG: os artigos ficam num índice vetorial (ChromaDB, embeddings `bge-m3`) e um modelo
-local (Ollama) responde só com os trechos recuperados. Há dois pipelines: `classico` (busca, porteiro de
-distância, geração e verificador de citações) e `agentes` (Triagem, Planejador e verificador). O backend é
-FastAPI (`api/`) e o frontend é Next.js (`web/`).
+## Arquitetura de 2 bancos
 
-Estado atual: a cadeia completa de guardrails (`AgenteGuardrails`, limite clínico, hate speech) e o
-Validation da grade existem como módulos e testes, mas `POST /assistente/perguntar` hoje usa só o filtro de
-injection, o porteiro, os agentes e o verificador de citações. As rotas `/fluxo/*` e `/multimodal/*` ainda
-não existem no backend; essas telas só funcionam no modo mock do frontend.
+Toda a persistência do projeto fica concentrada em **dois bancos**:
+
+1. **Databricks (`studybuddy.bronze`, `studybuddy.silver`, `studybuddy.gold`)**: arquitetura medalhão da
+   esteira de artigos científicos abertos, incluindo os embeddings `bge-m3` (`vector(1024)`) na camada ouro
+   e o MLflow para rastreio de publicações e traces. Nenhum dado pessoal de estudante vai para o Databricks.
+2. **PostgreSQL + pgvector (`pgvector/pgvector:pg17`, `DATABASE_URL`)**: banco único da aplicação e da
+   ingestão local, organizado em quatro schemas versionados em `scripts/sql/`:
+   - `bronze.*`: controle local de coleta/download da esteira de artigos;
+   - `rag.*`: base científica no pgvector (`rag.chunks` com HNSW L2) e ponteiro atômico `rag.publicacao_ativa`;
+   - `app.*`: contas, sessões, perfil, materiais, check-ins, compromissos, metas, planos, credenciais cifradas
+     da agenda e trechos dos materiais enviados (`app.material_trechos` com `ON DELETE CASCADE` e RLS);
+   - `auditoria.*`: trilha de chamadas ao LLM (`auditoria.chamadas_llm`) com PII mascarado e retenção configurável.
+
+As respostas vêm de RAG sobre o pgvector com embeddings `bge-m3` e modelos locais via Ollama. Há dois pipelines
+de resposta: `classico` (busca, porteiro de distância, geração e verificador de citações) e `agentes`
+(Triagem, Planejador e verificador). O backend é FastAPI (`api/`) e o frontend é Next.js (`web/`).
 
 ## Como rodar
 
@@ -24,14 +34,16 @@ não existem no backend; essas telas só funcionam no modo mock do frontend.
 ### Com Docker
 ```
 cp api/.env.example api/.env
-make indice                      # índice vetorial a partir de pesquisa/dados/base_legada (uma vez)
-make up                          # api :8000, web :3000 (modo real), db
+make up                          # api :8000, web :3000 (modo real), Postgres+pgvector :5433
+make migrate                     # aplica scripts/sql/{bronze,rag,app,auditoria}/*.sql
+make indice                      # índice vetorial de demonstração no pgvector (ou `python -m ingestao publicar`)
 make smoke                       # jornada inteira contra a API, com o Ollama
 ```
 No Linux, rode o Ollama com `OLLAMA_HOST=0.0.0.0 ollama serve` para o container alcançá-lo.
 
 ### Modo desenvolvimento
 ```
+make db && make migrate          # sobe apenas o Postgres + pgvector na porta 5433
 cd api && python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && cp .env.example .env
 uvicorn app.main:app --reload    # http://localhost:8000/docs
@@ -42,7 +54,7 @@ NEXT_PUBLIC_API_MODE=real npm run dev   # http://localhost:3000; sem a variável
 
 ### Testes
 ```
-cd api && python -m pytest -q    # sem LLM nem Ollama
+cd api && python -m pytest -q    # unitários offline (com RAG_TEST_DATABASE_URL, roda integração Postgres real)
 cd web && npx tsc --noEmit && npm run build
 ```
 

@@ -29,12 +29,28 @@ citando a fonte no próprio texto, e monta um plano semanal a partir do contexto
 
 # Arquitetura
 
+O projeto opera com **dois bancos**:
+
+1. **Databricks (`studybuddy.{bronze,silver,gold}`)**: lakehouse da esteira medalhão de artigos científicos
+   (incluindo os embeddings `bge-m3` pré-calculados na camada ouro e experimentos MLflow). Não armazena dados
+   de estudantes.
+2. **PostgreSQL + pgvector (`pgvector/pgvector:pg17`)**: único banco operacional da aplicação, com migrações
+   SQL versionadas em `scripts/sql/`:
+   - `bronze.*`: controle local de downloads da esteira;
+   - `rag.*`: chunks e vetores `vector(1024)` da base científica (`rag.chunks` com HNSW L2) e ponteiro
+     atômico `rag.publicacao_ativa` (rollback em um `UPDATE`);
+   - `app.*`: contas, sessões, perfil, materiais, check-ins, compromissos, metas, planos, credenciais cifradas
+     da agenda e trechos dos materiais enviados (`app.material_trechos`, com `ON DELETE CASCADE` e RLS por
+     `estudante_id`);
+   - `auditoria.*`: trilha de chamadas ao LLM (`auditoria.chamadas_llm`).
+
 | Parte | Onde | Papel |
 |---|---|---|
-| API | `api/` (FastAPI) | Pipelines de resposta, guardrails, contratos JSON |
-| Pesquisa | `pesquisa/` | Notebook de indexação e métricas |
-| Frontend | `web/` (Next.js 15, App Router) | Tela do assistente e fluxo de planejamento |
-| Índice vetorial | `api/chroma_db/` (gitignored) | Chroma com os trechos dos artigos |
+| API | `api/` (FastAPI) | Rotas `/assistente/*`, `/fluxo/*`, `/multimodal/*`, `/conta/*`, guardrails e Maestro |
+| Ingestão | `ingestao/` | Coleta medalhão (Databricks) e publicação/rollback no pgvector (`rag.*`) |
+| Migrações SQL | `scripts/sql/{bronze,rag,app,auditoria}/` | Schemas, índices HNSW, triggers e políticas RLS do Postgres |
+| Pesquisa | `pesquisa/` | Notebooks, avaliação de métricas e base legada de demonstração |
+| Frontend | `web/` (Next.js 15, App Router) | Tela do assistente, upload e fluxo de planejamento |
 | Fixtures | `api/tests/fixtures/`, `pesquisa/fixtures/` | Casos de referência da [0.2] |
 
 Os pipelines de resposta são dois: `classico` (busca, porteiro, geração e verificador de citações) e
@@ -93,21 +109,22 @@ O que vale saber antes de mexer:
 
 # Como rodar
 
+- Stack completo com Docker: `make up && make migrate && make indice` (sobe API, frontend em modo real e
+  Postgres + pgvector; para a base científica completa do Databricks, use `python -m ingestao publicar`).
 - Frontend: `cd web && npm ci && npm run dev`.
 - Modo mock (padrão): `NEXT_PUBLIC_API_MODE` ausente ou `mock`. O fluxo responde com as fixtures da
   [0.2], copiadas por `web/scripts/sincronizar-mocks.mjs` e validadas por `web/scripts/validar-mocks.py`.
 - Modo real: `NEXT_PUBLIC_API_MODE=real` e `NEXT_PUBLIC_API_URL` apontando para a API.
-- Backend: `cd api && uvicorn app.main:app --reload`, com Ollama (`bge-m3`, `qwen3:8b`) e o índice gerado.
-  Passo a passo completo no `README.md` da raiz.
+- Backend: `make db && make migrate`, depois `cd api && uvicorn app.main:app --reload`, com `DATABASE_URL`
+  apontando para o Postgres e Ollama (`bge-m3`, `qwen3:8b`) rodando no host. Passo a passo completo no
+  `README.md` da raiz.
 
 # Lacunas conhecidas
 
-- As rotas HTTP do fluxo (`/fluxo/*`) e as de `/multimodal/*` (usadas por `/upload`) **não existem** no
-  backend (`api/app/main.py` só registra `/assistente/*` e o exemplo); hoje só o mock responde.
 - `MensagemFinal` não tem fixture na [0.2]; o mock sintetiza o texto do mentor, marcado como sintético.
 - `CheckIn` tem três campos, mas a issue do check-in pede quatro escalas (humor, estresse, sono,
   fadiga); a tela mapeia e guarda as duas que sobram no cliente.
-- A prova de ponta a ponta depende de índice vetorial e modelo local no ar.
+- A prova de ponta a ponta (`make smoke`) depende de Postgres com índice publicado e Ollama no ar.
 
 # Relacionados
 

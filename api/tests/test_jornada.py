@@ -12,9 +12,9 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 
-import chromadb
 import pytest
 from fakes import CommunicationFake
+from fakes_pg import ConexaoMateriaisPgFake
 from fastapi.testclient import TestClient
 from test_multimodal_rotas import _pdf_com_n_paginas
 
@@ -29,7 +29,7 @@ from app.modules.conta.repositorio import RepositorioContas
 from app.modules.conta.sessao import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
 from app.modules.fluxo.router import get_maestro, get_repositorio
-from app.modules.multimodal import ExtratorFake, RepositorioMateriaisChroma
+from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
 from app.modules.multimodal.router import (
     get_cache_paginas,
     get_extrator_documentos,
@@ -60,8 +60,7 @@ def _gerador(contexto: str, pergunta: str) -> str:
 def jornada(monkeypatch):
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     monkeypatch.setattr(settings, "arquivo_pdf_max_paginas", 50)
-    chroma = chromadb.EphemeralClient()
-    vetorial = RepositorioMateriaisChroma(client=chroma, embedding_function=_Embeddings())
+    vetorial = RepositorioMateriaisPgvector(conexao=ConexaoMateriaisPgFake(), embedding_function=_Embeddings())
     repo, contas, cache = RepositorioEstudante(":memory:"), RepositorioContas(":memory:"), CachePaginasPendentes()
     maestro = lambda: Maestro(guardrails=GuardrailsReal(usar_llm=False), research=None,  # noqa: E731
                               analysis=AgenteAnalysis(), validation=AgenteValidation(),
@@ -77,8 +76,6 @@ def jornada(monkeypatch):
     finally:
         for dep in deps:
             app.dependency_overrides.pop(dep, None)
-        for col in chroma.list_collections():
-            chroma.delete_collection(col.name)
 
 
 def test_jornada_completa_do_estudante(jornada):
