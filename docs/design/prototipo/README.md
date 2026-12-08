@@ -29,7 +29,7 @@ Voltar/avançar e os estados por query string continuam funcionando. Abrindo dir
 bloqueia `fetch` local.
 
 Para um **arquivo único**, abra [`studybuddy.html`](studybuddy.html). Ele embute CSS,
-JavaScript, as 14 telas, os logos e as fontes em data URI, e funciona inclusive por `file://`,
+JavaScript, as 15 telas, os logos e as fontes em data URI, e funciona inclusive por `file://`,
 sem nenhuma requisição externa; a navegação usa hash (`#/hoje`, `#/plano?estado=reprovado`).
 Para regerar depois de editar as páginas:
 
@@ -44,14 +44,14 @@ node gerar-unico.mjs
 | [`studybuddy.html`](studybuddy.html) | Arquivo único com todas as telas, CSS, JS, logos e fontes embutidos |
 | [`index.html`](index.html) | Mapa da jornada e porta de entrada do protótipo (9.1 e 9.9) |
 | [`00-fundamentos.html`](00-fundamentos.html) | Tokens, equivalência com `globals.css`, tipografia e componentes (9.0) |
-| [`cadastro.html`](cadastro.html), [`login.html`](login.html), [`login-erro.html`](login.html?erro=1), [`conta.html`](conta.html), [`gerenciar-conta.html`](gerenciar-conta.html), [`editar-perfil.html`](editar-perfil.html) | Entrada, consentimento LGPD, erro de senha, edição do perfil e exclusão de conta (9.2) |
+| [`cadastro.html`](cadastro.html), [`login.html`](login.html), [`login-erro.html`](login.html?erro=1), [`conta.html`](conta.html), [`gerenciar-conta.html`](gerenciar-conta.html), [`editar-perfil.html`](editar-perfil.html) | Entrada, notificações, consentimento LGPD, erro de senha, edição do perfil e exclusão de conta (9.2) |
 | [`onboarding.html`](onboarding.html) | Cronotipo, sono/refeições e Google Calendar somente leitura (9.3) |
-| [`check-in.html`](check-in.html) | Energia, estresse, sono, check-in falado e resultado (9.4) |
+| [`check-in.html`](check-in.html) | Energia, estresse, sono, check-in falado e ajuste do dia (9.4) |
 | [`materiais.html`](materiais.html) | Acervo, cadastro manual, processamento, revisão e recusa (9.5) |
 | [`compromissos.html`](compromissos.html) | Compromissos fixos e prazos de hoje e dos próximos 7 dias (9.6) |
-| [`plano.html`](plano.html) | Grade no desktop, lista no celular, justificativa por bloco, estados e impressão (9.7) |
-| [`assistente.html`](assistente.html) | Resposta com citações e fontes, vazio, recusa e erro técnico (9.8) |
-| [`ciclo.html`](ciclo.html), [`bem-estar.html`](bem-estar.html) | Telas de apoio: metas por matéria, limites e notificações |
+| [`plano.html`](plano.html) | Grade no desktop, lista no celular, justificativa por bloco, impressão, revisão e metas da semana (9.7) |
+| [`assistente.html`](assistente.html) | Conversa com ementa em PDF, resumo do plano, revisão, vazio, recusa e erro técnico (9.8) |
+| [`bem-estar.html`](bem-estar.html) | Resumo da semana, energia e estresse, sono e leitura da semana |
 
 ## Estados por query string
 
@@ -61,9 +61,12 @@ Cada estado é endereçável para exportar PNG e para o teste com as personas:
 - `onboarding.html?passo=1|2|3`: três passos reais.
 - `onboarding.html?passo=3&calendar=conectando|negado|conectado`: permissão do Calendar.
 - `check-in.html?resultado=mantido|ajuste`: o que acontece depois do check-in.
+- `hoje.html?checkin=ajustado`: plano do dia ajustado depois do check-in.
 - `materiais.html?estado=lista|processando|revisao|recusado|erro`: envio e revisão.
 - `compromissos.html?estado=normal|vazio`: rotina e prazos.
-- `plano.html?estado=normal|reprovado|reducao|confirmado`: validação, redução e confirmação.
+- `plano.html?revisao=1`: tela de revisão do plano gerado.
+- `hoje.html?plano=confirmado`: aviso de plano confirmado.
+- `assistente.html?alterar=1`: foco no campo para pedir alterações.
 - `assistente.html?estado=normal|vazio|recusa|erro`: conversa, recusa de guardrail e falha técnica.
 
 Os diálogos também são navegáveis: “Cadastrar manualmente” em Materiais, “Novo compromisso” em
@@ -78,8 +81,8 @@ Os nomes centrais seguem `web/src/app/globals.css`: `--papel`, `--superficie`, `
 
 As extensões desta proposta estão documentadas em [`00-fundamentos.html`](00-fundamentos.html):
 `--superficie-2`, `--superficie-3`, `--tinta-3`, `--linha-forte`, `--inverso`, `--destaque`,
-`--cat-*` e `--grad-*`. A tabela de equivalência registra o que mudou de nome (`--fundo` →
-`--papel`, `--tinta-2` → `--tinta-secundaria`).
+`--cat-*`, `--grad-*` e `--grafico-*`. A tabela de equivalência registra o que mudou de nome
+(`--fundo` → `--papel`, `--tinta-2` → `--tinta-secundaria`).
 
 ## Regras seguidas
 
@@ -114,6 +117,6 @@ node capturar.mjs plano
 ## Pendências de aceite
 
 - Publicar a biblioteca de componentes no Figma e colar o link no corpo das issues #105 a #113.
-- Capturas regeradas com `node capturar.mjs`; os 97 PNGs estão em [`capturas/`](capturas/).
+- Capturas regeradas com `node capturar.mjs`; os PNGs estão em [`capturas/`](capturas/).
 - Rodar o teste com Lucas, Lisa e Bob e registrar os achados em
   [`../teste-personas.md`](../teste-personas.md) (9.9).

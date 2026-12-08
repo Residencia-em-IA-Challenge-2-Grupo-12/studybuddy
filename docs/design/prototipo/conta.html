@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="estilo.css">
 </head>
-<body data-tela="conta" data-titulo="Sua conta" data-sub="Dados, permissões e exclusão">
+<body data-tela="conta" data-titulo="Sua conta" data-sub="Perfil, dados, notificações e exclusão">
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
   <div class="app">
@@ -75,6 +75,45 @@
                 </li>
               </ul>
 
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-notificacoes">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-notificacoes">Notificações no navegador</h2>
+                </div>
+              </div>
+
+              <div class="permissao">
+                <span class="chip chip--atencao">Permissão pendente</span>
+                <button class="botao botao--secundario botao--pequeno" type="button">Permitir no navegador</button>
+              </div>
+
+              <div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Lembrete de sessão</span>
+                    <span class="notificacao__meta">10 min antes de cada sessão</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Lembrete de sessão"></button>
+                </div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Atraso sem culpa</span>
+                    <span class="notificacao__meta">Convite para replanejar, sem cobrança</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Atraso sem culpa"></button>
+                </div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Resumo semanal</span>
+                    <span class="notificacao__meta">Domingo às 20h</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Resumo semanal"></button>
+                </div>
+              </div>
+
+              <p class="texto-micro secundario">Ative a permissão no navegador para receber. Você pode mudar isso quando quiser.</p>
             </section>
 
             <section class="cartao" aria-labelledby="titulo-consentimento">

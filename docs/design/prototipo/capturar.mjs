@@ -33,6 +33,7 @@ const telas = [
   { nome: "onboarding-conectado", pagina: "onboarding.html?passo=3&calendar=conectado", mobile: false },
   { nome: "onboarding-negado", pagina: "onboarding.html?passo=3&calendar=negado", mobile: false },
   { nome: "hoje", pagina: "hoje.html" },
+  { nome: "hoje-checkin-ajustado", pagina: "hoje.html?checkin=ajustado", mobile: false },
   { nome: "check-in", pagina: "check-in.html" },
   { nome: "check-in-mantido", pagina: "check-in.html?resultado=mantido", mobile: false },
   { nome: "check-in-resultado", pagina: "check-in.html?resultado=ajuste", mobile: false },
@@ -45,11 +46,10 @@ const telas = [
   { nome: "compromissos", pagina: "compromissos.html" },
   { nome: "compromissos-vazio", pagina: "compromissos.html?estado=vazio", mobile: false },
   { nome: "plano", pagina: "plano.html" },
+  { nome: "plano-revisao", pagina: "plano.html?revisao=1" },
   { nome: "plano-justificativa", pagina: "plano.html", mobile: false, acao: "document.querySelector('[data-bloco]').click()" },
-  { nome: "plano-reprovado", pagina: "plano.html?estado=reprovado", mobile: false },
-  { nome: "plano-reducao", pagina: "plano.html?estado=reducao", mobile: false },
-  { nome: "plano-confirmado", pagina: "plano.html?estado=confirmado", mobile: false },
   { nome: "assistente", pagina: "assistente.html" },
+  { nome: "assistente-anexo", pagina: "assistente.html", acao: "var i=document.querySelector('#chat-arquivo'); var dt=new DataTransfer(); dt.items.add(new File(['%PDF-1.4'],'lista-teste.pdf',{type:'application/pdf'})); i.files=dt.files; i.dispatchEvent(new Event('change',{bubbles:true}));" },
   { nome: "assistente-vazio", pagina: "assistente.html?estado=vazio", mobile: false },
   { nome: "assistente-recusa", pagina: "assistente.html?estado=recusa", mobile: false },
   { nome: "assistente-erro", pagina: "assistente.html?estado=erro", mobile: false },
@@ -57,9 +57,7 @@ const telas = [
   { nome: "gerenciar-conta", pagina: "gerenciar-conta.html" },
   { nome: "gerenciar-conta-exclusao", pagina: "gerenciar-conta.html", mobile: false, acao: "document.querySelector('[data-abrir-dialogo=\"excluir-conta\"]').click()" },
   { nome: "editar-perfil", pagina: "editar-perfil.html" },
-  { nome: "ciclo", pagina: "ciclo.html" },
   { nome: "bem-estar", pagina: "bem-estar.html" },
-  { nome: "bem-estar-limites", pagina: "bem-estar.html", mobile: false, acao: "document.querySelector('[data-abrir-dialogo=\"ajustar-limites\"]').click()" },
 ];
 
 const capturas = [];

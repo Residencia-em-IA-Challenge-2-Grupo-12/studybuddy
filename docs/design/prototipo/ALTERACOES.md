@@ -36,7 +36,7 @@ Registro da rodada de revisão do redesenho visual. As telas, os tokens em
   `StudyBuddy.iniciar()` para religar os comportamentos da nova tela. Em `file://` a navegação
   continua multipágina.
 - `gerar-unico.mjs` produz [`studybuddy.html`](studybuddy.html): arquivo único com CSS, JS,
-  as 14 telas, os logos e as fontes em data URI, com router por hash (`#/hoje`,
+  as 15 telas, os logos e as fontes em data URI, com router por hash (`#/hoje`,
   `#/plano?estado=reprovado`) que funciona inclusive abrindo o arquivo direto no navegador,
   sem requisições externas.
 
@@ -104,6 +104,8 @@ regerados em [`capturas/`](capturas/).
 - A tela passou a uma grade única em três linhas: “Ciclo da semana” em 2/3 e “Pomodoro” em
   1/3; “Como você está agora?”, “Calendário” e “Próximos 7 dias” em três colunas; “Sessões de
   hoje” em largura total.
+- O modo `?checkin=ajustado` mostra o aviso do check-in, troca a sessão pesada de Cálculo II
+  pela revisão leve das 20h e marca a sessão com “Ajustado”.
 - O Pomodoro ganhou anel de progresso SVG em volta do tempo, tempo em Manrope Extrabold,
   seletores de foco/pausa em duas colunas, botão pílula e ações “Pular etapa” e “Zerar”.
 - O card foi compactado, a frase de resumo saiu e um chime toca em loop ao fim de cada etapa
@@ -115,10 +117,16 @@ regerados em [`capturas/`](capturas/).
 
 ## Ciclo semanal
 
-- Saíram o card “Carga da semana” e o card informativo da lateral; a barra direita ficou só com
-  “Limites de bem-estar”.
-- O botão “Nova matéria” saiu do card “Matérias da semana”.
-- O topo fica só com título e subtítulo.
+- O card “Matérias da semana” foi para o Planejamento, abaixo do calendário, e fica oculto no
+  modo de revisão.
+- O link “Ciclo semanal” saiu da barra lateral; o botão do Hoje aponta para o Planejamento.
+- A página `ciclo.html` foi retirada da navegação, do gerador e das capturas.
+
+## Check-in
+
+- O resultado do ajuste mostra “Ver o dia atualizado” (Hoje com `?checkin=ajustado`) e “Manter
+  plano original” (Hoje sem ajuste), além de um link discreto para pedir outro ajuste ao
+  Assistente.
 
 ## Compromissos
 
@@ -139,9 +147,15 @@ regerados em [`capturas/`](capturas/).
 - O campo do chat ganhou o botão + com menu de “Adicionar material” e “Adicionar compromisso
   fixo”, o microfone e o Enviar à direita. O microfone reaproveita `ligarVoz()` e preenche a
   pergunta com uma transcrição de demonstração.
-- A tela passou a carregar os diálogos `enviar-material`, `material-manual` e `compromisso-fixo`.
-- O envio abre um diálogo com a área de upload; o processamento e a revisão continuam em
-  `materiais.html?estado=processando`.
+- A conversa inicial mostra o exemplo do fluxo: pergunta com a ementa em PDF, resumo da
+  extração e botão “Revisar planejamento”.
+- A tela mantém os diálogos `material-manual` e `compromisso-fixo`; o antigo `enviar-material`
+  ficou no DOM sem gatilho.
+- “Adicionar material” agora abre o seletor de arquivo; o PDF/imagem vira um chip acima do
+  campo, vai junto no envio e pode ser removido antes de enviar.
+- Ao anexar um arquivo e pedir o plano, o chat responde com um resumo da ementa (prova, tópicos
+  e carga) e o botão “Revisar planejamento”, que leva à revisão (`plano.html?revisao=1`).
+  Confirmar vai para Hoje; Solicitar alterações volta ao chat com foco no campo.
 - O chat, o card de resposta, as fontes e o campo passaram a ocupar a largura da página; o
   limite de 46rem e a medida de 65ch dos parágrafos foram removidos.
 - A barra de estados do topo saiu; o campo de pergunta fica sempre visível e recusa/erro
@@ -152,24 +166,41 @@ regerados em [`capturas/`](capturas/).
 ## Planejamento
 
 - O card “Google Calendar” saiu da coluna lateral; a tela mantém “Esta semana” e “Fontes do plano”.
+- O card `.plano-estado` e a barra de estados saíram; a tela mostra a mensagem do mentor, o
+  calendário e as sessões. O imprimir foi para o cabeçalho do calendário.
+- A confirmação do plano foi para a Assistente.
+- O modo `?revisao=1` mostra o calendário em largura total, sem mentor/lateral, com a barra de
+  Confirmar, Solicitar alterações e Cancelar.
+- O card “Matérias da semana” entrou abaixo do calendário, com metas, progresso e próxima prova,
+  sem a frase “Por quê?”, e fica oculto na revisão.
+- Os cards da lateral “Esta semana” e “Fontes do plano” esticam para acompanhar a altura do
+  calendário.
 - O topo da tela fica só com título e subtítulo, sem ações.
 
 ## Bem-estar
 
-- Saíram os cards “Seu cronotipo” e “Energia nos últimos 7 dias”; a grade passou a duas
-  colunas com “Sono protegido”, “Limites de bem-estar”, “Notificações” e “Seus dados”.
-- O botão “Exportar meus dados” e o bloco de zona de risco saíram de “Seus dados”.
-- Os cards esticam na grade para igualar a altura dentro de cada linha.
-- O botão “Ajustar limites” abre o diálogo `#ajustar-limites`, com sono, treino, carga máxima e
-  pausas.
+- A tela ficou em uma página única: “Resumo da semana”, “Energia e estresse”, “Sono na semana”
+  e “Como foi a semana”.
+- O resumo mostra sono médio, energia, estresse e sessões concluídas.
+- O gráfico de energia e estresse usa SVG inline, com rótulos nas pontas no desktop, legenda no
+  celular, tooltip e tabela “Ver os números”; as barras de sono marcam a meta de 8h.
+- “Como foi a semana” reúne o que funcionou, o que pesou e o que ajustar, sem os botões de ação.
+- Saíram o seletor de versões, os cards “Limites em prática”, “Leituras e ações” e “Limites de
+  bem-estar”, e o diálogo `#ajustar-limites`.
+- Saíram também “Seu cronotipo”, “Energia nos últimos 7 dias” e “Seus dados”; “Notificações no
+  navegador” foi para a tela Conta.
+- As séries usam `--grafico-energia`, `--grafico-estresse` e `--grafico-sono`, com passos
+  validados para claro e escuro; a leitura não depende só da cor.
+- O subtítulo passou a “Sua energia, seu sono e a leitura da semana.”
 - O topo fica só com título e subtítulo.
 
 ## Conta
 
 - O botão “Exportar meus dados” saiu de “O que fica na sua conta”.
 - O card “Consentimento LGPD” virou “Gerenciar minha conta”, com um botão para a nova página.
-- A “Zona de risco” e o card de ajuda saíram; a tela ficou em coluna única, com os três cards
-  em largura total.
+- A “Zona de risco” e o card de ajuda saíram; a tela ficou em coluna única, com os cards
+  Perfil, O que fica, Notificações e Gerenciar em largura total.
+- O card “Notificações no navegador” veio do Bem-estar.
 - O topo ganhou o botão de tema, também presente em “Gerenciar minha conta” e “Editar perfil”.
 
 ## Gerenciar conta
@@ -210,9 +241,10 @@ regerados em [`capturas/`](capturas/).
 
 ## Verificação
 
-- `node capturar.mjs` regenerou as 97 capturas; a captura mobile da Assistente foi refeita após
-  corrigir o overflow horizontal.
+- `node capturar.mjs` regenerou as capturas, sem overflow horizontal; a página Ciclo saiu e o
+  card “Matérias da semana” entrou no Planejamento.
 - `node --check app.js` passou.
+- As séries do gráfico de Bem-estar passaram no validador de paleta nos temas claro e escuro.
 - Todos os pares de contraste ajustados ficaram acima de 4,5:1.
 
 ## Pendências

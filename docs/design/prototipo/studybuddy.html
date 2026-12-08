@@ -119,6 +119,11 @@
   --cat-mostarda: #7d5f00;
   --cat-mostarda-fundo: #f7f1dc;
 
+  /* séries de gráfico — passos validados para leitura em claro e escuro */
+  --grafico-energia: #f05a1e;
+  --grafico-estresse: #4a64a8;
+  --grafico-sono: #4a64a8;
+
   /* painel de autenticação */
   --grad-1: #f9ddca;
   --grad-2: #dcd9f4;
@@ -198,6 +203,10 @@
     --cat-verde-fundo: #16281d;
     --cat-mostarda: #e7be72;
     --cat-mostarda-fundo: #2b2314;
+
+    --grafico-energia: #e8743f;
+    --grafico-estresse: #6f8ad8;
+    --grafico-sono: #6f8ad8;
 
     --grad-1: #5a3527;
     --grad-2: #39355c;
@@ -3752,36 +3761,6 @@ button {
   color: var(--sucesso);
 }
 
-.estado-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.25rem 0;
-}
-
-.estado-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--linha);
-  border-radius: 999px;
-  color: var(--tinta-secundaria);
-  font-size: var(--texto-micro);
-  text-decoration: none;
-}
-
-.estado-nav a:hover {
-  border-color: var(--linha-forte);
-  color: var(--tinta);
-}
-
-.estado-nav a[aria-current="true"] {
-  background: var(--inverso);
-  border-color: var(--inverso);
-  color: var(--inverso-texto);
-}
-
 /* ---------- escalas e check-in ---------- */
 
 .escala {
@@ -4118,6 +4097,71 @@ dialog.dialogo::backdrop {
   font-size: var(--texto-menor);
 }
 
+.chat__pergunta-anexo {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+.chat__pergunta-anexo:first-child {
+  margin-top: 0;
+}
+
+.plano-revisao-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.metas-cartao {
+  margin-top: 1.25rem;
+}
+
+body[data-revisao="true"] .metas-cartao {
+  display: none;
+}
+
+body[data-tela="plano"] .grade-principal {
+  align-items: stretch;
+}
+
+body[data-tela="plano"] .grade-principal > aside {
+  grid-auto-rows: 1fr;
+}
+
+.revisao-barra {
+  display: none;
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-md);
+}
+
+.revisao-barra .plano__acoes {
+  justify-content: flex-end;
+}
+
+body[data-revisao="true"] .revisao-barra {
+  display: block;
+}
+
+body[data-revisao="true"] .mentor,
+body[data-revisao="true"] .grade-principal > aside {
+  display: none;
+}
+
+body[data-revisao="true"] .grade-principal {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .chat__resposta {
   display: grid;
   gap: 0.75rem;
@@ -4166,14 +4210,26 @@ dialog.dialogo::backdrop {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--papel) 92%, transparent);
   backdrop-filter: blur(8px);
 }
 
-.chat__campo input {
+.chat__campo > * {
+  min-width: 0;
+}
+
+.chat__linha {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.chat__campo #pergunta {
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -4185,6 +4241,64 @@ dialog.dialogo::backdrop {
 
 .chat__campo .botao {
   min-height: 44px;
+}
+
+.chat__anexo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-self: start;
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  color: var(--tinta-secundaria);
+  font-size: var(--texto-micro);
+}
+
+.chat__anexo[hidden] {
+  display: none;
+}
+
+.chat__anexo svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chat__anexo-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat__anexo-remover {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--tinta-secundaria);
+  cursor: pointer;
+}
+
+.chat__anexo-remover:hover {
+  background: var(--superficie-2);
+  color: var(--tinta);
+}
+
+.chat__anexo-remover svg {
+  width: 14px;
+  height: 14px;
 }
 
 .chat__acoes {
@@ -4278,31 +4392,6 @@ dialog.dialogo::backdrop {
   color: var(--tinta);
 }
 
-.plano-estado {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-  background: var(--superficie);
-  border: 1px solid var(--linha);
-  border-radius: var(--raio-md);
-}
-
-.plano-estado--reprovado {
-  background: var(--erro-fundo);
-  border-color: color-mix(in srgb, var(--erro) 35%, transparent);
-}
-
-.plano-estado--reducao {
-  background: var(--atencao-fundo);
-  border-color: color-mix(in srgb, var(--atencao) 35%, transparent);
-}
-
-.plano-estado--confirmado {
-  background: var(--sucesso-fundo);
-  border-color: color-mix(in srgb, var(--sucesso) 35%, transparent);
-}
-
-.plano-estado__acoes,
 .plano__acoes {
   display: flex;
   flex-wrap: wrap;
@@ -4423,7 +4512,8 @@ button.bloco-agenda:focus-visible {
   body[data-tela="plano"] .topo,
   body[data-tela="plano"] .pular,
   body[data-tela="plano"] .plano__acoes,
-  body[data-tela="plano"] .estado-nav,
+  body[data-tela="plano"] .revisao-barra,
+  body[data-tela="plano"] .metas-cartao,
   body[data-tela="plano"] .semana__barra,
   body[data-tela="plano"] .semana__acoes,
   body[data-tela="plano"] .agenda-dia__semana,
@@ -4446,8 +4536,7 @@ button.bloco-agenda:focus-visible {
     box-shadow: none;
   }
 
-  body[data-tela="plano"] .mentor,
-  body[data-tela="plano"] .plano-estado {
+  body[data-tela="plano"] .mentor {
     display: none !important;
   }
 
@@ -4624,6 +4713,318 @@ button.bloco-agenda:focus-visible {
   }
 }
 
+/* ---------- bem-estar: resumo e leitura da semana ---------- */
+
+.kpi__unidade {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--tinta-3);
+}
+
+/* gráfico de linhas: energia e estresse */
+
+.bem-grafico {
+  position: relative;
+  width: 100%;
+}
+
+.bem-grafico__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.bem-grafico__grade line {
+  stroke: var(--linha);
+  stroke-width: 1;
+}
+
+.bem-grafico__grade text {
+  fill: var(--tinta-3);
+  font-size: 10px;
+}
+
+.bem-grafico__linha {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.bem-grafico__linha--energia {
+  stroke: var(--grafico-energia);
+}
+
+.bem-grafico__linha--estresse {
+  stroke: var(--grafico-estresse);
+}
+
+.bem-grafico__ponto {
+  stroke: var(--superficie);
+  stroke-width: 2;
+}
+
+.bem-grafico__ponto--energia,
+.bem-grafico__fim-ponto--energia,
+.bem-grafico__legenda-ponto--energia {
+  fill: var(--grafico-energia);
+  background: var(--grafico-energia);
+}
+
+.bem-grafico__ponto--estresse,
+.bem-grafico__fim-ponto--estresse,
+.bem-grafico__legenda-ponto--estresse {
+  fill: var(--grafico-estresse);
+  background: var(--grafico-estresse);
+}
+
+.bem-grafico__rotulos text {
+  fill: var(--tinta-3);
+  font-size: 10px;
+}
+
+.bem-grafico__fim text {
+  fill: var(--tinta-secundaria);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.bem-grafico__cross {
+  stroke: var(--tinta-3);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.bem-grafico__tooltip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.375rem 0.5rem;
+  transform: translate(-50%, -108%);
+  border-radius: 8px;
+  background: var(--inverso);
+  color: var(--inverso-texto);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.bem-grafico__tooltip strong {
+  font-weight: 700;
+}
+
+.bem-grafico__tooltip span {
+  color: color-mix(in srgb, var(--inverso-texto) 72%, transparent);
+}
+
+.bem-grafico__legenda {
+  display: none;
+  gap: 1rem;
+  font-size: var(--texto-micro);
+  color: var(--tinta-secundaria);
+}
+
+.bem-grafico__legenda > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.bem-grafico__legenda-ponto {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+/* gráfico de sono: uma série, meta marcada */
+
+.sono-grafico {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sono-grafico__area {
+  position: relative;
+  height: 148px;
+  border-bottom: 1px solid var(--linha);
+}
+
+.sono-grafico__meta {
+  position: absolute;
+  top: calc(100% / 9);
+  right: 0;
+  left: 0;
+  z-index: 1;
+  border-top: 1px dashed var(--linha-forte);
+}
+
+.sono-grafico__meta span {
+  position: absolute;
+  top: -1.35em;
+  right: 0;
+  padding: 0 0.25rem;
+  background: var(--superficie);
+  color: var(--tinta-3);
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
+.sono-grafico__dias {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.625rem;
+  height: 100%;
+}
+
+.sono-grafico__trilha {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.sono-grafico__trilha span {
+  display: block;
+  width: 100%;
+  max-width: 34px;
+  height: var(--h);
+  min-height: 4px;
+  border-radius: 4px 4px 0 0;
+  background: var(--grafico-sono);
+}
+
+.sono-grafico__rotulos {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.sono-grafico__rotulos span {
+  color: var(--tinta-3);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* números das duas séries, sob demanda */
+
+.bem-tabela {
+  margin-top: auto;
+  font-size: var(--texto-micro);
+}
+
+.bem-tabela summary {
+  color: var(--tinta-secundaria);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.bem-tabela summary:hover {
+  color: var(--tinta);
+}
+
+.bem-tabela .tabela {
+  margin-top: 0.5rem;
+}
+
+.bem-tabela .tabela th,
+.bem-tabela .tabela td {
+  padding: 0.375rem 0.25rem;
+}
+
+/* revisão da semana */
+
+.bem-revisao__resumo {
+  max-width: 70ch;
+  color: var(--tinta-secundaria);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.bem-bloco {
+  --bloco-cor: var(--tinta-3);
+  display: grid;
+  gap: 0.625rem;
+  padding: 1rem;
+  border-left: 3px solid var(--bloco-cor);
+  border-radius: var(--raio-md);
+  background: var(--superficie-2);
+}
+
+.bem-bloco--bom {
+  --bloco-cor: var(--cat-verde);
+}
+
+.bem-bloco--atencao {
+  --bloco-cor: var(--cat-salmao);
+}
+
+.bem-bloco--ajuste {
+  --bloco-cor: var(--cat-indigo);
+}
+
+.bem-lista {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bem-lista li {
+  position: relative;
+  padding-left: 0.875rem;
+  color: var(--tinta-secundaria);
+  font-size: var(--texto-menor);
+}
+
+.bem-lista li::before {
+  content: "";
+  position: absolute;
+  top: 0.5em;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bloco-cor);
+}
+
+.bem-lista strong {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .grade-3--bem-estar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .bem-grafico__grade text,
+  .bem-grafico__rotulos text {
+    font-size: 18px;
+  }
+
+  .bem-grafico__fim {
+    display: none;
+  }
+
+  .bem-grafico__legenda {
+    display: flex;
+  }
+}
+
 
 /* Logos embutidos para o arquivo único. */
 :root {
@@ -4797,6 +5198,11 @@ button.bloco-agenda:focus-visible {
           <span>Resposta do check-in com o ajuste e o motivo em uma frase.</span>
           <code>?resultado=ajuste</code>
         </a>
+        <a class="jornada__item" href="#/hoje?checkin=ajustado">
+          <strong>Hoje ajustado</strong>
+          <span>Plano do dia replanejado depois do check-in, com a sessão revisada.</span>
+          <code>?checkin=ajustado</code>
+        </a>
       </div>
     </section>
 
@@ -4855,20 +5261,20 @@ button.bloco-agenda:focus-visible {
           <span>Grade no desktop, lista por dia no celular, justificativa por bloco e mensagem do mentor.</span>
           <code>plano.html</code>
         </a>
-        <a class="jornada__item" href="#/plano?estado=reprovado">
-          <strong>Plano reprovado</strong>
-          <span>Violacões do validador com o motivo e a ação de ajustar.</span>
-          <code>?estado=reprovado</code>
+        <a class="jornada__item" href="#/assistente">
+          <strong>Pedir plano</strong>
+          <span>Anexe o edital e peça o plano na conversa.</span>
+          <code>assistente.html</code>
         </a>
-        <a class="jornada__item" href="#/plano?estado=reducao">
-          <strong>Redução de danos</strong>
-          <span>Plano reduzido depois do check-in, com aceitar ou manter.</span>
-          <code>?estado=reducao</code>
+        <a class="jornada__item" href="#/plano?revisao=1">
+          <strong>Revisar e confirmar plano</strong>
+          <span>Calendário em largura total com Confirmar, Solicitar alterações e Cancelar.</span>
+          <code>plano.html?revisao=1</code>
         </a>
-        <a class="jornada__item" href="#/plano?estado=confirmado">
-          <strong>Plano confirmado</strong>
-          <span>Confirmação explícita e aviso de que não sincroniza com o Calendar.</span>
-          <code>?estado=confirmado</code>
+        <a class="jornada__item" href="#/plano">
+          <strong>Metas da semana</strong>
+          <span>Metas por matéria, progresso e próxima prova, abaixo do calendário.</span>
+          <code>plano.html</code>
         </a>
       </div>
     </section>
@@ -4902,11 +5308,6 @@ button.bloco-agenda:focus-visible {
     <section class="jornada__grupo" aria-labelledby="jornada-ajustes">
       <h2 id="jornada-ajustes">Ajustes e referência</h2>
       <div class="jornada__grade">
-        <a class="jornada__item" href="#/ciclo">
-          <strong>Ciclo semanal</strong>
-          <span>Metas por matéria, progresso e limites de bem-estar.</span>
-          <code>ciclo.html</code>
-        </a>
         <a class="jornada__item" href="#/bem-estar">
           <strong>Bem-estar</strong>
           <span>Cronotipo, energia, limites e notificações.</span>
@@ -5273,6 +5674,16 @@ button.bloco-agenda:focus-visible {
       <header data-topo></header>
 
       <main id="conteudo" class="conteudo">
+        <div class="aviso aviso--sucesso" data-aviso-plano hidden style="margin-bottom:1.25rem">
+          <strong>Plano confirmado.</strong>
+          <span>As sessões da semana já estão no seu planejamento.</span>
+        </div>
+
+        <div class="aviso aviso--atencao" data-aviso-checkin hidden style="margin-bottom:1.25rem">
+          <strong>Plano do dia ajustado.</strong>
+          <span>O check-in trocou a sessão pesada de Cálculo II por uma revisão leve às 20h.</span>
+        </div>
+
         <div class="grade-hoje">
           <section class="cartao cartao--destaque heroi" aria-labelledby="titulo-ciclo">
             <span class="rotulo" id="titulo-ciclo">Ciclo da semana</span>
@@ -5288,8 +5699,8 @@ button.bloco-agenda:focus-visible {
               </div>
             </div>
             <div class="cartao__rodape">
-              <a class="botao botao--secundario botao--pequeno" href="#/ciclo">
-                Ver ciclo semanal
+              <a class="botao botao--secundario botao--pequeno" href="#/plano">
+                Ver planejamento
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </a>
             </div>
@@ -5476,7 +5887,7 @@ button.bloco-agenda:focus-visible {
               </div>
             </div>
 
-            <article class="sessao sessao--indigo">
+            <article class="sessao sessao--indigo" data-sessao-original>
               <span class="sessao__hora">19:00</span>
               <div>
                 <div class="sessao__topo">
@@ -5484,6 +5895,21 @@ button.bloco-agenda:focus-visible {
                   <span class="chip">Alta energia</span>
                 </div>
                 <p class="sessao__motivo"><strong>Por quê?</strong> Prova em 4 dias e você rende mais à noite.</p>
+                <div class="sessao__acoes">
+                  <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
+                  <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="sessao sessao--indigo" data-sessao-ajustada hidden>
+              <span class="sessao__hora">20:00</span>
+              <div>
+                <div class="sessao__topo">
+                  <span class="sessao__titulo">Revisão leve · Cálculo II</span>
+                  <span class="chip chip--atencao">Ajustado</span>
+                </div>
+                <p class="sessao__motivo"><strong>Por quê?</strong> Check-in com energia baixa: a sessão pesada foi para amanhã.</p>
                 <div class="sessao__acoes">
                   <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
                   <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
@@ -5610,9 +6036,12 @@ button.bloco-agenda:focus-visible {
               <h2>Vale trocar a sessão pesada por uma revisão curta.</h2>
               <p class="texto-menor">Você marcou energia baixa ou estresse alto. A proposta é mover Cálculo II para amanhã e manter 30 minutos de revisão às 20h.</p>
               <div class="resultado-checkin__acoes">
-                <a class="botao botao--primario" href="#/plano?estado=reducao">Ver ajuste</a>
-                <a class="botao botao--secundario" href="#/plano?estado=confirmado">Manter plano</a>
+                <a class="botao botao--primario" href="#/hoje?checkin=ajustado">Ver o dia atualizado</a>
+                <a class="botao botao--secundario" href="#/hoje">Manter plano original</a>
               </div>
+              <p class="texto-micro secundario" style="margin-top:.75rem">
+                <a href="#/assistente?alterar=1">Pedir outro ajuste ao assistente</a>
+              </p>
             </div>
           </div>
         </section>
@@ -6144,68 +6573,12 @@ button.bloco-agenda:focus-visible {
       <header data-topo></header>
 
       <main id="conteudo" class="conteudo">
-        <nav class="estado-nav" aria-label="Estados do plano">
-          <a href="#/plano">Plano normal</a>
-          <a href="#/plano?estado=reprovado">Reprovado</a>
-          <a href="#/plano?estado=reducao">Redução de danos</a>
-          <a href="#/plano?estado=confirmado">Confirmado</a>
-        </nav>
-
         <p class="mentor" style="margin-bottom:1.25rem">
           <strong>Mensagem do mentor.</strong> Você tem três avaliações em sete dias e rende mais
           entre 19h e 22h. Por isso as sessões pesadas ficaram à noite, a leitura leve entrou
           quando a energia cai e o sono das 00h às 08h ficou intocado. Se o dia pesar, o
           check-in reduz a carga sem culpa.
         </p>
-
-        <div data-estado-grupo="estado" data-estado-padrao="normal" style="margin-bottom:1.25rem">
-          <div data-estado="normal">
-            <div class="plano-estado">
-              <strong>Plano gerado para 9–15 de novembro.</strong>
-              <span class="texto-menor secundario">Revise os blocos e confirme. O Google Calendar não é alterado.</span>
-              <div class="plano-estado__acoes">
-                <a class="botao botao--primario" href="#/plano?estado=confirmado">Confirmar plano</a>
-                <button class="botao botao--secundario" type="button" data-imprimir>Imprimir</button>
-              </div>
-            </div>
-          </div>
-
-          <div data-estado="reprovado" hidden>
-            <div class="plano-estado plano-estado--reprovado">
-              <strong>O plano não passou na validação.</strong>
-              <ul class="texto-menor">
-                <li>Quarta-feira tem 4 sessões, acima do seu limite de 3.</li>
-                <li>A revisão de quinta começa 22h, dentro da janela de sono.</li>
-              </ul>
-              <div class="plano-estado__acoes">
-                <a class="botao botao--primario" href="#/plano">Ajustar plano</a>
-                <a class="botao botao--secundario" href="#/plano?estado=reducao">Ver redução proposta</a>
-              </div>
-            </div>
-          </div>
-
-          <div data-estado="reducao" hidden>
-            <div class="plano-estado plano-estado--reducao">
-              <strong>Reduzimos o plano para caber na sua semana.</strong>
-              <p class="texto-menor">Você marcou energia baixa no check-in. A carga caiu de 12 para 9 sessões; o sono e o treino ficaram protegidos.</p>
-              <div class="plano-estado__acoes">
-                <a class="botao botao--primario" href="#/plano?estado=confirmado">Aceitar ajuste</a>
-                <a class="botao botao--secundario" href="#/plano?estado=normal">Manter plano</a>
-              </div>
-            </div>
-          </div>
-
-          <div data-estado="confirmado" hidden>
-            <div class="plano-estado plano-estado--confirmado">
-              <strong>Plano confirmado.</strong>
-              <span class="texto-menor secundario">Ele não sincroniza com o Google Calendar. Você pode imprimir ou voltar ao Hoje.</span>
-              <div class="plano-estado__acoes">
-                <a class="botao botao--primario" href="#/hoje">Voltar ao Hoje</a>
-                <button class="botao botao--secundario" type="button" data-imprimir>Imprimir</button>
-              </div>
-            </div>
-          </div>
-        </div>
 
         <section class="plano-impressao" aria-hidden="true">
           <div>
@@ -6276,6 +6649,7 @@ button.bloco-agenda:focus-visible {
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
                 <button class="botao botao--secundario botao--pequeno" type="button">Hoje</button>
+                <button class="botao botao--secundario botao--pequeno" type="button" data-imprimir>Imprimir</button>
               </div>
             </div>
 
@@ -6537,6 +6911,119 @@ button.bloco-agenda:focus-visible {
 
           </aside>
         </div>
+
+        <section class="cartao metas-cartao" aria-labelledby="titulo-materias-ciclo">
+          <div class="cartao__cabeca">
+            <div>
+              <h2 class="cartao__titulo" id="titulo-materias-ciclo">Matérias da semana</h2>
+              <p class="cartao__sub">Ajuste a meta de sessões de cada matéria. O ciclo se reorganiza sozinho.</p>
+            </div>
+          </div>
+
+          <div class="tabela-ciclo">
+            <div class="tabela-ciclo__cabeca">
+              <span aria-hidden="true"></span>
+              <span>Matéria</span>
+              <span>Meta semanal</span>
+              <span>Progresso</span>
+              <span>Próxima prova</span>
+            </div>
+
+            <div class="linha-ciclo">
+              <span class="letra letra--indigo">C</span>
+              <span class="materia">Cálculo II</span>
+              <span class="stepper">
+                <button type="button" aria-label="Diminuir meta de Cálculo II">−</button>
+                <strong>4 sessões</strong>
+                <button type="button" aria-label="Aumentar meta de Cálculo II">+</button>
+              </span>
+              <div class="progresso-linha">
+                <div class="progresso">
+                  <div class="progresso__barra" style="width:75%;--barra-cor:var(--cat-indigo)"></div>
+                </div>
+                <span>3/4</span>
+              </div>
+              <span class="linha-ciclo__prova">Ter, 17 nov</span>
+            </div>
+
+            <div class="linha-ciclo">
+              <span class="letra letra--mostarda">H</span>
+              <span class="materia">História Moderna</span>
+              <span class="stepper">
+                <button type="button" aria-label="Diminuir meta de História Moderna">−</button>
+                <strong>3 sessões</strong>
+                <button type="button" aria-label="Aumentar meta de História Moderna">+</button>
+              </span>
+              <div class="progresso-linha">
+                <div class="progresso">
+                  <div class="progresso__barra" style="width:66%;--barra-cor:var(--cat-mostarda)"></div>
+                </div>
+                <span>2/3</span>
+              </div>
+              <span class="linha-ciclo__prova">Qui, 19 nov</span>
+            </div>
+
+            <div class="linha-ciclo">
+              <span class="letra letra--verde">E</span>
+              <span class="materia">Estatística</span>
+              <span class="stepper">
+                <button type="button" aria-label="Diminuir meta de Estatística">−</button>
+                <strong>3 sessões</strong>
+                <button type="button" aria-label="Aumentar meta de Estatística">+</button>
+              </span>
+              <div class="progresso-linha">
+                <div class="progresso">
+                  <div class="progresso__barra" style="width:33%;--barra-cor:var(--cat-verde)"></div>
+                </div>
+                <span>1/3</span>
+              </div>
+              <span class="linha-ciclo__prova">Sex, 20 nov</span>
+            </div>
+
+            <div class="linha-ciclo">
+              <span class="letra letra--terracota">F</span>
+              <span class="materia">Física Experimental</span>
+              <span class="stepper">
+                <button type="button" aria-label="Diminuir meta de Física Experimental">−</button>
+                <strong>2 sessões</strong>
+                <button type="button" aria-label="Aumentar meta de Física Experimental">+</button>
+              </span>
+              <div class="progresso-linha">
+                <div class="progresso">
+                  <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-terracota)"></div>
+                </div>
+                <span>2/2</span>
+              </div>
+              <span class="linha-ciclo__prova">Sem prova</span>
+            </div>
+
+            <div class="linha-ciclo">
+              <span class="letra letra--ameixa">I</span>
+              <span class="materia">Inglês Técnico</span>
+              <span class="stepper">
+                <button type="button" aria-label="Diminuir meta de Inglês Técnico">−</button>
+                <strong>2 sessões</strong>
+                <button type="button" aria-label="Aumentar meta de Inglês Técnico">+</button>
+              </span>
+              <div class="progresso-linha">
+                <div class="progresso">
+                  <div class="progresso__barra" style="width:0%;--barra-cor:var(--cat-ameixa)"></div>
+                </div>
+                <span>0/2</span>
+              </div>
+              <span class="linha-ciclo__prova">Sex, 27 nov</span>
+            </div>
+          </div>
+
+        </section>
+
+        <section class="revisao-barra" aria-label="Ações da revisão do plano">
+          <div class="plano__acoes">
+            <a class="botao botao--fantasma" href="#/assistente">Cancelar</a>
+            <a class="botao botao--secundario" href="#/assistente?alterar=1">Solicitar alterações</a>
+            <a class="botao botao--primario" href="#/hoje?plano=confirmado">Confirmar plano</a>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -6584,30 +7071,16 @@ button.bloco-agenda:focus-visible {
           <div data-estado-grupo="estado" data-estado-padrao="normal">
             <div data-estado="normal">
               <div class="chat__mensagens" data-chat-mensagens>
-                <div class="chat__pergunta">Como revisar integrais para a prova de sexta?</div>
+                <div class="chat__pergunta">
+                  <span>Monte meu plano com esta ementa.</span>
+                  <span class="chat__pergunta-anexo">ementa-calculo.pdf</span>
+                </div>
 
                 <div class="chat__resposta">
-                  <p>
-                    Você tem duas sessões de Cálculo no plano e a prova é em 4 dias. Comece pelas
-                    questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas
-                    <span class="citacao">[1]</span>. Depois, refaça as que errar em uma revisão
-                    curta de 30 minutos <span class="citacao">[2]</span>.
-                  </p>
-                  <p>
-                    Se a energia cair, o check-in troca a sessão pesada por uma revisão leve. O
-                    horário das 19h continua sendo o seu pico.
-                  </p>
-
-                  <div class="chat__fontes">
-                    <span class="rotulo">Fontes</span>
-                    <details class="fonte">
-                      <summary>[1] Lista 3 — Integrais · 2026 <span class="texto-micro">ver trecho</span></summary>
-                      <p>Questões 9 a 12, páginas 4 a 7: integrais trigonométricas e por partes. O material foi enviado em 10/11 e revisado no acervo.</p>
-                    </details>
-                    <details class="fonte">
-                      <summary>[2] Ementa de Cálculo II · 2026 <span class="texto-micro">ver trecho</span></summary>
-                      <p>O cronograma prevê revisão espaçada depois de cada sessão concluída. A prova 2 vale 40% da nota.</p>
-                    </details>
+                  <p><strong>Li a ementa de Cálculo II.</strong> Encontrei a prova 2 em 4 dias, 12 tópicos e 60h de carga; as questões 9 a 12 cobrem integrais por partes e substituição.</p>
+                  <p>Montei um plano de 12 sessões para a semana, com revisão espaçada e o sono das 00h às 08h protegido.</p>
+                  <div class="plano-revisao-acoes">
+                    <a class="botao botao--primario" href="#/plano?revisao=1">Revisar planejamento</a>
                   </div>
                 </div>
               </div>
@@ -6623,6 +7096,7 @@ button.bloco-agenda:focus-visible {
                   <a href="#/assistente">Como revisar integrais para a prova de sexta?</a>
                   <a href="#/assistente">O que eu faço se só tiver 30 minutos hoje?</a>
                   <a href="#/assistente">Por que a sessão de História ficou às 20h45?</a>
+                  <a href="#/assistente">Anexe o edital e monte meu plano da semana</a>
                 </div>
               </div>
             </div>
@@ -6661,26 +7135,38 @@ button.bloco-agenda:focus-visible {
 
           <form class="chat__campo" data-chat>
             <label class="somente-leitor" for="pergunta">Pergunta</label>
-            <div class="chat__acoes" data-menu-add>
-              <button class="botao-icone" type="button" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu-add" data-menu-add-botao>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <input type="file" id="chat-arquivo" accept=".pdf,image/*" data-chat-arquivo hidden>
+
+            <div class="chat__anexo" data-chat-anexo hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5a4 4 0 0 1 5.7 5.7l-8.5 8.5a2 2 0 0 1-2.8-2.8l8-8"/></svg>
+              <span class="chat__anexo-nome" data-chat-anexo-nome></span>
+              <button class="chat__anexo-remover" type="button" aria-label="Remover arquivo" data-chat-anexo-remover>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
               </button>
-              <div class="chat__menu" id="chat-menu-add" data-menu-add-lista hidden>
-                <button type="button" data-abrir-dialogo="enviar-material">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6"/><path d="M12 11v8M8.5 15.5 12 19l3.5-3.5"/></svg>
-                  Adicionar material
-                </button>
-                <button type="button" data-abrir-dialogo="compromisso-fixo">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
-                  Adicionar compromisso fixo
-                </button>
-              </div>
             </div>
-            <input id="pergunta" name="pergunta" placeholder="Pergunte sobre seu plano, materiais ou rotina" autocomplete="off">
-            <button class="botao-icone chat__voz" type="button" aria-label="Falar" aria-pressed="false" data-gravando="false" data-voz data-voz-alvo="pergunta">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
-            </button>
-            <button class="botao botao--primario" type="submit">Enviar</button>
+
+            <div class="chat__linha">
+              <div class="chat__acoes" data-menu-add>
+                <button class="botao-icone" type="button" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu-add" data-menu-add-botao>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <div class="chat__menu" id="chat-menu-add" data-menu-add-lista hidden>
+                  <button type="button" data-chat-anexar>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6"/><path d="M12 11v8M8.5 15.5 12 19l3.5-3.5"/></svg>
+                    Adicionar material
+                  </button>
+                  <button type="button" data-abrir-dialogo="compromisso-fixo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                    Adicionar compromisso fixo
+                  </button>
+                </div>
+              </div>
+              <input id="pergunta" type="text" name="pergunta" placeholder="Pergunte sobre seu plano, materiais ou rotina" autocomplete="off">
+              <button class="botao-icone chat__voz" type="button" aria-label="Falar" aria-pressed="false" data-gravando="false" data-voz data-voz-alvo="pergunta">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+              </button>
+              <button class="botao botao--primario" type="submit">Enviar</button>
+            </div>
           </form>
         </div>
       </main>
@@ -6874,6 +7360,45 @@ button.bloco-agenda:focus-visible {
                 </li>
               </ul>
 
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-notificacoes">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-notificacoes">Notificações no navegador</h2>
+                </div>
+              </div>
+
+              <div class="permissao">
+                <span class="chip chip--atencao">Permissão pendente</span>
+                <button class="botao botao--secundario botao--pequeno" type="button">Permitir no navegador</button>
+              </div>
+
+              <div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Lembrete de sessão</span>
+                    <span class="notificacao__meta">10 min antes de cada sessão</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Lembrete de sessão"></button>
+                </div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Atraso sem culpa</span>
+                    <span class="notificacao__meta">Convite para replanejar, sem cobrança</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Atraso sem culpa"></button>
+                </div>
+                <div class="notificacao">
+                  <span>
+                    <span class="notificacao__titulo">Resumo semanal</span>
+                    <span class="notificacao__meta">Domingo às 20h</span>
+                  </span>
+                  <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Resumo semanal"></button>
+                </div>
+              </div>
+
+              <p class="texto-micro secundario">Ative a permissão no navegador para receber. Você pode mudar isso quando quiser.</p>
             </section>
 
             <section class="cartao" aria-labelledby="titulo-consentimento">
@@ -7124,167 +7649,6 @@ button.bloco-agenda:focus-visible {
   
   
 </template>
-<template id="view-ciclo">
-  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-
-  <div class="app">
-    <aside data-barra></aside>
-
-    <div class="tela">
-      <header data-topo></header>
-
-      <main id="conteudo" class="conteudo">
-        <div class="grade-principal">
-          <section class="cartao" aria-labelledby="titulo-materias-ciclo">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-materias-ciclo">Matérias da semana</h2>
-                <p class="cartao__sub">Ajuste a meta de sessões de cada matéria. O ciclo se reorganiza sozinho.</p>
-              </div>
-            </div>
-
-            <div class="tabela-ciclo">
-              <div class="tabela-ciclo__cabeca">
-                <span aria-hidden="true"></span>
-                <span>Matéria</span>
-                <span>Meta semanal</span>
-                <span>Progresso</span>
-                <span>Próxima prova</span>
-              </div>
-
-              <div class="linha-ciclo">
-                <span class="letra letra--indigo">C</span>
-                <span class="materia">Cálculo II</span>
-                <span class="stepper">
-                  <button type="button" aria-label="Diminuir meta de Cálculo II">−</button>
-                  <strong>4 sessões</strong>
-                  <button type="button" aria-label="Aumentar meta de Cálculo II">+</button>
-                </span>
-                <div class="progresso-linha">
-                  <div class="progresso">
-                    <div class="progresso__barra" style="width:75%;--barra-cor:var(--cat-indigo)"></div>
-                  </div>
-                  <span>3/4</span>
-                </div>
-                <span class="linha-ciclo__prova">Ter, 17 nov</span>
-              </div>
-
-              <div class="linha-ciclo">
-                <span class="letra letra--mostarda">H</span>
-                <span class="materia">História Moderna</span>
-                <span class="stepper">
-                  <button type="button" aria-label="Diminuir meta de História Moderna">−</button>
-                  <strong>3 sessões</strong>
-                  <button type="button" aria-label="Aumentar meta de História Moderna">+</button>
-                </span>
-                <div class="progresso-linha">
-                  <div class="progresso">
-                    <div class="progresso__barra" style="width:66%;--barra-cor:var(--cat-mostarda)"></div>
-                  </div>
-                  <span>2/3</span>
-                </div>
-                <span class="linha-ciclo__prova">Qui, 19 nov</span>
-              </div>
-
-              <div class="linha-ciclo">
-                <span class="letra letra--verde">E</span>
-                <span class="materia">Estatística</span>
-                <span class="stepper">
-                  <button type="button" aria-label="Diminuir meta de Estatística">−</button>
-                  <strong>3 sessões</strong>
-                  <button type="button" aria-label="Aumentar meta de Estatística">+</button>
-                </span>
-                <div class="progresso-linha">
-                  <div class="progresso">
-                    <div class="progresso__barra" style="width:33%;--barra-cor:var(--cat-verde)"></div>
-                  </div>
-                  <span>1/3</span>
-                </div>
-                <span class="linha-ciclo__prova">Sex, 20 nov</span>
-              </div>
-
-              <div class="linha-ciclo">
-                <span class="letra letra--terracota">F</span>
-                <span class="materia">Física Experimental</span>
-                <span class="stepper">
-                  <button type="button" aria-label="Diminuir meta de Física Experimental">−</button>
-                  <strong>2 sessões</strong>
-                  <button type="button" aria-label="Aumentar meta de Física Experimental">+</button>
-                </span>
-                <div class="progresso-linha">
-                  <div class="progresso">
-                    <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-terracota)"></div>
-                  </div>
-                  <span>2/2</span>
-                </div>
-                <span class="linha-ciclo__prova">Sem prova</span>
-              </div>
-
-              <div class="linha-ciclo">
-                <span class="letra letra--ameixa">I</span>
-                <span class="materia">Inglês Técnico</span>
-                <span class="stepper">
-                  <button type="button" aria-label="Diminuir meta de Inglês Técnico">−</button>
-                  <strong>2 sessões</strong>
-                  <button type="button" aria-label="Aumentar meta de Inglês Técnico">+</button>
-                </span>
-                <div class="progresso-linha">
-                  <div class="progresso">
-                    <div class="progresso__barra" style="width:0%;--barra-cor:var(--cat-ameixa)"></div>
-                  </div>
-                  <span>0/2</span>
-                </div>
-                <span class="linha-ciclo__prova">Sex, 27 nov</span>
-              </div>
-            </div>
-
-            <p class="nota-porque">
-              <strong>Por quê?</strong> São 12 sessões por semana porque há 3 avaliações em 7 dias e você rende mais entre 19h e 22h. O sono de 8h fica protegido.
-            </p>
-          </section>
-
-          <aside class="pilha-2 pilha-2--ciclo" aria-label="Resumo do ciclo">
-            <section class="cartao" aria-labelledby="titulo-limites-ciclo">
-              <div class="cartao__cabeca">
-                <div>
-                  <h2 class="cartao__titulo" id="titulo-limites-ciclo">Limites de bem-estar</h2>
-                </div>
-              </div>
-
-              <div>
-                <div class="limite limite--verde">
-                  <span class="limite__ponto" aria-hidden="true"></span>
-                  <span>
-                    <span class="limite__titulo">Sono protegido</span>
-                    <span class="limite__meta">8h por noite</span>
-                  </span>
-                </div>
-                <div class="limite limite--indigo">
-                  <span class="limite__ponto" aria-hidden="true"></span>
-                  <span>
-                    <span class="limite__titulo">Treino</span>
-                    <span class="limite__meta">2h por dia</span>
-                  </span>
-                </div>
-                <div class="limite limite--salmao">
-                  <span class="limite__ponto" aria-hidden="true"></span>
-                  <span>
-                    <span class="limite__titulo">Carga máxima</span>
-                    <span class="limite__meta">3 sessões por dia</span>
-                  </span>
-                </div>
-              </div>
-            </section>
-
-          </aside>
-        </div>
-      </main>
-    </div>
-  </div>
-
-  
-  
-</template>
 <template id="view-bem-estar">
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
@@ -7295,205 +7659,240 @@ button.bloco-agenda:focus-visible {
       <header data-topo></header>
 
       <main id="conteudo" class="conteudo">
-        <div class="grade-3 grade-3--bem-estar">
-          <section class="cartao cartao--destaque" aria-labelledby="titulo-sono">
-            <span class="rotulo" id="titulo-sono">Sono protegido</span>
-            <p class="destaque-numero">8h por noite</p>
-            <p class="texto-menor">Nenhuma sessão invadiu o seu sono nos últimos 14 dias.</p>
-            <div class="cartao__rodape">
-              <span class="chip chip--sucesso">Meta: menos de 5% das sessões no horário de sono</span>
-            </div>
-          </section>
+        <div class="pilha-2">
+          <section class="cartao" aria-labelledby="titulo-resumo-bem">
+                <div class="cartao__cabeca">
+                  <div>
+                    <h2 class="cartao__titulo" id="titulo-resumo-bem">Resumo da semana</h2>
+                    <p class="cartao__sub">9 a 15 de novembro · comparado à semana anterior</p>
+                  </div>
+                  <span class="chip chip--sucesso">5 check-ins</span>
+                </div>
 
-          <section class="cartao" aria-labelledby="titulo-limites">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-limites">Limites de bem-estar</h2>
-              </div>
-            </div>
+                <div class="kpis">
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Sono médio</span>
+                    <strong class="kpi__valor">7,6h</strong>
+                    <span class="kpi__meta">+0,4h · 3 noites abaixo da meta</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Energia média</span>
+                    <strong class="kpi__valor">3,6<span class="kpi__unidade">/5</span></strong>
+                    <span class="kpi__meta">+0,2 na semana</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Estresse médio</span>
+                    <strong class="kpi__valor">2,9<span class="kpi__unidade">/5</span></strong>
+                    <span class="kpi__meta">−0,2 na semana</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Sessões concluídas</span>
+                    <strong class="kpi__valor">9<span class="kpi__unidade">/12</span></strong>
+                    <span class="kpi__meta">+2 na semana</span>
+                  </div>
+                </div>
+              </section>
 
-            <div>
-              <div class="limite limite--verde">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Sono protegido</span>
-                  <span class="limite__meta">8h por noite, das 00h às 08h</span>
-                </span>
-              </div>
-              <div class="limite limite--indigo">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Treino</span>
-                  <span class="limite__meta">2h por dia, das 17h às 19h</span>
-                </span>
-              </div>
-              <div class="limite limite--salmao">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Carga máxima</span>
-                  <span class="limite__meta">3 sessões por dia</span>
-                </span>
-              </div>
-              <div class="limite limite--ameixa">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Pausas</span>
-                  <span class="limite__meta">10 min a cada 50 min de estudo</span>
-                </span>
-              </div>
-            </div>
+              <div class="grade-3 grade-3--bem-estar">
+                <section class="cartao" aria-labelledby="titulo-tendencia">
+                  <div class="cartao__cabeca">
+                    <div>
+                      <h2 class="cartao__titulo" id="titulo-tendencia">Energia e estresse</h2>
+                      <p class="cartao__sub">Últimos 7 dias · escala de 1 a 5</p>
+                    </div>
+                  </div>
 
-            <div class="cartao__rodape" style="padding-top:1rem">
-              <button class="botao botao--secundario botao--bloco" type="button" data-abrir-dialogo="ajustar-limites">Ajustar limites</button>
-            </div>
-          </section>
+                  <div class="bem-grafico" data-grafico-bem>
+                    <svg class="bem-grafico__svg" viewBox="0 0 560 200" role="img" aria-labelledby="grafico-bem-titulo grafico-bem-desc">
+                      <title id="grafico-bem-titulo">Energia e estresse nos últimos 7 dias</title>
+                      <desc id="grafico-bem-desc">A energia média foi 3,6 de 5 e o estresse médio, 2,9 de 5.</desc>
 
-          <section class="cartao" aria-labelledby="titulo-notificacoes">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-notificacoes">Notificações no navegador</h2>
-              </div>
-            </div>
+                      <g class="bem-grafico__grade" aria-hidden="true">
+                        <line x1="40" y1="16" x2="470" y2="16"></line>
+                        <line x1="40" y1="54" x2="470" y2="54"></line>
+                        <line x1="40" y1="92" x2="470" y2="92"></line>
+                        <line x1="40" y1="130" x2="470" y2="130"></line>
+                        <line x1="40" y1="168" x2="470" y2="168"></line>
+                        <text x="28" y="20" text-anchor="end">5</text>
+                        <text x="28" y="58" text-anchor="end">4</text>
+                        <text x="28" y="96" text-anchor="end">3</text>
+                        <text x="28" y="134" text-anchor="end">2</text>
+                        <text x="28" y="172" text-anchor="end">1</text>
+                      </g>
 
-            <div class="permissao">
-              <span class="chip chip--atencao">Permissão pendente</span>
-              <button class="botao botao--secundario botao--pequeno" type="button">Permitir no navegador</button>
-            </div>
+                      <polyline class="bem-grafico__linha bem-grafico__linha--energia" points="40,54 111.7,92 183.3,54 255,92 326.7,130 398.3,16 470,54"></polyline>
+                      <polyline class="bem-grafico__linha bem-grafico__linha--estresse" points="40,92 111.7,54 183.3,130 255,92 326.7,54 398.3,130 470,130"></polyline>
 
-            <div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Lembrete de sessão</span>
-                  <span class="notificacao__meta">10 min antes de cada sessão</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Lembrete de sessão"></button>
-              </div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Atraso sem culpa</span>
-                  <span class="notificacao__meta">Convite para replanejar, sem cobrança</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Atraso sem culpa"></button>
-              </div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Resumo semanal</span>
-                  <span class="notificacao__meta">Domingo às 20h</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Resumo semanal"></button>
-              </div>
-            </div>
+                      <g class="bem-grafico__pontos" aria-hidden="true">
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="40" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="111.7" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="183.3" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="255" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="326.7" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="398.3" cy="16" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="470" cy="54" r="4.5"></circle>
 
-            <p class="texto-micro secundario">Ative a permissão no navegador para receber. Você pode mudar isso quando quiser.</p>
-          </section>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="40" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="111.7" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="183.3" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="255" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="326.7" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="398.3" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="470" cy="130" r="4.5"></circle>
+                      </g>
 
-          <section class="cartao" aria-labelledby="titulo-dados">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-dados">Seus dados</h2>
-                <p class="cartao__sub">Seus horários, notas e check-ins são vistos só por você. Você pode apagar tudo quando quiser.</p>
-              </div>
-            </div>
+                      <g class="bem-grafico__rotulos" aria-hidden="true">
+                        <text x="40" y="188" text-anchor="middle">seg</text>
+                        <text x="111.7" y="188" text-anchor="middle">ter</text>
+                        <text x="183.3" y="188" text-anchor="middle">qua</text>
+                        <text x="255" y="188" text-anchor="middle">qui</text>
+                        <text x="326.7" y="188" text-anchor="middle">sex</text>
+                        <text x="398.3" y="188" text-anchor="middle">sáb</text>
+                        <text x="470" y="188" text-anchor="middle">dom</text>
+                      </g>
 
-            <div>
-              <div class="fixo">
-                <span class="letra">H</span>
-                <span>
-                  <span class="fixo__titulo">Histórico de aprendizado</span>
-                  <span class="fixo__meta">Guardado por 90 dias</span>
-                </span>
+                      <g class="bem-grafico__fim" aria-hidden="true">
+                        <circle class="bem-grafico__fim-ponto bem-grafico__fim-ponto--energia" cx="478" cy="54" r="3.5"></circle>
+                        <text x="486" y="58">Energia</text>
+                        <circle class="bem-grafico__fim-ponto bem-grafico__fim-ponto--estresse" cx="478" cy="130" r="3.5"></circle>
+                        <text x="486" y="134">Estresse</text>
+                      </g>
+
+                      <line class="bem-grafico__cross" data-grafico-linha x1="0" y1="12" x2="0" y2="172" hidden></line>
+
+                      <g class="bem-grafico__hits">
+                        <rect x="4" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Seg 9 nov" data-grafico-energia="4" data-grafico-estresse="3"></rect>
+                        <rect x="75.7" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Ter 10 nov" data-grafico-energia="3" data-grafico-estresse="4"></rect>
+                        <rect x="147.4" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Qua 11 nov" data-grafico-energia="4" data-grafico-estresse="2"></rect>
+                        <rect x="219.1" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Qui 12 nov" data-grafico-energia="3" data-grafico-estresse="3"></rect>
+                        <rect x="290.8" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Sex 13 nov" data-grafico-energia="2" data-grafico-estresse="4"></rect>
+                        <rect x="362.5" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Sáb 14 nov" data-grafico-energia="5" data-grafico-estresse="2"></rect>
+                        <rect x="434.2" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Dom 15 nov" data-grafico-energia="4" data-grafico-estresse="2"></rect>
+                      </g>
+                    </svg>
+
+                    <div class="bem-grafico__tooltip" data-grafico-tooltip hidden></div>
+                  </div>
+
+                  <div class="bem-grafico__legenda" aria-hidden="true">
+                    <span><i class="bem-grafico__legenda-ponto bem-grafico__legenda-ponto--energia"></i>Energia</span>
+                    <span><i class="bem-grafico__legenda-ponto bem-grafico__legenda-ponto--estresse"></i>Estresse</span>
+                  </div>
+
+                  <details class="bem-tabela">
+                    <summary>Ver os números</summary>
+                    <table class="tabela">
+                      <thead>
+                        <tr><th>Dia</th><th>Energia</th><th>Estresse</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>Seg 9</td><td>4/5</td><td>3/5</td></tr>
+                        <tr><td>Ter 10</td><td>3/5</td><td>4/5</td></tr>
+                        <tr><td>Qua 11</td><td>4/5</td><td>2/5</td></tr>
+                        <tr><td>Qui 12</td><td>3/5</td><td>3/5</td></tr>
+                        <tr><td>Sex 13</td><td>2/5</td><td>4/5</td></tr>
+                        <tr><td>Sáb 14</td><td>5/5</td><td>2/5</td></tr>
+                        <tr><td>Dom 15</td><td>4/5</td><td>2/5</td></tr>
+                      </tbody>
+                    </table>
+                    <p class="texto-micro secundario">Dados de exemplo do protótipo.</p>
+                  </details>
+                </section>
+
+                <section class="cartao" aria-labelledby="titulo-sono-semana">
+                  <div class="cartao__cabeca">
+                    <div>
+                      <h2 class="cartao__titulo" id="titulo-sono-semana">Sono na semana</h2>
+                      <p class="cartao__sub">Meta de 8h por noite · 4 noites na meta</p>
+                    </div>
+                  </div>
+
+                  <div class="sono-grafico" role="img" aria-label="Sono por noite: segunda 8h, terça 7,5h, quarta 8h, quinta 6,5h, sexta 8h, sábado 7h e domingo 8h. Meta de 8h.">
+                    <div class="sono-grafico__area">
+                      <div class="sono-grafico__meta" aria-hidden="true"><span>meta 8h</span></div>
+                      <div class="sono-grafico__dias" aria-hidden="true">
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="seg · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:83.3%" title="ter · 7,5h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="qua · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:72.2%" title="qui · 6,5h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="sex · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:77.8%" title="sáb · 7h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="dom · 8h"></span></div>
+                      </div>
+                    </div>
+                    <div class="sono-grafico__rotulos" aria-hidden="true">
+                      <span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span><span>dom</span>
+                    </div>
+                  </div>
+
+                  <details class="bem-tabela">
+                    <summary>Ver os números</summary>
+                    <table class="tabela">
+                      <thead>
+                        <tr><th>Dia</th><th>Sono</th><th>Meta</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>Seg 9</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Ter 10</td><td>7,5h</td><td>−0,5h</td></tr>
+                        <tr><td>Qua 11</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Qui 12</td><td>6,5h</td><td>−1,5h</td></tr>
+                        <tr><td>Sex 13</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Sáb 14</td><td>7h</td><td>−1h</td></tr>
+                        <tr><td>Dom 15</td><td>8h</td><td>Na meta</td></tr>
+                      </tbody>
+                    </table>
+                    <p class="texto-micro secundario">Dados de exemplo do protótipo.</p>
+                  </details>
+                </section>
+
               </div>
-              <div class="fixo">
-                <span class="letra">G</span>
-                <span>
-                  <span class="fixo__titulo">Google Calendar</span>
-                  <span class="fixo__meta">Conectado · somente leitura</span>
-                </span>
-              </div>
-            </div>
-          </section>
+
+              <section class="cartao bem-revisao" aria-labelledby="titulo-revisao-semana">
+                <div class="cartao__cabeca">
+                  <div>
+                    <h2 class="cartao__titulo" id="titulo-revisao-semana">Como foi a semana</h2>
+                    <p class="cartao__sub">9 a 15 de novembro · 5 check-ins</p>
+                  </div>
+                  <span class="chip chip--sucesso">9 de 12 sessões</span>
+                </div>
+
+                <p class="bem-revisao__resumo">Você protegeu o sono em 4 de 7 noites e concluiu 9 das 12 sessões. O que mais pesou foi a carga de terça e quinta; a próxima semana começa com três ajustes simples.</p>
+
+                <div class="grade-3">
+                  <div class="bem-bloco bem-bloco--bom">
+                    <span class="rotulo">O que funcionou</span>
+                    <ul class="bem-lista">
+                      <li><strong>4 noites com 8h de sono.</strong> O horário protegido segurou o ritmo.</li>
+                      <li><strong>9 das 12 sessões concluídas.</strong> Cálculo rendeu mais à noite.</li>
+                      <li><strong>Check-ins em 5 dias.</strong> Você percebeu a queda de energia cedo.</li>
+                    </ul>
+                  </div>
+
+                  <div class="bem-bloco bem-bloco--atencao">
+                    <span class="rotulo">O que pesou</span>
+                    <ul class="bem-lista">
+                      <li><strong>Terça e quinta passaram de 3 sessões.</strong> O dia ficou longo demais.</li>
+                      <li><strong>3 noites abaixo de 8h.</strong> Quinta foi a mais curta, com 6,5h.</li>
+                      <li><strong>Uma sessão de Cálculo adiada.</strong> Foi para o fim de semana.</li>
+                    </ul>
+                  </div>
+
+                  <div class="bem-bloco bem-bloco--ajuste">
+                    <span class="rotulo">O que ajustar</span>
+                    <ul class="bem-lista">
+                      <li><strong>Manter o limite de 3 sessões.</strong> O excedente vai para quarta.</li>
+                      <li><strong>Proteger a noite de quinta.</strong> Sem sessão depois das 22h.</li>
+                      <li><strong>Levar a leitura para a tarde.</strong> À noite, fica só a prática.</li>
+                    </ul>
+                  </div>
+                </div>
+
+              </section>
+
         </div>
       </main>
     </div>
   </div>
-
-  <dialog class="dialogo" id="ajustar-limites" aria-labelledby="titulo-ajustar-limites">
-    <div class="dialogo__corpo">
-      <div class="dialogo__cabeca">
-        <h2 id="titulo-ajustar-limites">Ajustar limites de bem-estar</h2>
-        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-
-      <form class="formulario" onsubmit="return false">
-        <div>
-          <p class="rotulo">Sono protegido</p>
-          <div class="linha-horarios">
-            <div class="campo">
-              <label for="limite-sono-inicio">Início</label>
-              <input id="limite-sono-inicio" type="time" value="00:00">
-            </div>
-            <div class="campo">
-              <label for="limite-sono-fim">Fim</label>
-              <input id="limite-sono-fim" type="time" value="08:00">
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <p class="rotulo">Treino</p>
-          <div class="campo">
-            <label for="limite-treino-dias">Dias</label>
-            <select id="limite-treino-dias">
-              <option>Seg a Sex</option>
-              <option>Sábado e domingo</option>
-              <option>Todos os dias</option>
-            </select>
-          </div>
-          <div class="linha-horarios" style="margin-top:.75rem">
-            <div class="campo">
-              <label for="limite-treino-inicio">Início</label>
-              <input id="limite-treino-inicio" type="time" value="17:00">
-            </div>
-            <div class="campo">
-              <label for="limite-treino-fim">Fim</label>
-              <input id="limite-treino-fim" type="time" value="19:00">
-            </div>
-          </div>
-        </div>
-
-        <div class="campo">
-          <label for="limite-carga">Carga máxima</label>
-          <select id="limite-carga">
-            <option>2 sessões por dia</option>
-            <option selected>3 sessões por dia</option>
-            <option>4 sessões por dia</option>
-          </select>
-        </div>
-
-        <div>
-          <p class="rotulo">Pausas</p>
-          <div class="linha-horarios">
-            <div class="campo">
-              <label for="limite-pausa">Duração (min)</label>
-              <input id="limite-pausa" type="number" min="5" max="30" step="5" value="10">
-            </div>
-            <div class="campo">
-              <label for="limite-intervalo">A cada (min)</label>
-              <input id="limite-intervalo" type="number" min="25" max="120" step="5" value="50">
-            </div>
-          </div>
-          <p class="campo__dica">Duração da pausa e intervalo entre elas, em minutos.</p>
-        </div>
-      </form>
-
-      <div class="dialogo__acoes">
-        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
-        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar limites</button>
-      </div>
-    </div>
-  </dialog>
 
   
   
@@ -7980,7 +8379,6 @@ button.bloco-agenda:focus-visible {
       links +
       "</nav>" +
       '<div class="barra__extra" aria-label="Ajustes">' +
-      '<a href="#/ciclo">' + svg("ciclo") + "Ciclo semanal</a>" +
       '<a href="#/bem-estar">' + svg("bemestar") + "Bem-estar</a>" +
       '<a href="#/conta">' + svg("conta") + "Conta</a>" +
       "</div>" +
@@ -8112,6 +8510,27 @@ button.bloco-agenda:focus-visible {
     if (resultado === "mantido" || resultado === "ajuste") {
       mostrarResultadoCheckin(resultado);
     }
+
+    var avisoPlano = document.querySelector("[data-aviso-plano]");
+    if (avisoPlano) {
+      avisoPlano.hidden = parametro("plano") !== "confirmado";
+    }
+
+    var ajustadoCheckin = parametro("checkin") === "ajustado";
+    var avisoCheckin = document.querySelector("[data-aviso-checkin]");
+    if (avisoCheckin) avisoCheckin.hidden = !ajustadoCheckin;
+    Array.prototype.forEach.call(
+      document.querySelectorAll("[data-sessao-original]"),
+      function (el) {
+        el.hidden = ajustadoCheckin;
+      }
+    );
+    Array.prototype.forEach.call(
+      document.querySelectorAll("[data-sessao-ajustada]"),
+      function (el) {
+        el.hidden = !ajustadoCheckin;
+      }
+    );
   }
 
   /* ---------- onboarding em três passos ---------- */
@@ -8348,27 +8767,6 @@ button.bloco-agenda:focus-visible {
     });
   }
 
-  function marcarEstadoNav() {
-    var links = document.querySelectorAll(".estado-nav a");
-    if (!links.length) return;
-
-    var atual = parametro("estado") || "";
-    Array.prototype.forEach.call(links, function (link) {
-      var href = link.getAttribute("href") || "";
-      var estado = "";
-
-      if (href.indexOf("#/") === 0) {
-        var partes = href.slice(2).split("?");
-        estado =
-          new URLSearchParams(partes.slice(1).join("?")).get("estado") || "";
-      } else {
-        var destino = new URL(link.href, window.location.href);
-        estado = destino.searchParams.get("estado") || "";
-      }
-
-      if (estado === atual) link.setAttribute("aria-current", "true");
-    });
-  }
 
   function ligarImpressao() {
     var botoes = document.querySelectorAll("[data-imprimir]");
@@ -8386,7 +8784,13 @@ button.bloco-agenda:focus-visible {
     if (!form) return;
 
     var lista = document.querySelector("[data-chat-mensagens]");
-    var entrada = form.querySelector("input, textarea");
+    var entrada = form.querySelector("#pergunta");
+    var arquivoInput = form.querySelector("[data-chat-arquivo]");
+    var anexo = form.querySelector("[data-chat-anexo]");
+    var anexoNome = form.querySelector("[data-chat-anexo-nome]");
+    var anexoRemover = form.querySelector("[data-chat-anexo-remover]");
+    var anexar = form.querySelector("[data-chat-anexar]");
+    var arquivoSelecionado = null;
 
     function mostrarConversa() {
       var grupo = document.querySelector("[data-estado-grupo]");
@@ -8399,27 +8803,95 @@ button.bloco-agenda:focus-visible {
       );
     }
 
+    function limparAnexo() {
+      arquivoSelecionado = null;
+      if (arquivoInput) arquivoInput.value = "";
+      if (anexo) anexo.hidden = true;
+      if (anexoNome) anexoNome.textContent = "";
+    }
+
+    if (anexar && arquivoInput) {
+      anexar.addEventListener("click", function () {
+        arquivoInput.click();
+      });
+    }
+
+    if (arquivoInput) {
+      arquivoInput.addEventListener("change", function () {
+        var arquivo = arquivoInput.files && arquivoInput.files[0];
+        arquivoSelecionado = arquivo || null;
+        if (arquivo) {
+          if (anexoNome) anexoNome.textContent = arquivo.name;
+          if (anexo) anexo.hidden = false;
+          if (entrada) entrada.focus();
+        } else if (anexo) {
+          anexo.hidden = true;
+        }
+      });
+    }
+
+    if (anexoRemover) {
+      anexoRemover.addEventListener("click", function () {
+        limparAnexo();
+        if (entrada) entrada.focus();
+      });
+    }
+
+    if (parametro("alterar") === "1" && entrada) {
+      entrada.focus();
+    }
+
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
-      if (!lista || !entrada || !entrada.value.trim()) return;
+      if (!lista || !entrada) return;
+
+      var texto = entrada.value.trim();
+      if (!texto && !arquivoSelecionado) return;
+
+      var pedePlano =
+        !!arquivoSelecionado && /plan|cronograma/i.test(texto);
 
       mostrarConversa();
 
       var pergunta = document.createElement("div");
       pergunta.className = "chat__pergunta";
-      pergunta.textContent = entrada.value.trim();
+
+      if (texto) {
+        var textoNo = document.createElement("span");
+        textoNo.textContent = texto;
+        pergunta.appendChild(textoNo);
+      }
+
+      if (arquivoSelecionado) {
+        var arquivoNo = document.createElement("span");
+        arquivoNo.className = "chat__pergunta-anexo";
+        arquivoNo.textContent = arquivoSelecionado.name;
+        pergunta.appendChild(arquivoNo);
+      }
+
       lista.appendChild(pergunta);
 
-      var resposta = document.createElement("div");
-      resposta.className = "chat__resposta";
-      resposta.innerHTML =
-        "<p>Consigo montar uma revisão curta com base no seu plano e nas fontes do seu material. " +
-        "Comece pelas questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas, e reserve 45 minutos " +
-        "antes da prova para refazer as que errar.</p>" +
-        '<p class="texto-micro secundario">Resposta de demonstração do protótipo.</p>';
-      lista.appendChild(resposta);
+      if (pedePlano) {
+        var revisao = document.createElement("div");
+        revisao.className = "chat__resposta";
+        revisao.innerHTML =
+          "<p><strong>Li a ementa de Cálculo II.</strong> Encontrei a prova 2 em 4 dias, 12 tópicos e 60h de carga; as questões 9 a 12 cobrem integrais por partes e substituição.</p>" +
+          "<p>Montei um plano de 12 sessões para a semana, com revisão espaçada e o sono das 00h às 08h protegido.</p>" +
+          '<div class="plano-revisao-acoes"><a class="botao botao--primario" href="plano.html?revisao=1">Revisar planejamento</a></div>';
+        lista.appendChild(revisao);
+      } else {
+        var resposta = document.createElement("div");
+        resposta.className = "chat__resposta";
+        resposta.innerHTML =
+          "<p>Consigo montar uma revisão curta com base no seu plano e nas fontes do seu material. " +
+          "Comece pelas questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas, e reserve 45 minutos " +
+          "antes da prova para refazer as que errar.</p>" +
+          '<p class="texto-micro secundario">Resposta de demonstração do protótipo.</p>';
+        lista.appendChild(resposta);
+      }
 
       entrada.value = "";
+      limparAnexo();
       lista.scrollIntoView({ block: "end", behavior: "smooth" });
     });
   }
@@ -8651,11 +9123,87 @@ button.bloco-agenda:focus-visible {
     pintar();
   }
 
+  /* ---------- gráfico de bem-estar ---------- */
+
+  function ligarGraficoBem() {
+    var graficos = document.querySelectorAll("[data-grafico-bem]");
+    Array.prototype.forEach.call(graficos, function (grafico) {
+      var svg = grafico.querySelector("svg");
+      var tooltip = grafico.querySelector("[data-grafico-tooltip]");
+      var linha = grafico.querySelector("[data-grafico-linha]");
+      var hits = grafico.querySelectorAll("[data-grafico-dia]");
+      if (!svg || !tooltip || !linha || !hits.length) return;
+
+      var largura = svg.viewBox.baseVal.width || 560;
+
+      function centroDo(hit) {
+        return (
+          parseFloat(hit.getAttribute("x")) +
+          parseFloat(hit.getAttribute("width")) / 2
+        );
+      }
+
+      function esconder() {
+        tooltip.hidden = true;
+        linha.setAttribute("hidden", "hidden");
+      }
+
+      function mostrar(evento) {
+        var caixa = svg.getBoundingClientRect();
+        if (!caixa.width) return;
+
+        var x = ((evento.clientX - caixa.left) / caixa.width) * largura;
+        var alvo = hits[0];
+        var distancia = Math.abs(centroDo(alvo) - x);
+
+        Array.prototype.forEach.call(hits, function (hit) {
+          var d = Math.abs(centroDo(hit) - x);
+          if (d < distancia) {
+            alvo = hit;
+            distancia = d;
+          }
+        });
+
+        var centro = centroDo(alvo);
+        linha.setAttribute("x1", centro);
+        linha.setAttribute("x2", centro);
+        linha.removeAttribute("hidden");
+
+        tooltip.innerHTML =
+          "<strong>" + alvo.getAttribute("data-grafico-dia") + "</strong>" +
+          "<span>Energia " + alvo.getAttribute("data-grafico-energia") + "/5</span>" +
+          "<span>Estresse " + alvo.getAttribute("data-grafico-estresse") + "/5</span>";
+
+        var pct = (centro / largura) * 100;
+        pct = Math.max(14, Math.min(86, pct));
+        tooltip.style.left = pct + "%";
+        tooltip.hidden = false;
+      }
+
+      svg.addEventListener("pointermove", mostrar);
+      svg.addEventListener("pointerdown", mostrar);
+      svg.addEventListener("pointerleave", esconder);
+    });
+  }
+
   /* ---------- início ---------- */
+
+  function aplicarRevisao() {
+    if (parametro("revisao") !== "1") {
+      document.body.removeAttribute("data-revisao");
+      return;
+    }
+    document.body.setAttribute("data-revisao", "true");
+    document.body.dataset.titulo = "Revisar plano gerado";
+    document.body.dataset.sub =
+      "Confira a semana antes de confirmar, pedir alterações ou cancelar.";
+    document.title = "Revisar plano — StudyBuddy";
+  }
 
   function iniciar() {
     montarBarra();
     centralizarNavAtiva();
+    aplicarRevisao();
     montarTopo();
     montarShellMinimo();
     ligarTema();
@@ -8668,11 +9216,11 @@ button.bloco-agenda:focus-visible {
     ligarDialogos();
     ligarMenuAdicionar();
     ligarPomodoro();
+    ligarGraficoBem();
     ligarImpressao();
     ligarAssistente();
     aplicarPassoOnboarding();
     aplicarEstados();
-    marcarEstadoNav();
   }
 
   /* O router chama iniciar() depois de trocar o conteúdo da página. */
@@ -8691,8 +9239,8 @@ button.bloco-agenda:focus-visible {
 (function () {
   "use strict";
 
-  var ATTRS = {"index":{"class":"shell-minimo"},"login":{},"cadastro":{},"onboarding":{"class":"shell-minimo"},"hoje":{"data-tela":"hoje","data-titulo":"Hoje","data-sub":"Sexta, 13 de novembro · 3 sessões planejadas"},"check-in":{"data-tela":"hoje","data-checkin-pagina":true,"data-titulo":"Check-in","data-sub":"Como você está agora? Leva menos de 20 segundos."},"materiais":{"data-tela":"materiais","data-titulo":"Materiais","data-sub":"Lista, envio e revisão do que foi extraído"},"compromissos":{"data-tela":"compromissos","data-titulo":"Compromissos","data-sub":"Rotina fixa e prazos de hoje e dos próximos 7 dias"},"plano":{"data-tela":"plano","data-titulo":"Planejamento semanal","data-sub":"9 a 15 de novembro · grade no desktop, lista por dia no celular"},"assistente":{"data-tela":"assistente","data-titulo":"Assistente","data-sub":"Pergunte sobre o seu plano, seus materiais e sua rotina"},"conta":{"data-tela":"conta","data-titulo":"Sua conta","data-sub":"Dados, permissões e exclusão"},"gerenciar-conta":{"data-tela":"conta","data-titulo":"Gerenciar minha conta","data-sub":"Consentimento e exclusão"},"editar-perfil":{"data-tela":"conta","data-titulo":"Editar perfil","data-sub":"Nome, e-mail e senha"},"ciclo":{"data-tela":"ciclo","data-titulo":"Ciclo semanal","data-sub":"Metas de sessões por matéria, sem dia ou horário fixo"},"bem-estar":{"data-tela":"bem-estar","data-titulo":"Bem-estar","data-sub":"Seu ritmo, seus limites e seus dados. Tudo ajustável."},"00-fundamentos":{"class":"shell-minimo"}};
-  var TITULOS = {"index":"Mapa da jornada — StudyBuddy","login":"Entrar — StudyBuddy","cadastro":"Criar conta — StudyBuddy","onboarding":"Onboarding — StudyBuddy","hoje":"Hoje — StudyBuddy","check-in":"Check-in — StudyBuddy","materiais":"Materiais — StudyBuddy","compromissos":"Compromissos — StudyBuddy","plano":"Planejamento semanal — StudyBuddy","assistente":"Assistente — StudyBuddy","conta":"Sua conta — StudyBuddy","gerenciar-conta":"Gerenciar minha conta — StudyBuddy","editar-perfil":"Editar perfil — StudyBuddy","ciclo":"Ciclo semanal — StudyBuddy","bem-estar":"Bem-estar — StudyBuddy","00-fundamentos":"Fundamentos — StudyBuddy"};
+  var ATTRS = {"index":{"class":"shell-minimo"},"login":{},"cadastro":{},"onboarding":{"class":"shell-minimo"},"hoje":{"data-tela":"hoje","data-titulo":"Hoje","data-sub":"Sexta, 13 de novembro · 3 sessões planejadas"},"check-in":{"data-tela":"hoje","data-checkin-pagina":true,"data-titulo":"Check-in","data-sub":"Como você está agora? Leva menos de 20 segundos."},"materiais":{"data-tela":"materiais","data-titulo":"Materiais","data-sub":"Lista, envio e revisão do que foi extraído"},"compromissos":{"data-tela":"compromissos","data-titulo":"Compromissos","data-sub":"Rotina fixa e prazos de hoje e dos próximos 7 dias"},"plano":{"data-tela":"plano","data-titulo":"Planejamento semanal","data-sub":"9 a 15 de novembro · grade no desktop, lista por dia no celular"},"assistente":{"data-tela":"assistente","data-titulo":"Assistente","data-sub":"Pergunte sobre o seu plano, seus materiais e sua rotina"},"conta":{"data-tela":"conta","data-titulo":"Sua conta","data-sub":"Perfil, dados, notificações e exclusão"},"gerenciar-conta":{"data-tela":"conta","data-titulo":"Gerenciar minha conta","data-sub":"Consentimento e exclusão"},"editar-perfil":{"data-tela":"conta","data-titulo":"Editar perfil","data-sub":"Nome, e-mail e senha"},"bem-estar":{"data-tela":"bem-estar","data-titulo":"Bem-estar","data-sub":"Sua energia, seu sono e a leitura da semana."},"00-fundamentos":{"class":"shell-minimo"}};
+  var TITULOS = {"index":"Mapa da jornada — StudyBuddy","login":"Entrar — StudyBuddy","cadastro":"Criar conta — StudyBuddy","onboarding":"Onboarding — StudyBuddy","hoje":"Hoje — StudyBuddy","check-in":"Check-in — StudyBuddy","materiais":"Materiais — StudyBuddy","compromissos":"Compromissos — StudyBuddy","plano":"Planejamento semanal — StudyBuddy","assistente":"Assistente — StudyBuddy","conta":"Sua conta — StudyBuddy","gerenciar-conta":"Gerenciar minha conta — StudyBuddy","editar-perfil":"Editar perfil — StudyBuddy","bem-estar":"Bem-estar — StudyBuddy","00-fundamentos":"Fundamentos — StudyBuddy"};
   var appRoot = document.getElementById("app-root");
   var inicial = appRoot.innerHTML;
   var rotaAtual = "index";

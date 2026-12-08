@@ -233,7 +233,6 @@
       links +
       "</nav>" +
       '<div class="barra__extra" aria-label="Ajustes">' +
-      '<a href="ciclo.html">' + svg("ciclo") + "Ciclo semanal</a>" +
       '<a href="bem-estar.html">' + svg("bemestar") + "Bem-estar</a>" +
       '<a href="conta.html">' + svg("conta") + "Conta</a>" +
       "</div>" +
@@ -365,6 +364,27 @@
     if (resultado === "mantido" || resultado === "ajuste") {
       mostrarResultadoCheckin(resultado);
     }
+
+    var avisoPlano = document.querySelector("[data-aviso-plano]");
+    if (avisoPlano) {
+      avisoPlano.hidden = parametro("plano") !== "confirmado";
+    }
+
+    var ajustadoCheckin = parametro("checkin") === "ajustado";
+    var avisoCheckin = document.querySelector("[data-aviso-checkin]");
+    if (avisoCheckin) avisoCheckin.hidden = !ajustadoCheckin;
+    Array.prototype.forEach.call(
+      document.querySelectorAll("[data-sessao-original]"),
+      function (el) {
+        el.hidden = ajustadoCheckin;
+      }
+    );
+    Array.prototype.forEach.call(
+      document.querySelectorAll("[data-sessao-ajustada]"),
+      function (el) {
+        el.hidden = !ajustadoCheckin;
+      }
+    );
   }
 
   /* ---------- onboarding em três passos ---------- */
@@ -601,27 +621,6 @@
     });
   }
 
-  function marcarEstadoNav() {
-    var links = document.querySelectorAll(".estado-nav a");
-    if (!links.length) return;
-
-    var atual = parametro("estado") || "";
-    Array.prototype.forEach.call(links, function (link) {
-      var href = link.getAttribute("href") || "";
-      var estado = "";
-
-      if (href.indexOf("#/") === 0) {
-        var partes = href.slice(2).split("?");
-        estado =
-          new URLSearchParams(partes.slice(1).join("?")).get("estado") || "";
-      } else {
-        var destino = new URL(link.href, window.location.href);
-        estado = destino.searchParams.get("estado") || "";
-      }
-
-      if (estado === atual) link.setAttribute("aria-current", "true");
-    });
-  }
 
   function ligarImpressao() {
     var botoes = document.querySelectorAll("[data-imprimir]");
@@ -639,7 +638,13 @@
     if (!form) return;
 
     var lista = document.querySelector("[data-chat-mensagens]");
-    var entrada = form.querySelector("input, textarea");
+    var entrada = form.querySelector("#pergunta");
+    var arquivoInput = form.querySelector("[data-chat-arquivo]");
+    var anexo = form.querySelector("[data-chat-anexo]");
+    var anexoNome = form.querySelector("[data-chat-anexo-nome]");
+    var anexoRemover = form.querySelector("[data-chat-anexo-remover]");
+    var anexar = form.querySelector("[data-chat-anexar]");
+    var arquivoSelecionado = null;
 
     function mostrarConversa() {
       var grupo = document.querySelector("[data-estado-grupo]");
@@ -652,27 +657,95 @@
       );
     }
 
+    function limparAnexo() {
+      arquivoSelecionado = null;
+      if (arquivoInput) arquivoInput.value = "";
+      if (anexo) anexo.hidden = true;
+      if (anexoNome) anexoNome.textContent = "";
+    }
+
+    if (anexar && arquivoInput) {
+      anexar.addEventListener("click", function () {
+        arquivoInput.click();
+      });
+    }
+
+    if (arquivoInput) {
+      arquivoInput.addEventListener("change", function () {
+        var arquivo = arquivoInput.files && arquivoInput.files[0];
+        arquivoSelecionado = arquivo || null;
+        if (arquivo) {
+          if (anexoNome) anexoNome.textContent = arquivo.name;
+          if (anexo) anexo.hidden = false;
+          if (entrada) entrada.focus();
+        } else if (anexo) {
+          anexo.hidden = true;
+        }
+      });
+    }
+
+    if (anexoRemover) {
+      anexoRemover.addEventListener("click", function () {
+        limparAnexo();
+        if (entrada) entrada.focus();
+      });
+    }
+
+    if (parametro("alterar") === "1" && entrada) {
+      entrada.focus();
+    }
+
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
-      if (!lista || !entrada || !entrada.value.trim()) return;
+      if (!lista || !entrada) return;
+
+      var texto = entrada.value.trim();
+      if (!texto && !arquivoSelecionado) return;
+
+      var pedePlano =
+        !!arquivoSelecionado && /plan|cronograma/i.test(texto);
 
       mostrarConversa();
 
       var pergunta = document.createElement("div");
       pergunta.className = "chat__pergunta";
-      pergunta.textContent = entrada.value.trim();
+
+      if (texto) {
+        var textoNo = document.createElement("span");
+        textoNo.textContent = texto;
+        pergunta.appendChild(textoNo);
+      }
+
+      if (arquivoSelecionado) {
+        var arquivoNo = document.createElement("span");
+        arquivoNo.className = "chat__pergunta-anexo";
+        arquivoNo.textContent = arquivoSelecionado.name;
+        pergunta.appendChild(arquivoNo);
+      }
+
       lista.appendChild(pergunta);
 
-      var resposta = document.createElement("div");
-      resposta.className = "chat__resposta";
-      resposta.innerHTML =
-        "<p>Consigo montar uma revisão curta com base no seu plano e nas fontes do seu material. " +
-        "Comece pelas questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas, e reserve 45 minutos " +
-        "antes da prova para refazer as que errar.</p>" +
-        '<p class="texto-micro secundario">Resposta de demonstração do protótipo.</p>';
-      lista.appendChild(resposta);
+      if (pedePlano) {
+        var revisao = document.createElement("div");
+        revisao.className = "chat__resposta";
+        revisao.innerHTML =
+          "<p><strong>Li a ementa de Cálculo II.</strong> Encontrei a prova 2 em 4 dias, 12 tópicos e 60h de carga; as questões 9 a 12 cobrem integrais por partes e substituição.</p>" +
+          "<p>Montei um plano de 12 sessões para a semana, com revisão espaçada e o sono das 00h às 08h protegido.</p>" +
+          '<div class="plano-revisao-acoes"><a class="botao botao--primario" href="plano.html?revisao=1">Revisar planejamento</a></div>';
+        lista.appendChild(revisao);
+      } else {
+        var resposta = document.createElement("div");
+        resposta.className = "chat__resposta";
+        resposta.innerHTML =
+          "<p>Consigo montar uma revisão curta com base no seu plano e nas fontes do seu material. " +
+          "Comece pelas questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas, e reserve 45 minutos " +
+          "antes da prova para refazer as que errar.</p>" +
+          '<p class="texto-micro secundario">Resposta de demonstração do protótipo.</p>';
+        lista.appendChild(resposta);
+      }
 
       entrada.value = "";
+      limparAnexo();
       lista.scrollIntoView({ block: "end", behavior: "smooth" });
     });
   }
@@ -904,11 +977,87 @@
     pintar();
   }
 
+  /* ---------- gráfico de bem-estar ---------- */
+
+  function ligarGraficoBem() {
+    var graficos = document.querySelectorAll("[data-grafico-bem]");
+    Array.prototype.forEach.call(graficos, function (grafico) {
+      var svg = grafico.querySelector("svg");
+      var tooltip = grafico.querySelector("[data-grafico-tooltip]");
+      var linha = grafico.querySelector("[data-grafico-linha]");
+      var hits = grafico.querySelectorAll("[data-grafico-dia]");
+      if (!svg || !tooltip || !linha || !hits.length) return;
+
+      var largura = svg.viewBox.baseVal.width || 560;
+
+      function centroDo(hit) {
+        return (
+          parseFloat(hit.getAttribute("x")) +
+          parseFloat(hit.getAttribute("width")) / 2
+        );
+      }
+
+      function esconder() {
+        tooltip.hidden = true;
+        linha.setAttribute("hidden", "hidden");
+      }
+
+      function mostrar(evento) {
+        var caixa = svg.getBoundingClientRect();
+        if (!caixa.width) return;
+
+        var x = ((evento.clientX - caixa.left) / caixa.width) * largura;
+        var alvo = hits[0];
+        var distancia = Math.abs(centroDo(alvo) - x);
+
+        Array.prototype.forEach.call(hits, function (hit) {
+          var d = Math.abs(centroDo(hit) - x);
+          if (d < distancia) {
+            alvo = hit;
+            distancia = d;
+          }
+        });
+
+        var centro = centroDo(alvo);
+        linha.setAttribute("x1", centro);
+        linha.setAttribute("x2", centro);
+        linha.removeAttribute("hidden");
+
+        tooltip.innerHTML =
+          "<strong>" + alvo.getAttribute("data-grafico-dia") + "</strong>" +
+          "<span>Energia " + alvo.getAttribute("data-grafico-energia") + "/5</span>" +
+          "<span>Estresse " + alvo.getAttribute("data-grafico-estresse") + "/5</span>";
+
+        var pct = (centro / largura) * 100;
+        pct = Math.max(14, Math.min(86, pct));
+        tooltip.style.left = pct + "%";
+        tooltip.hidden = false;
+      }
+
+      svg.addEventListener("pointermove", mostrar);
+      svg.addEventListener("pointerdown", mostrar);
+      svg.addEventListener("pointerleave", esconder);
+    });
+  }
+
   /* ---------- início ---------- */
+
+  function aplicarRevisao() {
+    if (parametro("revisao") !== "1") {
+      document.body.removeAttribute("data-revisao");
+      return;
+    }
+    document.body.setAttribute("data-revisao", "true");
+    document.body.dataset.titulo = "Revisar plano gerado";
+    document.body.dataset.sub =
+      "Confira a semana antes de confirmar, pedir alterações ou cancelar.";
+    document.title = "Revisar plano — StudyBuddy";
+  }
 
   function iniciar() {
     montarBarra();
     centralizarNavAtiva();
+    aplicarRevisao();
     montarTopo();
     montarShellMinimo();
     ligarTema();
@@ -921,11 +1070,11 @@
     ligarDialogos();
     ligarMenuAdicionar();
     ligarPomodoro();
+    ligarGraficoBem();
     ligarImpressao();
     ligarAssistente();
     aplicarPassoOnboarding();
     aplicarEstados();
-    marcarEstadoNav();
   }
 
   /* O router chama iniciar() depois de trocar o conteúdo da página. */

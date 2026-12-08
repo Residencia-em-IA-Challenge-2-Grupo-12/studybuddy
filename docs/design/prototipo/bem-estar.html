@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="estilo.css">
 </head>
-<body data-tela="bem-estar" data-titulo="Bem-estar" data-sub="Seu ritmo, seus limites e seus dados. Tudo ajustável.">
+<body data-tela="bem-estar" data-titulo="Bem-estar" data-sub="Sua energia, seu sono e sua semana.">
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
   <div class="app">
@@ -19,205 +19,240 @@
       <header data-topo></header>
 
       <main id="conteudo" class="conteudo">
-        <div class="grade-3 grade-3--bem-estar">
-          <section class="cartao cartao--destaque" aria-labelledby="titulo-sono">
-            <span class="rotulo" id="titulo-sono">Sono protegido</span>
-            <p class="destaque-numero">8h por noite</p>
-            <p class="texto-menor">Nenhuma sessão invadiu o seu sono nos últimos 14 dias.</p>
-            <div class="cartao__rodape">
-              <span class="chip chip--sucesso">Meta: menos de 5% das sessões no horário de sono</span>
-            </div>
-          </section>
+        <div class="pilha-2">
+          <section class="cartao" aria-labelledby="titulo-resumo-bem">
+                <div class="cartao__cabeca">
+                  <div>
+                    <h2 class="cartao__titulo" id="titulo-resumo-bem">Resumo da semana</h2>
+                    <p class="cartao__sub">9 a 15 de novembro · comparado à semana anterior</p>
+                  </div>
+                  <span class="chip chip--sucesso">5 check-ins</span>
+                </div>
 
-          <section class="cartao" aria-labelledby="titulo-limites">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-limites">Limites de bem-estar</h2>
-              </div>
-            </div>
+                <div class="kpis">
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Sono médio</span>
+                    <strong class="kpi__valor">7,6h</strong>
+                    <span class="kpi__meta">+0,4h · 3 noites abaixo da meta</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Energia média</span>
+                    <strong class="kpi__valor">3,6<span class="kpi__unidade">/5</span></strong>
+                    <span class="kpi__meta">+0,2 na semana</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Estresse médio</span>
+                    <strong class="kpi__valor">2,9<span class="kpi__unidade">/5</span></strong>
+                    <span class="kpi__meta">−0,2 na semana</span>
+                  </div>
+                  <div class="kpi">
+                    <span class="kpi__rotulo">Sessões concluídas</span>
+                    <strong class="kpi__valor">9<span class="kpi__unidade">/12</span></strong>
+                    <span class="kpi__meta">+2 na semana</span>
+                  </div>
+                </div>
+              </section>
 
-            <div>
-              <div class="limite limite--verde">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Sono protegido</span>
-                  <span class="limite__meta">8h por noite, das 00h às 08h</span>
-                </span>
-              </div>
-              <div class="limite limite--indigo">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Treino</span>
-                  <span class="limite__meta">2h por dia, das 17h às 19h</span>
-                </span>
-              </div>
-              <div class="limite limite--salmao">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Carga máxima</span>
-                  <span class="limite__meta">3 sessões por dia</span>
-                </span>
-              </div>
-              <div class="limite limite--ameixa">
-                <span class="limite__ponto" aria-hidden="true"></span>
-                <span>
-                  <span class="limite__titulo">Pausas</span>
-                  <span class="limite__meta">10 min a cada 50 min de estudo</span>
-                </span>
-              </div>
-            </div>
+              <div class="grade-3 grade-3--bem-estar">
+                <section class="cartao" aria-labelledby="titulo-tendencia">
+                  <div class="cartao__cabeca">
+                    <div>
+                      <h2 class="cartao__titulo" id="titulo-tendencia">Energia e estresse</h2>
+                      <p class="cartao__sub">Últimos 7 dias · escala de 1 a 5</p>
+                    </div>
+                  </div>
 
-            <div class="cartao__rodape" style="padding-top:1rem">
-              <button class="botao botao--secundario botao--bloco" type="button" data-abrir-dialogo="ajustar-limites">Ajustar limites</button>
-            </div>
-          </section>
+                  <div class="bem-grafico" data-grafico-bem>
+                    <svg class="bem-grafico__svg" viewBox="0 0 560 200" role="img" aria-labelledby="grafico-bem-titulo grafico-bem-desc">
+                      <title id="grafico-bem-titulo">Energia e estresse nos últimos 7 dias</title>
+                      <desc id="grafico-bem-desc">A energia média foi 3,6 de 5 e o estresse médio, 2,9 de 5.</desc>
 
-          <section class="cartao" aria-labelledby="titulo-notificacoes">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-notificacoes">Notificações no navegador</h2>
-              </div>
-            </div>
+                      <g class="bem-grafico__grade" aria-hidden="true">
+                        <line x1="40" y1="16" x2="470" y2="16"></line>
+                        <line x1="40" y1="54" x2="470" y2="54"></line>
+                        <line x1="40" y1="92" x2="470" y2="92"></line>
+                        <line x1="40" y1="130" x2="470" y2="130"></line>
+                        <line x1="40" y1="168" x2="470" y2="168"></line>
+                        <text x="28" y="20" text-anchor="end">5</text>
+                        <text x="28" y="58" text-anchor="end">4</text>
+                        <text x="28" y="96" text-anchor="end">3</text>
+                        <text x="28" y="134" text-anchor="end">2</text>
+                        <text x="28" y="172" text-anchor="end">1</text>
+                      </g>
 
-            <div class="permissao">
-              <span class="chip chip--atencao">Permissão pendente</span>
-              <button class="botao botao--secundario botao--pequeno" type="button">Permitir no navegador</button>
-            </div>
+                      <polyline class="bem-grafico__linha bem-grafico__linha--energia" points="40,54 111.7,92 183.3,54 255,92 326.7,130 398.3,16 470,54"></polyline>
+                      <polyline class="bem-grafico__linha bem-grafico__linha--estresse" points="40,92 111.7,54 183.3,130 255,92 326.7,54 398.3,130 470,130"></polyline>
 
-            <div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Lembrete de sessão</span>
-                  <span class="notificacao__meta">10 min antes de cada sessão</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Lembrete de sessão"></button>
-              </div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Atraso sem culpa</span>
-                  <span class="notificacao__meta">Convite para replanejar, sem cobrança</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Atraso sem culpa"></button>
-              </div>
-              <div class="notificacao">
-                <span>
-                  <span class="notificacao__titulo">Resumo semanal</span>
-                  <span class="notificacao__meta">Domingo às 20h</span>
-                </span>
-                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Resumo semanal"></button>
-              </div>
-            </div>
+                      <g class="bem-grafico__pontos" aria-hidden="true">
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="40" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="111.7" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="183.3" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="255" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="326.7" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="398.3" cy="16" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--energia" cx="470" cy="54" r="4.5"></circle>
 
-            <p class="texto-micro secundario">Ative a permissão no navegador para receber. Você pode mudar isso quando quiser.</p>
-          </section>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="40" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="111.7" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="183.3" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="255" cy="92" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="326.7" cy="54" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="398.3" cy="130" r="4.5"></circle>
+                        <circle class="bem-grafico__ponto bem-grafico__ponto--estresse" cx="470" cy="130" r="4.5"></circle>
+                      </g>
 
-          <section class="cartao" aria-labelledby="titulo-dados">
-            <div class="cartao__cabeca">
-              <div>
-                <h2 class="cartao__titulo" id="titulo-dados">Seus dados</h2>
-                <p class="cartao__sub">Seus horários, notas e check-ins são vistos só por você. Você pode apagar tudo quando quiser.</p>
-              </div>
-            </div>
+                      <g class="bem-grafico__rotulos" aria-hidden="true">
+                        <text x="40" y="188" text-anchor="middle">seg</text>
+                        <text x="111.7" y="188" text-anchor="middle">ter</text>
+                        <text x="183.3" y="188" text-anchor="middle">qua</text>
+                        <text x="255" y="188" text-anchor="middle">qui</text>
+                        <text x="326.7" y="188" text-anchor="middle">sex</text>
+                        <text x="398.3" y="188" text-anchor="middle">sáb</text>
+                        <text x="470" y="188" text-anchor="middle">dom</text>
+                      </g>
 
-            <div>
-              <div class="fixo">
-                <span class="letra">H</span>
-                <span>
-                  <span class="fixo__titulo">Histórico de aprendizado</span>
-                  <span class="fixo__meta">Guardado por 90 dias</span>
-                </span>
+                      <g class="bem-grafico__fim" aria-hidden="true">
+                        <circle class="bem-grafico__fim-ponto bem-grafico__fim-ponto--energia" cx="478" cy="54" r="3.5"></circle>
+                        <text x="486" y="58">Energia</text>
+                        <circle class="bem-grafico__fim-ponto bem-grafico__fim-ponto--estresse" cx="478" cy="130" r="3.5"></circle>
+                        <text x="486" y="134">Estresse</text>
+                      </g>
+
+                      <line class="bem-grafico__cross" data-grafico-linha x1="0" y1="12" x2="0" y2="172" hidden></line>
+
+                      <g class="bem-grafico__hits">
+                        <rect x="4" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Seg 9 nov" data-grafico-energia="4" data-grafico-estresse="3"></rect>
+                        <rect x="75.7" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Ter 10 nov" data-grafico-energia="3" data-grafico-estresse="4"></rect>
+                        <rect x="147.4" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Qua 11 nov" data-grafico-energia="4" data-grafico-estresse="2"></rect>
+                        <rect x="219.1" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Qui 12 nov" data-grafico-energia="3" data-grafico-estresse="3"></rect>
+                        <rect x="290.8" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Sex 13 nov" data-grafico-energia="2" data-grafico-estresse="4"></rect>
+                        <rect x="362.5" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Sáb 14 nov" data-grafico-energia="5" data-grafico-estresse="2"></rect>
+                        <rect x="434.2" y="12" width="71.7" height="160" fill="transparent" data-grafico-dia="Dom 15 nov" data-grafico-energia="4" data-grafico-estresse="2"></rect>
+                      </g>
+                    </svg>
+
+                    <div class="bem-grafico__tooltip" data-grafico-tooltip hidden></div>
+                  </div>
+
+                  <div class="bem-grafico__legenda" aria-hidden="true">
+                    <span><i class="bem-grafico__legenda-ponto bem-grafico__legenda-ponto--energia"></i>Energia</span>
+                    <span><i class="bem-grafico__legenda-ponto bem-grafico__legenda-ponto--estresse"></i>Estresse</span>
+                  </div>
+
+                  <details class="bem-tabela">
+                    <summary>Ver os números</summary>
+                    <table class="tabela">
+                      <thead>
+                        <tr><th>Dia</th><th>Energia</th><th>Estresse</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>Seg 9</td><td>4/5</td><td>3/5</td></tr>
+                        <tr><td>Ter 10</td><td>3/5</td><td>4/5</td></tr>
+                        <tr><td>Qua 11</td><td>4/5</td><td>2/5</td></tr>
+                        <tr><td>Qui 12</td><td>3/5</td><td>3/5</td></tr>
+                        <tr><td>Sex 13</td><td>2/5</td><td>4/5</td></tr>
+                        <tr><td>Sáb 14</td><td>5/5</td><td>2/5</td></tr>
+                        <tr><td>Dom 15</td><td>4/5</td><td>2/5</td></tr>
+                      </tbody>
+                    </table>
+                    <p class="texto-micro secundario">Dados de exemplo do protótipo.</p>
+                  </details>
+                </section>
+
+                <section class="cartao" aria-labelledby="titulo-sono-semana">
+                  <div class="cartao__cabeca">
+                    <div>
+                      <h2 class="cartao__titulo" id="titulo-sono-semana">Sono na semana</h2>
+                      <p class="cartao__sub">Meta de 8h por noite · 4 noites na meta</p>
+                    </div>
+                  </div>
+
+                  <div class="sono-grafico" role="img" aria-label="Sono por noite: segunda 8h, terça 7,5h, quarta 8h, quinta 6,5h, sexta 8h, sábado 7h e domingo 8h. Meta de 8h.">
+                    <div class="sono-grafico__area">
+                      <div class="sono-grafico__meta" aria-hidden="true"><span>meta 8h</span></div>
+                      <div class="sono-grafico__dias" aria-hidden="true">
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="seg · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:83.3%" title="ter · 7,5h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="qua · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:72.2%" title="qui · 6,5h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="sex · 8h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:77.8%" title="sáb · 7h"></span></div>
+                        <div class="sono-grafico__trilha"><span style="--h:88.9%" title="dom · 8h"></span></div>
+                      </div>
+                    </div>
+                    <div class="sono-grafico__rotulos" aria-hidden="true">
+                      <span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span><span>dom</span>
+                    </div>
+                  </div>
+
+                  <details class="bem-tabela">
+                    <summary>Ver os números</summary>
+                    <table class="tabela">
+                      <thead>
+                        <tr><th>Dia</th><th>Sono</th><th>Meta</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td>Seg 9</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Ter 10</td><td>7,5h</td><td>−0,5h</td></tr>
+                        <tr><td>Qua 11</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Qui 12</td><td>6,5h</td><td>−1,5h</td></tr>
+                        <tr><td>Sex 13</td><td>8h</td><td>Na meta</td></tr>
+                        <tr><td>Sáb 14</td><td>7h</td><td>−1h</td></tr>
+                        <tr><td>Dom 15</td><td>8h</td><td>Na meta</td></tr>
+                      </tbody>
+                    </table>
+                    <p class="texto-micro secundario">Dados de exemplo do protótipo.</p>
+                  </details>
+                </section>
+
               </div>
-              <div class="fixo">
-                <span class="letra">G</span>
-                <span>
-                  <span class="fixo__titulo">Google Calendar</span>
-                  <span class="fixo__meta">Conectado · somente leitura</span>
-                </span>
-              </div>
-            </div>
-          </section>
+
+              <section class="cartao bem-revisao" aria-labelledby="titulo-revisao-semana">
+                <div class="cartao__cabeca">
+                  <div>
+                    <h2 class="cartao__titulo" id="titulo-revisao-semana">Como foi a semana</h2>
+                    <p class="cartao__sub">9 a 15 de novembro · 5 check-ins</p>
+                  </div>
+                  <span class="chip chip--sucesso">9 de 12 sessões</span>
+                </div>
+
+                <p class="bem-revisao__resumo">Você protegeu o sono em 4 de 7 noites e concluiu 9 das 12 sessões. O que mais pesou foi a carga de terça e quinta; a próxima semana começa com três ajustes simples.</p>
+
+                <div class="grade-3">
+                  <div class="bem-bloco bem-bloco--bom">
+                    <span class="rotulo">O que funcionou</span>
+                    <ul class="bem-lista">
+                      <li><strong>4 noites com 8h de sono.</strong> O horário protegido segurou o ritmo.</li>
+                      <li><strong>9 das 12 sessões concluídas.</strong> Cálculo rendeu mais à noite.</li>
+                      <li><strong>Check-ins em 5 dias.</strong> Você percebeu a queda de energia cedo.</li>
+                    </ul>
+                  </div>
+
+                  <div class="bem-bloco bem-bloco--atencao">
+                    <span class="rotulo">O que pesou</span>
+                    <ul class="bem-lista">
+                      <li><strong>Terça e quinta passaram de 3 sessões.</strong> O dia ficou longo demais.</li>
+                      <li><strong>3 noites abaixo de 8h.</strong> Quinta foi a mais curta, com 6,5h.</li>
+                      <li><strong>Uma sessão de Cálculo adiada.</strong> Foi para o fim de semana.</li>
+                    </ul>
+                  </div>
+
+                  <div class="bem-bloco bem-bloco--ajuste">
+                    <span class="rotulo">O que ajustar</span>
+                    <ul class="bem-lista">
+                      <li><strong>Manter o limite de 3 sessões.</strong> O excedente vai para quarta.</li>
+                      <li><strong>Proteger a noite de quinta.</strong> Sem sessão depois das 22h.</li>
+                      <li><strong>Levar a leitura para a tarde.</strong> À noite, fica só a prática.</li>
+                    </ul>
+                  </div>
+                </div>
+
+              </section>
+
         </div>
       </main>
     </div>
   </div>
-
-  <dialog class="dialogo" id="ajustar-limites" aria-labelledby="titulo-ajustar-limites">
-    <div class="dialogo__corpo">
-      <div class="dialogo__cabeca">
-        <h2 id="titulo-ajustar-limites">Ajustar limites de bem-estar</h2>
-        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-
-      <form class="formulario" onsubmit="return false">
-        <div>
-          <p class="rotulo">Sono protegido</p>
-          <div class="linha-horarios">
-            <div class="campo">
-              <label for="limite-sono-inicio">Início</label>
-              <input id="limite-sono-inicio" type="time" value="00:00">
-            </div>
-            <div class="campo">
-              <label for="limite-sono-fim">Fim</label>
-              <input id="limite-sono-fim" type="time" value="08:00">
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <p class="rotulo">Treino</p>
-          <div class="campo">
-            <label for="limite-treino-dias">Dias</label>
-            <select id="limite-treino-dias">
-              <option>Seg a Sex</option>
-              <option>Sábado e domingo</option>
-              <option>Todos os dias</option>
-            </select>
-          </div>
-          <div class="linha-horarios" style="margin-top:.75rem">
-            <div class="campo">
-              <label for="limite-treino-inicio">Início</label>
-              <input id="limite-treino-inicio" type="time" value="17:00">
-            </div>
-            <div class="campo">
-              <label for="limite-treino-fim">Fim</label>
-              <input id="limite-treino-fim" type="time" value="19:00">
-            </div>
-          </div>
-        </div>
-
-        <div class="campo">
-          <label for="limite-carga">Carga máxima</label>
-          <select id="limite-carga">
-            <option>2 sessões por dia</option>
-            <option selected>3 sessões por dia</option>
-            <option>4 sessões por dia</option>
-          </select>
-        </div>
-
-        <div>
-          <p class="rotulo">Pausas</p>
-          <div class="linha-horarios">
-            <div class="campo">
-              <label for="limite-pausa">Duração (min)</label>
-              <input id="limite-pausa" type="number" min="5" max="30" step="5" value="10">
-            </div>
-            <div class="campo">
-              <label for="limite-intervalo">A cada (min)</label>
-              <input id="limite-intervalo" type="number" min="25" max="120" step="5" value="50">
-            </div>
-          </div>
-          <p class="campo__dica">Duração da pausa e intervalo entre elas, em minutos.</p>
-        </div>
-      </form>
-
-      <div class="dialogo__acoes">
-        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
-        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar limites</button>
-      </div>
-    </div>
-  </dialog>
 
   <script src="app.js"></script>
   <script src="router.js"></script>

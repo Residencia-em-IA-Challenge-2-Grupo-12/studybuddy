@@ -21,7 +21,6 @@ const paginas = [
   "conta",
   "gerenciar-conta",
   "editar-perfil",
-  "ciclo",
   "bem-estar",
   "00-fundamentos",
 ];

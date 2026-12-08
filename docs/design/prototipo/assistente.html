@@ -23,30 +23,16 @@
           <div data-estado-grupo="estado" data-estado-padrao="normal">
             <div data-estado="normal">
               <div class="chat__mensagens" data-chat-mensagens>
-                <div class="chat__pergunta">Como revisar integrais para a prova de sexta?</div>
+                <div class="chat__pergunta">
+                  <span>Monte meu plano com esta ementa.</span>
+                  <span class="chat__pergunta-anexo">ementa-calculo.pdf</span>
+                </div>
 
                 <div class="chat__resposta">
-                  <p>
-                    Você tem duas sessões de Cálculo no plano e a prova é em 4 dias. Comece pelas
-                    questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas
-                    <span class="citacao">[1]</span>. Depois, refaça as que errar em uma revisão
-                    curta de 30 minutos <span class="citacao">[2]</span>.
-                  </p>
-                  <p>
-                    Se a energia cair, o check-in troca a sessão pesada por uma revisão leve. O
-                    horário das 19h continua sendo o seu pico.
-                  </p>
-
-                  <div class="chat__fontes">
-                    <span class="rotulo">Fontes</span>
-                    <details class="fonte">
-                      <summary>[1] Lista 3 — Integrais · 2026 <span class="texto-micro">ver trecho</span></summary>
-                      <p>Questões 9 a 12, páginas 4 a 7: integrais trigonométricas e por partes. O material foi enviado em 10/11 e revisado no acervo.</p>
-                    </details>
-                    <details class="fonte">
-                      <summary>[2] Ementa de Cálculo II · 2026 <span class="texto-micro">ver trecho</span></summary>
-                      <p>O cronograma prevê revisão espaçada depois de cada sessão concluída. A prova 2 vale 40% da nota.</p>
-                    </details>
+                  <p><strong>Li a ementa de Cálculo II.</strong> Encontrei a prova 2 em 4 dias, 12 tópicos e 60h de carga; as questões 9 a 12 cobrem integrais por partes e substituição.</p>
+                  <p>Montei um plano de 12 sessões para a semana, com revisão espaçada e o sono das 00h às 08h protegido.</p>
+                  <div class="plano-revisao-acoes">
+                    <a class="botao botao--primario" href="plano.html?revisao=1">Revisar planejamento</a>
                   </div>
                 </div>
               </div>
@@ -62,6 +48,7 @@
                   <a href="assistente.html">Como revisar integrais para a prova de sexta?</a>
                   <a href="assistente.html">O que eu faço se só tiver 30 minutos hoje?</a>
                   <a href="assistente.html">Por que a sessão de História ficou às 20h45?</a>
+                  <a href="assistente.html">Anexe o edital e monte meu plano da semana</a>
                 </div>
               </div>
             </div>
@@ -100,26 +87,38 @@
 
           <form class="chat__campo" data-chat>
             <label class="somente-leitor" for="pergunta">Pergunta</label>
-            <div class="chat__acoes" data-menu-add>
-              <button class="botao-icone" type="button" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu-add" data-menu-add-botao>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <input type="file" id="chat-arquivo" accept=".pdf,image/*" data-chat-arquivo hidden>
+
+            <div class="chat__anexo" data-chat-anexo hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5a4 4 0 0 1 5.7 5.7l-8.5 8.5a2 2 0 0 1-2.8-2.8l8-8"/></svg>
+              <span class="chat__anexo-nome" data-chat-anexo-nome></span>
+              <button class="chat__anexo-remover" type="button" aria-label="Remover arquivo" data-chat-anexo-remover>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
               </button>
-              <div class="chat__menu" id="chat-menu-add" data-menu-add-lista hidden>
-                <button type="button" data-abrir-dialogo="enviar-material">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6"/><path d="M12 11v8M8.5 15.5 12 19l3.5-3.5"/></svg>
-                  Adicionar material
-                </button>
-                <button type="button" data-abrir-dialogo="compromisso-fixo">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
-                  Adicionar compromisso fixo
-                </button>
-              </div>
             </div>
-            <input id="pergunta" name="pergunta" placeholder="Pergunte sobre seu plano, materiais ou rotina" autocomplete="off">
-            <button class="botao-icone chat__voz" type="button" aria-label="Falar" aria-pressed="false" data-gravando="false" data-voz data-voz-alvo="pergunta">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
-            </button>
-            <button class="botao botao--primario" type="submit">Enviar</button>
+
+            <div class="chat__linha">
+              <div class="chat__acoes" data-menu-add>
+                <button class="botao-icone" type="button" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu-add" data-menu-add-botao>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <div class="chat__menu" id="chat-menu-add" data-menu-add-lista hidden>
+                  <button type="button" data-chat-anexar>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6"/><path d="M12 11v8M8.5 15.5 12 19l3.5-3.5"/></svg>
+                    Adicionar material
+                  </button>
+                  <button type="button" data-abrir-dialogo="compromisso-fixo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                    Adicionar compromisso fixo
+                  </button>
+                </div>
+              </div>
+              <input id="pergunta" type="text" name="pergunta" placeholder="Pergunte sobre seu plano, materiais ou rotina" autocomplete="off">
+              <button class="botao-icone chat__voz" type="button" aria-label="Falar" aria-pressed="false" data-gravando="false" data-voz data-voz-alvo="pergunta">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+              </button>
+              <button class="botao botao--primario" type="submit">Enviar</button>
+            </div>
           </form>
         </div>
       </main>

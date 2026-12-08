@@ -19,6 +19,16 @@
       <header data-topo></header>
 
       <main id="conteudo" class="conteudo">
+        <div class="aviso aviso--sucesso" data-aviso-plano hidden style="margin-bottom:1.25rem">
+          <strong>Plano confirmado.</strong>
+          <span>As sessões da semana já estão no seu planejamento.</span>
+        </div>
+
+        <div class="aviso aviso--atencao" data-aviso-checkin hidden style="margin-bottom:1.25rem">
+          <strong>Plano do dia ajustado.</strong>
+          <span>O check-in trocou a sessão pesada de Cálculo II por uma revisão leve às 20h.</span>
+        </div>
+
         <div class="grade-hoje">
           <section class="cartao cartao--destaque heroi" aria-labelledby="titulo-ciclo">
             <span class="rotulo" id="titulo-ciclo">Ciclo da semana</span>
@@ -34,8 +44,8 @@
               </div>
             </div>
             <div class="cartao__rodape">
-              <a class="botao botao--secundario botao--pequeno" href="ciclo.html">
-                Ver ciclo semanal
+              <a class="botao botao--secundario botao--pequeno" href="plano.html">
+                Ver planejamento
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </a>
             </div>
@@ -222,7 +232,7 @@
               </div>
             </div>
 
-            <article class="sessao sessao--indigo">
+            <article class="sessao sessao--indigo" data-sessao-original>
               <span class="sessao__hora">19:00</span>
               <div>
                 <div class="sessao__topo">
@@ -230,6 +240,21 @@
                   <span class="chip">Alta energia</span>
                 </div>
                 <p class="sessao__motivo"><strong>Por quê?</strong> Prova em 4 dias e você rende mais à noite.</p>
+                <div class="sessao__acoes">
+                  <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
+                  <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="sessao sessao--indigo" data-sessao-ajustada hidden>
+              <span class="sessao__hora">20:00</span>
+              <div>
+                <div class="sessao__topo">
+                  <span class="sessao__titulo">Revisão leve · Cálculo II</span>
+                  <span class="chip chip--atencao">Ajustado</span>
+                </div>
+                <p class="sessao__motivo"><strong>Por quê?</strong> Check-in com energia baixa: a sessão pesada foi para amanhã.</p>
                 <div class="sessao__acoes">
                   <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
                   <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
