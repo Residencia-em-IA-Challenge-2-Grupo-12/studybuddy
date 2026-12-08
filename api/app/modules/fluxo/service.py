@@ -254,7 +254,14 @@ def substituir_materiais(
     repo_vetorial=None,
 ) -> list[Material]:
     if repo_vetorial is not None:
-        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, {m.id for m in materiais})
+        ids_restantes = {m.id for m in materiais}
+        if hasattr(repo_vetorial, "sincronizar_materiais"):
+            try:
+                repo_vetorial.sincronizar_materiais(estudante_id, ids_restantes)
+            except Exception as exc:
+                raise ErroApagarTrechos(estudante_id) from exc
+        else:
+            apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, ids_restantes)
     return repo.salvar_materiais(estudante_id, materiais, substituir=True)
 
 
@@ -310,7 +317,13 @@ def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id:
         restantes = {m.id for m in repo.listar_materiais(estudante_id)}
         if material_id not in restantes:
             return False
-        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, restantes - {material_id})
+        if hasattr(repo_vetorial, "desvincular_material"):
+            try:
+                repo_vetorial.desvincular_material(estudante_id, material_id)
+            except Exception as exc:
+                raise ErroApagarTrechos(material_id) from exc
+        else:
+            apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, restantes - {material_id})
     return repo.remover_material(estudante_id, material_id)
 
 

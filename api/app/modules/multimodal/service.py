@@ -31,7 +31,11 @@ from .extrator_imagem import ExtratorImagem
 from .extrator_pdf import ExtratorPDF
 from .guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from .leitor_pdf import PaginaPDFExtraida, ler_pdf
-from .repositorio_materiais import RepositorioMateriaisChroma, nome_colecao_estudante
+from .repositorio_materiais import (
+    RepositorioMateriaisChroma,
+    RepositorioMateriaisPgvector,
+    nome_colecao_estudante,
+)
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 logger = logging.getLogger("studybuddy.multimodal.api")
@@ -209,10 +213,10 @@ def confirmar_extracao(
     *,
     estudante_id: str,
     repo_estudante: RepositorioEstudante,
-    repo_vetorial: RepositorioMateriaisChroma,
+    repo_vetorial: RepositorioMateriaisPgvector | RepositorioMateriaisChroma,
     cache_paginas: CachePaginasPendentes | None = None,
 ) -> ConfirmarExtracaoOut:
-    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa na coleção vetorial."""
+    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa no repositório vetorial."""
     inicio = time.perf_counter()
 
     # 1. Mescla materiais aprovados preservando itens já cadastrados do estudante
@@ -224,7 +228,8 @@ def confirmar_extracao(
         existentes[mat.id] = mat
     materiais_finais = [existentes[mid] for mid in ordem_ids]
     repo_estudante.salvar_materiais(estudante_id, materiais_finais, substituir=True)
-    if dados.materiais:
+    usa_cascata_pg = hasattr(repo_vetorial, "sincronizar_materiais")
+    if dados.materiais and not usa_cascata_pg:
         repo_estudante.vincular_documento(estudante_id, dados.documento.id, [m.id for m in dados.materiais])
 
     # 2. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
@@ -270,12 +275,17 @@ def confirmar_extracao(
         prox_pagina = (max((p.numero for p in paginas_para_indexar), default=0)) + 1
         paginas_para_indexar.append(PaginaPDFExtraida(numero=prox_pagina, texto=resumo_txt))
 
+    kwargs_indexacao: dict[str, object] = {
+        "documento_id": dados.documento.id,
+        "nome_arquivo": dados.documento.nome_arquivo,
+        "sha256": dados.documento.hash,
+    }
+    if usa_cascata_pg:
+        kwargs_indexacao["material_ids"] = [m.id for m in dados.materiais]
     registro_vetorial = repo_vetorial.indexar_paginas(
         estudante_id,
         paginas_para_indexar,
-        documento_id=dados.documento.id,
-        nome_arquivo=dados.documento.nome_arquivo,
-        sha256=dados.documento.hash,
+        **kwargs_indexacao,
     )
 
     duracao_s = round(time.perf_counter() - inicio, 4)

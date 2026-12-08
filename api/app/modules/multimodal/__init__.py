@@ -69,6 +69,8 @@ from .prompts import PROMPT_EXTRACAO, montar_prompt_extracao
 from .repositorio_materiais import (
     RegistroIndexacao,
     RepositorioMateriaisChroma,
+    RepositorioMateriaisPgvector,
+    criar_repositorio_materiais,
     nome_colecao_estudante,
     segmentar_paginas,
 )
@@ -112,6 +114,8 @@ __all__ = [
     "RegistroIndexacao",
     "RelatorioInspecaoArquivo",
     "RepositorioMateriaisChroma",
+    "RepositorioMateriaisPgvector",
+    "criar_repositorio_materiais",
     "ResultadoExtracao",
     "SaidaLLMCheckIn",
     "SaidaLLMImagem",

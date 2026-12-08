@@ -54,10 +54,10 @@ def get_repositorio() -> RepositorioEstudante:
 
 
 def get_repositorio_vetorial():
-    """Repositório vetorial isolado por estudante (sobrescrevível nos testes). Reexportado por `multimodal.router`."""
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    """Repositório vetorial isolado por estudante (pgvector quando `DATABASE_URL` está ativa; fallback Chroma até [18.5])."""
+    from app.modules.multimodal.repositorio_materiais import criar_repositorio_materiais
 
-    return RepositorioMateriaisChroma(persist_directory=settings.chroma_dir)
+    return criar_repositorio_materiais()
 
 
 def _erro_chroma(exc: Exception) -> HTTPException:

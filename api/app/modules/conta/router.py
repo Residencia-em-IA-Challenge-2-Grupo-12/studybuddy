@@ -11,7 +11,7 @@ from app.core import rastreio
 from app.core.config import settings
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.fluxo.router import get_repositorio
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma, RepositorioMateriaisPgvector
 from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import seguranca
@@ -94,7 +94,7 @@ def excluir(
     estudante_id: str = Depends(get_estudante_id),
     contas: RepositorioContas = Depends(get_repositorio_contas),
     repo: RepositorioEstudante = Depends(get_repositorio),
-    vetorial: RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
+    vetorial: RepositorioMateriaisPgvector | RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
 ):
     """Exclui a conta e todos os dados do estudante ([8.3], RNF08): perfil, check-ins, materiais, compromissos,
     planos, credencial da agenda, a coleção vetorial dos materiais e as chamadas de LLM ligadas a ele."""

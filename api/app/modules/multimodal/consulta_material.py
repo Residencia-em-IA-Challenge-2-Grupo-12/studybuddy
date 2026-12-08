@@ -30,7 +30,7 @@ from .guardrails_arquivo import (
     avaliar_pedido_acompanhamento,
     envolver_user_input,
 )
-from .repositorio_materiais import RepositorioMateriaisChroma
+from .repositorio_materiais import RepositorioMateriaisChroma, RepositorioMateriaisPgvector
 
 logger = logging.getLogger("studybuddy.multimodal.qa")
 
@@ -87,7 +87,7 @@ def responder_sobre_material(
     estudante_id: str,
     pergunta: str,
     *,
-    repositorio: RepositorioMateriaisChroma,
+    repositorio: RepositorioMateriaisPgvector | RepositorioMateriaisChroma,
     gerador: GeradorMaterial | None = None,
     corte_tau: float | None = None,
     k: int | None = None,

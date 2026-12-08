@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
 from app.modules.fluxo.router import get_estudante_id
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma, RepositorioMateriaisPgvector
 from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import service
@@ -38,7 +38,7 @@ def info():
 async def perguntar(
     dados: PerguntaIn,
     estudante_id: str = Depends(get_estudante_id),
-    repositorio_materiais: RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
+    repositorio_materiais: RepositorioMateriaisPgvector | RepositorioMateriaisChroma = Depends(get_repositorio_vetorial),
     gerador_material: Callable[[str, str], str] | None = Depends(get_gerador_material),
     corte_tau_material: float | None = Depends(get_corte_tau_material),
 ):
