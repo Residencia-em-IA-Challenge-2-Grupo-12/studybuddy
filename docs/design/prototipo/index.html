@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mapa da jornada — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body class="shell-minimo">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div data-topo-minimo></div>
+
+  <main id="conteudo" class="jornada">
+    <header class="indice__cabeca">
+      <span class="rotulo">Protótipo do épico 9 · issues #105 a #114</span>
+      <h1>Mapa da jornada</h1>
+      <p>
+        Do cadastro à resposta do assistente, com os estados de cada tela. Cada item abre o
+        protótipo navegável; os estados usam query string para poder ser exportados em PNG.
+      </p>
+      <p class="texto-micro secundario">
+        Tokens, tipografia e componentes estão em
+        <a href="00-fundamentos.html">00 Fundamentos</a>. O tema alterna pelo botão do topo ou
+        com <span class="numero">?tema=claro</span> e <span class="numero">?tema=escuro</span>.
+      </p>
+    </header>
+
+    <nav class="jornada__fluxo" aria-label="Fluxo principal">
+      <a class="jornada__etapa" href="cadastro.html">Cadastro e consentimento</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="onboarding.html">Onboarding</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="hoje.html">Hoje e check-in</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="materiais.html">Materiais</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="compromissos.html">Compromissos</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="plano.html">Planejamento</a>
+      <span class="jornada__seta" aria-hidden="true">→</span>
+      <a class="jornada__etapa" href="assistente.html">Assistente</a>
+    </nav>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-entrada">
+      <h2 id="jornada-entrada">Entrada e conta</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="cadastro.html">
+          <strong>Cadastro</strong>
+          <span>E-mail, senha, consentimento LGPD e texto completo em <code>&lt;details&gt;</code>.</span>
+          <code>cadastro.html</code>
+        </a>
+        <a class="jornada__item" href="login.html">
+          <strong>Login</strong>
+          <span>Entrada com e-mail e senha, mostrar/ocultar e link para recuperação.</span>
+          <code>login.html</code>
+        </a>
+        <a class="jornada__item" href="login.html?erro=1">
+          <strong>Login com senha errada</strong>
+          <span>Erro inline com <code>aria-invalid</code> e <code>aria-describedby</code>.</span>
+          <code>login.html?erro=1</code>
+        </a>
+        <a class="jornada__item" href="conta.html">
+          <strong>Conta</strong>
+          <span>Resumo dos dados, exportação e exclusão com confirmação explícita.</span>
+          <code>conta.html</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-onboarding">
+      <h2 id="jornada-onboarding">Onboarding</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="onboarding.html">
+          <strong>Passo 1 · Cronotipo</strong>
+          <span>Matutino, vespertino ou noturno, com a janela de pico na faixa de 24h.</span>
+          <code>onboarding.html</code>
+        </a>
+        <a class="jornada__item" href="onboarding.html?passo=2">
+          <strong>Passo 2 · Sono e refeições</strong>
+          <span>Janelas de sono e refeições sobre a mesma faixa de 24h.</span>
+          <code>onboarding.html?passo=2</code>
+        </a>
+        <a class="jornada__item" href="onboarding.html?passo=3">
+          <strong>Passo 3 · Google Calendar</strong>
+          <span>Conexão somente leitura, com o texto do escopo visível.</span>
+          <code>onboarding.html?passo=3</code>
+        </a>
+        <a class="jornada__item" href="onboarding.html?passo=3&amp;calendar=conectando">
+          <strong>Calendar conectando</strong>
+          <span>Estado de carregamento da permissão.</span>
+          <code>?calendar=conectando</code>
+        </a>
+        <a class="jornada__item" href="onboarding.html?passo=3&amp;calendar=negado">
+          <strong>Calendar negado</strong>
+          <span>Permissão recusada, com tentar de novo e seguir sem conectar.</span>
+          <code>?calendar=negado</code>
+        </a>
+        <a class="jornada__item" href="onboarding.html?passo=3&amp;calendar=conectado">
+          <strong>Calendar conectado</strong>
+          <span>Confirmação de leitura, sem permissão de escrita.</span>
+          <code>?calendar=conectado</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-rotina">
+      <h2 id="jornada-rotina">Rotina e check-in</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="hoje.html">
+          <strong>Hoje</strong>
+          <span>Sessões do dia, prazos próximos e atalho para o check-in.</span>
+          <code>hoje.html</code>
+        </a>
+        <a class="jornada__item" href="check-in.html">
+          <strong>Check-in</strong>
+          <span>Energia, estresse e sono em uma tela, com check-in falado.</span>
+          <code>check-in.html</code>
+        </a>
+        <a class="jornada__item" href="check-in.html?resultado=mantido">
+          <strong>Plano mantido</strong>
+          <span>Resposta do check-in quando nada precisa mudar.</span>
+          <code>?resultado=mantido</code>
+        </a>
+        <a class="jornada__item" href="check-in.html?resultado=ajuste">
+          <strong>Proposta de recálculo</strong>
+          <span>Resposta do check-in com o ajuste e o motivo em uma frase.</span>
+          <code>?resultado=ajuste</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-materiais">
+      <h2 id="jornada-materiais">Materiais, upload e revisão</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="materiais.html">
+          <strong>Acervo</strong>
+          <span>Lista por disciplina, cadastro manual e início do envio.</span>
+          <code>materiais.html</code>
+        </a>
+        <a class="jornada__item" href="materiais.html?estado=processando">
+          <strong>Processando</strong>
+          <span>Etapas nomeadas: lendo a ementa, extraindo o cronograma, encontrando materiais.</span>
+          <code>?estado=processando</code>
+        </a>
+        <a class="jornada__item" href="materiais.html?estado=revisao">
+          <strong>Revisão da extração</strong>
+          <span>Item a item, com edição inline antes de confirmar no acervo.</span>
+          <code>?estado=revisao</code>
+        </a>
+        <a class="jornada__item" href="materiais.html?estado=recusado">
+          <strong>Arquivo recusado</strong>
+          <span>Aviso neutro com o motivo e os formatos aceitos.</span>
+          <code>?estado=recusado</code>
+        </a>
+        <a class="jornada__item" href="materiais.html?estado=erro">
+          <strong>Falha técnica no upload</strong>
+          <span>Erro em <code>--erro</code>, com tentar de novo.</span>
+          <code>?estado=erro</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-compromissos">
+      <h2 id="jornada-compromissos">Compromissos e prazos</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="compromissos.html">
+          <strong>Compromissos</strong>
+          <span>Compromissos fixos recorrentes e prazos de hoje e dos próximos 7 dias.</span>
+          <code>compromissos.html</code>
+        </a>
+        <a class="jornada__item" href="compromissos.html?estado=vazio">
+          <strong>Compromissos vazio</strong>
+          <span>Estado vazio com uma frase e uma ação.</span>
+          <code>?estado=vazio</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-plano">
+      <h2 id="jornada-plano">Planejamento semanal</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="plano.html">
+          <strong>Planejamento</strong>
+          <span>Grade no desktop, lista por dia no celular, justificativa por bloco e mensagem do mentor.</span>
+          <code>plano.html</code>
+        </a>
+        <a class="jornada__item" href="plano.html?estado=reprovado">
+          <strong>Plano reprovado</strong>
+          <span>Violacões do validador com o motivo e a ação de ajustar.</span>
+          <code>?estado=reprovado</code>
+        </a>
+        <a class="jornada__item" href="plano.html?estado=reducao">
+          <strong>Redução de danos</strong>
+          <span>Plano reduzido depois do check-in, com aceitar ou manter.</span>
+          <code>?estado=reducao</code>
+        </a>
+        <a class="jornada__item" href="plano.html?estado=confirmado">
+          <strong>Plano confirmado</strong>
+          <span>Confirmação explícita e aviso de que não sincroniza com o Calendar.</span>
+          <code>?estado=confirmado</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-assistente">
+      <h2 id="jornada-assistente">Assistente</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="assistente.html">
+          <strong>Conversa com fontes</strong>
+          <span>Pergunta, resposta na voz do mentor e citações numeradas com fontes.</span>
+          <code>assistente.html</code>
+        </a>
+        <a class="jornada__item" href="assistente.html?estado=vazio">
+          <strong>Vazio</strong>
+          <span>Três perguntas de exemplo em texto, sem cards.</span>
+          <code>?estado=vazio</code>
+        </a>
+        <a class="jornada__item" href="assistente.html?estado=recusa">
+          <strong>Recusa por escopo</strong>
+          <span>Superfície neutra em <code>--recusa</code>, sem parecer erro do sistema.</span>
+          <code>?estado=recusa</code>
+        </a>
+        <a class="jornada__item" href="assistente.html?estado=erro">
+          <strong>Erro técnico</strong>
+          <span>Resposta que não chegou, em <code>--erro</code>, com tentar de novo.</span>
+          <code>?estado=erro</code>
+        </a>
+      </div>
+    </section>
+
+    <section class="jornada__grupo" aria-labelledby="jornada-ajustes">
+      <h2 id="jornada-ajustes">Ajustes e referência</h2>
+      <div class="jornada__grade">
+        <a class="jornada__item" href="ciclo.html">
+          <strong>Ciclo semanal</strong>
+          <span>Metas por matéria, progresso e limites de bem-estar.</span>
+          <code>ciclo.html</code>
+        </a>
+        <a class="jornada__item" href="bem-estar.html">
+          <strong>Bem-estar</strong>
+          <span>Cronotipo, energia, limites e notificações.</span>
+          <code>bem-estar.html</code>
+        </a>
+        <a class="jornada__item" href="00-fundamentos.html">
+          <strong>Fundamentos</strong>
+          <span>Tokens, equivalência com <code>globals.css</code>, tipografia e componentes.</span>
+          <code>00-fundamentos.html</code>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

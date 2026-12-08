@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fundamentos — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body class="shell-minimo">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div data-topo-minimo></div>
+
+  <main id="conteudo" class="jornada">
+    <header class="indice__cabeca">
+      <span class="rotulo">9.0 · Identidade visual</span>
+      <h1>Fundamentos</h1>
+      <p>
+        Tokens, tipografia, medidas e componentes nos dois temas. Os nomes centrais são os mesmos
+        de <code>web/src/app/globals.css</code>; as extensões desta proposta estão marcadas.
+      </p>
+      <p class="texto-micro secundario">
+        A biblioteca no Figma ainda precisa ser publicada e receber o link na issue #105. Esta
+        página é a fonte HTML dos tokens e componentes que vão para o arquivo.
+      </p>
+    </header>
+
+    <section class="cartao" aria-labelledby="tokens">
+      <div class="cartao__cabeca">
+        <div>
+          <h2 class="cartao__titulo" id="tokens">Tokens de cor</h2>
+          <p class="cartao__sub">Claro e escuro. O tema escuro é derivado, não invertido.</p>
+        </div>
+        <span class="chip">AA</span>
+      </div>
+
+      <table class="tabela">
+        <thead>
+          <tr>
+            <th scope="col">Token</th>
+            <th scope="col">Claro</th>
+            <th scope="col">Escuro</th>
+            <th scope="col">Uso</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>--papel</code></td>
+            <td><span class="tabela__cor" style="background:#f2f2f0"></span><code>#F2F2F0</code></td>
+            <td><span class="tabela__cor" style="background:#101114"></span><code>#101114</code></td>
+            <td>Fundo da aplicação</td>
+          </tr>
+          <tr>
+            <td><code>--superficie</code></td>
+            <td><span class="tabela__cor" style="background:#ffffff"></span><code>#FFFFFF</code></td>
+            <td><span class="tabela__cor" style="background:#18191d"></span><code>#18191D</code></td>
+            <td>Cartões, barras e campos</td>
+          </tr>
+          <tr>
+            <td><code>--superficie-2</code> <span class="chip chip--contorno">extensão</span></td>
+            <td><span class="tabela__cor" style="background:#f0f0ee"></span><code>#F0F0EE</code></td>
+            <td><span class="tabela__cor" style="background:#202126"></span><code>#202126</code></td>
+            <td>Superfície de apoio</td>
+          </tr>
+          <tr>
+            <td><code>--tinta</code></td>
+            <td><span class="tabela__cor" style="background:#1f2026"></span><code>#1F2026</code></td>
+            <td><span class="tabela__cor" style="background:#f1f1ef"></span><code>#F1F1EF</code></td>
+            <td>Texto principal</td>
+          </tr>
+          <tr>
+            <td><code>--tinta-secundaria</code></td>
+            <td><span class="tabela__cor" style="background:#62646c"></span><code>#62646C</code></td>
+            <td><span class="tabela__cor" style="background:#a6a8ae"></span><code>#A6A8AE</code></td>
+            <td>Texto de apoio</td>
+          </tr>
+          <tr>
+            <td><code>--tinta-3</code> <span class="chip chip--contorno">extensão</span></td>
+            <td><span class="tabela__cor" style="background:#64666d"></span><code>#64666D</code></td>
+            <td><span class="tabela__cor" style="background:#94969e"></span><code>#94969E</code></td>
+            <td>Rótulos e metadados</td>
+          </tr>
+          <tr>
+            <td><code>--linha</code></td>
+            <td><span class="tabela__cor" style="background:#e3e4e2"></span><code>#E3E4E2</code></td>
+            <td><span class="tabela__cor" style="background:#2b2d33"></span><code>#2B2D33</code></td>
+            <td>Divisores e bordas</td>
+          </tr>
+          <tr>
+            <td><code>--acento</code></td>
+            <td><span class="tabela__cor" style="background:#f05a1e"></span><code>#F05A1E</code></td>
+            <td><span class="tabela__cor" style="background:#ff8a52"></span><code>#FF8A52</code></td>
+            <td>Ação e foco</td>
+          </tr>
+          <tr>
+            <td><code>--sucesso</code></td>
+            <td><span class="tabela__cor" style="background:#2c6e45"></span><code>#2C6E45</code></td>
+            <td><span class="tabela__cor" style="background:#8fd3a8"></span><code>#8FD3A8</code></td>
+            <td>Confirmação</td>
+          </tr>
+          <tr>
+            <td><code>--atencao</code></td>
+            <td><span class="tabela__cor" style="background:#8a5a00"></span><code>#8A5A00</code></td>
+            <td><span class="tabela__cor" style="background:#e7be72"></span><code>#E7BE72</code></td>
+            <td>Dia cheio e redução</td>
+          </tr>
+          <tr>
+            <td><code>--erro</code></td>
+            <td><span class="tabela__cor" style="background:#a3442f"></span><code>#A3442F</code></td>
+            <td><span class="tabela__cor" style="background:#f0a090"></span><code>#F0A090</code></td>
+            <td>Falha técnica</td>
+          </tr>
+          <tr>
+            <td><code>--recusa</code></td>
+            <td><span class="tabela__cor" style="background:#4b4e6d"></span><code>#4B4E6D</code></td>
+            <td><span class="tabela__cor" style="background:#a9aedb"></span><code>#A9AEDB</code></td>
+            <td>Guardrail e fora de escopo</td>
+          </tr>
+          <tr>
+            <td><code>--inverso</code> <span class="chip chip--contorno">extensão</span></td>
+            <td><span class="tabela__cor" style="background:#1f2026"></span><code>#1F2026</code></td>
+            <td><span class="tabela__cor" style="background:#f1f1ef"></span><code>#F1F1EF</code></td>
+            <td>Botão primário e pill ativa</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="cartao" aria-labelledby="equivalencia">
+      <div class="cartao__cabeca">
+        <div>
+          <h2 class="cartao__titulo" id="equivalencia">Equivalência com o CSS atual</h2>
+          <p class="cartao__sub">Nomes iguais aos que vão para <code>globals.css</code>. O que é extensão precisa entrar no CSS junto com a tela.</p>
+        </div>
+      </div>
+      <table class="tabela">
+        <thead>
+          <tr>
+            <th scope="col">Antes</th>
+            <th scope="col">Agora</th>
+            <th scope="col">Situação</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>--fundo</code></td><td><code>--papel</code></td><td>Renomeado</td></tr>
+          <tr><td><code>--tinta-2</code></td><td><code>--tinta-secundaria</code></td><td>Renomeado</td></tr>
+          <tr><td><code>--superficie-2</code>, <code>--superficie-3</code></td><td>mesmos nomes</td><td>Extensão</td></tr>
+          <tr><td><code>--linha-forte</code>, <code>--inverso</code>, <code>--destaque</code></td><td>mesmos nomes</td><td>Extensão</td></tr>
+          <tr><td><code>--cat-*</code></td><td>mesmos nomes</td><td>Extensão para disciplinas</td></tr>
+          <tr><td>Valores de <code>--papel</code>, <code>--acento</code> e <code>--superficie</code></td><td>mesmos nomes, valores do redesenho</td><td>Proposta; o CSS atual ainda usa o verde <code>#0F5A50</code></td></tr>
+          <tr><td><code>--raio: 6px</code></td><td><code>--raio: 20px</code></td><td>Proposta do redesenho; atualizar no CSS</td></tr>
+          <tr><td><code>--movimento</code></td><td><code>180ms cubic-bezier(0.22, 1, 0.36, 1)</code></td><td>Igual</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="cartao" aria-labelledby="tipografia">
+      <div class="cartao__cabeca">
+        <div>
+          <h2 class="cartao__titulo" id="tipografia">Tipografia</h2>
+          <p class="cartao__sub">Duas famílias. Manrope no display, Instrument Sans no corpo e na interface.</p>
+        </div>
+      </div>
+      <p style="font-family:var(--fonte-display);font-size:2rem;font-weight:800;letter-spacing:-0.04em;line-height:1.1">Estude no seu ritmo.</p>
+      <p class="texto-menor">Corpo em Instrument Sans, 16px. Números de horários e escalas usam <span class="numero">tabular-nums</span>.</p>
+      <p class="texto-micro secundario">Texto micro em 13px, o menor tamanho permitido acima da dobra.</p>
+      <div class="componentes" style="margin-top:1rem">
+        <span class="chip">--texto-corpo · 1rem</span>
+        <span class="chip">--texto-menor · 0.875rem</span>
+        <span class="chip">--texto-micro · 0.8125rem</span>
+      </div>
+    </section>
+
+    <section class="cartao" aria-labelledby="componentes">
+      <div class="cartao__cabeca">
+        <div>
+          <h2 class="cartao__titulo" id="componentes">Componentes</h2>
+          <p class="cartao__sub">Os estados de interação aparecem no protótipo; aqui ficam as formas base.</p>
+        </div>
+      </div>
+
+      <div class="componentes">
+        <button class="botao botao--primario" type="button">Primário</button>
+        <button class="botao botao--secundario" type="button">Secundário</button>
+        <button class="botao botao--perigo" type="button">Destrutivo</button>
+        <button class="botao botao--fantasma" type="button">Fantasma</button>
+        <span class="chip">chip neutro</span>
+        <span class="chip chip--sucesso">sucesso</span>
+        <span class="chip chip--atencao">atenção</span>
+        <span class="chip chip--erro">erro</span>
+        <span class="chip chip--info">info</span>
+      </div>
+
+      <div class="linha-horarios" style="margin-top:1.25rem;max-width:34rem">
+        <div class="campo">
+          <label for="exemplo-email">E-mail</label>
+          <input id="exemplo-email" type="email" placeholder="voce@email.com">
+          <p class="campo__dica">Campo com rótulo e dica persistente.</p>
+        </div>
+        <div class="campo">
+          <label for="exemplo-select">Disciplina</label>
+          <select id="exemplo-select">
+            <option>Cálculo II</option>
+            <option>História Moderna</option>
+            <option>Estatística</option>
+          </select>
+        </div>
+      </div>
+
+      <fieldset class="escala" data-escala="exemplo" style="margin-top:1.25rem;max-width:34rem">
+        <legend>Energia agora</legend>
+        <div class="escala__opcoes">
+          <button type="button" data-valor="1" aria-pressed="false">1</button>
+          <button type="button" data-valor="2" aria-pressed="false">2</button>
+          <button type="button" data-valor="3" aria-pressed="true">3</button>
+          <button type="button" data-valor="4" aria-pressed="false">4</button>
+          <button type="button" data-valor="5" aria-pressed="false">5</button>
+        </div>
+        <div class="escala__pontas"><span>Baixa</span><span>Alta</span></div>
+      </fieldset>
+
+      <div class="componentes" style="margin-top:1.25rem">
+        <div class="aviso aviso--sucesso"><strong>Plano confirmado.</strong><span>Não sincroniza com o Google Calendar.</span></div>
+        <div class="aviso aviso--atencao"><strong>Dia cheio.</strong><span>Quatro sessões passam do seu limite de 3.</span></div>
+        <div class="aviso aviso--recusa"><strong>Não consigo ajudar com isso.</strong><span>Pergunta fora do escopo de planejamento.</span></div>
+        <div class="aviso aviso--erro"><strong>A resposta não chegou.</strong><span>Tentar de novo.</span></div>
+      </div>
+    </section>
+
+    <section class="cartao" aria-labelledby="medidas">
+      <div class="cartao__cabeca">
+        <div>
+          <h2 class="cartao__titulo" id="medidas">Medidas e movimento</h2>
+        </div>
+      </div>
+      <ul class="lista">
+        <li class="lista__linha"><span class="lista__titulo">Alvos interativos</span><span class="lista__meta">44px no mínimo</span></li>
+        <li class="lista__linha"><span class="lista__titulo">Raio</span><span class="lista__meta">20px em cartões, 10px em controles</span></li>
+        <li class="lista__linha"><span class="lista__titulo">Movimento</span><span class="lista__meta">180ms, só em transform, opacity e cor</span></li>
+        <li class="lista__linha"><span class="lista__titulo">Breakpoints</span><span class="lista__meta">390px, 720px, 1023px e desktop</span></li>
+        <li class="lista__linha"><span class="lista__titulo">Contraste</span><span class="lista__meta">AA nos dois temas; foco visível em todos os controles</span></li>
+      </ul>
+    </section>
+
+    <p class="texto-micro secundario">
+      <a href="index.html">Voltar ao mapa da jornada</a>
+    </p>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

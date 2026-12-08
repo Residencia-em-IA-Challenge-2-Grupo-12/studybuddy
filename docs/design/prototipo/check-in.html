@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check-in — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="hoje" data-checkin-pagina data-titulo="Check-in" data-sub="Como você está agora? Leva menos de 20 segundos.">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <form class="checkin__cartao checkin" data-checkin>
+          <fieldset class="escala" data-escala="energia">
+            <legend>Energia agora</legend>
+            <div class="escala__opcoes">
+              <button type="button" data-valor="1" aria-label="Energia 1 de 5" aria-pressed="false">1</button>
+              <button type="button" data-valor="2" aria-label="Energia 2 de 5" aria-pressed="false">2</button>
+              <button type="button" data-valor="3" aria-label="Energia 3 de 5" aria-pressed="true">3</button>
+              <button type="button" data-valor="4" aria-label="Energia 4 de 5" aria-pressed="false">4</button>
+              <button type="button" data-valor="5" aria-label="Energia 5 de 5" aria-pressed="false">5</button>
+            </div>
+            <div class="escala__pontas"><span>Baixa</span><span>Alta</span></div>
+          </fieldset>
+
+          <fieldset class="escala" data-escala="estresse">
+            <legend>Estresse agora</legend>
+            <div class="escala__opcoes">
+              <button type="button" data-valor="1" aria-label="Estresse 1 de 5" aria-pressed="false">1</button>
+              <button type="button" data-valor="2" aria-label="Estresse 2 de 5" aria-pressed="false">2</button>
+              <button type="button" data-valor="3" aria-label="Estresse 3 de 5" aria-pressed="true">3</button>
+              <button type="button" data-valor="4" aria-label="Estresse 4 de 5" aria-pressed="false">4</button>
+              <button type="button" data-valor="5" aria-label="Estresse 5 de 5" aria-pressed="false">5</button>
+            </div>
+            <div class="escala__pontas"><span>Tranquilo</span><span>Muito</span></div>
+          </fieldset>
+
+          <div class="campo" style="max-width:14rem">
+            <label for="sono">Horas de sono</label>
+            <input id="sono" name="sono" type="number" min="0" max="14" step="0.5" value="7" inputmode="decimal">
+            <p class="campo__dica">Aproximado, em horas.</p>
+          </div>
+
+          <div class="voz">
+            <div class="voz__controle">
+              <button class="voz__botao" type="button" data-voz aria-pressed="false" data-gravando="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+                <span data-voz-rotulo>Falar em vez de digitar</span>
+              </button>
+              <span class="texto-micro secundario">O áudio não é guardado; só a transcrição.</span>
+            </div>
+
+            <div class="voz__transcricao" data-transcricao hidden>
+              <label class="texto-micro" for="transcricao">Transcrição revisável</label>
+              <textarea id="transcricao" name="transcricao" placeholder="Sua fala aparece aqui para você revisar antes de salvar."></textarea>
+            </div>
+          </div>
+
+          <div class="checkin__rodape">
+            <span class="texto-micro secundario">Um check-in por dia. O plano se ajusta sozinho.</span>
+            <button class="botao botao--primario" type="submit">Registrar check-in</button>
+          </div>
+        </form>
+
+        <section class="resultado-checkin" data-resultado-checkin hidden aria-live="polite">
+          <div data-resultado-estado="mantido" hidden>
+            <div class="resultado-checkin__cartao">
+              <span class="chip chip--sucesso">Plano mantido</span>
+              <h2>Seu plano continua bom para hoje.</h2>
+              <p class="texto-menor">Energia e estresse dentro da faixa que o plano já considera. A sessão das 19h segue como está.</p>
+              <div class="resultado-checkin__acoes">
+                <a class="botao botao--primario" href="plano.html">Ver plano</a>
+                <a class="botao botao--secundario" href="hoje.html">Voltar ao Hoje</a>
+              </div>
+            </div>
+          </div>
+
+          <div data-resultado-estado="ajuste" hidden>
+            <div class="resultado-checkin__cartao">
+              <span class="chip chip--atencao">Propomos um ajuste</span>
+              <h2>Vale trocar a sessão pesada por uma revisão curta.</h2>
+              <p class="texto-menor">Você marcou energia baixa ou estresse alto. A proposta é mover Cálculo II para amanhã e manter 30 minutos de revisão às 20h.</p>
+              <div class="resultado-checkin__acoes">
+                <a class="botao botao--primario" href="plano.html?estado=reducao">Ver ajuste</a>
+                <a class="botao botao--secundario" href="plano.html?estado=confirmado">Manter plano</a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

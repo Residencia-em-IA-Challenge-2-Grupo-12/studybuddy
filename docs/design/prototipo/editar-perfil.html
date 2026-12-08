@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editar perfil — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="conta" data-titulo="Editar perfil" data-sub="Nome, e-mail e senha">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div class="grade-principal grade-principal--unica">
+          <div class="pilha-2">
+            <a class="botao botao--fantasma botao--pequeno" href="conta.html" style="justify-self:start">← Voltar para Sua conta</a>
+
+            <section class="cartao" aria-labelledby="titulo-perfil-editar">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-perfil-editar">Dados do perfil</h2>
+                  <p class="cartao__sub">O nome e o e-mail usados no seu plano.</p>
+                </div>
+              </div>
+
+              <form class="formulario" onsubmit="return false">
+                <div class="campo">
+                  <label for="editar-nome">Nome</label>
+                  <input id="editar-nome" name="nome" type="text" autocomplete="name" value="Bob Const" required>
+                </div>
+                <div class="campo">
+                  <label for="editar-email">E-mail</label>
+                  <input id="editar-email" name="email" type="email" autocomplete="email" value="bob@studybuddy.app" required>
+                </div>
+              </form>
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-senha-editar">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-senha-editar">Senha</h2>
+                  <p class="cartao__sub">Troque a senha quando quiser.</p>
+                </div>
+              </div>
+
+              <form class="formulario" onsubmit="return false">
+                <div class="campo">
+                  <label for="editar-senha">Nova senha</label>
+                  <div class="campo__entrada">
+                    <input id="editar-senha" name="senha" type="password" autocomplete="new-password" placeholder="Mínimo de 8 caracteres" minlength="8">
+                    <button class="campo__olho" type="button" data-senha-botao aria-label="Mostrar senha" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="campo">
+                  <label for="editar-confirmar">Confirmar nova senha</label>
+                  <div class="campo__entrada">
+                    <input id="editar-confirmar" name="confirmar" type="password" autocomplete="new-password" placeholder="Repita a nova senha" minlength="8">
+                    <button class="campo__olho" type="button" data-senha-botao aria-label="Mostrar senha" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                    </button>
+                  </div>
+                  <p class="campo__dica">As duas senhas precisam ser iguais.</p>
+                </div>
+              </form>
+            </section>
+
+            <div class="plano__acoes">
+              <a class="botao botao--fantasma" href="conta.html">Cancelar</a>
+              <a class="botao botao--primario" href="conta.html">Salvar alterações</a>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

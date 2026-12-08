@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoje — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="hoje" data-titulo="Hoje" data-sub="Sexta, 13 de novembro · 3 sessões planejadas">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div class="grade-hoje">
+          <section class="cartao cartao--destaque heroi" aria-labelledby="titulo-ciclo">
+            <span class="rotulo" id="titulo-ciclo">Ciclo da semana</span>
+            <p class="heroi__numero">Faltam <small>3</small> sessões</p>
+            <p class="heroi__texto">para fechar as 12 da semana até domingo.</p>
+            <div class="heroi__barra">
+              <div class="progresso">
+                <div class="progresso__barra" style="width:75%"></div>
+              </div>
+              <div class="heroi__barra-meta">
+                <span>9 de 12 concluídas</span>
+                <span>75%</span>
+              </div>
+            </div>
+            <div class="cartao__rodape">
+              <a class="botao botao--secundario botao--pequeno" href="ciclo.html">
+                Ver ciclo semanal
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </a>
+            </div>
+          </section>
+
+          <section class="cartao hoje__pomodoro" data-pomodoro aria-labelledby="titulo-pomodoro">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-pomodoro">Pomodoro</h2>
+              </div>
+            </div>
+
+            <div class="pomodoro">
+              <div class="pomodoro__anel">
+                <svg class="pomodoro__svg" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="pomodoro__trilho" cx="60" cy="60" r="52"></circle>
+                  <circle class="pomodoro__progresso" cx="60" cy="60" r="52" data-pomodoro-anel></circle>
+                </svg>
+                <div class="pomodoro__centro">
+                  <span class="pomodoro__tempo" data-pomodoro-tempo>25:00</span>
+                  <span class="pomodoro__modo" data-pomodoro-modo>Foco</span>
+                </div>
+              </div>
+
+              <div class="pomodoro__config">
+                <label class="pomodoro__campo">
+                  <span class="pomodoro__rotulo">Tempo de foco</span>
+                  <span class="pomodoro__controle">
+                    <input type="number" min="1" max="120" step="1" value="25" inputmode="numeric" data-pomodoro-foco aria-label="Minutos de foco">
+                    <span>min</span>
+                  </span>
+                </label>
+                <label class="pomodoro__campo">
+                  <span class="pomodoro__rotulo">Tempo de pausa</span>
+                  <span class="pomodoro__controle">
+                    <input type="number" min="1" max="60" step="1" value="5" inputmode="numeric" data-pomodoro-pausa aria-label="Minutos de pausa">
+                    <span>min</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="pomodoro__acoes">
+                <button class="botao botao--primario botao--bloco" type="button" data-pomodoro-botao>Iniciar foco</button>
+                <div class="pomodoro__secundarias">
+                  <button class="pomodoro__link" type="button" data-pomodoro-pular>Pular etapa</button>
+                  <button class="pomodoro__link" type="button" data-pomodoro-zerar>Zerar</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="cartao hoje__energia" aria-labelledby="titulo-energia">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-energia">Como você está agora?</h2>
+                <p class="cartao__sub">Leva 5 segundos e ajusta as próximas sessões.</p>
+              </div>
+            </div>
+
+            <div class="energia" data-grupo-energia>
+              <button type="button" data-energia="baixa" aria-pressed="false">Energia baixa</button>
+              <button type="button" data-energia="media" aria-pressed="true">Energia média</button>
+              <button type="button" data-energia="alta" aria-pressed="false">Energia alta</button>
+            </div>
+
+            <div class="cartao__rodape">
+              <a class="botao botao--secundario botao--pequeno" href="check-in.html">Fazer check-in completo</a>
+            </div>
+          </section>
+
+          <section class="cartao calendario" aria-labelledby="titulo-calendario">
+            <div class="calendario__cabeca">
+              <h2 class="calendario__mes" id="titulo-calendario">Novembro 2026</h2>
+              <div class="calendario__setas">
+                <button class="botao-icone" type="button" aria-label="Mês anterior" style="width:34px;height:34px">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <button class="botao-icone" type="button" aria-label="Próximo mês" style="width:34px;height:34px">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="calendario__grade">
+              <span class="calendario__semana">S</span>
+              <span class="calendario__semana">T</span>
+              <span class="calendario__semana">Q</span>
+              <span class="calendario__semana">Q</span>
+              <span class="calendario__semana">S</span>
+              <span class="calendario__semana">S</span>
+              <span class="calendario__semana">D</span>
+
+              <span class="dia-cal" data-fora="true" aria-hidden="true">26</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">27</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">28</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">29</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">30</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">31</span>
+              <span class="dia-cal">1</span>
+
+              <span class="dia-cal">2</span>
+              <span class="dia-cal">3</span>
+              <span class="dia-cal">4</span>
+              <span class="dia-cal">5</span>
+              <span class="dia-cal">6</span>
+              <span class="dia-cal">7</span>
+              <span class="dia-cal">8</span>
+
+              <span class="dia-cal">9</span>
+              <span class="dia-cal">10</span>
+              <span class="dia-cal">11</span>
+              <span class="dia-cal">12</span>
+              <span class="dia-cal" data-hoje="true">13</span>
+              <span class="dia-cal">14</span>
+              <span class="dia-cal">15</span>
+
+              <span class="dia-cal">16</span>
+              <span class="dia-cal" data-prova="true">17</span>
+              <span class="dia-cal">18</span>
+              <span class="dia-cal" data-prova="true">19</span>
+              <span class="dia-cal" data-prova="true">20</span>
+              <span class="dia-cal">21</span>
+              <span class="dia-cal">22</span>
+
+              <span class="dia-cal">23</span>
+              <span class="dia-cal">24</span>
+              <span class="dia-cal">25</span>
+              <span class="dia-cal">26</span>
+              <span class="dia-cal">27</span>
+              <span class="dia-cal">28</span>
+              <span class="dia-cal">29</span>
+
+              <span class="dia-cal">30</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">1</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">2</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">3</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">4</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">5</span>
+              <span class="dia-cal" data-fora="true" aria-hidden="true">6</span>
+            </div>
+          </section>
+
+          <section class="cartao hoje__proximos" aria-labelledby="titulo-proximos">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-proximos">Próximos 7 dias</h2>
+              </div>
+            </div>
+
+            <div class="proximos">
+              <a class="proximo" href="compromissos.html">
+                <span class="data-mini"><strong>17</strong><span>nov</span></span>
+                <span>
+                  <span class="proximo__titulo">Prova de Cálculo II</span>
+                  <span class="proximo__meta">em 4 dias</span>
+                </span>
+              </a>
+              <a class="proximo" href="compromissos.html">
+                <span class="data-mini"><strong>19</strong><span>nov</span></span>
+                <span>
+                  <span class="proximo__titulo">Resenha de História</span>
+                  <span class="proximo__meta">em 6 dias</span>
+                </span>
+              </a>
+              <a class="proximo" href="compromissos.html">
+                <span class="data-mini"><strong>20</strong><span>nov</span></span>
+                <span>
+                  <span class="proximo__titulo">Prova de Estatística</span>
+                  <span class="proximo__meta">em 7 dias</span>
+                </span>
+              </a>
+            </div>
+          </section>
+
+          <section class="cartao hoje__sessoes" aria-labelledby="titulo-sessoes">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-sessoes">Sessões de hoje</h2>
+              </div>
+              <div class="abas" data-abas role="tablist" aria-label="Dia das sessões">
+                <button type="button" role="tab" aria-selected="false">Ontem</button>
+                <button type="button" role="tab" aria-selected="true">Hoje</button>
+                <button type="button" role="tab" aria-selected="false">Amanhã</button>
+              </div>
+            </div>
+
+            <article class="sessao sessao--indigo">
+              <span class="sessao__hora">19:00</span>
+              <div>
+                <div class="sessao__topo">
+                  <span class="sessao__titulo">Cálculo II · Integrais</span>
+                  <span class="chip">Alta energia</span>
+                </div>
+                <p class="sessao__motivo"><strong>Por quê?</strong> Prova em 4 dias e você rende mais à noite.</p>
+                <div class="sessao__acoes">
+                  <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
+                  <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="sessao sessao--mostarda">
+              <span class="sessao__hora">20:45</span>
+              <div>
+                <div class="sessao__topo">
+                  <span class="sessao__titulo">História · Leitura</span>
+                  <span class="chip">Baixa energia</span>
+                </div>
+                <p class="sessao__motivo"><strong>Por quê?</strong> Leitura leve encaixa quando o rendimento cai.</p>
+                <div class="sessao__acoes">
+                  <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
+                  <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="sessao sessao--verde">
+              <span class="sessao__hora">22:00</span>
+              <div>
+                <div class="sessao__topo">
+                  <span class="sessao__titulo">Revisão · Estatística</span>
+                  <span class="chip">Revisão 7 dias</span>
+                </div>
+                <p class="sessao__motivo"><strong>Por quê?</strong> Revisão espaçada de uma sessão concluída.</p>
+                <div class="sessao__acoes">
+                  <button class="botao botao--primario botao--pequeno" type="button">Concluir</button>
+                  <button class="botao botao--secundario botao--pequeno" type="button">Adiar</button>
+                </div>
+              </div>
+            </article>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Materiais — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="materiais" data-titulo="Materiais" data-sub="Lista, envio e revisão do que foi extraído">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div data-estado-grupo="estado" data-estado-padrao="lista">
+
+          <section data-estado="lista">
+            <div class="grade-principal grade-principal--unica">
+              <div class="pilha-2">
+                <section class="cartao" aria-labelledby="titulo-seus-materiais">
+                  <div class="cartao__cabeca">
+                    <div>
+                      <h2 class="cartao__titulo" id="titulo-seus-materiais">Seus materiais</h2>
+                    </div>
+                    <span class="chip">4 arquivos</span>
+                  </div>
+
+                  <div class="grupo-materiais">
+                    <h3>Cálculo II</h3>
+                    <div class="arquivo">
+                      <span class="tipo-arquivo" data-tipo="pdf">PDF</span>
+                      <span class="arquivo__corpo">
+                        <span class="arquivo__nome">Lista 3 — Integrais.pdf</span>
+                        <span class="arquivo__meta">42 páginas · prazo 20 nov · dificuldade alta</span>
+                      </span>
+                      <div class="progresso">
+                        <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-verde)"></div>
+                      </div>
+                      <span class="arquivo__status"><a class="chip chip--contorno" href="?estado=revisao">Revisar extração</a></span>
+                    </div>
+                  </div>
+
+                  <div class="grupo-materiais">
+                    <h3>História Moderna</h3>
+                    <div class="arquivo">
+                      <span class="tipo-arquivo" data-tipo="pdf" style="background:var(--cat-mostarda-fundo);color:var(--cat-mostarda)">PDF</span>
+                      <span class="arquivo__corpo">
+                        <span class="arquivo__nome">Resumo do capítulo 5.pdf</span>
+                        <span class="arquivo__meta">18 páginas · prazo 19 nov · dificuldade média</span>
+                      </span>
+                      <div class="progresso">
+                        <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-verde)"></div>
+                      </div>
+                      <span class="arquivo__status"><span class="chip chip--sucesso">Pronto</span></span>
+                    </div>
+                  </div>
+
+                  <div class="grupo-materiais">
+                    <h3>Estatística</h3>
+                    <div class="arquivo">
+                      <span class="tipo-arquivo" data-tipo="img">IMG</span>
+                      <span class="arquivo__corpo">
+                        <span class="arquivo__nome">Anotações de Estatística.jpg</span>
+                        <span class="arquivo__meta">1 imagem · sem prazo · dificuldade baixa</span>
+                      </span>
+                      <div class="progresso">
+                        <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-verde)"></div>
+                      </div>
+                      <span class="arquivo__status"><span class="chip chip--sucesso">Pronto</span></span>
+                    </div>
+                  </div>
+
+                  <div class="grupo-materiais">
+                    <h3>Física Experimental</h3>
+                    <div class="arquivo">
+                      <span class="tipo-arquivo" data-tipo="misto">PDF</span>
+                      <span class="arquivo__corpo">
+                        <span class="arquivo__nome">Roteiro de laboratório.pdf</span>
+                        <span class="arquivo__meta">50 páginas · prazo 24 nov · dificuldade média</span>
+                      </span>
+                      <div class="progresso">
+                        <div class="progresso__barra" style="width:100%;--barra-cor:var(--cat-verde)"></div>
+                      </div>
+                      <span class="arquivo__status"><span class="chip chip--sucesso">Pronto</span></span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+            </div>
+          </section>
+
+          <section data-estado="processando" hidden>
+            <div class="upload-painel">
+              <div>
+                <span class="rotulo">Enviando</span>
+                <h2 style="margin-top:.25rem">Cálculo II · Lista 3.pdf</h2>
+                <p class="texto-menor secundario">42 páginas · 8,4 MB. Você pode continuar navegando enquanto processa.</p>
+              </div>
+
+              <div class="progresso">
+                <div class="progresso__barra" style="width:66%"></div>
+              </div>
+
+              <ol class="etapas">
+                <li class="etapa" data-concluida="true">
+                  <span class="etapa__marca">✓</span>
+                  <span><strong>Lendo a ementa</strong><br><span class="texto-micro secundario">Disciplina e tópicos identificados.</span></span>
+                </li>
+                <li class="etapa" data-concluida="true">
+                  <span class="etapa__marca">✓</span>
+                  <span><strong>Extraindo o cronograma</strong><br><span class="texto-micro secundario">Prazo de 20 de novembro encontrado.</span></span>
+                </li>
+                <li class="etapa" data-atual="true">
+                  <span class="etapa__marca">3</span>
+                  <span><strong>Encontrando materiais</strong><br><span class="texto-micro secundario">12 questões e 3 tarefas sugeridas.</span></span>
+                </li>
+              </ol>
+
+              <div class="plano__acoes">
+                <a class="botao botao--primario" href="?estado=revisao">Revisar extração</a>
+                <a class="botao botao--secundario" href="?estado=recusado">Simular arquivo recusado</a>
+                <a class="botao botao--fantasma" href="?estado=erro">Simular falha técnica</a>
+              </div>
+            </div>
+          </section>
+
+          <section data-estado="revisao" hidden>
+            <div class="cartao">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo">Revise o que foi extraído</h2>
+                  <p class="cartao__sub">Edite o que estiver errado antes de confirmar. Nada entra no acervo sem a sua revisão.</p>
+                </div>
+                <span class="chip chip--atencao">1 item para revisar</span>
+              </div>
+
+              <div class="revisao">
+                <div class="revisao__item">
+                  <h3>Cálculo II · Lista 3</h3>
+                  <div class="revisao__campos">
+                    <div class="campo">
+                      <label for="rev-titulo">Título</label>
+                      <input id="rev-titulo" value="Lista 3 — Integrais">
+                    </div>
+                    <div class="campo">
+                      <label for="rev-disciplina">Disciplina</label>
+                      <input id="rev-disciplina" value="Cálculo II">
+                    </div>
+                    <div class="campo">
+                      <label for="rev-prazo">Prazo</label>
+                      <input id="rev-prazo" type="date" value="2026-11-20">
+                    </div>
+                    <div class="campo">
+                      <label for="rev-dificuldade">Dificuldade</label>
+                      <select id="rev-dificuldade">
+                        <option>Baixa</option>
+                        <option>Média</option>
+                        <option selected>Alta</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p class="campo__dica">12 questões identificadas · páginas 4 a 7 · tópicos: integrais por partes, substituição e trigonométricas.</p>
+                </div>
+
+                <div class="revisao__item">
+                  <h3>Tarefas sugeridas</h3>
+                  <div class="revisao__campos">
+                    <div class="campo">
+                      <label for="rev-tarefa-1">Tarefa 1</label>
+                      <input id="rev-tarefa-1" value="Resolver questões 1 a 8">
+                    </div>
+                    <div class="campo">
+                      <label for="rev-tarefa-2">Tarefa 2</label>
+                      <input id="rev-tarefa-2" value="Revisar integrais trigonométricas">
+                    </div>
+                  </div>
+                  <p class="campo__dica">As tarefas entram no plano como sugestões, não como compromissos.</p>
+                </div>
+              </div>
+
+              <div class="plano__acoes" style="margin-top:1rem">
+                <a class="botao botao--primario" href="?estado=lista">Confirmar no acervo</a>
+                <a class="botao botao--secundario" href="?estado=lista">Descartar</a>
+              </div>
+            </div>
+          </section>
+
+          <section data-estado="recusado" hidden>
+            <div class="upload-painel">
+              <div class="aviso aviso--recusa">
+                <strong>Não conseguimos ler este arquivo.</strong>
+                <span>O PDF está protegido por senha. Formatos aceitos: PDF, PNG e JPG, até 50 páginas e 20 MB.</span>
+              </div>
+              <p class="texto-menor secundario">Nenhum dado foi enviado ao acervo. Você pode tentar outro arquivo ou cadastrar o material manualmente.</p>
+              <div class="plano__acoes">
+                <a class="botao botao--primario" href="?estado=processando">Escolher outro arquivo</a>
+                <button class="botao botao--secundario" type="button" data-abrir-dialogo="material-manual">Cadastrar manualmente</button>
+                <a class="botao botao--fantasma" href="?estado=lista">Voltar ao acervo</a>
+              </div>
+            </div>
+          </section>
+
+          <section data-estado="erro" hidden>
+            <div class="upload-painel">
+              <div class="aviso aviso--erro">
+                <strong>O envio não chegou ao servidor.</strong>
+                <span>Verifique a conexão e tente de novo. O arquivo continua no seu computador.</span>
+              </div>
+              <div class="plano__acoes">
+                <a class="botao botao--primario" href="?estado=processando">Tentar de novo</a>
+                <a class="botao botao--secundario" href="?estado=lista">Voltar ao acervo</a>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dialogo" id="material-manual" aria-labelledby="titulo-manual">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-manual">Cadastrar material</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <form class="formulario" onsubmit="return false">
+        <div class="campo">
+          <label for="manual-titulo">Título</label>
+          <input id="manual-titulo" placeholder="Ex.: Capítulo 5 — Revolução Industrial" required>
+        </div>
+        <div class="campo">
+          <label for="manual-disciplina">Disciplina</label>
+          <select id="manual-disciplina">
+            <option>Cálculo II</option>
+            <option>História Moderna</option>
+            <option>Estatística</option>
+            <option>Física Experimental</option>
+          </select>
+        </div>
+        <div class="linha-horarios">
+          <div class="campo">
+            <label for="manual-paginas">Páginas</label>
+            <input id="manual-paginas" type="number" min="1" value="18">
+          </div>
+          <div class="campo">
+            <label for="manual-prazo">Prazo</label>
+            <input id="manual-prazo" type="date">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="manual-dificuldade">Dificuldade</label>
+          <select id="manual-dificuldade">
+            <option>Baixa</option>
+            <option selected>Média</option>
+            <option>Alta</option>
+          </select>
+        </div>
+      </form>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
+        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar material</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Onboarding — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body class="shell-minimo">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div data-topo-minimo></div>
+
+  <main id="conteudo" class="onb">
+    <div class="onb__linha">
+      <a class="botao botao--fantasma botao--pequeno" href="hoje.html">Pular por agora</a>
+    </div>
+
+    <div class="onb__progresso" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1" aria-label="Passo 1 de 3">
+      <span data-ativo="true"></span>
+      <span data-ativo="false"></span>
+      <span data-ativo="false"></span>
+    </div>
+
+    <div class="onb__rotulo">
+      <span class="chip chip--contorno" data-passo-rotulo>Passo 1 de 3 · Cronotipo</span>
+    </div>
+
+    <section class="onb__passo" data-passo="1" aria-labelledby="titulo-passo-1">
+      <header class="onb__cabeca">
+        <h1 id="titulo-passo-1">Quando você rende mais?</h1>
+        <p>Usamos isso para colocar os assuntos mais pesados nos seus melhores horários e as leituras leves quando a energia cai. Dá para mudar depois em Bem-estar.</p>
+      </header>
+
+      <form class="onb__opcoes" aria-label="Escolha do cronotipo">
+        <label class="opcao">
+          <input type="radio" name="cronotipo" value="matutino">
+          <span class="opcao__topo">
+            <span class="opcao__titulo">Matutino</span>
+            <span class="opcao__marca"></span>
+          </span>
+          <p>Você acorda disposto e pensa melhor logo cedo.</p>
+          <span class="faixa-24h" aria-hidden="true">
+            <span class="faixa-24h__marca" style="left:20.8%;width:25%"></span>
+          </span>
+          <span class="chip chip--contorno">05h às 11h</span>
+        </label>
+
+        <label class="opcao">
+          <input type="radio" name="cronotipo" value="vespertino">
+          <span class="opcao__topo">
+            <span class="opcao__titulo">Vespertino</span>
+            <span class="opcao__marca"></span>
+          </span>
+          <p>O rendimento sobe depois do almoço e se mantém até o fim da tarde.</p>
+          <span class="faixa-24h" aria-hidden="true">
+            <span class="faixa-24h__marca" style="left:50%;width:20.8%"></span>
+          </span>
+          <span class="chip chip--contorno">12h às 17h</span>
+        </label>
+
+        <label class="opcao">
+          <input type="radio" name="cronotipo" value="noturno" checked>
+          <span class="opcao__topo">
+            <span class="opcao__titulo">Noturno</span>
+            <span class="opcao__marca"></span>
+          </span>
+          <p>A cabeça só esquenta à noite, quando a casa fica quieta.</p>
+          <span class="faixa-24h" aria-hidden="true">
+            <span class="faixa-24h__marca" style="left:79.2%;width:12.5%"></span>
+          </span>
+          <span class="chip chip--contorno">19h às 22h</span>
+        </label>
+      </form>
+    </section>
+
+    <section class="onb__passo" data-passo="2" aria-labelledby="titulo-passo-2" hidden>
+      <header class="onb__cabeca">
+        <h1 id="titulo-passo-2">Quando você dorme e come?</h1>
+        <p>Essas janelas viram limites do plano. O sono é protegido: nenhuma sessão é colocada dentro dele.</p>
+      </header>
+
+      <div class="cartao onb__cartao">
+        <div class="cartao__cabeca">
+          <div>
+            <h2 class="cartao__titulo">Sono e refeições</h2>
+            <p class="cartao__sub">Ajuste os horários aproximados. Você pode mudar depois.</p>
+          </div>
+        </div>
+
+        <div class="faixa-24h" aria-hidden="true">
+          <span class="faixa-24h__marca" style="left:0;width:29.2%;background:var(--cat-indigo)"></span>
+          <span class="faixa-24h__marca" style="left:95.8%;width:4.2%;background:var(--cat-indigo)"></span>
+          <span class="faixa-24h__marca" style="left:33.3%;width:2.5%;background:var(--cat-mostarda)"></span>
+          <span class="faixa-24h__marca" style="left:50%;width:2.5%;background:var(--cat-mostarda)"></span>
+          <span class="faixa-24h__marca" style="left:79.2%;width:2.5%;background:var(--cat-mostarda)"></span>
+        </div>
+        <div class="faixa-24h__rotulos" aria-hidden="true">
+          <span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span>
+        </div>
+
+        <div class="linha-horarios" style="margin-top:1.25rem">
+          <div class="campo">
+            <label for="sono-inicio">Dormir</label>
+            <input id="sono-inicio" type="time" value="23:00">
+          </div>
+          <div class="campo">
+            <label for="sono-fim">Acordar</label>
+            <input id="sono-fim" type="time" value="07:00">
+          </div>
+        </div>
+
+        <div class="linha-horarios" style="margin-top:0.75rem">
+          <div class="campo">
+            <label for="cafe">Café da manhã</label>
+            <input id="cafe" type="time" value="08:00">
+          </div>
+          <div class="campo">
+            <label for="almoco">Almoço</label>
+            <input id="almoco" type="time" value="12:30">
+          </div>
+        </div>
+
+        <div class="campo" style="margin-top:0.75rem;max-width:20rem">
+          <label for="jantar">Jantar</label>
+          <input id="jantar" type="time" value="19:00">
+        </div>
+      </div>
+    </section>
+
+    <section class="onb__passo" data-passo="3" aria-labelledby="titulo-passo-3" hidden>
+      <header class="onb__cabeca">
+        <h1 id="titulo-passo-3">Conecte seu Google Calendar</h1>
+        <p>O StudyBuddy lê seus compromissos para não marcar estudo em cima deles.</p>
+      </header>
+
+      <div class="calendario-conexao" data-calendario-grupo>
+        <div data-calendario-estado="inicial">
+          <p class="calendario-conexao__selo">Acesso somente leitura</p>
+          <p class="texto-menor secundario">Não criamos nem alteramos eventos. Você pode desconectar quando quiser.</p>
+          <div class="onb__acoes" style="justify-content:flex-start;margin-top:1rem">
+            <a class="botao botao--primario" href="?passo=3&amp;calendar=conectando">Conectar Google Calendar</a>
+            <a class="botao botao--fantasma" href="hoje.html">Agora não</a>
+          </div>
+        </div>
+
+        <div data-calendario-estado="conectando" hidden>
+          <p class="calendario-conexao__selo">Conectando…</p>
+          <p class="texto-menor secundario">Abrimos a permissão do Google em outra aba. Esta é a demonstração do estado de carregamento.</p>
+          <div class="onb__acoes" style="justify-content:flex-start;margin-top:1rem">
+            <a class="botao botao--secundario" href="?passo=3&amp;calendar=conectado">Simular conclusão</a>
+            <a class="botao botao--fantasma" href="?passo=3&amp;calendar=negado">Simular permissão negada</a>
+          </div>
+        </div>
+
+        <div data-calendario-estado="negado" hidden>
+          <div class="aviso aviso--atencao">
+            <strong>Permissão não concedida.</strong>
+            <span>Você pode continuar sem conectar. O plano funciona, mas não vai evitar seus compromissos do Calendar.</span>
+          </div>
+          <div class="onb__acoes" style="justify-content:flex-start;margin-top:1rem">
+            <a class="botao botao--primario" href="?passo=3&amp;calendar=conectando">Tentar de novo</a>
+            <a class="botao botao--fantasma" href="hoje.html">Agora não</a>
+          </div>
+        </div>
+
+        <div data-calendario-estado="conectado" hidden>
+          <div class="aviso aviso--sucesso">
+            <strong>Google Calendar conectado em modo somente leitura.</strong>
+            <span>Importamos os compromissos; o StudyBuddy não cria nem altera eventos.</span>
+          </div>
+          <div class="onb__acoes" style="justify-content:flex-start;margin-top:1rem">
+            <a class="botao botao--primario" href="hoje.html">Continuar</a>
+            <a class="botao botao--fantasma" href="?passo=3&amp;calendar=inicial">Desconectar</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="onb__acoes">
+      <a class="botao botao--secundario" href="cadastro.html" data-voltar>Voltar</a>
+      <a class="botao botao--primario" href="?passo=2" data-avancar>Continuar</a>
+    </div>
+
+    <p class="texto-micro secundario" style="text-align:center">
+      Você pode mudar tudo depois em <a href="bem-estar.html">Bem-estar</a>.
+    </p>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

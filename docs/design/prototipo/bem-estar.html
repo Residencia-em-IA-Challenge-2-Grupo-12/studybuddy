@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bem-estar — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="bem-estar" data-titulo="Bem-estar" data-sub="Seu ritmo, seus limites e seus dados. Tudo ajustável.">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div class="grade-3 grade-3--bem-estar">
+          <section class="cartao cartao--destaque" aria-labelledby="titulo-sono">
+            <span class="rotulo" id="titulo-sono">Sono protegido</span>
+            <p class="destaque-numero">8h por noite</p>
+            <p class="texto-menor">Nenhuma sessão invadiu o seu sono nos últimos 14 dias.</p>
+            <div class="cartao__rodape">
+              <span class="chip chip--sucesso">Meta: menos de 5% das sessões no horário de sono</span>
+            </div>
+          </section>
+
+          <section class="cartao" aria-labelledby="titulo-limites">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-limites">Limites de bem-estar</h2>
+              </div>
+            </div>
+
+            <div>
+              <div class="limite limite--verde">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">Sono protegido</span>
+                  <span class="limite__meta">8h por noite, das 00h às 08h</span>
+                </span>
+              </div>
+              <div class="limite limite--indigo">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">Treino</span>
+                  <span class="limite__meta">2h por dia, das 17h às 19h</span>
+                </span>
+              </div>
+              <div class="limite limite--salmao">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">Carga máxima</span>
+                  <span class="limite__meta">3 sessões por dia</span>
+                </span>
+              </div>
+              <div class="limite limite--ameixa">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">Pausas</span>
+                  <span class="limite__meta">10 min a cada 50 min de estudo</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="cartao__rodape" style="padding-top:1rem">
+              <button class="botao botao--secundario botao--bloco" type="button" data-abrir-dialogo="ajustar-limites">Ajustar limites</button>
+            </div>
+          </section>
+
+          <section class="cartao" aria-labelledby="titulo-notificacoes">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-notificacoes">Notificações no navegador</h2>
+              </div>
+            </div>
+
+            <div class="permissao">
+              <span class="chip chip--atencao">Permissão pendente</span>
+              <button class="botao botao--secundario botao--pequeno" type="button">Permitir no navegador</button>
+            </div>
+
+            <div>
+              <div class="notificacao">
+                <span>
+                  <span class="notificacao__titulo">Lembrete de sessão</span>
+                  <span class="notificacao__meta">10 min antes de cada sessão</span>
+                </span>
+                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Lembrete de sessão"></button>
+              </div>
+              <div class="notificacao">
+                <span>
+                  <span class="notificacao__titulo">Atraso sem culpa</span>
+                  <span class="notificacao__meta">Convite para replanejar, sem cobrança</span>
+                </span>
+                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Atraso sem culpa"></button>
+              </div>
+              <div class="notificacao">
+                <span>
+                  <span class="notificacao__titulo">Resumo semanal</span>
+                  <span class="notificacao__meta">Domingo às 20h</span>
+                </span>
+                <button class="interruptor" type="button" role="switch" aria-checked="false" aria-label="Resumo semanal"></button>
+              </div>
+            </div>
+
+            <p class="texto-micro secundario">Ative a permissão no navegador para receber. Você pode mudar isso quando quiser.</p>
+          </section>
+
+          <section class="cartao" aria-labelledby="titulo-dados">
+            <div class="cartao__cabeca">
+              <div>
+                <h2 class="cartao__titulo" id="titulo-dados">Seus dados</h2>
+                <p class="cartao__sub">Seus horários, notas e check-ins são vistos só por você. Você pode apagar tudo quando quiser.</p>
+              </div>
+            </div>
+
+            <div>
+              <div class="fixo">
+                <span class="letra">H</span>
+                <span>
+                  <span class="fixo__titulo">Histórico de aprendizado</span>
+                  <span class="fixo__meta">Guardado por 90 dias</span>
+                </span>
+              </div>
+              <div class="fixo">
+                <span class="letra">G</span>
+                <span>
+                  <span class="fixo__titulo">Google Calendar</span>
+                  <span class="fixo__meta">Conectado · somente leitura</span>
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dialogo" id="ajustar-limites" aria-labelledby="titulo-ajustar-limites">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-ajustar-limites">Ajustar limites de bem-estar</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <form class="formulario" onsubmit="return false">
+        <div>
+          <p class="rotulo">Sono protegido</p>
+          <div class="linha-horarios">
+            <div class="campo">
+              <label for="limite-sono-inicio">Início</label>
+              <input id="limite-sono-inicio" type="time" value="00:00">
+            </div>
+            <div class="campo">
+              <label for="limite-sono-fim">Fim</label>
+              <input id="limite-sono-fim" type="time" value="08:00">
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <p class="rotulo">Treino</p>
+          <div class="campo">
+            <label for="limite-treino-dias">Dias</label>
+            <select id="limite-treino-dias">
+              <option>Seg a Sex</option>
+              <option>Sábado e domingo</option>
+              <option>Todos os dias</option>
+            </select>
+          </div>
+          <div class="linha-horarios" style="margin-top:.75rem">
+            <div class="campo">
+              <label for="limite-treino-inicio">Início</label>
+              <input id="limite-treino-inicio" type="time" value="17:00">
+            </div>
+            <div class="campo">
+              <label for="limite-treino-fim">Fim</label>
+              <input id="limite-treino-fim" type="time" value="19:00">
+            </div>
+          </div>
+        </div>
+
+        <div class="campo">
+          <label for="limite-carga">Carga máxima</label>
+          <select id="limite-carga">
+            <option>2 sessões por dia</option>
+            <option selected>3 sessões por dia</option>
+            <option>4 sessões por dia</option>
+          </select>
+        </div>
+
+        <div>
+          <p class="rotulo">Pausas</p>
+          <div class="linha-horarios">
+            <div class="campo">
+              <label for="limite-pausa">Duração (min)</label>
+              <input id="limite-pausa" type="number" min="5" max="30" step="5" value="10">
+            </div>
+            <div class="campo">
+              <label for="limite-intervalo">A cada (min)</label>
+              <input id="limite-intervalo" type="number" min="25" max="120" step="5" value="50">
+            </div>
+          </div>
+          <p class="campo__dica">Duração da pausa e intervalo entre elas, em minutos.</p>
+        </div>
+      </form>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
+        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar limites</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

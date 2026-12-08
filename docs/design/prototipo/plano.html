@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planejamento semanal — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="plano" data-titulo="Planejamento semanal" data-sub="9 a 15 de novembro · grade no desktop, lista por dia no celular">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <nav class="estado-nav" aria-label="Estados do plano">
+          <a href="plano.html">Plano normal</a>
+          <a href="?estado=reprovado">Reprovado</a>
+          <a href="?estado=reducao">Redução de danos</a>
+          <a href="?estado=confirmado">Confirmado</a>
+        </nav>
+
+        <p class="mentor" style="margin-bottom:1.25rem">
+          <strong>Mensagem do mentor.</strong> Você tem três avaliações em sete dias e rende mais
+          entre 19h e 22h. Por isso as sessões pesadas ficaram à noite, a leitura leve entrou
+          quando a energia cai e o sono das 00h às 08h ficou intocado. Se o dia pesar, o
+          check-in reduz a carga sem culpa.
+        </p>
+
+        <div data-estado-grupo="estado" data-estado-padrao="normal" style="margin-bottom:1.25rem">
+          <div data-estado="normal">
+            <div class="plano-estado">
+              <strong>Plano gerado para 9–15 de novembro.</strong>
+              <span class="texto-menor secundario">Revise os blocos e confirme. O Google Calendar não é alterado.</span>
+              <div class="plano-estado__acoes">
+                <a class="botao botao--primario" href="?estado=confirmado">Confirmar plano</a>
+                <button class="botao botao--secundario" type="button" data-imprimir>Imprimir</button>
+              </div>
+            </div>
+          </div>
+
+          <div data-estado="reprovado" hidden>
+            <div class="plano-estado plano-estado--reprovado">
+              <strong>O plano não passou na validação.</strong>
+              <ul class="texto-menor">
+                <li>Quarta-feira tem 4 sessões, acima do seu limite de 3.</li>
+                <li>A revisão de quinta começa 22h, dentro da janela de sono.</li>
+              </ul>
+              <div class="plano-estado__acoes">
+                <a class="botao botao--primario" href="plano.html">Ajustar plano</a>
+                <a class="botao botao--secundario" href="?estado=reducao">Ver redução proposta</a>
+              </div>
+            </div>
+          </div>
+
+          <div data-estado="reducao" hidden>
+            <div class="plano-estado plano-estado--reducao">
+              <strong>Reduzimos o plano para caber na sua semana.</strong>
+              <p class="texto-menor">Você marcou energia baixa no check-in. A carga caiu de 12 para 9 sessões; o sono e o treino ficaram protegidos.</p>
+              <div class="plano-estado__acoes">
+                <a class="botao botao--primario" href="?estado=confirmado">Aceitar ajuste</a>
+                <a class="botao botao--secundario" href="?estado=normal">Manter plano</a>
+              </div>
+            </div>
+          </div>
+
+          <div data-estado="confirmado" hidden>
+            <div class="plano-estado plano-estado--confirmado">
+              <strong>Plano confirmado.</strong>
+              <span class="texto-menor secundario">Ele não sincroniza com o Google Calendar. Você pode imprimir ou voltar ao Hoje.</span>
+              <div class="plano-estado__acoes">
+                <a class="botao botao--primario" href="hoje.html">Voltar ao Hoje</a>
+                <button class="botao botao--secundario" type="button" data-imprimir>Imprimir</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section class="plano-impressao" aria-hidden="true">
+          <div>
+            <h2>Segunda, 9 de novembro</h2>
+            <ul>
+              <li>Aula · 08:00–12:00</li>
+              <li>Academia · 17:00–19:00</li>
+              <li>Cálculo II · 19:00–20:30</li>
+            </ul>
+
+            <h2>Terça, 10 de novembro</h2>
+            <ul>
+              <li>Aula · 08:00–12:00</li>
+              <li>Academia · 17:00–19:00</li>
+              <li>Estatística · 19:30–21:00</li>
+            </ul>
+
+            <h2>Quarta, 11 de novembro</h2>
+            <ul>
+              <li>Aula · 08:00–12:00</li>
+              <li>Academia · 17:00–19:00</li>
+              <li>Cálculo II · 19:00–20:30</li>
+              <li>Revisão 1d · 21:10–21:54</li>
+            </ul>
+
+            <h2>Quinta, 12 de novembro</h2>
+            <ul>
+              <li>Aula · 08:00–12:00</li>
+              <li>Academia · 17:00–19:00</li>
+              <li>História · 20:00–21:30</li>
+            </ul>
+          </div>
+
+          <div>
+            <h2>Sexta, 13 de novembro</h2>
+            <ul>
+              <li>Aula · 08:00–12:00</li>
+              <li>Academia · 17:00–19:00</li>
+              <li>Cálculo II · 19:00–20:30</li>
+              <li>História · 20:45–21:45</li>
+              <li>Revisão 7d · 22:00–23:00</li>
+            </ul>
+
+            <h2>Sábado, 14 de novembro</h2>
+            <ul>
+              <li>Leitura leve · 10:00–12:00</li>
+              <li>Estatística · 14:00–15:30</li>
+            </ul>
+
+            <h2>Domingo, 15 de novembro</h2>
+            <ul>
+              <li>Revisão · 16:00–17:30</li>
+            </ul>
+
+            <p>12 sessões planejadas · 9 concluídas · 18h de estudo. O plano não sincroniza com o Google Calendar.</p>
+          </div>
+        </section>
+
+        <div class="grade-principal">
+          <section class="cartao semana-cartao" aria-label="Plano de 9 a 15 de novembro">
+            <div class="semana__barra">
+              <span class="chip chip--contorno">9–15 de novembro</span>
+              <div class="semana__acoes">
+                <button class="botao-icone" type="button" aria-label="Semana anterior">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <button class="botao-icone" type="button" aria-label="Próxima semana">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+                <button class="botao botao--secundario botao--pequeno" type="button">Hoje</button>
+              </div>
+            </div>
+
+            <div class="rolagem">
+              <div class="semana">
+                <div class="semana__canto"></div>
+
+                <div class="semana__dia">Seg <small>9</small></div>
+                <div class="semana__dia">Ter <small>10</small></div>
+                <div class="semana__dia">Qua <small>11</small></div>
+                <div class="semana__dia">Qui <small>12</small></div>
+                <div class="semana__dia" data-ativo="true">Sex <small>13</small></div>
+                <div class="semana__dia">Sáb <small>14</small></div>
+                <div class="semana__dia">Dom <small>15</small></div>
+
+                <div class="semana__horas" aria-hidden="true">
+                  <span style="top:0">08h</span>
+                  <span style="top:88px">10h</span>
+                  <span style="top:176px">12h</span>
+                  <span style="top:264px">14h</span>
+                  <span style="top:352px">16h</span>
+                  <span style="top:440px">18h</span>
+                  <span style="top:528px">20h</span>
+                  <span style="top:616px">22h</span>
+                </div>
+
+                <div class="coluna-agenda">
+                  <div class="bloco-agenda bloco--indigo" style="top:0;height:176px">
+                    <span class="bloco-agenda__titulo">Aula</span>
+                    <span class="bloco-agenda__hora">08:00–12:00</span>
+                  </div>
+                  <div class="bloco-agenda bloco--indigo" style="top:396px;height:88px">
+                    <span class="bloco-agenda__titulo">Academia</span>
+                    <span class="bloco-agenda__hora">17:00–19:00</span>
+                  </div>
+                  <button data-bloco class="bloco-agenda bloco--indigo" type="button" style="top:484px;height:66px"
+                    data-titulo="Cálculo II" data-hora="Segunda, 19:00–20:30"
+                    data-motivo="Você rende mais à noite e a prova é em 4 dias."
+                    data-fonte="Ementa de Cálculo II, p. 4 · Check-in de 13/11">
+                    <span class="bloco-agenda__titulo">Cálculo II</span>
+                    <span class="bloco-agenda__hora">19:00–20:30</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <div class="bloco-agenda bloco--indigo" style="top:0;height:176px">
+                    <span class="bloco-agenda__titulo">Aula</span>
+                    <span class="bloco-agenda__hora">08:00–12:00</span>
+                  </div>
+                  <div class="bloco-agenda bloco--indigo" style="top:396px;height:88px">
+                    <span class="bloco-agenda__titulo">Academia</span>
+                    <span class="bloco-agenda__hora">17:00–19:00</span>
+                  </div>
+                  <button data-bloco class="bloco-agenda bloco--verde" type="button" style="top:506px;height:66px"
+                    data-titulo="Estatística" data-hora="Terça, 19:30–21:00"
+                    data-motivo="A revisão de distribuições cai na prova de sexta."
+                    data-fonte="Anotações de Estatística · Plano de ensino, p. 2">
+                    <span class="bloco-agenda__titulo">Estatística</span>
+                    <span class="bloco-agenda__hora">19:30–21:00</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <div class="bloco-agenda bloco--indigo" style="top:0;height:176px">
+                    <span class="bloco-agenda__titulo">Aula</span>
+                    <span class="bloco-agenda__hora">08:00–12:00</span>
+                  </div>
+                  <div class="bloco-agenda bloco--indigo" style="top:396px;height:88px">
+                    <span class="bloco-agenda__titulo">Academia</span>
+                    <span class="bloco-agenda__hora">17:00–19:00</span>
+                  </div>
+                  <button data-bloco class="bloco-agenda bloco--indigo" type="button" style="top:484px;height:66px"
+                    data-titulo="Cálculo II" data-hora="Quarta, 19:00–20:30"
+                    data-motivo="Segunda sessão da semana para fechar as integrais antes da prova."
+                    data-fonte="Ementa de Cálculo II, p. 4 · Lista 3">
+                    <span class="bloco-agenda__titulo">Cálculo II</span>
+                    <span class="bloco-agenda__hora">19:00–20:30</span>
+                  </button>
+                  <button data-bloco class="bloco-agenda bloco--ameixa" type="button" style="top:550px;height:44px"
+                    data-titulo="Revisão 1d" data-hora="Quarta, 21:10–21:54"
+                    data-motivo="Revisão curta um dia depois da primeira sessão de Cálculo."
+                    data-fonte="Histórico de sessões · regra de revisão espaçada">
+                    <span class="bloco-agenda__titulo">Revisão 1d</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <div class="bloco-agenda bloco--indigo" style="top:0;height:176px">
+                    <span class="bloco-agenda__titulo">Aula</span>
+                    <span class="bloco-agenda__hora">08:00–12:00</span>
+                  </div>
+                  <div class="bloco-agenda bloco--indigo" style="top:396px;height:88px">
+                    <span class="bloco-agenda__titulo">Academia</span>
+                    <span class="bloco-agenda__hora">17:00–19:00</span>
+                  </div>
+                  <button data-bloco class="bloco-agenda bloco--mostarda" type="button" style="top:528px;height:66px"
+                    data-titulo="História" data-hora="Quinta, 20:00–21:30"
+                    data-motivo="Leitura leve encaixa quando a energia cai, sem competir com Cálculo."
+                    data-fonte="Plano de ensino de História, p. 2">
+                    <span class="bloco-agenda__titulo">História</span>
+                    <span class="bloco-agenda__hora">20:00–21:30</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <div class="bloco-agenda bloco--indigo" style="top:0;height:176px">
+                    <span class="bloco-agenda__titulo">Aula</span>
+                    <span class="bloco-agenda__hora">08:00–12:00</span>
+                  </div>
+                  <div class="bloco-agenda bloco--indigo" style="top:396px;height:88px">
+                    <span class="bloco-agenda__titulo">Academia</span>
+                    <span class="bloco-agenda__hora">17:00–19:00</span>
+                  </div>
+                  <button data-bloco class="bloco-agenda bloco--indigo" type="button" style="top:484px;height:66px"
+                    data-titulo="Cálculo II" data-hora="Sexta, 19:00–20:30"
+                    data-motivo="Última sessão antes da prova, no seu pico de energia."
+                    data-fonte="Ementa de Cálculo II, p. 4 · Check-in de 13/11">
+                    <span class="bloco-agenda__titulo">Cálculo II</span>
+                    <span class="bloco-agenda__hora">19:00–20:30</span>
+                  </button>
+                  <button data-bloco class="bloco-agenda bloco--mostarda" type="button" style="top:561px;height:44px"
+                    data-titulo="História" data-hora="Sexta, 20:45–21:45"
+                    data-motivo="Leitura leve depois da sessão pesada, sem invadir o sono."
+                    data-fonte="Plano de ensino de História, p. 2">
+                    <span class="bloco-agenda__titulo">História</span>
+                    <span class="bloco-agenda__hora">20:45–21:45</span>
+                  </button>
+                  <button data-bloco class="bloco-agenda bloco--ameixa" type="button" style="top:616px;height:44px"
+                    data-titulo="Revisão 7d" data-hora="Sexta, 22:00–23:00"
+                    data-motivo="Revisão espaçada de uma sessão concluída há uma semana."
+                    data-fonte="Histórico de sessões · regra de revisão espaçada">
+                    <span class="bloco-agenda__titulo">Revisão 7d</span>
+                    <span class="bloco-agenda__hora">22:00–23:00</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <button data-bloco class="bloco-agenda bloco--mostarda" type="button" style="top:88px;height:88px"
+                    data-titulo="Leitura leve" data-hora="Sábado, 10:00–12:00"
+                    data-motivo="Leitura sem cobrança no fim de semana, para manter o ritmo."
+                    data-fonte="Plano de ensino de História, p. 2">
+                    <span class="bloco-agenda__titulo">Leitura leve</span>
+                    <span class="bloco-agenda__hora">10:00–12:00</span>
+                  </button>
+                  <button data-bloco class="bloco-agenda bloco--verde" type="button" style="top:264px;height:66px"
+                    data-titulo="Estatística" data-hora="Sábado, 14:00–15:30"
+                    data-motivo="Fecha a revisão de distribuições antes da prova."
+                    data-fonte="Anotações de Estatística · Plano de ensino, p. 2">
+                    <span class="bloco-agenda__titulo">Estatística</span>
+                    <span class="bloco-agenda__hora">14:00–15:30</span>
+                  </button>
+                </div>
+
+                <div class="coluna-agenda">
+                  <button data-bloco class="bloco-agenda bloco--ameixa" type="button" style="top:352px;height:66px"
+                    data-titulo="Revisão" data-hora="Domingo, 16:00–17:30"
+                    data-motivo="Revisão geral da semana, sem introduzir conteúdo novo."
+                    data-fonte="Histórico de sessões · regra de revisão espaçada">
+                    <span class="bloco-agenda__titulo">Revisão</span>
+                    <span class="bloco-agenda__hora">16:00–17:30</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="agenda-dia" aria-label="Plano de sexta, 13 de novembro">
+              <div class="agenda-dia__semana" role="tablist" aria-label="Dias da semana">
+                <button type="button" role="tab" aria-selected="false">Seg <small>9</small></button>
+                <button type="button" role="tab" aria-selected="false">Ter <small>10</small></button>
+                <button type="button" role="tab" aria-selected="false">Qua <small>11</small></button>
+                <button type="button" role="tab" aria-selected="false">Qui <small>12</small></button>
+                <button type="button" role="tab" aria-selected="true">Sex <small>13</small></button>
+                <button type="button" role="tab" aria-selected="false">Sáb <small>14</small></button>
+                <button type="button" role="tab" aria-selected="false">Dom <small>15</small></button>
+              </div>
+
+              <div class="agenda-dia__cabeca">
+                <strong>Sexta, 13 de novembro</strong>
+                <span class="chip chip--contorno">Hoje</span>
+              </div>
+
+              <div class="agenda-dia__lista">
+                <article class="agenda-dia__item agenda-dia__item--indigo">
+                  <span class="agenda-dia__hora">08:00–12:00</span>
+                  <span>
+                    <span class="agenda-dia__titulo">Aula</span>
+                    <span class="agenda-dia__meta">Compromisso fixo</span>
+                  </span>
+                </article>
+                <article class="agenda-dia__item agenda-dia__item--indigo">
+                  <span class="agenda-dia__hora">17:00–19:00</span>
+                  <span>
+                    <span class="agenda-dia__titulo">Academia</span>
+                    <span class="agenda-dia__meta">Compromisso fixo</span>
+                  </span>
+                </article>
+                <article class="agenda-dia__item agenda-dia__item--indigo">
+                  <span class="agenda-dia__hora">19:00–20:30</span>
+                  <span>
+                    <span class="agenda-dia__titulo">Cálculo II</span>
+                    <span class="agenda-dia__meta">Sessão de estudo · toque para ver o motivo</span>
+                  </span>
+                </article>
+                <article class="agenda-dia__item agenda-dia__item--mostarda">
+                  <span class="agenda-dia__hora">20:45–21:45</span>
+                  <span>
+                    <span class="agenda-dia__titulo">História</span>
+                    <span class="agenda-dia__meta">Sessão de estudo</span>
+                  </span>
+                </article>
+                <article class="agenda-dia__item agenda-dia__item--ameixa">
+                  <span class="agenda-dia__hora">22:00–23:00</span>
+                  <span>
+                    <span class="agenda-dia__titulo">Revisão 7d</span>
+                    <span class="agenda-dia__meta">Revisão espaçada</span>
+                  </span>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <aside class="pilha-2" aria-label="Contexto do plano">
+            <section class="cartao" aria-labelledby="titulo-resumo-plano">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-resumo-plano">Esta semana</h2>
+                </div>
+              </div>
+              <div class="limite limite--verde">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">12 sessões planejadas</span>
+                  <span class="limite__meta">9 concluídas · 18h de estudo</span>
+                </span>
+              </div>
+              <div class="limite limite--indigo">
+                <span class="limite__ponto" aria-hidden="true"></span>
+                <span>
+                  <span class="limite__titulo">Sono protegido</span>
+                  <span class="limite__meta">00h às 08h, todos os dias</span>
+                </span>
+              </div>
+              <p class="texto-micro secundario" style="margin-top:.75rem">O plano não sincroniza com o Google Calendar.</p>
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-fontes-plano">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-fontes-plano">Fontes do plano</h2>
+                </div>
+              </div>
+              <ul class="lista">
+                <li class="lista__linha"><span class="lista__titulo">Ementa de Cálculo II</span><span class="lista__meta">p. 4</span></li>
+                <li class="lista__linha"><span class="lista__titulo">Plano de ensino de História</span><span class="lista__meta">p. 2</span></li>
+                <li class="lista__linha"><span class="lista__titulo">Anotações de Estatística</span><span class="lista__meta">upload de 10/11</span></li>
+                <li class="lista__linha"><span class="lista__titulo">Check-in de 13/11</span><span class="lista__meta">energia 3 · sono 7h</span></li>
+              </ul>
+            </section>
+
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dialogo" id="justificativa" aria-labelledby="titulo-justificativa">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <div>
+          <span class="rotulo">Por que este horário?</span>
+          <h2 id="titulo-justificativa" data-campo="titulo"></h2>
+          <span class="texto-micro secundario" data-campo="hora"></span>
+        </div>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <p class="texto-menor" data-campo="motivo"></p>
+
+      <div class="cartao cartao--compacto">
+        <span class="rotulo">Fontes citadas</span>
+        <p class="texto-menor" data-campo="fonte"></p>
+      </div>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Fechar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

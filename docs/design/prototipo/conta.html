@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sua conta — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="conta" data-titulo="Sua conta" data-sub="Dados, permissões e exclusão">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div class="grade-principal grade-principal--unica">
+          <div class="pilha-2">
+            <section class="cartao" aria-labelledby="titulo-perfil">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-perfil">Perfil</h2>
+                  <p class="cartao__sub">Seus dados de entrada e o plano ativo.</p>
+                </div>
+              </div>
+
+              <div class="compromisso">
+                <span class="avatar">BC</span>
+                <span>
+                  <strong>Bob Const</strong><br>
+                  <span>bob@studybuddy.app · desde 13/11/2026</span>
+                </span>
+                <a class="botao botao--secundario botao--pequeno" href="editar-perfil.html">Editar</a>
+              </div>
+
+              <div class="aviso aviso--sucesso" style="margin-top:1rem">
+                <strong>Plano semanal ativo.</strong>
+                <span>12 sessões por semana · 9 concluídas · sem sincronização com o Calendar.</span>
+              </div>
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-dados">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-dados">O que fica na sua conta</h2>
+                  <p class="cartao__sub">Veja o que fica guardado. Você pode apagar tudo quando quiser.</p>
+                </div>
+              </div>
+
+              <ul class="lista">
+                <li class="lista__linha">
+                  <span class="lista__titulo">Rotina e compromissos</span>
+                  <span class="lista__meta">Aulas, treino e sono</span>
+                </li>
+                <li class="lista__linha">
+                  <span class="lista__titulo">Sono, refeições e cronotipo</span>
+                  <span class="lista__meta">Usados para montar o plano</span>
+                </li>
+                <li class="lista__linha">
+                  <span class="lista__titulo">Materiais e resumos</span>
+                  <span class="lista__meta">PDFs, imagens e extrações revisadas</span>
+                </li>
+                <li class="lista__linha">
+                  <span class="lista__titulo">Check-ins</span>
+                  <span class="lista__meta">Histórico de 90 dias</span>
+                </li>
+                <li class="lista__linha">
+                  <span class="lista__titulo">Google Calendar</span>
+                  <span class="lista__meta">Conectado · somente leitura</span>
+                </li>
+              </ul>
+
+            </section>
+
+            <section class="cartao" aria-labelledby="titulo-consentimento">
+              <div class="cartao__cabeca">
+                <div>
+                  <h2 class="cartao__titulo" id="titulo-consentimento">Gerenciar minha conta</h2>
+                  <p class="cartao__sub">Consentimento LGPD, dados e exclusão da conta.</p>
+                </div>
+              </div>
+              <div class="plano__acoes">
+                <a class="botao botao--primario" href="gerenciar-conta.html">Gerenciar minha conta</a>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dialogo" id="excluir-conta" aria-labelledby="titulo-excluir">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-excluir">Excluir conta e dados</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <p class="texto-menor">
+        Esta ação apaga a conta, o histórico de estudo, os materiais enviados, os check-ins e o
+        plano. Ela não pode ser desfeita.
+      </p>
+
+      <div class="campo">
+        <label for="confirmar-exclusao">Digite <strong>EXCLUIR</strong> para confirmar</label>
+        <input id="confirmar-exclusao" data-confirmar-exclusao autocomplete="off" placeholder="EXCLUIR">
+      </div>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
+        <button class="botao botao--perigo" type="button" data-excluir disabled data-fechar-dialogo>Excluir conta e dados</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialogo" id="revogar-consentimento" aria-labelledby="titulo-revogar">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-revogar">Revogar consentimento</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <p class="texto-menor">
+        Revogar o consentimento encerra o tratamento dos seus dados de rotina. O plano deixa de
+        ser ajustado e você pode apagar tudo na zona de risco.
+      </p>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Manter consentimento</button>
+        <button class="botao botao--perigo" type="button" data-fechar-dialogo>Revogar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

@@ -50,5 +50,8 @@ cd web && npx tsc --noEmit && npm run build
 - [Execução e implantação](https://residencia-em-ia-challenge-2-grupo-12.github.io/documentacao/plataforma/execucao/): passo a passo completo e problemas comuns
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
 - [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
+- [docs/design/prototipo/index.html](docs/design/prototipo/index.html): protótipo navegável do épico 9 (mapa da jornada, telas, estados e navegação SPA)
+- [docs/design/prototipo/studybuddy.html](docs/design/prototipo/studybuddy.html): versão em arquivo único do protótipo, com CSS, JS, telas, logos e fontes embutidos
+- [docs/design/prototipo/README.md](docs/design/prototipo/README.md): cobertura das issues #105 a #114, tokens, capturas e pendências
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
 - [pesquisa/](pesquisa/): notebooks, experimentos e relatórios

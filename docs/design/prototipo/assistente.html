@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistente — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="assistente" data-titulo="Assistente" data-sub="Pergunte sobre o seu plano, seus materiais e sua rotina">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside data-barra></aside>
+
+    <div class="tela">
+      <header data-topo></header>
+
+      <main id="conteudo" class="conteudo">
+        <div class="chat">
+          <div data-estado-grupo="estado" data-estado-padrao="normal">
+            <div data-estado="normal">
+              <div class="chat__mensagens" data-chat-mensagens>
+                <div class="chat__pergunta">Como revisar integrais para a prova de sexta?</div>
+
+                <div class="chat__resposta">
+                  <p>
+                    Você tem duas sessões de Cálculo no plano e a prova é em 4 dias. Comece pelas
+                    questões 9 a 12 da Lista 3, que cobrem integrais trigonométricas
+                    <span class="citacao">[1]</span>. Depois, refaça as que errar em uma revisão
+                    curta de 30 minutos <span class="citacao">[2]</span>.
+                  </p>
+                  <p>
+                    Se a energia cair, o check-in troca a sessão pesada por uma revisão leve. O
+                    horário das 19h continua sendo o seu pico.
+                  </p>
+
+                  <div class="chat__fontes">
+                    <span class="rotulo">Fontes</span>
+                    <details class="fonte">
+                      <summary>[1] Lista 3 — Integrais · 2026 <span class="texto-micro">ver trecho</span></summary>
+                      <p>Questões 9 a 12, páginas 4 a 7: integrais trigonométricas e por partes. O material foi enviado em 10/11 e revisado no acervo.</p>
+                    </details>
+                    <details class="fonte">
+                      <summary>[2] Ementa de Cálculo II · 2026 <span class="texto-micro">ver trecho</span></summary>
+                      <p>O cronograma prevê revisão espaçada depois de cada sessão concluída. A prova 2 vale 40% da nota.</p>
+                    </details>
+                  </div>
+                </div>
+              </div>
+
+
+            </div>
+
+            <div data-estado="vazio" hidden>
+              <div class="chat__resposta">
+                <h2 style="font-size:1.125rem">Pergunte alguma coisa.</h2>
+                <p class="texto-menor secundario">O assistente responde com base nos seus materiais e no seu plano, e cita a fonte.</p>
+                <div class="exemplos">
+                  <a href="assistente.html">Como revisar integrais para a prova de sexta?</a>
+                  <a href="assistente.html">O que eu faço se só tiver 30 minutos hoje?</a>
+                  <a href="assistente.html">Por que a sessão de História ficou às 20h45?</a>
+                </div>
+              </div>
+            </div>
+
+            <div data-estado="recusa" hidden>
+              <div class="recusa">
+                <span class="rotulo">Fora do escopo</span>
+                <h2>Não consigo ajudar com isso.</h2>
+                <p>
+                  Essa pergunta está fora do que o assistente faz: ele organiza estudo, materiais
+                  e rotina, não dá diagnóstico nem orientação clínica.
+                </p>
+                <p class="texto-menor">
+                  Sugestão próxima: “Quer que eu monte uma revisão de 30 minutos para Cálculo II
+                  com base na Lista 3?”
+                </p>
+                <div class="plano__acoes">
+                  <a class="botao botao--secundario" href="assistente.html">Fazer essa pergunta</a>
+                  <a class="botao botao--fantasma" href="plano.html">Voltar ao plano</a>
+                </div>
+              </div>
+            </div>
+
+            <div data-estado="erro" hidden>
+              <div class="erro-tecnico">
+                <span class="rotulo">Falha técnica</span>
+                <h2>A resposta não chegou.</h2>
+                <p>A conexão com o assistente falhou. Seu plano e seus materiais continuam salvos.</p>
+                <div class="plano__acoes">
+                  <a class="botao botao--primario" href="assistente.html">Tentar de novo</a>
+                  <a class="botao botao--secundario" href="plano.html">Voltar ao plano</a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <form class="chat__campo" data-chat>
+            <label class="somente-leitor" for="pergunta">Pergunta</label>
+            <div class="chat__acoes" data-menu-add>
+              <button class="botao-icone" type="button" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu-add" data-menu-add-botao>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <div class="chat__menu" id="chat-menu-add" data-menu-add-lista hidden>
+                <button type="button" data-abrir-dialogo="enviar-material">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6"/><path d="M12 11v8M8.5 15.5 12 19l3.5-3.5"/></svg>
+                  Adicionar material
+                </button>
+                <button type="button" data-abrir-dialogo="compromisso-fixo">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                  Adicionar compromisso fixo
+                </button>
+              </div>
+            </div>
+            <input id="pergunta" name="pergunta" placeholder="Pergunte sobre seu plano, materiais ou rotina" autocomplete="off">
+            <button class="botao-icone chat__voz" type="button" aria-label="Falar" aria-pressed="false" data-gravando="false" data-voz data-voz-alvo="pergunta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+            </button>
+            <button class="botao botao--primario" type="submit">Enviar</button>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dialogo" id="enviar-material" aria-labelledby="titulo-enviar-material">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-enviar-material">Enviar material</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <p class="texto-menor secundario">PDF ou imagem. O resumo, as páginas de referência e as tarefas saem prontos para revisar.</p>
+
+      <div class="upload">
+        <span class="upload__titulo">Solte um PDF ou imagem aqui</span>
+        <span class="upload__meta">Até 50 páginas · 20 MB · resumo e tarefas em até 60s</span>
+        <a class="botao botao--primario" href="materiais.html?estado=processando">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>
+          Escolher arquivo
+        </a>
+      </div>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-abrir-dialogo="material-manual">Cadastrar manualmente</button>
+        <button class="botao botao--fantasma" type="button" data-fechar-dialogo>Cancelar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialogo" id="material-manual" aria-labelledby="titulo-manual">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-manual">Cadastrar material</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <form class="formulario" onsubmit="return false">
+        <div class="campo">
+          <label for="manual-titulo">Título</label>
+          <input id="manual-titulo" placeholder="Ex.: Capítulo 5 — Revolução Industrial" required>
+        </div>
+        <div class="campo">
+          <label for="manual-disciplina">Disciplina</label>
+          <select id="manual-disciplina">
+            <option>Cálculo II</option>
+            <option>História Moderna</option>
+            <option>Estatística</option>
+            <option>Física Experimental</option>
+          </select>
+        </div>
+        <div class="linha-horarios">
+          <div class="campo">
+            <label for="manual-paginas">Páginas</label>
+            <input id="manual-paginas" type="number" min="1" value="18">
+          </div>
+          <div class="campo">
+            <label for="manual-prazo">Prazo</label>
+            <input id="manual-prazo" type="date">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="manual-dificuldade">Dificuldade</label>
+          <select id="manual-dificuldade">
+            <option>Baixa</option>
+            <option selected>Média</option>
+            <option>Alta</option>
+          </select>
+        </div>
+      </form>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
+        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar material</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialogo" id="compromisso-fixo" aria-labelledby="titulo-compromisso">
+    <div class="dialogo__corpo">
+      <div class="dialogo__cabeca">
+        <h2 id="titulo-compromisso">Novo compromisso fixo</h2>
+        <button class="botao-icone" type="button" data-fechar-dialogo aria-label="Fechar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <form class="formulario" onsubmit="return false">
+        <div class="campo">
+          <label for="compromisso-titulo">Título</label>
+          <input id="compromisso-titulo" placeholder="Ex.: Aulas da faculdade" required>
+        </div>
+        <div class="campo">
+          <label for="compromisso-dias">Dias</label>
+          <select id="compromisso-dias">
+            <option>Seg a Sex</option>
+            <option>Sábado e domingo</option>
+            <option>Todos os dias</option>
+          </select>
+        </div>
+        <div class="linha-horarios">
+          <div class="campo">
+            <label for="compromisso-inicio">Início</label>
+            <input id="compromisso-inicio" type="time" value="08:00">
+          </div>
+          <div class="campo">
+            <label for="compromisso-fim">Fim</label>
+            <input id="compromisso-fim" type="time" value="12:00">
+          </div>
+        </div>
+      </form>
+
+      <div class="dialogo__acoes">
+        <button class="botao botao--secundario" type="button" data-fechar-dialogo>Cancelar</button>
+        <button class="botao botao--primario" type="button" data-fechar-dialogo>Salvar compromisso</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar — StudyBuddy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <main id="conteudo" class="auth">
+    <section class="auth__painel" aria-label="Sobre o StudyBuddy">
+      <a class="marca" href="index.html">
+        <img class="marca__logo marca__logo--claro" src="marca/logo-horizontal-claro.png" alt="StudyBuddy" width="1848" height="460">
+        <img class="marca__logo marca__logo--escuro" src="marca/logo-horizontal-escuro.png" alt="StudyBuddy" width="1848" height="460">
+      </a>
+
+      <div class="auth__texto">
+        <h1>Estude no seu ritmo, sem culpa.</h1>
+        <p>Um ciclo semanal que se ajusta à sua energia, aos seus prazos e ao seu descanso.</p>
+        <ul class="auth__lista">
+          <li>Ciclo semanal sem horário fixo</li>
+          <li>Cada sugestão vem com o motivo</li>
+          <li>Seus dados ficam só com você</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="auth__formulario">
+      <button class="botao-icone auth__tema" type="button" data-tema-botao></button>
+
+      <form class="auth__form" action="hoje.html">
+        <header class="auth__cabeca">
+          <h2>Entrar</h2>
+          <p>Bom te ver de novo. Continue de onde parou.</p>
+        </header>
+
+        <div class="campo">
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="bob@email.com" required>
+        </div>
+
+        <div class="campo">
+          <div class="campo__linha">
+            <label for="senha">Senha</label>
+            <a class="texto-micro" href="login.html">Esqueci minha senha</a>
+          </div>
+          <div class="campo__entrada">
+            <input id="senha" name="senha" type="password" autocomplete="current-password" placeholder="Sua senha" minlength="8" required>
+            <button class="campo__olho" type="button" data-senha-botao aria-label="Mostrar senha" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+            </button>
+          </div>
+          <p class="campo__dica">Mínimo de 8 caracteres.</p>
+          <p class="campo__erro" id="erro-senha" data-erro-login hidden role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg>
+            Senha incorreta. Tente de novo ou use “Esqueci minha senha”.
+          </p>
+        </div>
+
+        <button class="botao botao--primario botao--bloco" type="submit">Entrar</button>
+
+        <div class="divisor-ou">ou</div>
+
+        <a class="botao botao--secundario botao--bloco" href="cadastro.html">Criar uma conta</a>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script src="router.js"></script>
+</body>
+</html>
