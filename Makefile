@@ -7,9 +7,8 @@ TEST_DB = studybuddy_test
 
 .PHONY: up down db db-down migrate migrate-bronze migrate-rag migrate-app migrate-auditoria ingestao-test indice smoke
 
-# Aplicação completa ([0.5]): api + web + banco; a jornada fica em http://localhost:3000 (Ollama no host)
+# Aplicação completa ([0.5], [18.5]): api + web + Postgres (pgvector); a jornada fica em http://localhost:3000 (Ollama no host)
 up:
-	@mkdir -p api/chroma_db api/data  # criadas pelo Docker ficariam com dono root
 	docker compose up -d --build --wait api web db
 
 down:

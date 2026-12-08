@@ -148,12 +148,10 @@ def test_repository_pgvector_buscar_status_e_porteiro(monkeypatch: pytest.Monkey
     }
 
     monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
-    monkeypatch.setattr(settings, "rag_backend", "pgvector")
     monkeypatch.setattr(settings, "porteiro_tau", "")
     monkeypatch.setattr(repository, "_conectar_pg", lambda _url=None: fake)
     monkeypatch.setattr(repository, "_embutir_consulta", lambda _q, _m: [0.5, 0.0])
 
-    assert repository.usar_pgvector() is True
     assert repository.colecao_ativa() == "artigos_v2"
     assert repository.corte_porteiro() == 1.026
     assert repository.barrada(0.25) is False
@@ -186,8 +184,7 @@ def test_indice_pg_idempotente_remove_orfaos_e_atualiza_health(
 
     fake = _ConexaoRagFake()
     monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
-    monkeypatch.setattr(settings, "rag_backend", "pgvector")
-    monkeypatch.setattr(settings, "chroma_collection", "residencia_ia_semana2")
+    monkeypatch.setattr(settings, "rag_versao_padrao", "residencia_ia_semana2")
     monkeypatch.setattr(repository, "_conectar_pg", lambda _url=None: fake)
 
     # Antes de indexar: /health avisa degraded
@@ -232,14 +229,13 @@ def test_integracao_rag_pgvector_real_indice_buscar_e_health(monkeypatch: pytest
         conn.execute("TRUNCATE rag.chunks, rag.publicacao_ativa")
 
     monkeypatch.setattr(settings, "database_url", url)
-    monkeypatch.setattr(settings, "rag_backend", "pgvector")
-    monkeypatch.setattr(settings, "chroma_collection", "residencia_ia_semana2")
+    monkeypatch.setattr(settings, "rag_versao_padrao", "residencia_ia_semana2")
     monkeypatch.setattr(settings, "porteiro_tau", "")
     repository.limpar_cache_vectorstore()
 
     emb = _Embeddings1024Offline()
     r1 = indice.gerar_indice(data_dir=indice.DEFAULT_DATA_DIR, embedding_function=emb)
-    assert r1.chroma_dir == "pgvector"
+    assert r1.destino == "pgvector"
     assert r1.arquivos_lidos == 20
     assert r1.total_na_colecao >= 20
 

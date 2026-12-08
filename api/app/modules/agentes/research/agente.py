@@ -6,7 +6,7 @@ Responsabilidades no sistema multiagente:
      para construir um `ContextoEstudante` 100% validado no contrato Pydantic da [0.1].
   2. `pesquisar_evidencias`: formula consultas semânticas orientadas ao cronotipo, estado do
      check-in (`alta_energia`, `normal`, `fadiga`) e carga cognitiva dos materiais, recuperando
-     trechos curados no ChromaDB respeitando o porteiro de distância L2 (`tau = 1.026`).
+     trechos curados no pgvector respeitando o porteiro de distância L2 (`tau = 1.026`).
   3. `curar_recomendacao`: sintetiza a orientação bibliotecária via LLM local (Ollama, JSON Schema
      estrito `SaidaResearchLLM`) com citação obrigatória de fontes verificadas por
      `api/app/modules/rag/verificador.py`, ou aciona fallback determinístico sem alucinação caso o

@@ -17,13 +17,13 @@ uvicorn app.main:app --reload
 ```
 Docs: http://localhost:8000/docs
 
-## Dados e índice vetorial
-- `data/` → base de conhecimento (documentos-fonte `.txt`/`.pdf`), versionada.
-- `chroma_db/` → índice ChromaDB, **não versionado**. Gere/atualize rodando `pesquisa/rag_pipeline_semana2.ipynb`.
+## Banco e índice vetorial
+- Toda a persistência operacional (base científica `rag.*`, dados e materiais do estudante `app.*` e trilha `auditoria.*`) fica no **PostgreSQL + pgvector** (`DATABASE_URL`), com migrações em `scripts/sql/`.
+- Para popular o índice vetorial: `make migrate && make indice` (base local de demonstração) ou `python -m ingestao publicar` (camada ouro do Databricks).
 - Variáveis de ambiente ficam em `api/.env`; copie `api/.env.example` e ajuste. A lista completa e os padrões estão em `app/core/config.py`.
 
 ## Módulos do assistente
-- `app/modules/rag/` → núcleo compartilhado: busca no ChromaDB, porteiro, prompts e o pipeline clássico (T3 + porteiro).
+- `app/modules/rag/` → núcleo compartilhado: busca no pgvector (`rag.chunks`), porteiro, prompts e o pipeline clássico (T3 + porteiro).
 - `app/modules/agentes/` → pipeline multiagente (`triagem.py`, `planejador.py`, `orquestrador.py`), contratos (`contratos.py`), guardrails (`guardrails.py`) e validação determinística da grade (`validation.py`).
 - `app/modules/assistente/` → rotas `GET /assistente/info` e `POST /assistente/perguntar`.
 

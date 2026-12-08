@@ -364,7 +364,6 @@ def test_excluir_ultimo_material_documento_ou_estudante_apaga_trechos_em_cascata
 
 def test_fabrica_escolhe_pgvector_quando_database_url_ativa(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "database_url", "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy")
-    monkeypatch.setattr(settings, "rag_backend", "auto")
     assert isinstance(criar_repositorio_materiais(), RepositorioMateriaisPgvector)
 
 

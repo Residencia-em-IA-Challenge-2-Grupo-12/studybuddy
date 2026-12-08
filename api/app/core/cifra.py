@@ -16,24 +16,20 @@ from pathlib import Path
 from app.core.config import settings
 
 PREFIXO = "enc:v1:"
+_CHAVE_EFEMERA: bytes | None = None
 
 
 def _chave_mestra() -> bytes:
+    global _CHAVE_EFEMERA
     configurada = getattr(settings, "credenciais_chave", "").strip()
     if configurada:
         return hashlib.sha256(configurada.encode("utf-8")).digest()
     sal = getattr(settings, "auditoria_sal", "").strip()
     if sal:
         return hashlib.sha256(b"credenciais-agenda:" + sal.encode("utf-8")).digest()
-    arquivo = Path(settings.estudantes_db_path).parent / ".chave_credenciais"
-    if not arquivo.exists():
-        arquivo.parent.mkdir(parents=True, exist_ok=True)
-        arquivo.write_text(secrets.token_hex(32), encoding="utf-8")
-        try:
-            arquivo.chmod(0o600)
-        except OSError:
-            pass
-    return hashlib.sha256(arquivo.read_text(encoding="utf-8").strip().encode("utf-8")).digest()
+    if _CHAVE_EFEMERA is None:
+        _CHAVE_EFEMERA = hashlib.sha256(secrets.token_bytes(32)).digest()
+    return _CHAVE_EFEMERA
 
 
 def _derivar_subchaves(mestra: bytes) -> tuple[bytes, bytes]:

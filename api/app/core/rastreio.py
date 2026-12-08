@@ -61,9 +61,17 @@ def mascarar(texto: str | None) -> str:
     return texto
 
 
+_SAL_EFEMERO: bytes | None = None
+
+
 def _sal() -> bytes:
+    global _SAL_EFEMERO
     if settings.auditoria_sal:
         return settings.auditoria_sal.encode()
+    if _usar_pg():
+        if _SAL_EFEMERO is None:
+            _SAL_EFEMERO = secrets.token_hex(32).encode()
+        return _SAL_EFEMERO
     arquivo = Path(settings.auditoria_db).parent / ".sal_auditoria"
     if not arquivo.exists():
         arquivo.parent.mkdir(parents=True, exist_ok=True)

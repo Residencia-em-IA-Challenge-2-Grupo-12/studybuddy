@@ -1,15 +1,17 @@
-# Aplicação completa ([0.5]): `make up` sobe api + web + banco; a web fica em http://localhost:3000.
+# Aplicação completa ([0.5], [18.5]): `make up` sobe api + web + Postgres (pgvector); a web fica em http://localhost:3000.
 #
 # O Ollama roda no host, FORA do Docker (no Mac, dentro de container ele não usa a GPU Metal e fica lento demais).
 # No Linux, o Ollama precisa escutar fora do localhost para o container alcançá-lo (OLLAMA_HOST=0.0.0.0);
 # sem ele a API sobe assim mesmo e o /health mostra "ollama": "indisponivel".
-# Antes de subir: Ollama aberto com bge-m3 e os modelos do .env, e um índice em api/chroma_db
-# (`python -m ingestao publicar` ou o notebook pesquisa/rag_pipeline_semana2.ipynb).
+# Antes de usar a base científica: aplique as migrações (`make migrate`) e publique o índice no Postgres
+# (`python -m ingestao publicar` ou `make indice` para a base local de demonstração).
 #
-# api/chroma_db e api/data entram montados COM escrita: o `publicar` troca a coleção ativa pelo ativa.json
-# sem reiniciar o container, e o SQLite do estudante sobrevive a `docker compose down && up`.
+# Toda a persistência operacional fica no Postgres (`db`, volume `ingestao-db`):
+#   - `rag.*`: base científica no pgvector e ponteiro de publicação ativa (`rag.publicacao_ativa`);
+#   - `app.*`: contas, sessões, perfil, materiais, check-ins, compromissos, planos e trechos pgvector;
+#   - `auditoria.*`: trilha de chamadas ao LLM.
 #
-# Comparar os pipelines lado a lado (cada um com a própria cópia do índice, como antes):
+# Comparar os pipelines lado a lado (ambos consultando o mesmo Postgres com pgvector):
 #   docker compose --profile comparacao up -d api-classico api-agentes   # :8001 clássico, :8002 agentes
 # Atenção ao medir latência: os dois dividem o mesmo Ollama. Rode as perguntas em um de cada vez.
 
@@ -17,6 +19,9 @@ x-api: &api
   build: ./api
   extra_hosts:
     - "host.docker.internal:host-gateway"
+  depends_on:
+    db:
+      condition: service_healthy
   env_file:
     - path: .env
       required: false
@@ -41,10 +46,6 @@ x-api: &api
 x-api-comparacao: &api-comparacao
   <<: *api
   profiles: [comparacao]
-  volumes:
-    - ./api/chroma_db:/indice:ro
-  # Cada ambiente com a sua cópia do índice: dois processos não abrem o mesmo SQLite do Chroma
-  command: ["sh", "-c", "cp -r /indice/. /app/chroma_db/ && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
 
 services:
   api:
@@ -52,15 +53,9 @@ services:
     container_name: studybuddy-api
     restart: unless-stopped
     ports: ["8000:8000"]
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       <<: *env
       PIPELINE: ${PIPELINE:-agentes}
-    volumes:
-      - ./api/chroma_db:/app/chroma_db
-      - ./api/data:/app/data
 
   web:
     build:

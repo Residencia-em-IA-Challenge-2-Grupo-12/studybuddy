@@ -68,7 +68,6 @@ from .leitor_pdf import PDFInvalidoError, PaginaPDFExtraida, detectar_tabela_que
 from .prompts import PROMPT_EXTRACAO, montar_prompt_extracao
 from .repositorio_materiais import (
     RegistroIndexacao,
-    RepositorioMateriaisChroma,
     RepositorioMateriaisPgvector,
     criar_repositorio_materiais,
     nome_colecao_estudante,
@@ -113,7 +112,6 @@ __all__ = [
     "PaginaPDFExtraida",
     "RegistroIndexacao",
     "RelatorioInspecaoArquivo",
-    "RepositorioMateriaisChroma",
     "RepositorioMateriaisPgvector",
     "criar_repositorio_materiais",
     "ResultadoExtracao",

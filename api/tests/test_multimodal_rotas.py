@@ -16,8 +16,8 @@ import time
 from datetime import date
 from pathlib import Path
 
-import chromadb
 import pytest
+from fakes_pg import ConexaoMateriaisPgFake
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -25,7 +25,7 @@ from app.core.config import settings
 from app.main import app
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.fluxo.router import get_repositorio
-from app.modules.multimodal import ExtratorFake, RepositorioMateriaisChroma, nome_colecao_estudante
+from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
 from app.modules.multimodal.router import (
     get_cache_paginas,
     get_extrator_documentos,
@@ -89,9 +89,8 @@ def _pdf_com_n_paginas(n: int, prefixo_texto: str = "Ementa de Calculo II - Pagi
 def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "arquivo_pdf_max_paginas", 50)
     repo_estudante = RepositorioEstudante(":memory:")
-    chroma_client = chromadb.EphemeralClient()
-    repo_vetorial = RepositorioMateriaisChroma(
-        client=chroma_client,
+    repo_vetorial = RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
         embedding_function=_EmbeddingsFake(),
     )
     cache = CachePaginasPendentes()
@@ -108,9 +107,6 @@ def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
     finally:
         for dep in (get_repositorio, get_repositorio_vetorial, get_extrator_documentos, get_cache_paginas):
             app.dependency_overrides.pop(dep, None)
-        # Limpa coleções efêmeras criadas durante o teste para evitar vazamento entre testes
-        for col in chroma_client.list_collections():
-            chroma_client.delete_collection(col.name)
 
 
 # ==============================================================================
@@ -222,7 +218,7 @@ def test_confirmar_extracao_salva_no_acervo_e_na_colecao_vetorial_do_estudante(
     assert resumo["materiais_salvos"] == len(materiais_aprovados)
     assert resumo["compromissos_salvos"] == 1
     assert resumo["prazos_salvos"] >= 1
-    assert resumo["colecao_vetorial"] == nome_colecao_estudante("est-ana")
+    assert resumo["colecao_vetorial"] == "app.material_trechos"
     assert resumo["trechos_indexados"] >= 3  # 2 páginas do PDF + resumo confirmado
     assert "multimodal.confirmar concluido" in caplog.text
 
@@ -394,18 +390,18 @@ def test_salvar_lote_sem_os_materiais_do_upload_apaga_os_trechos(ambiente_multim
     assert repo_vetorial.contar_trechos("est-ana") == 0
 
 
-def test_falha_no_chroma_nao_remove_o_material(ambiente_multimodal, monkeypatch):
+def test_falha_no_pgvector_nao_remove_o_material(ambiente_multimodal, monkeypatch):
     client, repo_estudante, repo_vetorial, _ = ambiente_multimodal
     materiais = _subir_e_confirmar(client, "est-ana")
+    h = {"X-Estudante-Id": "est-ana"}
+    for m in materiais[:-1]:
+        assert client.delete(f"/fluxo/materiais/{m['id']}", headers=h).status_code == 204
     trechos = repo_vetorial.contar_trechos("est-ana")
 
     def _falha(*args, **kwargs):
-        raise RuntimeError("chroma fora do ar")
+        raise RuntimeError("pgvector fora do ar")
 
-    monkeypatch.setattr(repo_vetorial, "apagar_documento", _falha)
-    h = {"X-Estudante-Id": "est-ana"}
-    for m in materiais[:-1]:
-        client.delete(f"/fluxo/materiais/{m['id']}", headers=h)
+    monkeypatch.setattr(repo_vetorial, "desvincular_material", _falha)
 
     resp = client.delete(f"/fluxo/materiais/{materiais[-1]['id']}", headers=h)
 

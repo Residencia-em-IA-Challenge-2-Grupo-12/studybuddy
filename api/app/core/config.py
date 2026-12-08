@@ -14,13 +14,9 @@ class Settings(BaseSettings):
     # Qual pipeline responde em /perguntar: "classico" (T3 + porteiro) ou "agentes" (Triagem + Planejador)
     pipeline: Literal["classico", "agentes"] = "classico"
 
-    # Banco vetorial: PostgreSQL + pgvector ([18.2], usado automaticamente quando DATABASE_URL está definida)
-    database_url: str = ""
-    rag_backend: Literal["auto", "pgvector", "chroma"] = "auto"
-
-    # Índice vetorial legado (ChromaDB — mantido como fallback até [18.5])
-    chroma_dir: Path = API_DIR / "chroma_db"
-    chroma_collection: str = "residencia_ia_semana2"
+    # Banco único da aplicação: PostgreSQL + pgvector (schemas rag, app e auditoria)
+    database_url: str = "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy"
+    rag_versao_padrao: str = "residencia_ia_semana2"
     top_k: int = 5
 
     # Modelos locais (Ollama). Mesmos nomes de variável do notebook.
@@ -90,9 +86,10 @@ class Settings(BaseSettings):
     auth_obrigatoria: bool = True
     sessao_horas: float = 12.0
 
-    # Banco SQLite do estudante (fallback para testes unitários até [18.5])
+    # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
+    credenciais_chave: str = ""
+    # Caminhos SQLite usados apenas em testes unitários ou pelo script `app.core.migrar_sqlite`
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
-    credenciais_chave: str = ""  # vazio: deriva de AUDITORIA_SAL ou gera em api/data/.chave_credenciais
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""

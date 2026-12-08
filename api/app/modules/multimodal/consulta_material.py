@@ -1,7 +1,7 @@
 """Perguntas sobre o material enviado pelo estudante ([6.4]).
 
 Fluxo:
-1. Busca trechos apenas na coleção isolada `materiais_<estudante_id>` do ChromaDB.
+1. Busca trechos apenas do estudante em `app.material_trechos` (pgvector com filtro `estudante_id` + RLS).
 2. Porteiro de distância L2: se não houver trechos ou se `d1 > tau`, recusa sem chamar LLM.
 3. Gera resposta fundamentada citando `[Fonte: arquivo.pdf, p. N]`.
 4. Passa pelo verificador determinístico de citações (`rag/verificador.py`), removendo qualquer
@@ -30,7 +30,7 @@ from .guardrails_arquivo import (
     avaliar_pedido_acompanhamento,
     envolver_user_input,
 )
-from .repositorio_materiais import RepositorioMateriaisChroma, RepositorioMateriaisPgvector
+from .repositorio_materiais import RepositorioMateriaisPgvector
 
 logger = logging.getLogger("studybuddy.multimodal.qa")
 
@@ -87,7 +87,7 @@ def responder_sobre_material(
     estudante_id: str,
     pergunta: str,
     *,
-    repositorio: RepositorioMateriaisPgvector | RepositorioMateriaisChroma,
+    repositorio: RepositorioMateriaisPgvector,
     gerador: GeradorMaterial | None = None,
     corte_tau: float | None = None,
     k: int | None = None,

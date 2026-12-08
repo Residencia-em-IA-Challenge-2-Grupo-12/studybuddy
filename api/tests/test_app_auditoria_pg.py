@@ -244,7 +244,6 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
         )
 
     monkeypatch.setattr(settings, "database_url", url)
-    monkeypatch.setattr(settings, "rag_backend", "pgvector")
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     monkeypatch.setattr(settings, "auditoria_ativa", True)
     monkeypatch.setattr(settings, "credenciais_chave", "chave-ci-18-4")

@@ -1,7 +1,7 @@
-"""Testes de perguntas sobre o material enviado ([6.4]) usando ChromaDB real em diretório temporário.
+"""Testes de perguntas sobre o material enviado ([6.4]) usando repositório pgvector em memória.
 
 Cobre:
-- Coleção separada por estudante (`materiais_<estudante_id>`), isolada da base de artigos;
+- Isolamento por estudante em `app.material_trechos` (RLS + filtro `estudante_id`), separado da base de artigos;
 - Metadados de arquivo e página em cada trecho;
 - Citação `[Fonte: arquivo.pdf, p. N]` conferida pelo verificador de citações (inclusive página errada);
 - Porteiro recusando perguntas fora do material (0 chamadas ao LLM);
@@ -17,7 +17,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-import chromadb
+from fakes_pg import ConexaoMateriaisPgFake
 from langchain_core.documents import Document
 
 from app.core.config import settings
@@ -26,7 +26,7 @@ from app.modules.agentes.triagem import BASE_ARTIGOS, BASE_MATERIAIS, decidir_ba
 from app.modules.multimodal.consulta_material import responder_sobre_material
 from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
 from app.modules.multimodal.repositorio_materiais import (
-    RepositorioMateriaisChroma,
+    RepositorioMateriaisPgvector,
     nome_colecao_estudante,
 )
 from app.modules.rag.prompts import FRASE_RECUSA
@@ -39,7 +39,7 @@ _STOPWORDS = {"de", "da", "do", "das", "dos", "em", "na", "no", "para", "por", "
 
 
 class EmbeddingDeterministico:
-    """Embedding lexical L2-normalizado (sem Ollama) para testar distância L2 real no ChromaDB."""
+    """Embedding lexical L2-normalizado (sem Ollama) para testar distância L2 no repositório pgvector."""
 
     def __init__(self, dim: int = 256) -> None:
         self.dim = dim
@@ -63,9 +63,11 @@ class EmbeddingDeterministico:
         return self._vetor(text)
 
 
-def _repo_temporario(tmp_path: Path) -> RepositorioMateriaisChroma:
-    client = chromadb.PersistentClient(path=str(tmp_path / "chroma_materiais"))
-    return RepositorioMateriaisChroma(client=client, embedding_function=EmbeddingDeterministico())
+def _repo_temporario(_tmp_path: Path | None = None) -> RepositorioMateriaisPgvector:
+    return RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
+        embedding_function=EmbeddingDeterministico(),
+    )
 
 
 # ---------------------------------------------------------------- 1. Coleção e verificador de citações PDF
@@ -73,7 +75,7 @@ def test_nome_colecao_por_estudante_separado_da_base_de_artigos():
     col = nome_colecao_estudante("est-matutino")
     assert col.startswith("materiais_est-matutino_")
     assert 3 <= len(col) <= 63
-    assert col != settings.chroma_collection
+    assert col != settings.rag_versao_padrao
     assert nome_colecao_estudante("est-alice") != nome_colecao_estudante("est-bob")
 
 
@@ -118,7 +120,7 @@ def test_perguntas_sobre_pdf_de_fixture_e_multipagina_citam_pagina_certa(tmp_pat
 
     # Indexa a fixture real da [6.1]: ementa_pdf.pdf (pág. 1 com texto, pág. 2 vazia)
     reg_ementa = repo.indexar_pdf("est-alice", FIXTURES_EXTRACAO / "ementa_pdf.pdf", documento_id="doc-ementa")
-    assert reg_ementa.colecao == nome_colecao_estudante("est-alice")
+    assert reg_ementa.colecao == "app.material_trechos"
     assert reg_ementa.paginas_indexadas == 1
     assert reg_ementa.trechos_indexados >= 1
 
