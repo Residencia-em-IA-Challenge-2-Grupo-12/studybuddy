@@ -1,7 +1,9 @@
 """Rastreamento e auditoria das chamadas de LLM ([0.6]). Sem Ollama: o modelo é um chat falso do LangChain."""
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -144,3 +146,58 @@ def test_span_do_mlflow_sai_mascarado_e_com_request_id():
         rastreio.request_id.reset(token)
     assert "ana.souza" not in str(span.inputs) + str(span.outputs) and "[cpf]" in str(span.inputs)
     assert span.atributos == {"studybuddy.request_id": "req-9"}
+
+
+class _ParametrosPgFalso:
+    """Simula `auditoria.parametros` (INSERT ... ON CONFLICT DO NOTHING + SELECT) num dicionário compartilhado."""
+
+    def __init__(self, tabela: dict[str, str]):
+        self.tabela = tabela
+        self.fechada = False
+
+    @contextmanager
+    def transaction(self):
+        yield
+
+    def execute(self, sql: str, params=()):
+        resultado = SimpleNamespace(fetchone=lambda: None)
+        if sql.startswith("INSERT INTO auditoria.parametros"):
+            self.tabela.setdefault(params[0], params[1])
+        elif sql.startswith("SELECT valor FROM auditoria.parametros"):
+            valor = self.tabela.get(params[0])
+            resultado = SimpleNamespace(fetchone=lambda: (valor,) if valor is not None else None)
+        return resultado
+
+    def close(self):
+        self.fechada = True
+
+
+def test_sal_sem_env_fica_no_postgres_e_o_pseudonimo_sobrevive_a_reinicio(monkeypatch):
+    tabela: dict[str, str] = {}
+    monkeypatch.setattr(settings, "auditoria_sal", "")
+    monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
+    monkeypatch.setattr(rastreio, "_conectar_pg", lambda: _ParametrosPgFalso(tabela))
+    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+    monkeypatch.setattr(rastreio, "_SAL_EFEMERO", None)
+
+    antes = rastreio.pseudonimo("est-1")
+    # "Reinício": some o cache em memória, fica só o que está no banco
+    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+    monkeypatch.setattr(rastreio, "_SAL_EFEMERO", None)
+    depois = rastreio.pseudonimo("est-1")
+
+    assert antes == depois
+    assert list(tabela) == ["sal_pseudonimo"]
+
+
+def test_sal_com_postgres_fora_do_ar_nao_derruba_o_pseudonimo(monkeypatch):
+    def _falhar():
+        raise OSError("sem banco")
+
+    monkeypatch.setattr(settings, "auditoria_sal", "")
+    monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
+    monkeypatch.setattr(rastreio, "_conectar_pg", _falhar)
+    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+
+    assert rastreio.pseudonimo("est-1")
+    assert rastreio._SAL_PG is None  # tenta o banco de novo na próxima chamada

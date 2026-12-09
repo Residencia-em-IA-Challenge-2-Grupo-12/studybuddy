@@ -2,131 +2,18 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import json
-import math
 import os
-from pathlib import Path
 
 import httpx
 import pytest
 
-from ingestao import portao, publicar, rag_pg
+from ingestao import publicar, rag_pg
 from ingestao.databricks import Databricks
+from ingestao.tests.pg_falso import ConexaoPgFake
 
 SHA_1 = "e5bf26a01a4f5418dbea141ea80803a342490adb0bf24812cbb802ee766a71f9"
 SHA_2 = "1111111111112222222222223333333333334444444444445555555555556666"
-
-
-# ------------------------------------------------------------------ fake Postgres (offline)
-
-class _ResultadoFake:
-    def __init__(self, linhas: list[tuple] | None = None, rowcount: int = 0):
-        self._linhas = list(linhas or [])
-        self.rowcount = rowcount
-
-    def fetchone(self):
-        return self._linhas[0] if self._linhas else None
-
-    def fetchall(self):
-        return list(self._linhas)
-
-
-class _CopyFake:
-    def __init__(self, destino: list[tuple]):
-        self._destino = destino
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_a):
-        return False
-
-    def write_row(self, linha: tuple) -> None:
-        self._destino.append(linha)
-
-
-class _CursorFake:
-    def __init__(self, conn: "ConexaoPgFake"):
-        self._conn = conn
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_a):
-        return False
-
-    def copy(self, sql: str):
-        self._conn.comandos.append(sql)
-        return _CopyFake(self._conn.chunks_rows)
-
-
-class ConexaoPgFake:
-    """Simula `rag.chunks` e `rag.publicacao_ativa` (incluindo COPY e distância L2 ao quadrado)."""
-
-    def __init__(self):
-        self.chunks_rows: list[tuple] = []
-        self.ativa: tuple | None = None
-        self.comandos: list[str] = []
-
-    @contextmanager
-    def transaction(self):
-        yield
-
-    def cursor(self):
-        return _CursorFake(self)
-
-    def execute(self, sql: str, params=None):
-        self.comandos.append(sql.strip())
-        sql_norm = " ".join(sql.split())
-        if "FROM rag.publicacao_ativa" in sql_norm:
-            return _ResultadoFake([self.ativa] if self.ativa else [])
-        if "SELECT EXISTS (SELECT 1 FROM rag.chunks" in sql_norm:
-            versao = params[0]
-            existe = any(r[0] == versao for r in self.chunks_rows)
-            return _ResultadoFake([(existe,)])
-        if "SELECT count(*) FROM rag.chunks" in sql_norm:
-            versao = params[0]
-            total = sum(1 for r in self.chunks_rows if r[0] == versao)
-            return _ResultadoFake([(total,)])
-        if sql_norm.startswith("DELETE FROM rag.chunks"):
-            versao = params[0]
-            antes = len(self.chunks_rows)
-            self.chunks_rows = [r for r in self.chunks_rows if r[0] != versao]
-            return _ResultadoFake(rowcount=antes - len(self.chunks_rows))
-        if sql_norm.startswith("INSERT INTO rag.publicacao_ativa"):
-            (
-                versao, colecao, modelo, metrica, tau, chunk_size, chunk_overlap,
-                versao_chunker, total_docs, total_chunks, portao_j, ant_j, hist_j, pub_em, atu_em,
-            ) = params
-            self.ativa = (
-                versao, colecao, modelo, metrica, tau, chunk_size, chunk_overlap,
-                versao_chunker, total_docs, total_chunks, portao_j, ant_j, hist_j, pub_em, atu_em,
-            )
-            return _ResultadoFake(rowcount=1)
-        if sql_norm.startswith("UPDATE rag.publicacao_ativa"):
-            versao, colecao, modelo, tau, total_chunks, ant_j, hist_j, atu_em = params
-            assert self.ativa is not None
-            self.ativa = (
-                versao, colecao, modelo, self.ativa[3], tau, self.ativa[5], self.ativa[6],
-                self.ativa[7], self.ativa[8], total_chunks, self.ativa[10], ant_j, hist_j,
-                self.ativa[13], atu_em,
-            )
-            return _ResultadoFake(rowcount=1)
-        if "power(embedding <-> %s::vector, 2)" in sql_norm:
-            q_vec = json.loads(params[0])
-            versao = params[1]
-            k = int(params[3])
-            pares: list[tuple[str | None, float]] = []
-            for r in self.chunks_rows:
-                if r[0] != versao:
-                    continue
-                v = json.loads(r[-1])
-                dist_euclid = math.sqrt(sum((a - b) ** 2 for a, b in zip(q_vec, v)))
-                pares.append((r[10] or None, dist_euclid ** 2))
-            pares.sort(key=lambda item: item[1])
-            return _ResultadoFake(pares[:k])
-        return _ResultadoFake()
 
 
 def _dbx_falso(versao: str, chunks_linhas: list[list]) -> Databricks:
@@ -252,63 +139,6 @@ def test_publicar_pg_usa_copy_sem_ollama_ativa_e_faz_rollback_por_update():
     assert rb["anterior"]["versao"] == "v2"
     assert any(c.startswith("UPDATE rag.publicacao_ativa") for c in conn.comandos)
     assert rag_pg.versao_existe_pg(conn, "v1") and rag_pg.versao_existe_pg(conn, "v2")
-
-
-def test_equivalencia_numerica_chroma_vs_pgvector_no_portao_7_5(tmp_path: Path):
-    """Confirma que `power(embedding <-> q, 2)` no pgvector gera exatamente as mesmas métricas do Chroma."""
-    chromadb = pytest.importorskip("chromadb")
-
-    vetores_base = {
-        "sono": [1.0, 0.0, 0.0, 0.0],
-        "procrastinacao": [0.0, 1.0, 0.0, 0.0],
-        "pausas": [0.0, 0.0, 1.0, 0.0],
-    }
-    perguntas = [
-        portao.PerguntaPortao("p1", "sono", True, ["sono"]),
-        portao.PerguntaPortao("p2", "procrastinacao", True, ["procrastinacao"]),
-        portao.PerguntaPortao("p3", "pausas", True, ["pausas"]),
-        portao.PerguntaPortao("f1", "receita de bolo", False, []),
-        portao.PerguntaPortao("f2", "futebol", False, []),
-    ]
-    vetores_consulta = {
-        "sono": [0.95, 0.1, 0.0, 0.0],
-        "procrastinacao": [0.05, 0.92, 0.1, 0.0],
-        "pausas": [0.0, 0.08, 0.96, 0.0],
-        "receita de bolo": [0.0, 0.0, 0.0, 1.5],
-        "futebol": [-0.8, -0.5, 0.0, 1.2],
-    }
-    embedder = lambda textos: [vetores_consulta[t] for t in textos]
-
-    # 1) Chroma real (hnsw:space="l2")
-    col = chromadb.PersistentClient(path=str(tmp_path)).create_collection(
-        name="artigos_v2", metadata={"hnsw:space": "l2"}
-    )
-    chunks = []
-    embs = []
-    for idx, (tema, vec) in enumerate(vetores_base.items(), 1):
-        chunks.append({
-            "chunk_id": f"v2:sha:{idx:04d}", "versao_publicacao": "v2",
-            "content_sha256": SHA_1, "artigo_id": f"artigo_{idx:02d}",
-            "texto": f"Texto sobre {tema}", "tema": tema, "licenca": "cc-by",
-        })
-        embs.append(vec)
-    col.add(
-        ids=[c["chunk_id"] for c in chunks],
-        documents=[c["texto"] for c in chunks],
-        embeddings=embs,
-        metadatas=[{"tema": c["tema"]} for c in chunks],
-    )
-    metricas_chroma = portao.avaliar(portao.busca_chroma(tmp_path, "artigos_v2", embedder), perguntas, k=2)
-
-    # 2) pgvector (`power(embedding <-> q, 2)`) sobre os mesmos vetores
-    conn = ConexaoPgFake()
-    rag_pg.copiar_chunks_pg(conn, "v2", chunks, embs)
-    metricas_pg = portao.avaliar(rag_pg.busca_pgvector(conn, "v2", embedder), perguntas, k=2)
-
-    for chave in ("acerto_tema_at_k", "auc_separacao", "recusa_sem_erro", "tau_calibrado", "d1_em_escopo_max"):
-        assert metricas_pg[chave] == pytest.approx(metricas_chroma[chave], abs=1e-4), (
-            f"divergência em {chave}: pg={metricas_pg[chave]} vs chroma={metricas_chroma[chave]}"
-        )
 
 
 # ------------------------------------------------------------------ integração real Postgres + pgvector (CI / compose)

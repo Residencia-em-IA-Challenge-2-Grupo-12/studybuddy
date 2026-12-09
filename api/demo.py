@@ -1,6 +1,6 @@
 """Demonstração: os agentes colaborando, lado a lado com o pipeline clássico.
 
-Uso (a partir de api/, com o Ollama aberto e o índice em chroma_db/):
+Uso (a partir de api/, com o Ollama aberto e o índice publicado no Postgres: `make migrate` + `make indice`):
     python demo.py                       # os 6 cenários, nos dois pipelines
     python demo.py --so-agentes          # só o multiagente (mais rápido)
     python demo.py "sua pergunta"        # uma pergunta qualquer

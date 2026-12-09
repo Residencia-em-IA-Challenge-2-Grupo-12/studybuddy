@@ -1,5 +1,5 @@
 -- Materiais enviados pelo estudante no PostgreSQL + pgvector ([18.3]).
--- Substitui as coleções `materiais_<id>` do ChromaDB com isolamento duplo:
+-- Trechos dos materiais de cada estudante, com isolamento duplo:
 --   1. Filtro explícito `WHERE estudante_id = $1` em toda consulta e exclusão;
 --   2. Row-Level Security (RLS) usando `current_setting('app.estudante_id', true)`.
 -- Exclusões de documento, último material vinculado ou conta removem os trechos na mesma transação via ON DELETE CASCADE.

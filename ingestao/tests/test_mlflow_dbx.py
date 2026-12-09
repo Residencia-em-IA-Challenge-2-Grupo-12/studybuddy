@@ -2,8 +2,9 @@ import json
 
 import httpx
 
-from ingestao import mlflow_dbx, publicar
+from ingestao import mlflow_dbx, publicar, rag_pg
 from ingestao.databricks import Databricks
+from ingestao.tests.pg_falso import ConexaoPgFake
 from ingestao.tests.test_publicar import WarehouseOuroFalso, _linha_chunk, _linha_manifesto
 
 
@@ -77,33 +78,33 @@ def test_reusa_experimento_existente():
     assert run["experiment_id"] == "7" and not falso.rota("experiments/create")
 
 
-def _publicar(tmp_path, falso_mlflow, experimento="/Shared/studybuddy/portao_publicacao"):
+def _publicar(falso_mlflow, experimento="/Shared/studybuddy/portao_publicacao", conn=None):
     falso_mlflow.warehouse = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
     metricas = {"k": 5, "perguntas_em_escopo": 18, "acerto_tema_at_k": 0.8, "auc_separacao": 0.9,
                 "recusa_sem_erro": 0.6, "tau_calibrado": 1.0}
-    return publicar.publicar(
-        _dbx(falso_mlflow), tmp_path, versao="v2", embedder=lambda t, m: [[0.1] for _ in t],
-        gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
-        avaliador=lambda d, col: metricas, verificar_colecao=lambda d, col: False,
+    return publicar.publicar_pg(
+        _dbx(falso_mlflow), conn or ConexaoPgFake(), versao="v2", embedder=lambda t, m: [[0.1] for _ in t],
+        avaliador=lambda _c, _v: metricas, verificar_versao=lambda _c, _v: False, migrar=False,
         experimento_mlflow=experimento, log=lambda *_: None,
     )
 
 
-def test_publicar_registra_o_portao_e_devolve_o_link(tmp_path):
+def test_publicar_registra_o_portao_e_devolve_o_link():
     falso = MlflowFalso()
-    res = _publicar(tmp_path, falso)
+    res = _publicar(falso)
     assert res["ativada"] is True and res["mlflow"]["url"].endswith("/runs/r1")
     params = {p["key"]: p["value"] for p in falso.rota("runs/log-batch")[0]["params"]}
     assert params["versao"] == "v2" and params["versao_chunker"] == "sentence-section-v2"
 
 
-def test_falha_no_mlflow_nao_impede_a_publicacao(tmp_path):
-    res = _publicar(tmp_path, MlflowFalso(falhar=True))
+def test_falha_no_mlflow_nao_impede_a_publicacao():
+    conn = ConexaoPgFake()
+    res = _publicar(MlflowFalso(falhar=True), conn=conn)
     assert res["ativada"] is True and res["mlflow"] is None
-    assert publicar.ler_ativa(tmp_path)["colecao"] == "artigos_v2"
+    assert rag_pg.ler_publicacao_ativa(conn)["colecao"] == "artigos_v2"
 
 
-def test_sem_experimento_nao_chama_o_mlflow(tmp_path):
+def test_sem_experimento_nao_chama_o_mlflow():
     falso = MlflowFalso()
-    res = _publicar(tmp_path, falso, experimento=None)
+    res = _publicar(falso, experimento=None)
     assert res["mlflow"] is None and falso.chamadas == []

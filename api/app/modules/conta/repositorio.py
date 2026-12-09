@@ -228,7 +228,7 @@ class RepositorioContas:
 
 
 def criar_repositorio_contas() -> RepositorioContas:
-    """Usa Postgres quando `DATABASE_URL` está definida; cai no SQLite local caso contrário."""
+    """Usa Postgres pela `DATABASE_URL`; com ela vazia (só nos testes) cai no SQLite."""
     url = settings.database_url.strip()
     if url:
         return RepositorioContas(url)

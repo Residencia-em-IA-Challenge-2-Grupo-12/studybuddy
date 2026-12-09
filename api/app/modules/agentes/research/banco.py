@@ -3,9 +3,9 @@
 Armazena e consulta dados acadêmicos, perfil circadiano base (cronotipo, horários habituais de
 sono e refeições), acervo de materiais/disciplinas com prazos e histórico de check-ins diários.
 
-Utiliza SQLite nativo (`sqlite3`) com validação estrita via contratos Pydantic (`Contrato` com
-`extra="forbid"`), suportando tanto persistência em arquivo (`api/data/estudantes.db`) quanto
-banco em memória (`:memory:`) para testes determinísticos no CI.
+Persiste no Postgres (schema `app`, [18.4]) com validação estrita via contratos Pydantic (`Contrato` com
+`extra="forbid"`). O modo SQLite (arquivo temporário ou `:memory:`) existe só para os testes unitários
+rodarem sem banco.
 """
 
 from __future__ import annotations
@@ -1263,7 +1263,7 @@ class RepositorioEstudante:
 
 
 def criar_repositorio_estudante() -> RepositorioEstudante:
-    """Usa Postgres (`app.*`) quando `DATABASE_URL` está configurada; SQLite local caso contrário."""
+    """Usa Postgres (`app.*`) pela `DATABASE_URL`; com ela vazia (só nos testes) cai no SQLite."""
     url = settings.database_url.strip()
     if url:
         return RepositorioEstudante(url)

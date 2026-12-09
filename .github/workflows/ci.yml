@@ -90,6 +90,8 @@ jobs:
           for f in scripts/sql/rag/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           for f in scripts/sql/app/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
           for f in scripts/sql/auditoria/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Check no chromadb in ingestao
+        run: '! grep -rn chromadb ingestao'
       - name: Lint (erros e pyflakes)
         run: pip install ruff && ruff check --isolated --select E9,F ingestao
       - name: Unit and integration tests
