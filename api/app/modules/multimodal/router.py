@@ -106,3 +106,25 @@ def confirmar_extracao(
 
     response.headers["X-Processing-Time-S"] = f"{saida.tempo_processamento_s:.4f}"
     return saida
+
+
+@router.get("/documentos", response_model=list[str])
+def listar_documentos(
+    estudante_id: str = Depends(get_estudante_id),
+    repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
+):
+    """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
+    return repo_vetorial.listar_documentos(estudante_id)
+
+
+@router.delete("/documentos/{documento_id}", status_code=204)
+def apagar_documento(
+    documento_id: str,
+    estudante_id: str = Depends(get_estudante_id),
+    repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
+):
+    """Apaga um documento enviado e todos os seus trechos da busca (os materiais do plano continuam)."""
+    if documento_id not in repo_vetorial.listar_documentos(estudante_id):
+        raise HTTPException(status_code=404, detail="Documento não encontrado.")
+    repo_vetorial.apagar_documento(estudante_id, documento_id)
+    return Response(status_code=204)

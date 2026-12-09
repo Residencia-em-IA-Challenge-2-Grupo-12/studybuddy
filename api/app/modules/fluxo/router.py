@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.core import cifra
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
@@ -22,7 +23,7 @@ from app.modules.agentes.research.banco import (
 )
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
-from . import service
+from . import estado_oauth, service
 from .schemas import (
     AgendaConectarIn,
     AgendaOAuthUrlOut,
@@ -296,29 +297,35 @@ def prazos_proximos(
 # ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
 @router.get("/agenda/oauth-url", response_model=AgendaOAuthUrlOut)
 def obter_url_oauth_agenda(
-    state: str = Query(default="", max_length=200),
     login_hint: str | None = Query(default=None, max_length=200),
+    estudante_id: str = Depends(get_estudante_id),
 ):
-    """Devolve a URL OAuth 2.0 do Google Calendar restrita ao escopo `calendar.readonly`."""
-    return service.obter_url_oauth_agenda(state=state, login_hint=login_hint)
+    """Devolve a URL OAuth 2.0 do Google Calendar (`calendar.readonly`) com `state` assinado para este estudante."""
+    try:
+        return service.obter_url_oauth_agenda(estudante_id, login_hint=login_hint)
+    except cifra.ChaveAusente as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/agenda/callback", response_model=AgendaStatusOut)
 def callback_oauth_agenda(
     code: str | None = Query(default=None, min_length=1),
     error: str | None = Query(default=None, max_length=200),
-    state: str | None = Query(default=None, max_length=200),
-    estudante_id: str = Depends(get_estudante_id),
+    state: str | None = Query(default=None, max_length=500),
     repo: RepositorioEstudante = Depends(get_repositorio),
     token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = Depends(get_oauth_token_client),
 ):
-    """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status."""
-    _ = state
+    """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status.
+
+    O Google redireciona o navegador sem o token de sessão: o estudante vem do `state` assinado
+    emitido por `/agenda/oauth-url` (validade curta e uso único, o que também barra CSRF).
+    """
     if error:
         raise HTTPException(status_code=400, detail=f"Autorização Google OAuth cancelada ou negada ({error}).")
     if not code:
         raise HTTPException(status_code=400, detail="Parâmetro 'code' ausente no callback OAuth.")
     try:
+        estudante_id = estado_oauth.consumir(state)
         return service.finalizar_oauth_agenda(repo, estudante_id, code, token_client=token_client)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -344,7 +351,10 @@ def conectar_agenda(
     repo: RepositorioEstudante = Depends(get_repositorio),
 ):
     """Salva a credencial OAuth `calendar.readonly` no banco local do estudante (nunca em log/prompt)."""
-    return service.conectar_agenda_somente_leitura(repo, estudante_id, dados)
+    try:
+        return service.conectar_agenda_somente_leitura(repo, estudante_id, dados)
+    except cifra.ChaveAusente as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.delete("/agenda", status_code=status.HTTP_204_NO_CONTENT)

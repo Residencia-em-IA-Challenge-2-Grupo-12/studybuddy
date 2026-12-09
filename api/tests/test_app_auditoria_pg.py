@@ -278,3 +278,39 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
             (rastreio.pseudonimo(estudante_id),),
         ).fetchone()[0]
         assert restantes_aud == 0
+
+
+def test_com_postgres_sem_chave_configurada_nao_cifra_com_chave_temporaria(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "credenciais_chave", "")
+    monkeypatch.setattr(settings, "auditoria_sal", "")
+    monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
+    assert cifra.chave_configurada() is False
+    with pytest.raises(cifra.ChaveAusente, match="CREDENCIAIS_CHAVE"):
+        cifra.cifrar("ya29.token", contexto="agenda:est")
+
+    # Com a chave no .env, cifra e decifra normalmente
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-estavel")
+    assert cifra.decifrar(cifra.cifrar("ya29.token", contexto="agenda:est"), contexto="agenda:est") == "ya29.token"
+
+
+def test_esquema_das_contas_e_garantido_uma_vez_por_processo(monkeypatch: pytest.MonkeyPatch):
+    from app.modules.conta import repositorio as repo_contas_mod
+
+    ddls: list[str] = []
+
+    class _ConnDdl:
+        @contextmanager
+        def transaction(self):
+            yield
+
+        def execute(self, sql, params=()):
+            ddls.append(sql)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(repo_contas_mod, "_ESQUEMA_PRONTO", set())
+    monkeypatch.setattr(RepositorioContas, "_conectar", lambda self: _ConnDdl())
+    for _ in range(3):  # um repositório por request, como na dependência da rota
+        RepositorioContas("postgresql://fake/studybuddy")
+    assert len(ddls) == 1

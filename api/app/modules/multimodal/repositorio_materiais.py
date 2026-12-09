@@ -258,6 +258,16 @@ class RepositorioMateriaisPgvector:
                     )
                 if material_ids:
                     for mid in material_ids:
+                        # Material que estava em outro documento: apagar o vínculo antigo dispara o trigger
+                        # AFTER DELETE, que remove o documento anterior (e os trechos, em cascata) se ele ficou
+                        # sem material. Um UPDATE do vínculo não dispararia a limpeza e deixaria trechos órfãos.
+                        conn.execute(
+                            """
+                            DELETE FROM app.documento_materiais
+                             WHERE estudante_id = %s AND material_id = %s AND documento_id <> %s
+                            """,
+                            (est_id, mid, documento_id),
+                        )
                         conn.execute(
                             """
                             INSERT INTO app.documento_materiais (estudante_id, material_id, documento_id)

@@ -112,6 +112,14 @@ class ConexaoMateriaisPgFake:
         if norm.startswith("DELETE FROM app.documento_materiais"):
             est = params[0]
             self._exigir_rls(est)
+            if "AND material_id = %s AND documento_id <> %s" in norm:
+                mid, doc_novo = params[1], params[2]
+                doc = self.vinculos.get((est, mid))
+                if doc is None or doc == doc_novo:
+                    return _ResultadoPgFake(rowcount=0)
+                del self.vinculos[(est, mid)]
+                self._disparar_trigger_orfaos(est, {doc})
+                return _ResultadoPgFake(rowcount=1)
             if "AND material_id = %s" in norm:
                 mid = params[1]
                 doc = self.vinculos.pop((est, mid), None)
@@ -301,11 +309,12 @@ class ConexaoRagPgFake:
 
         if norm.startswith("UPDATE rag.publicacao_ativa"):
             assert self.ativa is not None
-            versao, colecao, modelo, tau, total_chunks, anterior, historico, atu_em = params
+            (versao, colecao, modelo, tau, chunk_size, chunk_overlap, versao_chunker, total_docs,
+             total_chunks, portao, pub_em, anterior, historico, atu_em) = params
             self.ativa = (
-                versao, colecao, modelo, self.ativa[3], tau, self.ativa[5], self.ativa[6],
-                self.ativa[7], self.ativa[8], total_chunks, self.ativa[10], anterior,
-                historico, self.ativa[13], atu_em,
+                versao, colecao, modelo, self.ativa[3], tau, chunk_size, chunk_overlap,
+                versao_chunker, total_docs, total_chunks, portao, anterior,
+                historico, pub_em, atu_em,
             )
             return _ResultadoPgFake(rowcount=1)
 

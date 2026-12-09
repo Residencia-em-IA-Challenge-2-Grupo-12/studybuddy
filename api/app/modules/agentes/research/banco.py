@@ -41,6 +41,9 @@ DEFAULT_DB_PATH = API_DIR / "data" / "estudantes.db"
 
 logger = logging.getLogger("studybuddy.research.banco")
 
+# URLs do Postgres cujo esquema já foi garantido neste processo: o DDL roda uma vez, não a cada request
+_ESQUEMA_PRONTO: set[str] = set()
+
 
 class HorarioSono(Contrato):
     """Horário habitual de sono diário informado no onboarding (pode cruzar a meia-noite)."""
@@ -550,12 +553,17 @@ class RepositorioEstudante:
             self._fechar_se_arquivo(conn)
 
     def _inicializar_banco(self) -> None:
+        por_url = self._pg and self._conexao_externa is None
+        if por_url and self.db_path in _ESQUEMA_PRONTO:
+            return
         conn = self._conectar()
         try:
             with conn:
                 conn.executescript(_SCHEMA_PG_SQL if self._pg else _SCHEMA_SQL)
         finally:
             self._fechar_se_arquivo(conn)
+        if por_url:
+            _ESQUEMA_PRONTO.add(self.db_path)
 
     # ---------------------------------------------------------------- Perfil do Estudante
     def salvar_perfil(self, perfil: PerfilEstudante) -> PerfilEstudante:
@@ -1140,8 +1148,8 @@ class RepositorioEstudante:
             try:
                 access_token = cifra.decifrar(row["access_token"], contexto=contexto_cifra) or ""
                 refresh_token = cifra.decifrar(row["refresh_token"], contexto=contexto_cifra)
-            except ValueError:
-                # Chave trocada ou perdida (ex.: chave em memória após reiniciar): trata como agenda desconectada
+            except (ValueError, cifra.ChaveAusente):
+                # Chave trocada, perdida ou não configurada: trata como agenda desconectada
                 logger.warning("credencial da agenda não decifra; o estudante precisa reconectar a agenda")
                 return None
             return CredencialAgenda(

@@ -193,3 +193,24 @@ def test_integracao_pgvector_real_copy_hnsw_e_rollback():
         estado_rb = rag_pg.rollback_pg(conn)
         assert estado_rb["versao"] == "v1"
         assert rag_pg.versao_existe_pg(conn, "v1") and rag_pg.versao_existe_pg(conn, "v2")
+
+
+def test_rollback_restaura_os_metadados_da_versao_anterior():
+    conn = ConexaoPgFake()
+    chunk = {"chunk_id": "c1", "content_sha256": SHA_1, "artigo_id": "a1", "texto": "t", "tema": "sono"}
+    for versao, tamanho, chunker, portao_v in (("v1", 500, "chunker-v1", None),
+                                               ("v2", 800, "chunker-v2", {"aprovado": True, "contra": "v1"})):
+        rag_pg.copiar_chunks_pg(conn, versao, [{**chunk, "chunk_id": f"{versao}:c1"}], [[1.0, 0.0, 0.0]])
+        rag_pg.ativar_publicacao_pg(
+            conn, versao=versao, colecao=f"artigos_{versao}", total_chunks_gravados=1, portao=portao_v,
+            manifesto={"tau": "1.0", "chunk_size": tamanho, "chunk_overlap": tamanho // 10,
+                       "versao_chunker": chunker, "total_docs_publicados": tamanho // 100},
+        )
+    assert rag_pg.ler_publicacao_ativa(conn)["chunk_size"] == 800
+
+    estado = rag_pg.rollback_pg(conn)
+    assert estado["versao"] == "v1"
+    assert (estado["chunk_size"], estado["chunk_overlap"], estado["versao_chunker"], estado["total_docs"]) == (
+        500, 50, "chunker-v1", 5)
+    assert estado["portao"] is None  # o portão da v2 não fica atribuído à v1
+    assert estado["anterior"]["versao"] == "v2" and estado["anterior"]["chunk_size"] == 800
