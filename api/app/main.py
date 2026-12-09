@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.core import rastreio
@@ -11,7 +12,7 @@ from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
-from app.modules.conta.sessao import estudante_sem_sessao, token_do_header
+from app.modules.conta.sessao import contas_da_requisicao, estudante_sem_sessao, token_do_header
 from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
 from app.modules.jornada.dependencias import get_repositorio_contas, obter_servico, resolver_servico
@@ -23,6 +24,8 @@ from app.modules.rag import repository as rag_repository
 
 
 def _retomar_exclusoes(app: FastAPI) -> None:
+    if settings.database_url.strip():
+        return
     if not (
         {obter_servico, get_repositorio_contas} & app.dependency_overrides.keys()
         or Path(settings.estudantes_db_path).is_file()
@@ -54,8 +57,14 @@ async def com_request_id(request: Request, call_next):
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
     try:
-        bearer = token_do_header(request.headers.get("Authorization"))
         caminho = request.url.path
+        modo_pg = bool(settings.database_url.strip())
+        if modo_pg and caminho.startswith("/api/v1/"):
+            return JSONResponse(
+                {"detail": "Jornada em Postgres em implantação (PR-R2)."},
+                status_code=503, headers={"X-Request-ID": rid},
+            )
+        bearer = token_do_header(request.headers.get("Authorization"))
         serializar = caminho.startswith("/api/v1/") or (request.method, caminho.rstrip("/")) in {
             ("POST", "/conta/sair"),
             ("DELETE", "/conta"),
@@ -63,7 +72,11 @@ async def com_request_id(request: Request, call_next):
         sessao = None
         operacao = nullcontext()
         titular = None
-        if bearer:
+        if bearer and modo_pg:
+            contas = await run_in_threadpool(contas_da_requisicao, request)
+            request.state.contas_pg = contas
+            titular = await run_in_threadpool(contas.estudante_da_sessao, bearer)
+        elif bearer:
             servico = await run_in_threadpool(resolver_servico, request.app)
             request.state.servico_jornada = servico
             resolver_sessao = servico.repositorio.resolver_sessao
@@ -82,9 +95,11 @@ async def com_request_id(request: Request, call_next):
             request.state.sessao = sessao
             if sessao is not None:
                 titular = sessao.conta.estudante_id
+            request.state.estudante_autenticado = titular if bearer else None
             estudante = rastreio.estudante.set(titular)
             try:
-                resposta = verificar_lgpd(request) or await call_next(request)
+                bloqueio = None if modo_pg else verificar_lgpd(request)
+                resposta = bloqueio if bloqueio is not None else await call_next(request)
             finally:
                 rastreio.estudante.reset(estudante)
     finally:

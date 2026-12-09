@@ -10,7 +10,7 @@ from app.modules.agentes import orquestrador
 from app.modules.agentes.triagem import BASE_MATERIAIS, decidir_base
 from app.modules.guardrails import verificar_guardrails
 from app.modules.multimodal.consulta_material import responder_sobre_material
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 from app.modules.rag import classico, repository
 from app.modules.rag.resultado import Evento, Resultado
 
@@ -31,7 +31,7 @@ def responder(
     pipeline: str | None = None,
     *,
     estudante_id: str | None = None,
-    repositorio_materiais: RepositorioMateriaisChroma | None = None,
+    repositorio_materiais: RepositorioMateriaisPgvector | None = None,
     gerador_material: Callable[[str, str], str] | None = None,
     corte_tau_material: float | None = None,
 ) -> RespostaOut:

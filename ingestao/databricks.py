@@ -29,7 +29,7 @@ class ErroDatabricks(Exception):
 
 class Databricks:
     def __init__(self, cliente: httpx.Client, host: str, token: str, warehouse_id: str, catalogo: str,
-                 tentativas: int = 4, espera_base: float = 2.0):
+                 schema: str = "bronze", tentativas: int = 4, espera_base: float = 2.0):
         self.cliente = cliente
         self.host = host.rstrip("/")
         self.cabecalho = {"Authorization": f"Bearer {token}"}
@@ -37,16 +37,19 @@ class Databricks:
         if not re.fullmatch(r"[\w-]+", catalogo):  # entra em SQL por f-string: só letras, dígitos, _ e -
             raise ValueError(f"nome de catálogo inválido: {catalogo!r}")
         self.catalogo = catalogo
+        if not re.fullmatch(r"[\w-]+", schema):  # idem: entra em SQL e no caminho do Volume
+            raise ValueError(f"nome de schema inválido: {schema!r}")
+        self.schema = schema
         self.tentativas = tentativas
         self.espera_base = espera_base
 
     @property
     def volume(self) -> str:
-        return f"/Volumes/{self.catalogo}/bronze/pdfs"
+        return f"/Volumes/{self.catalogo}/{self.schema}/pdfs"
 
     @property
     def tabela(self) -> str:
-        return f"`{self.catalogo}`.bronze.documentos_brutos"
+        return f"`{self.catalogo}`.`{self.schema}`.documentos_brutos"
 
     def _pedir(self, metodo: str, caminho: str, aceitar: tuple[int, ...] = (), headers: dict | None = None,
                **kw) -> httpx.Response:
@@ -83,12 +86,33 @@ class Databricks:
     def apagar_arquivo(self, caminho_volume: str) -> None:
         self._pedir("DELETE", f"/api/2.0/fs/files{caminho_volume}", aceitar=(404,))
 
-    def sql(self, comando: str, espera_max: float = 600) -> dict:
+    def baixar_link_externo(self, url: str) -> list:
+        """Baixa um chunk JSON_ARRAY de URL pré-assinada (`EXTERNAL_LINKS`, sem Bearer header)."""
+        for tentativa in range(1, self.tentativas + 1):
+            try:
+                resposta = self.cliente.get(url)
+            except httpx.TransportError as erro:
+                if tentativa == self.tentativas:
+                    raise ErroDatabricks(f"GET external_link: {type(erro).__name__}") from erro
+                time.sleep(espera_nova_tentativa(None, tentativa, self.espera_base))
+                continue
+            if resposta.is_success:
+                return resposta.json()
+            if resposta.status_code not in STATUS_REPETIR or tentativa == self.tentativas:
+                raise ErroDatabricks(f"GET external_link: status {resposta.status_code} {resposta.text[:300]}")
+            time.sleep(espera_nova_tentativa(resposta.headers.get("retry-after"), tentativa, self.espera_base))
+        raise ErroDatabricks("GET external_link: falhou")
+
+    def sql(self, comando: str, espera_max: float = 600, *, disposition: str = "INLINE") -> dict:
         """SQL Statement Execution API: executa e espera terminar."""
-        resposta = self._pedir("POST", "/api/2.0/sql/statements", json={
+        corpo = {
             "warehouse_id": self.warehouse_id, "statement": comando, "wait_timeout": "30s",
             "on_wait_timeout": "CONTINUE",
-        }).json()
+        }
+        if disposition != "INLINE":
+            corpo["disposition"] = disposition
+            corpo["format"] = "JSON_ARRAY"
+        resposta = self._pedir("POST", "/api/2.0/sql/statements", json=corpo).json()
         inicio = time.monotonic()
         while resposta["status"]["state"] in ("PENDING", "RUNNING"):
             if time.monotonic() - inicio > espera_max:
@@ -103,8 +127,8 @@ class Databricks:
     def preparar(self) -> None:
         """Schema, Volume e tabela Delta da bronze (IF NOT EXISTS: pode rodar sempre)."""
         colunas = ",\n  ".join(f"{nome} {tipo}" for nome, tipo in COLUNAS)
-        self.sql(f"CREATE SCHEMA IF NOT EXISTS `{self.catalogo}`.bronze")
-        self.sql(f"CREATE VOLUME IF NOT EXISTS `{self.catalogo}`.bronze.pdfs")
+        self.sql(f"CREATE SCHEMA IF NOT EXISTS `{self.catalogo}`.`{self.schema}`")
+        self.sql(f"CREATE VOLUME IF NOT EXISTS `{self.catalogo}`.`{self.schema}`.pdfs")
         self.sql(f"CREATE TABLE IF NOT EXISTS {self.tabela} (\n  {colunas},\n  sincronizado_em TIMESTAMP\n)"
                  " USING DELTA COMMENT 'PDFs brutos coletados pela ingestão local (arquitetura medalhão)'")
 
@@ -139,6 +163,27 @@ class Databricks:
             """)
         finally:
             self.apagar_arquivo(manifesto)
+
+    def carregar_embeddings_ouro(self, linhas: list[dict]) -> None:
+        """Grava um lote de embeddings em `<catalogo>.gold.chunks` via Volume + MERGE idempotente."""
+        if not linhas:
+            return
+        arquivo = f"{self.volume}/_embeddings/{uuid.uuid4()}.json"
+        corpo = "\n".join(json.dumps(linha, ensure_ascii=False) for linha in linhas).encode("utf-8")
+        self.enviar_arquivo(arquivo, corpo)
+        tabela_ouro = f"`{self.catalogo}`.gold.chunks"
+        esquema = "chunk_id STRING, versao_publicacao STRING, embedding ARRAY<FLOAT>"
+        try:
+            self._merge_com_nova_tentativa(f"""
+                MERGE INTO {tabela_ouro} AS t
+                USING (SELECT chunk_id, versao_publicacao, embedding
+                       FROM read_files('{arquivo}', format => 'json', schema => '{esquema}')
+                       QUALIFY row_number() OVER (PARTITION BY versao_publicacao, chunk_id ORDER BY chunk_id) = 1) AS s
+                ON t.versao_publicacao = s.versao_publicacao AND t.chunk_id = s.chunk_id
+                WHEN MATCHED THEN UPDATE SET t.embedding = s.embedding
+            """)
+        finally:
+            self.apagar_arquivo(arquivo)
 
 
 def linha_para_delta(linha: dict, caminho_volume: str) -> dict:

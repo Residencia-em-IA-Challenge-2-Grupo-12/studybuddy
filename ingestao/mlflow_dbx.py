@@ -8,7 +8,7 @@ mesmo token do `.env`, sem instalar o pacote `mlflow`.
   - métricas: as do portão para a coleção nova (`nova_*`) e para a ativa (`ativa_*`), e `aprovado` (1 ou 0);
   - tags: resultado, motivos de bloqueio e se a coleção foi ativada.
 
-Falha no registro não derruba a publicação: o portão já decidiu e o relatório fica em `<chroma_dir>/portoes/`.
+Falha no registro não derruba a publicação: o portão já decidiu e o resultado fica em `rag.publicacao_ativa.portao` e em `gold.portao_recuperacao`.
 """
 
 from __future__ import annotations

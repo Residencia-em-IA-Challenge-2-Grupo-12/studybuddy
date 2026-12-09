@@ -15,12 +15,12 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
-from inspect import Parameter, signature
 from typing import Protocol
 
 from app.core.config import settings
@@ -38,6 +38,18 @@ from app.modules.rag.resultado import Cronometro, Evento
 logger = logging.getLogger("studybuddy.maestro")
 
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+
+def _aceita_parametro(funcao: Callable, nome: str) -> bool:
+    try:
+        parametros = inspect.signature(funcao).parameters
+    except (TypeError, ValueError):
+        return False
+    return any(
+        p.kind is inspect.Parameter.VAR_KEYWORD
+        or (p.name == nome and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+        for p in parametros.values()
+    )
 
 
 @dataclass
@@ -217,13 +229,12 @@ class Maestro:
         if pedido.strip():
             eventos: list[Evento] = []
             with Cronometro() as c:
-                verificar = self.guardrails.verificar
-                aceita_rastro = any(
-                    p.kind == Parameter.VAR_KEYWORD
-                    or (p.name == "rastro" and p.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY))
-                    for p in signature(verificar).parameters.values()
-                )
-                r.veredito = verificar(pedido, rastro=eventos) if aceita_rastro else verificar(pedido)
+                # Fakes antigos não aceitam `rastro`: decide pela assinatura, e não com `except TypeError`,
+                # que também pegaria um erro real de dentro dos guardrails e rodaria tudo (e o LLM) de novo
+                if _aceita_parametro(self.guardrails.verificar, "rastro"):
+                    r.veredito = self.guardrails.verificar(pedido, rastro=eventos)
+                else:
+                    r.veredito = self.guardrails.verificar(pedido)
             r.rastro += eventos or [Evento("Guardrails", "liberou" if r.veredito.permitido else "bloqueou",
                                            r.veredito.categoria, c.segundos)]
             if not r.veredito.permitido:

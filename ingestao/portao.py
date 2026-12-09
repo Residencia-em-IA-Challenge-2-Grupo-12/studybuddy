@@ -111,17 +111,3 @@ def comparar(nova: dict, ativa: dict | None, tolerancia: float = TOLERANCIA_PADR
                 motivos.append(f"{nome} caiu de {a} para {n} (tolerância {tolerancia})")
     return {"aprovado": not motivos, "motivos": motivos, "comparadas": comparadas, "tolerancia": tolerancia,
             "nova": nova, "ativa": ativa}
-
-
-def busca_chroma(chroma_dir: Path, colecao: str, embedder: Callable[[list[str]], list[list[float]]]) -> Busca:
-    """Busca no Chroma local com a mesma distância que a API usa (a padrão da coleção)."""
-    import chromadb
-
-    col = chromadb.PersistentClient(path=str(chroma_dir)).get_collection(colecao)
-
-    def buscar(perguntas: list[str], k: int) -> list[list[tuple[str | None, float]]]:
-        r = col.query(query_embeddings=embedder(perguntas), n_results=k, include=["metadatas", "distances"])
-        return [[((m or {}).get("tema"), float(d)) for m, d in zip(ms, ds)]
-                for ms, ds in zip(r["metadatas"], r["distances"])]
-
-    return buscar

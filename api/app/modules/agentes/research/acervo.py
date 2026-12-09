@@ -1,11 +1,11 @@
-"""Acervo de materiais do estudante e base científica curada no ChromaDB ([2.3] Issue #14).
+"""Acervo de materiais do estudante e base científica curada no pgvector ([2.3] Issue #14).
 
 Responsabilidades:
   1. Metadados de cada evidência (`bloco_tematico`, `carga_recomendada`, `tecnica_principal`, `autor_ano`)
      derivados dos metadados que a camada ouro grava no índice (`tema`, `autores`, `ano`), via
      `python -m ingestao publicar` ([7.1]). A base legada de 20 resumos foi aposentada e está em
      `pesquisa/dados/base_legada/`.
-  2. Recuperação semântica na coleção ativa do ChromaDB com filtro por metadados e validação pelo
+  2. Recuperação semântica na base científica no pgvector com filtro por metadados e validação pelo
      porteiro de distância L2 (`api/app/modules/rag/repository.py`).
   3. Classificação e normalização de materiais acadêmicos do estudante (`Material`), inferindo
      `carga` cognitiva (`"alta"` vs. `"baixa"`) e consultas científicas associadas.
@@ -48,7 +48,7 @@ _TERMOS_BAIXA_CARGA = (
 
 
 class EvidenciaRecuperada(Contrato):
-    """Um trecho recuperado do ChromaDB com metadados enriquecidos e distância L2."""
+    """Um trecho recuperado do pgvector com metadados enriquecidos e distância L2."""
 
     source: str
     chunk_id: int | str
@@ -149,10 +149,10 @@ def buscar_evidencias(
     aplicar_porteiro: bool = False,
     buscador: Callable[[str, int], list[tuple[Document, float]]] | None = None,
 ) -> list[EvidenciaRecuperada]:
-    """Recupera evidências científicas do ChromaDB com enriquecimento de metadados e filtragem opcional.
+    """Recupera evidências científicas do pgvector com enriquecimento de metadados e filtragem opcional.
 
     Respeita o porteiro de distância L2 de `api/app/modules/rag/repository.py` quando `aplicar_porteiro=True`.
-    Aceita um `buscador` injetável para testes unitários sem depender de servidor Ollama/Chroma ativo.
+    Aceita um `buscador` injetável para testes unitários sem depender de servidor Ollama/Postgres ativo.
     """
     fn_busca = buscador or (lambda q, top_k: rag_repo.buscar(q, k=top_k))
     # Busca uma janela um pouco maior quando há filtros pós-busca para manter até k resultados

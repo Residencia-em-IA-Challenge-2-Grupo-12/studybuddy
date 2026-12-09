@@ -3,8 +3,9 @@ import json
 import httpx
 import pytest
 
-from ingestao import publicar
+from ingestao import publicar, rag_pg
 from ingestao.databricks import Databricks
+from ingestao.tests.pg_falso import ConexaoPgFake
 
 SHA_1 = "e5bf26a01a4f5418dbea141ea80803a342490adb0bf24812cbb802ee766a71f9"
 
@@ -73,83 +74,56 @@ def _linha_chunk(versao="v2"):
     ]
 
 
-def test_publicar_bloqueia_versao_reprovada_no_portao(tmp_path):
+def _publicar_pg(conn, falso, **kw):
+    """`publicar_pg` com o banco falso, sem migrar, sem MLflow e sem a tabela do portão, salvo pedido."""
+    opcoes = {"migrar": False, "experimento_mlflow": None, "tabela_portao": None, "log": lambda *_: None,
+              "embedder": lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos], **kw}
+    return publicar.publicar_pg(_dbx(falso), conn, **opcoes)
+
+
+def _coluna(linha: tuple, nome: str):
+    return linha[rag_pg.COLUNAS_COPY.index(nome)]
+
+
+def _ativar_v1(conn):
+    """Deixa a v1 publicada e ativa em `rag.publicacao_ativa`."""
+    _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v1")], [_linha_chunk("v1")]), versao="v1", portao=False)
+    assert rag_pg.ler_publicacao_ativa(conn)["versao"] == "v1"
+
+
+def test_publicar_bloqueia_versao_reprovada_no_portao():
     falso = WarehouseOuroFalso([_linha_manifesto("v9", aprovado="false", motivo="taxa_baixa")], [])
     with pytest.raises(publicar.ErroPublicacao, match="não passou no portão"):
-        publicar.publicar(_dbx(falso), tmp_path, versao="v9", log=lambda *_: None)
+        _publicar_pg(ConexaoPgFake(), falso, versao="v9")
 
 
-def test_publicar_grava_em_colecao_nova_e_rollback_volta_sem_perder_dados(tmp_path):
-    colecoes_memoria: dict[str, list[dict]] = {"artigos_v1": [{"id": "v1:old:0001"}]}
-    publicar.gravar_ativa_atomica(tmp_path, {
-        "colecao": "artigos_v1",
-        "versao": "v1",
-        "embedding_model": "bge-m3",
-        "tau": 1.026,
-        "publicado_em": "2026-12-04T10:00:00Z",
-        "anterior": None,
-        "historico": [],
-    })
+def test_publicar_grava_versao_nova_sem_apagar_a_anterior_e_rollback_volta():
+    conn = ConexaoPgFake()
+    _ativar_v1(conn)
 
-    def gravador_falso(chroma_dir, nome, chunks, embeddings, sobrescrever):
-        assert nome not in colecoes_memoria  # nunca sobrescreve coleção ativa
-        colecoes_memoria[nome] = chunks
-        return len(chunks)
+    res = _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")]), versao="v2",
+                       portao=False)
 
-    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
-    res = publicar.publicar(
-        _dbx(falso),
-        tmp_path,
-        versao="v2",
-        embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
-        gravador=gravador_falso,
-        portao=False,
-        log=lambda *_: None,
-    )
+    assert res["colecao"] == "artigos_v2" and res["chunks_gravados"] == 1 and res["ativada"] is True
+    ativa = rag_pg.ler_publicacao_ativa(conn)
+    assert ativa["versao"] == "v2" and ativa["anterior"]["versao"] == "v1"
 
-    assert res["colecao"] == "artigos_v2"
-    assert res["chunks_gravados"] == 1
-    assert res["ativada"] is True
-    assert "artigos_v1" in colecoes_memoria and "artigos_v2" in colecoes_memoria
-
-    ativa = publicar.ler_ativa(tmp_path)
-    assert ativa["colecao"] == "artigos_v2"
-    assert ativa["versao"] == "v2"
-    assert ativa["anterior"]["colecao"] == "artigos_v1"
-
-    # Rollback volta para artigos_v1 sem tocar nos dados das duas coleções
-    estado_rb = publicar.rollback(tmp_path, verificar_colecao=lambda _d, nome: nome in colecoes_memoria)
-    assert estado_rb["colecao"] == "artigos_v1"
+    estado_rb = rag_pg.rollback_pg(conn)
     assert estado_rb["versao"] == "v1"
-    assert publicar.ler_ativa(tmp_path)["colecao"] == "artigos_v1"
-    assert "artigos_v2" in colecoes_memoria  # dados da v2 preservados
+    assert rag_pg.versao_existe_pg(conn, "v1") and rag_pg.versao_existe_pg(conn, "v2")  # nada foi apagado
 
 
-def test_rollback_sem_anterior_falha(tmp_path):
-    with pytest.raises(publicar.ErroPublicacao, match="nenhuma publicação"):
-        publicar.rollback(tmp_path, verificar_colecao=lambda *_: True)
+def test_publicar_recusa_sobrescrever_a_versao_ativa():
+    conn = ConexaoPgFake()
+    _ativar_v1(conn)
+    with pytest.raises(publicar.ErroPublicacao, match="versão ativa"):
+        _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v1")], [_linha_chunk("v1")]), versao="v1",
+                     portao=False, sobrescrever=True)
 
 
-def test_metadados_chroma_carrega_campos_obrigatorios():
-    meta = publicar.metadados_chroma({
-        "chunk_id": f"v2:{SHA_1}:0001",
-        "versao_publicacao": "v2",
-        "content_sha256": SHA_1,
-        "artigo_id": f"artigo_{SHA_1[:12]}",
-        "secao_id": f"{SHA_1}:p1:s1",
-        "secao": "Methods",
-        "pagina": 3,
-        "licenca": "cc-by",
-        "tema": "sono",
-        "titulo": "Sleep Study",
-    })
-    assert meta["source"] == f"artigo_{SHA_1[:12]}"
-    assert meta["artigo_id"] == f"artigo_{SHA_1[:12]}"
-    assert meta["doc_id"] == SHA_1
-    assert meta["secao"] == "Methods"
-    assert meta["pagina"] == 3
-    assert meta["licenca"] == "cc-by"
-    assert meta["tema"] == "sono"
+def test_rollback_sem_anterior_falha():
+    with pytest.raises(Exception, match="(?i)publica"):
+        rag_pg.rollback_pg(ConexaoPgFake())
 
 
 # ---------------------------------------------------------------- portão de regressão ([7.5])
@@ -159,86 +133,65 @@ def _metricas(acerto=0.8, auc=0.95, recusa=0.7, tau=0.9):
             "auc_separacao": auc, "recusa_sem_erro": recusa, "tau_calibrado": tau, "d1_em_escopo_max": tau}
 
 
-def _publicar_com_portao(tmp_path, metricas_por_colecao, ativa="artigos_v1"):
-    if ativa:
-        publicar.gravar_ativa_atomica(tmp_path, {"colecao": ativa, "versao": "v1", "tau": 1.026, "historico": []})
-    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
-    return publicar.publicar(
-        _dbx(falso), tmp_path, versao="v2",
-        embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
-        gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
-        avaliador=lambda d, col: metricas_por_colecao[col],
-        verificar_colecao=lambda d, col: col in metricas_por_colecao,
-        experimento_mlflow=None,
-        log=lambda *_: None,
+def _publicar_com_portao(metricas_por_versao, com_ativa=True, **kw):
+    conn = ConexaoPgFake()
+    if com_ativa:
+        _ativar_v1(conn)
+    res = _publicar_pg(
+        conn, WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")]), versao="v2",
+        avaliador=lambda _c, versao: metricas_por_versao[versao],
+        verificar_versao=lambda _c, versao: versao in metricas_por_versao,
+        **kw,
     )
+    return res, conn
 
 
-def test_portao_barra_colecao_degradada_e_a_ativa_nao_muda(tmp_path):
-    res = _publicar_com_portao(tmp_path, {"artigos_v1": _metricas(), "artigos_v2": _metricas(acerto=0.5)})
+def test_portao_barra_versao_degradada_e_a_ativa_nao_muda():
+    res, conn = _publicar_com_portao({"v1": _metricas(), "v2": _metricas(acerto=0.5)})
     assert res["ativada"] is False
     assert not res["portao"]["aprovado"] and "acerto_tema_at_k" in res["portao"]["motivos"][0]
-    assert publicar.ler_ativa(tmp_path)["colecao"] == "artigos_v1"
-    relatorio = json.loads((tmp_path / "portoes" / "artigos_v2.json").read_text(encoding="utf-8"))
-    assert relatorio["aprovado"] is False and relatorio["versao"] == "v2"
+    assert rag_pg.ler_publicacao_ativa(conn)["versao"] == "v1"
 
 
-def test_portao_aprova_dentro_da_tolerancia_e_grava_o_tau_recalibrado(tmp_path):
-    res = _publicar_com_portao(tmp_path, {"artigos_v1": _metricas(), "artigos_v2": _metricas(auc=0.92, tau=0.88)})
+def test_portao_aprova_dentro_da_tolerancia_e_grava_o_tau_recalibrado():
+    res, conn = _publicar_com_portao({"v1": _metricas(), "v2": _metricas(auc=0.92, tau=0.88)})
     assert res["ativada"] is True and res["portao"]["aprovado"]
-    ativa = publicar.ler_ativa(tmp_path)
-    assert ativa["colecao"] == "artigos_v2"
-    assert ativa["tau"] == 0.88 and ativa["tau_manifesto"] == 1.026
-    assert ativa["portao"]["contra"] == "artigos_v1" and ativa["portao"]["auc_separacao"] == 0.92
+    ativa = rag_pg.ler_publicacao_ativa(conn)
+    assert ativa["versao"] == "v2" and ativa["tau"] == 0.88
+    assert ativa["portao"]["contra"] == "v1" and ativa["portao"]["auc_separacao"] == 0.92
 
 
-def test_portao_sem_colecao_ativa_no_chroma_so_avalia_a_nova(tmp_path):
-    res = _publicar_com_portao(tmp_path, {"artigos_v2": _metricas()}, ativa=None)
+def test_portao_sem_versao_ativa_so_avalia_a_nova():
+    res, _ = _publicar_com_portao({"v2": _metricas()}, com_ativa=False)
     assert res["ativada"] is True and res["portao"]["ativa"] is None and res["portao"]["comparadas"] == []
 
 
-def test_metrica_ausente_na_legada_nao_entra_na_comparacao(tmp_path):
-    legada = _metricas(acerto=None)  # coleção legada não tem o metadado tema
-    res = _publicar_com_portao(tmp_path, {"artigos_v1": legada, "artigos_v2": _metricas(acerto=0.1)})
+def test_metrica_ausente_na_ativa_nao_entra_na_comparacao():
+    res, _ = _publicar_com_portao({"v1": _metricas(acerto=None), "v2": _metricas(acerto=0.1)})
     assert res["ativada"] is True and "acerto_tema_at_k" not in res["portao"]["comparadas"]
 
 
-def test_chunks_publicados_levam_os_metadados_da_referencia(tmp_path):
+def test_chunks_publicados_levam_os_metadados_da_referencia():
     bronze = [[SHA_1, '["Ana Souza","Bruno Lima"]', "Journal of Sleep"]]
-    falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")], bronze)
-    gravados = {}
-
-    def gravador(d, nome, chunks, embs, sobrescrever):
-        gravados["meta"] = [publicar.metadados_chroma(c) for c in chunks]
-        return len(chunks)
-
-    publicar.publicar(_dbx(falso), tmp_path, versao="v2", embedder=lambda t, m: [[0.1] for _ in t],
-                      gravador=gravador, portao=False, log=lambda *_: None)
-    meta = gravados["meta"][0]
-    assert meta["titulo"] == "Sleep and active recall" and meta["ano"] == 2024 and meta["doi"] == "10.1/abc"
-    assert meta["url"] == "https://a.org/1.pdf" and meta["idioma"] == "en" and meta["fonte"] == "europepmc"
-    assert meta["autores"] == "Ana Souza; Bruno Lima" and meta["revista"] == "Journal of Sleep"
-    assert None not in meta.values()
+    conn = ConexaoPgFake()
+    _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")], bronze), versao="v2",
+                 portao=False)
+    linha = conn.chunks_rows[0]
+    assert _coluna(linha, "titulo") == "Sleep and active recall" and _coluna(linha, "ano") == 2024
+    assert _coluna(linha, "doi") == "10.1/abc" and _coluna(linha, "url") == "https://a.org/1.pdf"
+    assert _coluna(linha, "idioma") == "en" and _coluna(linha, "fonte") == "europepmc"
+    assert _coluna(linha, "autores") == "Ana Souza; Bruno Lima" and _coluna(linha, "revista") == "Journal of Sleep"
+    assert _coluna(linha, "artigo_id") == f"artigo_{SHA_1[:12]}" and _coluna(linha, "tema") == "sono"
 
 
-def test_metadados_chroma_omite_campos_vazios():
-    meta = publicar.metadados_chroma({
-        "chunk_id": "c", "versao_publicacao": "v2", "content_sha256": SHA_1, "artigo_id": "artigo_x",
-        "secao_id": "s", "secao": "", "pagina": 1, "licenca": "cc-by", "tema": "sono", "titulo": "T",
-        "doi": "", "ano": 0, "autores": "", "revista": None,
-    })
-    assert not {"doi", "ano", "autores", "revista"} & set(meta)
-
-
-def test_resultado_do_portao_fica_gravado_numa_tabela_da_ouro(tmp_path):
-    publicar.gravar_ativa_atomica(tmp_path, {"colecao": "artigos_v1", "versao": "v1", "tau": 1.026, "historico": []})
+def test_resultado_do_portao_fica_gravado_numa_tabela_da_ouro():
+    conn = ConexaoPgFake()
+    _ativar_v1(conn)
     falso = WarehouseOuroFalso([_linha_manifesto("v2")], [_linha_chunk("v2")])
-    publicar.publicar(
-        _dbx(falso), tmp_path, versao="v2",
-        embedder=lambda textos, modelo: [[0.1, 0.2, 0.3] for _ in textos],
-        gravador=lambda d, nome, chunks, embs, sobrescrever: len(chunks),
-        avaliador=lambda d, col: {"artigos_v1": _metricas(), "artigos_v2": _metricas(acerto=0.5)}[col],
-        verificar_colecao=lambda d, col: True, experimento_mlflow=None, log=lambda *_: None,
+    _publicar_pg(
+        conn, falso, versao="v2", tabela_portao=publicar.TABELA_PORTAO,
+        avaliador=lambda _c, versao: {"v1": _metricas(), "v2": _metricas(acerto=0.5)}[versao],
+        verificar_versao=lambda _c, _v: True,
     )
     criar = [c for c in falso.comandos if c.startswith("CREATE TABLE IF NOT EXISTS `studybuddy`.gold.portao_recuperacao")]
     inserir = [c for c in falso.comandos if c.startswith("INSERT INTO `studybuddy`.gold.portao_recuperacao")]
@@ -249,3 +202,136 @@ def test_resultado_do_portao_fica_gravado_numa_tabela_da_ouro(tmp_path):
 def test_tabela_do_portao_com_nome_invalido_e_recusada():
     with pytest.raises(ValueError):
         publicar.registrar_portao_databricks(None, "gold.x; DROP TABLE y", "v2", "c", {"aprovado": True}, ativada=True)
+
+
+# ---------------------------------------------------------------- embeddings no gold ([18.1])
+
+def _vetor(linha: tuple) -> list[float]:
+    return json.loads(_coluna(linha, "embedding"))
+
+
+def test_publicar_usa_embeddings_do_gold_sem_chamar_ollama():
+    chunk = _linha_chunk("v2")
+    chunk[-1] = json.dumps([0.25, 0.5, 0.75])
+    conn = ConexaoPgFake()
+
+    def embedder_proibido(_textos, _modelo):
+        raise AssertionError("não deveria chamar Ollama quando todos os vetores estão no gold")
+
+    res = _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v2")], [chunk]), versao="v2",
+                       embedder=embedder_proibido, portao=False)
+    assert [_vetor(r) for r in conn.chunks_rows] == [[0.25, 0.5, 0.75]]
+    assert res["embeddings_do_gold"] == 1
+    assert res["embeddings_gerados_local"] == 0
+
+
+def test_publicar_gera_localmente_apenas_embeddings_faltantes():
+    c1 = _linha_chunk("v2")
+    c1[0] = f"v2:{SHA_1}:0001"
+    c1[-1] = json.dumps([1.0, 2.0])
+    c2 = _linha_chunk("v2")
+    c2[0] = f"v2:{SHA_1}:0002"
+    c2[8] = "Chunk sem vetor no gold"
+    c2[-1] = None
+
+    conn = ConexaoPgFake()
+    textos_chamados: list[str] = []
+
+    def embedder_parcial(textos, _modelo):
+        textos_chamados.extend(textos)
+        return [[3.0, 4.0] for _ in textos]
+
+    res = _publicar_pg(conn, WarehouseOuroFalso([_linha_manifesto("v2")], [c1, c2]), versao="v2",
+                       embedder=embedder_parcial, portao=False)
+    assert textos_chamados == ["Chunk sem vetor no gold"]
+    assert [_vetor(r) for r in conn.chunks_rows] == [[1.0, 2.0], [3.0, 4.0]]
+    assert res["embeddings_do_gold"] == 1
+    assert res["embeddings_gerados_local"] == 1
+
+
+def test_embutir_ouro_grava_lotes_e_atualiza_manifesto():
+    comandos: list[str] = []
+    arquivos: dict[str, bytes] = {}
+    apagados: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/2.0/fs/files"):
+            arq = request.url.path.removeprefix("/api/2.0/fs/files")
+            if request.method == "PUT":
+                arquivos[arq] = request.content
+                return httpx.Response(204)
+            if request.method == "DELETE":
+                apagados.append(arq)
+                arquivos.pop(arq, None)
+                return httpx.Response(204)
+        if request.url.path == "/api/2.0/sql/statements":
+            sql = json.loads(request.content)["statement"]
+            comandos.append(sql)
+            if "FROM `studybuddy`.gold.manifestos" in sql:
+                cols = [
+                    "versao_publicacao", "embedding_model", "chunk_size", "chunk_overlap",
+                    "versao_chunker", "tau", "metricas_avaliacao_json", "aprovado_portao",
+                    "motivo_bloqueio", "total_docs_avaliados", "total_docs_publicados",
+                    "total_chunks_publicados", "publicado_em",
+                ]
+                linhas = [_linha_manifesto("v2")]
+            elif "SELECT chunk_id, texto" in sql:
+                cols = ["chunk_id", "texto"]
+                linhas = [[f"v2:{SHA_1}:0001", "texto 1"], [f"v2:{SHA_1}:0002", "texto 2"]]
+            elif "SELECT count(*) AS total, count(embedding) AS com_embedding" in sql:
+                cols = ["total", "com_embedding"]
+                linhas = [["2", "2"]]
+            else:
+                cols, linhas = [], []
+            return httpx.Response(200, json={
+                "statement_id": "s1",
+                "status": {"state": "SUCCEEDED"},
+                "manifest": {"schema": {"columns": [{"name": c} for c in cols]}},
+                "result": {"data_array": linhas},
+            })
+        return httpx.Response(404)
+
+    d = Databricks(httpx.Client(transport=httpx.MockTransport(handler)), "https://dbc", "tok", "wh", "studybuddy", espera_base=0)
+    res = publicar.embutir_ouro(
+        d, versao="v2", dimensao_esperada=3, lote_merge=1,
+        embedder=lambda textos, _m: [[0.1, 0.2, 0.3] for _ in textos],
+        versao_modelo="bge-m3:latest@790764642607",
+        log=lambda *_: None,
+    )
+    assert res["gravados"] == 2
+    assert res["completo"] is True
+    assert res["versao_modelo"] == "bge-m3:latest@790764642607"
+    merges = [c for c in comandos if "MERGE INTO `studybuddy`.gold.chunks" in c]
+    updates = [c for c in comandos if c.startswith("UPDATE `studybuddy`.gold.manifestos")]
+    assert len(merges) == 2  # lote_merge=1 -> dois MERGEs
+    assert len(updates) == 1
+    assert len(apagados) == 2 and not arquivos
+
+
+def test_embutir_ouro_recusa_dimensao_invalida():
+    def handler(request: httpx.Request) -> httpx.Response:
+        sql = json.loads(request.content)["statement"]
+        if "gold.manifestos" in sql:
+            cols = [
+                "versao_publicacao", "embedding_model", "chunk_size", "chunk_overlap",
+                "versao_chunker", "tau", "metricas_avaliacao_json", "aprovado_portao",
+                "motivo_bloqueio", "total_docs_avaliados", "total_docs_publicados",
+                "total_chunks_publicados", "publicado_em",
+            ]
+            linhas = [_linha_manifesto("v2")]
+        else:
+            cols, linhas = ["chunk_id", "texto"], [[f"v2:{SHA_1}:0001", "texto 1"]]
+        return httpx.Response(200, json={
+            "statement_id": "s1",
+            "status": {"state": "SUCCEEDED"},
+            "manifest": {"schema": {"columns": [{"name": c} for c in cols]}},
+            "result": {"data_array": linhas},
+        })
+
+    d = Databricks(httpx.Client(transport=httpx.MockTransport(handler)), "https://dbc", "tok", "wh", "studybuddy", espera_base=0)
+    with pytest.raises(publicar.ErroPublicacao, match="dimensão 2, esperado 1024"):
+        publicar.embutir_ouro(
+            d, versao="v2", dimensao_esperada=1024,
+            embedder=lambda textos, _m: [[0.1, 0.2] for _ in textos],
+            log=lambda *_: None,
+        )

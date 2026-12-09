@@ -182,6 +182,44 @@ def trocar_codigo_oauth_google(
     }
 
 
+def renovar_token_google(
+    *,
+    refresh_token: str,
+    client_id: str,
+    client_secret: str,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Troca o `refresh_token` por um access token novo (o do Google vale cerca de 1 hora).
+
+    Mantém a exigência de escopo somente leitura. O Google normalmente não devolve outro `refresh_token`
+    nesta troca; quando não devolve, o atual continua valendo.
+    """
+    if not refresh_token.strip():
+        raise ValueError("Credencial da agenda sem refresh_token para renovar o acesso.")
+    if not client_id.strip() or not client_secret.strip():
+        raise ValueError("Credenciais OAuth do Google Calendar não configuradas no ambiente.")
+    cliente = token_client or _trocar_token_padrao
+    resposta = cliente(
+        GOOGLE_OAUTH_TOKEN_URL,
+        {
+            "refresh_token": refresh_token.strip(),
+            "client_id": client_id.strip(),
+            "client_secret": client_secret.strip(),
+            "grant_type": "refresh_token",
+        },
+    )
+    access_token = str(resposta.get("access_token") or "").strip()
+    if not access_token:
+        raise ErroAgenda("Google OAuth não devolveu access_token ao renovar a credencial.")
+    escopo = validar_escopo_somente_leitura(str(resposta.get("scope") or GOOGLE_CALENDAR_SCOPE_READONLY))
+    expira_em: str | None = None
+    expires_in = resposta.get("expires_in")
+    if isinstance(expires_in, (int, float)) and expires_in > 0:
+        expira_em = (datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))).isoformat()
+    novo_refresh = str(resposta.get("refresh_token") or "").strip() or refresh_token.strip()
+    return {"access_token": access_token, "refresh_token": novo_refresh, "escopo": escopo, "expira_em": expira_em}
+
+
 def _iterar_dias(inicio: date, fim: date) -> list[date]:
     if fim < inicio:
         return []

@@ -42,7 +42,8 @@ from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from app.modules.multimodal.leitor_pdf import ler_pdf
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal import repositorio_materiais
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 from app.modules.rag.indice import DEFAULT_DATA_DIR
 
 from . import schemas as s
@@ -89,7 +90,7 @@ def localizar(itens: Mapping[K, T], chave: K, mensagem: str) -> T:
 class RecursosExclusao:
     remover_paginas: Callable[[str], int]
     repo_estudante: RepositorioEstudante | None = None
-    vetorial: RepositorioMateriaisChroma | None = None
+    vetorial: RepositorioMateriaisPgvector | None = None
 
 
 class ServicoJornada:
@@ -101,7 +102,7 @@ class ServicoJornada:
         pasta_artigos: Path = DEFAULT_DATA_DIR,
         repositorio: RepositorioJornadaSQLite | None = None,
         armazenamento: ArmazenamentoArquivos | None = None,
-        chroma_repo: RepositorioMateriaisChroma | None = None,
+        repo_vetorial: RepositorioMateriaisPgvector | None = None,
         write_gate: WriteGate | None = None,
         google_auth: GoogleAuth | None = None,
         agenda_leitura: Callable[[str], AgendaSomenteLeitura | None] | None = None,
@@ -113,7 +114,7 @@ class ServicoJornada:
         self._operacoes: dict[str, tuple[Lock, int]] = {}
         self.repositorio = repositorio if repositorio is not None else RepositorioJornadaSQLite(agora=agora)
         self.armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
-        self.chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        self.repo_vetorial = repo_vetorial if repo_vetorial is not None else repositorio_materiais.criar_repositorio_materiais()
         self.write_gate = write_gate if write_gate is not None else WriteGate()
         self.google_auth = google_auth if google_auth is not None else GoogleAuth(self.repositorio)
         self.agenda_leitura = agenda_leitura or self._agenda_legada
@@ -180,11 +181,11 @@ class ServicoJornada:
         estudante.token_sessao = token
         return estudante
 
-    def persistir(self, estudante: Estudante, *, materiais_chroma_pendentes: tuple[str, ...] = ()):
+    def persistir(self, estudante: Estudante, *, materiais_pendentes: tuple[str, ...] = ()):
         try:
             salvar_estado(
                 self.repositorio, estudante, token=estudante.token_sessao,
-                materiais_chroma_pendentes=materiais_chroma_pendentes,
+                materiais_pendentes=materiais_pendentes,
             )
         except EstadoConcorrenteError:
             raise FalhaJornada(409, "ESTADO_CONCORRENTE", "A jornada mudou. Tente novamente.") from None
@@ -209,11 +210,11 @@ class ServicoJornada:
             nonlocal credencial
             credencial = self.repositorio.obter_credencial_escrita_para_revogacao(estudante_id)
 
-        vetorial = recursos.vetorial if recursos.vetorial is not None else self.chroma_repo
+        vetorial = recursos.vetorial if recursos.vetorial is not None else self.repo_vetorial
         try:
             return self.repositorio.apagar_conta_completa(
-                estudante_id, armazenamento=self.armazenamento, chroma_repo=vetorial,
-                excluir_colecao=vetorial.excluir_estudante, repo_estudante=recursos.repo_estudante,
+                estudante_id, armazenamento=self.armazenamento, repo_vetorial=vetorial,
+                repo_estudante=recursos.repo_estudante,
                 remover_paginas=recursos.remover_paginas, token_sessao=token_sessao, senha_validada=senha_validada,
                 antes_da_limpeza=guardar_credencial,
             )
@@ -223,7 +224,7 @@ class ServicoJornada:
     def retomar_exclusoes_pendentes(self, recursos: RecursosExclusao) -> None:
         self.repositorio.retomar_exclusoes_pendentes(
             apagar=lambda estudante_id: self.apagar_conta(estudante_id, recursos=recursos),
-            chroma_repo=recursos.vetorial if recursos.vetorial is not None else self.chroma_repo,
+            repo_vetorial=recursos.vetorial if recursos.vetorial is not None else self.repo_vetorial,
         )
 
     def aceitar_lgpd(self, estudante: Estudante, entrada: s.ConsentimentoLGPDIn) -> s.PerfilProntidaoOut:
@@ -294,7 +295,7 @@ class ServicoJornada:
     def remover_material(self, estudante: Estudante, material_id: str):
         if material_id not in estudante.materiais:
             if self.repositorio.tem_exclusao_material_pendente(estudante.id, material_id):
-                self.chroma_repo.apagar_documento(estudante.id, material_id)
+                self.repo_vetorial.desvincular_material(estudante.id, material_id)
                 self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
                 return
             localizar(estudante.materiais, material_id, "Material não encontrado.")
@@ -308,13 +309,13 @@ class ServicoJornada:
             del estudante.fontes_materiais[fonte_id]
         estudante.registrar_entrada()
         try:
-            self.persistir(estudante, materiais_chroma_pendentes=(material_id,))
+            self.persistir(estudante, materiais_pendentes=(material_id,))
         except BaseException:
             estudante.materiais[material_id] = material_anterior
             estudante.fontes_materiais.update(fontes_removidas)
             estudante.revisao = revisao_anterior
             raise
-        self.chroma_repo.apagar_documento(estudante.id, material_id)
+        self.repo_vetorial.desvincular_material(estudante.id, material_id)
         self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
 
     def extrair(self, estudante: Estudante, nome: str, dados: bytes, pedido: str | None) -> s.ExtracaoOut:

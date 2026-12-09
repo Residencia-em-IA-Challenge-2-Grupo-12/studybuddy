@@ -278,12 +278,12 @@ def _linhas(aluno: Estudante) -> dict[str, list[tuple]]:
 
 def salvar_estado(
     repo: RepositorioJornadaSQLite, aluno: Estudante, *, token: str | None = None,
-    materiais_chroma_pendentes: tuple[str, ...] = (),
+    materiais_pendentes: tuple[str, ...] = (),
 ) -> None:
     if aluno.apagado:
         return
     novos = _linhas(aluno)
-    if novos == aluno.base and aluno.revisao == aluno.revisao_base and not materiais_chroma_pendentes:
+    if novos == aluno.base and aluno.revisao == aluno.revisao_base and not materiais_pendentes:
         return
     with repo._transacao() as conn:
         conta = repo._exigir_conta(conn, aluno.id, exigir_lgpd=True)
@@ -298,7 +298,7 @@ def salvar_estado(
             if linhas:
                 parametros = ", ".join("?" for _ in range(len(linhas[0]) + 1))
                 conn.executemany(f"INSERT INTO jornada_{tabela} VALUES ({parametros})", [(aluno.id, *linha) for linha in linhas])
-        for material_id in materiais_chroma_pendentes:
+        for material_id in materiais_pendentes:
             conn.execute(
                 "INSERT OR IGNORE INTO jornada_exclusoes_materiais_pendentes (estudante_id, material_id) VALUES (?, ?)",
                 (aluno.id, material_id),

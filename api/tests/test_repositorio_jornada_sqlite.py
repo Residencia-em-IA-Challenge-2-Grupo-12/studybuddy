@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
 
-import chromadb
 import pytest
 from cryptography.exceptions import InvalidTag
 from pydantic import SecretStr
@@ -20,7 +19,8 @@ from app.modules.jornada.criptografia import CriptografiaCredenciais
 from app.modules.jornada.repositorio import (
     ContaIndisponivelError, CredencialEscrita, EstadoOAuth, RepositorioJornadaSQLite,
 )
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma, nome_colecao_estudante
+from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
+from app.modules.multimodal import repositorio_materiais
 
 
 def conta(repo, estudante_id="ana"):
@@ -287,14 +287,18 @@ _PREPARAR_DADOS = (
 )
 
 
-def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path, monkeypatch):
+def test_apagamento_completo_isola_outro_titular_e_retoma_falha_pgvector(tmp_path, monkeypatch):
     caminho = tmp_path / "estudantes.db"
     repo = RepositorioJornadaSQLite(caminho, chave=b"k" * 32)
     legado = RepositorioEstudante(caminho)
     uploads = ArmazenamentoArquivos(tmp_path / "uploads")
-    client = chromadb.PersistentClient(path=str(tmp_path / "chroma"))
-    chroma = RepositorioMateriaisChroma(client=client)
-    tokens, colecoes = {}, {}
+    vetorial = repositorio_materiais.criar_repositorio_materiais()
+    vetorial._embedding_function = type("EmbeddingsFake", (), {
+        "embed_documents": lambda self, textos: [[0.1] for _ in textos],
+    })()
+    with repo._transacao() as conn:
+        conn.execute("CREATE TABLE materiais_documento (estudante_id TEXT, material_id TEXT, documento_id TEXT)")
+    tokens = {}
     for estudante in ("ana", "bia"):
         conta(repo, estudante)
         repo.emitir_troca_google(sub=estudante, email=f"{estudante}@teste.org", nome=estudante, email_verificado=True)
@@ -307,25 +311,26 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
         legado.salvar_perfil(PerfilEstudante(estudante_id=estudante))
         legado.salvar_credencial_agenda(CredencialAgenda(estudante_id=estudante, access_token="legado"))
         uploads.salvar(estudante, "upload", b"ab")
-        colecoes[estudante] = nome_colecao_estudante(estudante)
-        client.create_collection(colecoes[estudante])
+        vetorial.indexar_paginas(
+            estudante, [PaginaPDFExtraida(numero=1, texto="Material de estudo")],
+            documento_id="upload", nome_arquivo="upload.pdf", material_ids=["m"],
+        )
         with repo._transacao() as conn:
             for sql in _PREPARAR_DADOS:
                 conn.execute(sql, (estudante,))
-        legado.vincular_documento(estudante, "upload", ["m"])
-    client.create_collection("artigos")
+            conn.execute("INSERT INTO materiais_documento VALUES (?, 'm', 'upload')", (estudante,))
 
     def indisponivel(_):
         with sqlite3.connect(caminho, timeout=0) as conn:
             conn.execute("BEGIN IMMEDIATE")
             assert conn.execute("SELECT revogada_em FROM jornada_sessoes WHERE estudante_id = 'ana'").fetchone()[0]
             assert conn.execute("SELECT count(*) FROM jornada_oauth_trocas WHERE estudante_id = 'ana'").fetchone()[0] == 0
-        raise RuntimeError("Chroma indisponível")
+        raise RuntimeError("pgvector indisponível")
 
     with monkeypatch.context() as patch:
-        patch.setattr(chroma, "apagar_colecao_estudante", indisponivel)
-        with pytest.raises(RuntimeError, match="Chroma indisponível"):
-            repo.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+        patch.setattr(vetorial, "excluir_estudante", indisponivel)
+        with pytest.raises(RuntimeError, match="pgvector indisponível"):
+            repo.apagar_conta_completa("ana", armazenamento=uploads, repo_vetorial=vetorial)
     with pytest.raises(ContaIndisponivelError):
         repo.obter_conta("ana")
     assert repo.autenticar_sessao(tokens["ana"]) is None
@@ -343,13 +348,13 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
     from app.modules.jornada.router import obter_servico
     from app.modules.jornada.service import ServicoJornada
 
-    servico = ServicoJornada(repositorio=reiniciado, armazenamento=uploads, chroma_repo=chroma)
+    servico = ServicoJornada(repositorio=reiniciado, armazenamento=uploads, repo_vetorial=vetorial)
     with monkeypatch.context() as patch:
         patch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
         with TestClient(app):
             assert reiniciado.listar_exclusoes_pendentes() == []
             assert reiniciado.listar_exclusoes_materiais_pendentes() == []
-    reiniciado.apagar_conta_completa("ana", armazenamento=uploads, chroma_repo=chroma)
+    reiniciado.apagar_conta_completa("ana", armazenamento=uploads, repo_vetorial=vetorial)
     assert reiniciado.listar_exclusoes_pendentes() == []
     with reiniciado._conexao() as conn:
         tabelas = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name != 'sqlite_sequence'")
@@ -361,4 +366,7 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
     assert legado.obter_perfil("ana") is None
     assert reiniciado.autenticar_sessao(tokens["bia"]).estudante_id == "bia"
     assert uploads.ler("bia", "upload") == b"ab"
-    assert {item.name for item in client.list_collections()} == {colecoes["bia"], "artigos"}
+    assert vetorial.listar_documentos("ana") == []
+    assert vetorial.contar_trechos("ana") == 0
+    assert vetorial.listar_documentos("bia") == ["upload"]
+    assert vetorial.contar_trechos("bia") == 1

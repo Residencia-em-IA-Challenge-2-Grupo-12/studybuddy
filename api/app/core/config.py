@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     # Qual pipeline responde em /perguntar: "classico" (T3 + porteiro) ou "agentes" (Triagem + Planejador)
     pipeline: Literal["classico", "agentes"] = "classico"
 
-    # Índice vetorial gerado pelo notebook (pesquisa/rag_pipeline_semana2.ipynb)
-    chroma_dir: Path = API_DIR / "chroma_db"
-    chroma_collection: str = "residencia_ia_semana2"
+    # Banco único da aplicação: PostgreSQL + pgvector (schemas rag, app e auditoria)
+    database_url: str = ""
+    rag_versao_padrao: str = "residencia_ia_semana2"
     top_k: int = 5
 
     # Alternativa para papéis textuais em um processo explícito de desenvolvimento/avaliação.
@@ -102,7 +102,9 @@ class Settings(BaseSettings):
     sessao_horas: float = 12.0
     reautenticacao_exclusao_minutos: int = Field(default=15, gt=0)
 
-    # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
+    # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
+    credenciais_chave: str = ""
+    # Caminhos SQLite usados apenas nos testes unitários (com DATABASE_URL vazia)
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
 
     estudante_crypto_key: str | bytes = Field(default="", repr=False)
@@ -132,9 +134,9 @@ class Settings(BaseSettings):
 
     # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
     auditoria_ativa: bool = True
-    auditoria_db: Path = API_DIR / "data" / "auditoria.db"
+    auditoria_db: Path = API_DIR / "data" / "auditoria.db"  # SQLite só nos testes (DATABASE_URL vazia)
     auditoria_retencao_dias: int = 90
-    auditoria_sal: str = ""  # vazio: sal aleatório guardado em api/data/.sal_auditoria na primeira vez
+    auditoria_sal: str = ""  # vazio: sal aleatório guardado em auditoria.parametros no Postgres na primeira vez
     # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga
     mlflow_tracking_uri: str = ""
     mlflow_experimento: str = "/Shared/studybuddy/api_traces"

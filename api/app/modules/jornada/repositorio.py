@@ -21,9 +21,14 @@ from pydantic import SecretStr
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.agenda_escrita.contratos import ApprovalClaim, PassoEscrita, ProvedorEscrita, StatusClaim
-from app.modules.agentes.research.banco import CredencialAgenda, RepositorioEstudante
+from app.modules.agentes.research.banco import (
+    CredencialAgenda,
+    RepositorioEstudante,
+    decodificar_credencial_agenda,
+)
 from app.modules.agentes.research.banco import _SCHEMA_SQL as SCHEMA_RESEARCH
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal import repositorio_materiais
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 
 from .armazenamento import ArmazenamentoArquivos
 from .criptografia import CriptografiaCredenciais
@@ -638,7 +643,7 @@ class RepositorioJornadaSQLite:
                 """SELECT estudante_id, calendar_id, access_token, refresh_token, escopo, expira_em
                    FROM credenciais_agenda WHERE estudante_id = ?""", (estudante_id,),
             ).fetchone()
-        return CredencialAgenda.model_validate(dict(row)) if row is not None else None
+        return decodificar_credencial_agenda(row) if row is not None else None
 
     def apagar_credencial_escrita(self, estudante_id: str) -> CredencialEscrita | None:
         with self._transacao() as conn:
@@ -774,13 +779,17 @@ class RepositorioJornadaSQLite:
             return [(row[0], row[1]) for row in rows]
 
     def retomar_exclusoes_materiais_pendentes(
-        self, *, chroma_repo: RepositorioMateriaisChroma | None = None, estudante_id: str | None = None,
+        self, *, repo_vetorial: RepositorioMateriaisPgvector | None = None, estudante_id: str | None = None,
     ) -> None:
-        chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        pendentes = self.listar_exclusoes_materiais_pendentes(estudante_id)
+        if not pendentes:
+            return
+        if repo_vetorial is None:
+            repo_vetorial = repositorio_materiais.criar_repositorio_materiais()
         erros = []
-        for titular_id, material_id in self.listar_exclusoes_materiais_pendentes(estudante_id):
+        for titular_id, material_id in pendentes:
             try:
-                chroma_repo.apagar_documento(titular_id, material_id)
+                repo_vetorial.desvincular_material(titular_id, material_id)
                 self.concluir_exclusao_material_pendente(titular_id, material_id)
             except Exception as erro:
                 erros.append(erro)
@@ -811,19 +820,19 @@ class RepositorioJornadaSQLite:
 
     def retomar_exclusoes_pendentes(
         self, *, armazenamento: ArmazenamentoArquivos | None = None,
-        chroma_repo: RepositorioMateriaisChroma | None = None, apagar: Callable[[str], object] | None = None,
+        repo_vetorial: RepositorioMateriaisPgvector | None = None, apagar: Callable[[str], object] | None = None,
     ) -> None:
         erros = []
         for estudante_id in self.listar_exclusoes_pendentes():
             try:
                 if apagar is None:
-                    self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, chroma_repo=chroma_repo)
+                    self.apagar_conta_completa(estudante_id, armazenamento=armazenamento, repo_vetorial=repo_vetorial)
                 else:
                     apagar(estudante_id)
             except Exception as erro:
                 erros.append(erro)
         try:
-            self.retomar_exclusoes_materiais_pendentes(chroma_repo=chroma_repo)
+            self.retomar_exclusoes_materiais_pendentes(repo_vetorial=repo_vetorial)
         except ExceptionGroup as grupo:
             erros.extend(grupo.exceptions)
         if erros:
@@ -831,8 +840,7 @@ class RepositorioJornadaSQLite:
 
     def apagar_conta_completa(
         self, estudante_id: str, *, armazenamento: ArmazenamentoArquivos | None = None,
-        chroma_repo: RepositorioMateriaisChroma | None = None,
-        excluir_colecao: Callable[[str], bool] | None = None,
+        repo_vetorial: RepositorioMateriaisPgvector | None = None,
         remover_paginas: Callable[[str], int] | None = None,
         repo_estudante: RepositorioEstudante | None = None,
         token_sessao: str | None = None, senha_validada: str | bytes | None = None,
@@ -842,7 +850,7 @@ class RepositorioJornadaSQLite:
         if not estudante_id:
             raise ValueError("Identificador do estudante obrigatório.")
         armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
-        chroma_repo = chroma_repo if chroma_repo is not None else RepositorioMateriaisChroma()
+        repo_vetorial = repo_vetorial if repo_vetorial is not None else repositorio_materiais.criar_repositorio_materiais()
         with self._transacao() as conn:
             if token_sessao is not None and not self._sessao_valida(conn, estudante_id, token_sessao):
                 raise ContaIndisponivelError("Sessão inválida para exclusão.")
@@ -855,11 +863,7 @@ class RepositorioJornadaSQLite:
         if remover_paginas is not None:
             remover_paginas(estudante_id)
         armazenamento.apagar_tudo_estudante(estudante_id)
-        colecao = False
-        if excluir_colecao is None:
-            chroma_repo.apagar_colecao_estudante(estudante_id)
-        else:
-            colecao = excluir_colecao(estudante_id)
+        colecao = repo_vetorial.excluir_estudante(estudante_id)
         chamadas = rastreio.expurgar_estudante(estudante_id)
         linhas = 0
         if repo_estudante is not None and (self.db_path == ":memory:" or self.db_path != repo_estudante.db_path):
@@ -869,8 +873,10 @@ class RepositorioJornadaSQLite:
             # Alguns registros históricos foram criados sem a FK do perfil.
             for tabela in RepositorioEstudante.TABELAS_DO_ESTUDANTE:
                 linhas += conn.execute(f"DELETE FROM {tabela} WHERE estudante_id = ?", (estudante_id,)).rowcount
-            for tabela in ("sessoes", "contas"):
+            for tabela in ("sessoes", "contas", "materiais_documento"):
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (tabela,)).fetchone():
-                    conn.execute(f"DELETE FROM {tabela} WHERE estudante_id = ?", (estudante_id,))
+                    removidas = conn.execute(f"DELETE FROM {tabela} WHERE estudante_id = ?", (estudante_id,)).rowcount
+                    if tabela == "materiais_documento":
+                        linhas += removidas
             conn.execute("DELETE FROM jornada_exclusoes_pendentes WHERE estudante_id = ?", (estudante_id,))
         return DadosExcluidos(linhas, colecao, chamadas)

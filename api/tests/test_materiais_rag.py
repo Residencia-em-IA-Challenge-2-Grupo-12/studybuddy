@@ -1,7 +1,7 @@
-"""Testes de perguntas sobre o material enviado ([6.4]) usando ChromaDB real em diretório temporário.
+"""Testes de perguntas sobre o material enviado ([6.4]) usando repositório pgvector em memória.
 
 Cobre:
-- Coleção separada por estudante (`materiais_<estudante_id>`), isolada da base de artigos;
+- Isolamento por estudante em `app.material_trechos` (RLS + filtro `estudante_id`), separado da base de artigos;
 - Metadados de arquivo e página em cada trecho;
 - Citação `[Fonte: arquivo.pdf, p. N]` conferida pelo verificador de citações (inclusive página errada);
 - Porteiro recusando perguntas fora do material (0 chamadas ao LLM);
@@ -17,17 +17,15 @@ import re
 import unicodedata
 from pathlib import Path
 
-import chromadb
+from fakes_pg import ConexaoMateriaisPgFake
 from langchain_core.documents import Document
 
-from app.core.config import settings
 from app.modules.agentes import orquestrador, planejador, triagem
 from app.modules.agentes.triagem import BASE_ARTIGOS, BASE_MATERIAIS, decidir_base
 from app.modules.multimodal.consulta_material import responder_sobre_material
 from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
 from app.modules.multimodal.repositorio_materiais import (
-    RepositorioMateriaisChroma,
-    nome_colecao_estudante,
+    RepositorioMateriaisPgvector,
 )
 from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.verificador import NOTA_SEM_CITACAO, verificar
@@ -39,7 +37,7 @@ _STOPWORDS = {"de", "da", "do", "das", "dos", "em", "na", "no", "para", "por", "
 
 
 class EmbeddingDeterministico:
-    """Embedding lexical L2-normalizado (sem Ollama) para testar distância L2 real no ChromaDB."""
+    """Embedding lexical L2-normalizado (sem Ollama) para testar distância L2 no repositório pgvector."""
 
     def __init__(self, dim: int = 256) -> None:
         self.dim = dim
@@ -63,18 +61,22 @@ class EmbeddingDeterministico:
         return self._vetor(text)
 
 
-def _repo_temporario(tmp_path: Path) -> RepositorioMateriaisChroma:
-    client = chromadb.PersistentClient(path=str(tmp_path / "chroma_materiais"))
-    return RepositorioMateriaisChroma(client=client, embedding_function=EmbeddingDeterministico())
+def _repo_temporario(_tmp_path: Path | None = None) -> RepositorioMateriaisPgvector:
+    return RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
+        embedding_function=EmbeddingDeterministico(),
+    )
 
 
 # ---------------------------------------------------------------- 1. Coleção e verificador de citações PDF
-def test_nome_colecao_por_estudante_separado_da_base_de_artigos():
-    col = nome_colecao_estudante("est-matutino")
-    assert col.startswith("materiais_est-matutino_")
-    assert 3 <= len(col) <= 63
-    assert col != settings.chroma_collection
-    assert nome_colecao_estudante("est-alice") != nome_colecao_estudante("est-bob")
+def test_indice_por_estudante_separado_da_base_de_artigos():
+    repo = _repo_temporario()
+    paginas = [PaginaPDFExtraida(numero=1, texto="Material particular de estudo")]
+    registro = repo.indexar_paginas("est-alice", paginas, documento_id="doc", nome_arquivo="a.pdf")
+    assert registro.colecao == "app.material_trechos"
+    assert registro.colecao != "rag.chunks"
+    assert repo.listar_documentos("est-alice") == ["doc"]
+    assert repo.listar_documentos("est-bob") == []
 
 
 def test_verificador_confere_citacao_pdf_com_pagina_certa_e_remove_pagina_errada():
@@ -118,7 +120,7 @@ def test_perguntas_sobre_pdf_de_fixture_e_multipagina_citam_pagina_certa(tmp_pat
 
     # Indexa a fixture real da [6.1]: ementa_pdf.pdf (pág. 1 com texto, pág. 2 vazia)
     reg_ementa = repo.indexar_pdf("est-alice", FIXTURES_EXTRACAO / "ementa_pdf.pdf", documento_id="doc-ementa")
-    assert reg_ementa.colecao == nome_colecao_estudante("est-alice")
+    assert reg_ementa.colecao == "app.material_trechos"
     assert reg_ementa.paginas_indexadas == 1
     assert reg_ementa.trechos_indexados >= 1
 
@@ -314,13 +316,16 @@ def test_triagem_e_orquestrador_roteiam_entre_materiais_e_artigos(tmp_path, monk
     assert "[Fonte: artigo_10_pomodoro.txt]" in res_art.resposta
 
 
-def test_nome_colecao_e_injetivo():
-    nomes = {
-        nome_colecao_estudante(i)
-        for i in ["ana.silva", "ana_silva", "ana silva", "a" * 70 + "1", "a" * 70 + "2"]
-    }
-    assert len(nomes) == 5
-    assert all(3 <= len(n) <= 63 for n in nomes)
+def test_indice_preserva_integralmente_identificadores_de_estudantes():
+    repo = _repo_temporario()
+    ids = ["ana.silva", "ana_silva", "ana silva", "a" * 70 + "1", "a" * 70 + "2"]
+    for estudante in ids:
+        paginas = [PaginaPDFExtraida(numero=1, texto=f"Material de {estudante}")]
+        repo.indexar_paginas(estudante, paginas, documento_id="doc", nome_arquivo="a.pdf")
+    for estudante in ids:
+        assert repo.listar_documentos(estudante) == ["doc"]
+        trechos = repo.buscar(estudante, "material")
+        assert [doc.page_content for doc, _ in trechos] == [f"Material de {estudante}"]
 
 
 def test_estudantes_com_ids_que_colidiam_nao_veem_nem_apagam_material_um_do_outro(tmp_path):

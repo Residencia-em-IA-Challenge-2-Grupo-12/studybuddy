@@ -6,8 +6,9 @@ Nenhuma consulta SQL direta: toda persistência passa exclusivamente por `Reposi
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -16,8 +17,10 @@ from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import (
     GOOGLE_CALENDAR_SCOPE_READONLY,
+    ErroAgenda,
     GoogleCalendarProvedor,
     montar_url_oauth_google,
+    renovar_token_google,
     trocar_codigo_oauth_google,
 )
 from app.modules.agentes.research.agente import AgenteResearch
@@ -38,6 +41,7 @@ from app.modules.agentes.research.circadiano import (
     mapear_escalas_para_checkin,
 )
 
+from . import estado_oauth
 from .schemas import (
     AgendaConectarIn,
     AgendaOAuthUrlOut,
@@ -65,6 +69,62 @@ def _segunda_da_semana(referencia: date | None = None) -> date:
     return hoje - timedelta(days=hoje.weekday())
 
 
+logger = logging.getLogger("studybuddy.fluxo")
+
+MARGEM_EXPIRACAO = timedelta(seconds=60)  # renova um pouco antes, para o token não vencer no meio da leitura
+
+
+def _token_env_liberado() -> bool:
+    """O token único do `.env` (GOOGLE_CALENDAR_ACCESS_TOKEN) é de desenvolvimento: com login obrigatório ele
+    serviria a mesma agenda a todos os estudantes, então só vale com AUTH_OBRIGATORIA=false."""
+    return not settings.auth_obrigatoria and bool(settings.google_calendar_access_token.strip())
+
+
+def _expirou(expira_em: str | None, agora: datetime | None = None) -> bool:
+    if not expira_em:
+        return False
+    try:
+        limite = datetime.fromisoformat(expira_em)
+    except ValueError:
+        return True
+    if limite.tzinfo is None:
+        limite = limite.replace(tzinfo=timezone.utc)
+    return (agora or datetime.now(timezone.utc)) + MARGEM_EXPIRACAO >= limite
+
+
+def _credencial_valida(
+    repo: RepositorioEstudante,
+    cred: CredencialAgenda,
+    *,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> CredencialAgenda | None:
+    """Devolve a credencial pronta para uso, renovando o access token vencido pelo `refresh_token`.
+
+    Se não der para renovar (sem refresh_token, OAuth sem client configurado ou recusa do Google), devolve
+    None: o plano segue sem a agenda em vez de quebrar com 401 do Google.
+    """
+    if not _expirou(cred.expira_em):
+        return cred
+    try:
+        novo = renovar_token_google(
+            refresh_token=cred.refresh_token or "",
+            client_id=settings.google_calendar_client_id,
+            client_secret=settings.google_calendar_client_secret,
+            token_client=token_client,
+        )
+    except (ValueError, ErroAgenda) as exc:
+        logger.warning("agenda: token vencido e não renovado (%s); plano segue sem a agenda", type(exc).__name__)
+        return None
+    renovada = cred.model_copy(update={
+        "access_token": novo["access_token"],
+        "refresh_token": novo["refresh_token"],
+        "escopo": novo["escopo"],
+        "expira_em": novo["expira_em"],
+    })
+    repo.salvar_credencial_agenda(renovada)
+    return renovada
+
+
 def resolver_provedor_agenda(
     repo: RepositorioEstudante,
     estudante_id: str,
@@ -72,6 +132,7 @@ def resolver_provedor_agenda(
     semana_inicio: date,
     *,
     provedor_agenda: ProvedorAgenda | None = None,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
 ) -> ProvedorAgenda | None:
     """Resolve o provedor somente leitura (injetado nos testes ou Google Calendar via banco/`.env`)."""
     if provedor_agenda is not None:
@@ -80,11 +141,17 @@ def resolver_provedor_agenda(
         return None
 
     cred = repo.obter_credencial_agenda(estudante_id)
-    token = cred.access_token if cred is not None else settings.google_calendar_access_token.strip()
+    if cred is not None:
+        cred = _credencial_valida(repo, cred, token_client=token_client)
+    if cred is not None:
+        token, calendar_id = cred.access_token, cred.calendar_id
+    elif _token_env_liberado():
+        token, calendar_id = settings.google_calendar_access_token.strip(), settings.google_calendar_id.strip() or "primary"
+    else:
+        return None
     if not token:
         return None
 
-    calendar_id = cred.calendar_id if cred is not None else (settings.google_calendar_id.strip() or "primary")
     dias = dias_da_semana(semana_inicio, num_dias=5)
     janelas_sono = expandir_janelas_sono(dias, perfil.sono.inicio, perfil.sono.fim)
     janelas_refeicoes = expandir_janelas_refeicoes(
@@ -227,24 +294,7 @@ def listar_materiais(repo: RepositorioEstudante, estudante_id: str) -> list[Mate
 
 
 class ErroApagarTrechos(RuntimeError):
-    """O Chroma não apagou os trechos de um upload; nada foi removido do SQLite."""
-
-
-def apagar_trechos_orfaos(repo: RepositorioEstudante, repo_vetorial, estudante_id: str,
-                          material_ids_restantes: set[str]) -> list[str]:
-    """Apaga do Chroma os uploads que ficariam sem nenhum material ([17.2]).
-
-    Roda ANTES de mexer no SQLite: se o Chroma falhar, a exceção sobe e nada é removido,
-    então o material nunca some da lista com os trechos ainda pesquisáveis pelo assistente.
-    """
-    orfaos = repo.documentos_orfaos_sem(estudante_id, material_ids_restantes)
-    for documento_id in orfaos:
-        try:
-            repo_vetorial.apagar_documento(estudante_id, documento_id)
-        except Exception as exc:
-            raise ErroApagarTrechos(documento_id) from exc
-        repo.esquecer_documento(estudante_id, documento_id)
-    return orfaos
+    """Falha ao atualizar vínculos/trechos no repositório vetorial; nenhum material foi removido."""
 
 
 def substituir_materiais(
@@ -254,7 +304,10 @@ def substituir_materiais(
     repo_vetorial=None,
 ) -> list[Material]:
     if repo_vetorial is not None:
-        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, {m.id for m in materiais})
+        try:
+            repo_vetorial.sincronizar_materiais(estudante_id, {m.id for m in materiais})
+        except Exception as exc:
+            raise ErroApagarTrechos(estudante_id) from exc
     return repo.salvar_materiais(estudante_id, materiais, substituir=True)
 
 
@@ -310,7 +363,10 @@ def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id:
         restantes = {m.id for m in repo.listar_materiais(estudante_id)}
         if material_id not in restantes:
             return False
-        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, restantes - {material_id})
+        try:
+            repo_vetorial.desvincular_material(estudante_id, material_id)
+        except Exception as exc:
+            raise ErroApagarTrechos(material_id) from exc
     return repo.remover_material(estudante_id, material_id)
 
 
@@ -413,15 +469,15 @@ def listar_prazos(
 
 
 # ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
-def obter_url_oauth_agenda(state: str = "", login_hint: str | None = None) -> AgendaOAuthUrlOut:
-    """Gera a URL OAuth 2.0 com escopo `calendar.readonly`, sem expor segredos."""
+def obter_url_oauth_agenda(estudante_id: str, login_hint: str | None = None) -> AgendaOAuthUrlOut:
+    """Gera a URL OAuth 2.0 com escopo `calendar.readonly` e `state` assinado para o estudante, sem expor segredos."""
     client_id = settings.google_calendar_client_id.strip()
     if not client_id:
         return AgendaOAuthUrlOut(url=None, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=False)
     url = montar_url_oauth_google(
         client_id=client_id,
         redirect_uri=settings.google_calendar_redirect_uri,
-        state=state,
+        state=estado_oauth.emitir(estudante_id),
         login_hint=login_hint,
     )
     return AgendaOAuthUrlOut(url=url, escopo=GOOGLE_CALENDAR_SCOPE_READONLY, configurado=True)
@@ -438,7 +494,7 @@ def obter_status_agenda(repo: RepositorioEstudante, estudante_id: str) -> Agenda
             calendar_id=cred.calendar_id,
             origem="banco",
         )
-    if settings.google_calendar_access_token.strip():
+    if _token_env_liberado():
         return AgendaStatusOut(
             conectada=True,
             modo="somente_leitura",

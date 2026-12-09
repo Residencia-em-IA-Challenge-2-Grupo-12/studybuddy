@@ -72,7 +72,7 @@ def test_reconciliar_marca_so_pendentes_que_o_databricks_ja_tem():
     assert resumo == {"no_databricks": 2, "marcados": 2}
     assert [l["status"] for l in fila.linhas.values()] == ["baixado", "baixado", "pendente"]
     assert fila.linhas[1]["motivo"] == "ja_no_databricks"
-    assert "lower(doi)" in falso.comandos[0] and "`studybuddy`.bronze.documentos_brutos" in falso.comandos[0]
+    assert "lower(doi)" in falso.comandos[0] and "`studybuddy`.`bronze`.documentos_brutos" in falso.comandos[0]
 
 
 def test_conectar_sem_credenciais_falha_sem_vazar_nada(monkeypatch):

@@ -31,3 +31,11 @@ def conferir_senha(senha: str, guardado: str | bytes | None, sal: bytes | None =
         return guardado is not None and hmac.compare_digest(calculada, guardado)
     except (ValueError, TypeError, OverflowError):
         return False
+
+
+def novo_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()

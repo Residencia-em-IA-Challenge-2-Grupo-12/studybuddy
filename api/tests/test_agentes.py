@@ -1,4 +1,4 @@
-"""Testes das decisões dos agentes. Sem LLM, sem Ollama, sem ChromaDB: rodam no CI.
+"""Testes das decisões dos agentes. Sem LLM, sem Ollama, sem Postgres: rodam no CI.
 
 Rodar (a partir de api/): python -m pytest -q
 """

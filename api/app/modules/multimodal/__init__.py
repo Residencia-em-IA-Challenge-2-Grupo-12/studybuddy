@@ -68,8 +68,8 @@ from .leitor_pdf import PDFInvalidoError, PaginaPDFExtraida, detectar_tabela_que
 from .prompts import PROMPT_EXTRACAO, montar_prompt_extracao
 from .repositorio_materiais import (
     RegistroIndexacao,
-    RepositorioMateriaisChroma,
-    nome_colecao_estudante,
+    RepositorioMateriaisPgvector,
+    criar_repositorio_materiais,
     segmentar_paginas,
 )
 from .verificador_evidencia import evidencia_sustenta_data, trecho_existe_na_pagina
@@ -111,7 +111,8 @@ __all__ = [
     "PaginaPDFExtraida",
     "RegistroIndexacao",
     "RelatorioInspecaoArquivo",
-    "RepositorioMateriaisChroma",
+    "RepositorioMateriaisPgvector",
+    "criar_repositorio_materiais",
     "ResultadoExtracao",
     "SaidaLLMCheckIn",
     "SaidaLLMImagem",
@@ -140,7 +141,6 @@ __all__ = [
     "ler_pdf",
     "montar_prompt_extracao",
     "motivos_injection",
-    "nome_colecao_estudante",
     "normalizar_data",
     "preprocessar_imagem",
     "resolver_dia_semana",

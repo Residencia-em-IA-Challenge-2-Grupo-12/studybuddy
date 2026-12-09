@@ -1,6 +1,6 @@
 """Checagens de qualidade e acompanhamento da bronze no Databricks ([7.11]).
 
-Lê `studybuddy.bronze.documentos_brutos` e devolve, num dict só:
+Lê a tabela da bronze (`<catálogo>.<schema>.documentos_brutos`) e devolve, num dict só:
   - totais: linhas, PDFs distintos (hash) e tamanho total;
   - problemas: hash duplicado (mais de uma linha para o mesmo PDF) e licença fora de CC / domínio público;
   - temas: coletado contra a meta de `consultas.yaml`, temas sem documento e, se houver, a precisão
@@ -25,8 +25,9 @@ def _int(valor) -> int:
 MIN_CARACTERES = 1000  # menos que isso num PDF aprovado: extração falhou (PDF escaneado, só imagem)
 
 
-def consultas_prata(catalogo: str) -> dict[str, str]:
-    prata, ouro, bronze = f"`{catalogo}`.silver.documentos", f"`{catalogo}`.gold", f"`{catalogo}`.bronze.documentos_brutos"
+def consultas_prata(catalogo: str, tabela_bronze: str | None = None) -> dict[str, str]:
+    prata, ouro = f"`{catalogo}`.silver.documentos", f"`{catalogo}`.gold"
+    bronze = tabela_bronze or f"`{catalogo}`.bronze.documentos_brutos"
     return {
         "prata_totais": f"""
             SELECT count(*) AS documentos, count(DISTINCT content_sha256) AS distintos,
@@ -96,7 +97,7 @@ def avaliar(dbx: Databricks, temas: list[Tema], relevancia: dict | None = None, 
     r = {nome: dados.consultar(dbx, sql) for nome, sql in consultas(dbx.tabela).items()}
     relatorio = montar(r, temas, relevancia)
     if prata:
-        rp = {nome: dados.consultar(dbx, sql) for nome, sql in consultas_prata(dbx.catalogo).items()}
+        rp = {nome: dados.consultar(dbx, sql) for nome, sql in consultas_prata(dbx.catalogo, dbx.tabela).items()}
         relatorio["prata"], problemas = montar_prata(rp)
         relatorio["problemas"] += problemas
         relatorio["ok"] = not relatorio["problemas"]

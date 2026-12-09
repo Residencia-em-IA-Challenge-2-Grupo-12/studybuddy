@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import hashlib
 
-import chromadb
 import pytest
+from fakes_pg import ConexaoMateriaisPgFake
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 
 from app.main import app
 from app.modules.assistente.router import get_corte_tau_material, get_gerador_material
 from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 from app.modules.multimodal.router import get_repositorio_vetorial
 from app.modules.rag import classico, repository
 
@@ -39,9 +39,8 @@ class _EmbeddingsFake:
 
 @pytest.fixture
 def ambiente_assistente():
-    chroma_client = chromadb.EphemeralClient()
-    repo_vetorial = RepositorioMateriaisChroma(
-        client=chroma_client,
+    repo_vetorial = RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
         embedding_function=_EmbeddingsFake(),
     )
     contextos_vistos: list[str] = []
@@ -66,8 +65,6 @@ def ambiente_assistente():
     finally:
         for dep in (get_repositorio_vetorial, get_gerador_material, get_corte_tau_material):
             app.dependency_overrides.pop(dep, None)
-        for col in chroma_client.list_collections():
-            chroma_client.delete_collection(col.name)
 
 
 # ==============================================================================

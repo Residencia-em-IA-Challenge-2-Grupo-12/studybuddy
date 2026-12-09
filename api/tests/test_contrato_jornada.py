@@ -24,7 +24,7 @@ from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.router import obter_servico
 from app.modules.jornada.service import ServicoJornada
 from app.modules.guardrails import clinico
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal import repositorio_materiais
 
 PREFIXO = "/api/v1"
 SEMANA = "2026-11-30"
@@ -113,7 +113,7 @@ def ambiente(tmp_path):
         gerar_id=lambda: f"id_{next(ids)}", agora=agora,
         repositorio=RepositorioJornadaSQLite(":memory:", agora=agora),
         armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     app.dependency_overrides[obter_servico] = lambda: servico
     try:
@@ -738,7 +738,7 @@ def _servico_real_sqlite(tmp_path):
         gerar_id=lambda: f"real_{next(ids)}", agora=agora,
         repositorio=RepositorioJornadaSQLite(tmp_path / "estudantes.db", chave=b"k" * 32, agora=agora),
         armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
 
 
@@ -921,11 +921,11 @@ def test_claim_persistido_prevalece_sobre_concorrencia_apos_escrita_remota(tmp_p
         app.dependency_overrides.pop(obter_servico, None)
 
 
-def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, monkeypatch):
+def test_falha_ao_persistir_nao_apaga_vinculo_nem_vaza_upload_em_disco(tmp_path, monkeypatch):
     servico = _servico_real_sqlite(tmp_path)
     monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
-    chamadas_chroma = []
-    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", lambda *args: chamadas_chroma.append(args))
+    chamadas_vetoriais = []
+    monkeypatch.setattr(servico.repo_vetorial, "desvincular_material", lambda *args: chamadas_vetoriais.append(args))
     try:
         with TestClient(app) as cliente:
             sessao, _ = conta(cliente)
@@ -942,7 +942,7 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
 
             monkeypatch.setattr(servico, "persistir", persistir_com_conflito)
             erro(req(cliente, "DELETE", f"/materiais/{mat['id']}", sessao=sessao), 409, "ESTADO_CONCORRENTE")
-            assert chamadas_chroma == []
+            assert chamadas_vetoriais == []
             monkeypatch.setattr(servico, "persistir", persistir_original)
             assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [mat["id"]]
 
@@ -1006,18 +1006,18 @@ def test_falha_ao_persistir_nao_apaga_chroma_nem_vaza_upload_em_disco(tmp_path, 
         app.dependency_overrides.pop(obter_servico, None)
 
 
-def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_path, monkeypatch):
+def test_exclusao_material_com_falha_pgvector_retomavel_via_retry_e_startup(tmp_path, monkeypatch):
     servico = _servico_real_sqlite(tmp_path)
     monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
     apagados = []
     falhar = True
 
-    def apagar_chroma(estudante_id, documento_id):
+    def desvincular(estudante_id, documento_id):
         if falhar:
-            raise OSError("chroma indisponível")
+            raise OSError("pgvector indisponível")
         apagados.append((estudante_id, documento_id))
 
-    monkeypatch.setattr(servico.chroma_repo, "apagar_documento", apagar_chroma)
+    monkeypatch.setattr(servico.repo_vetorial, "desvincular_material", desvincular)
     try:
         with TestClient(app) as cliente:
             sessao, _ = conta(cliente)
@@ -1025,12 +1025,12 @@ def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_pa
             primeiro = material(cliente, sessao)
             segundo = material(cliente, sessao, titulo="Derivadas")
 
-            with pytest.raises(OSError, match="chroma indisponível"):
+            with pytest.raises(OSError, match="pgvector indisponível"):
                 req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao)
             assert servico.repositorio.tem_exclusao_material_pendente(estudante_id, primeiro["id"])
             assert [m["id"] for m in req(cliente, "GET", "/materiais", sessao=sessao).json()] == [segundo["id"]]
 
-            # Retentativa após recuperação do Chroma conclui limpeza e responde 204 (não 404)
+            # Retentativa após recuperação do pgvector conclui limpeza e responde 204 (não 404)
             falhar = False
             assert req(cliente, "DELETE", f"/materiais/{primeiro['id']}", sessao=sessao).status_code == 204
             assert apagados == [(estudante_id, primeiro["id"])]
@@ -1039,12 +1039,12 @@ def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_pa
 
             # Nova falha também pode ser retomada na inicialização do serviço
             falhar = True
-            with pytest.raises(OSError, match="chroma indisponível"):
+            with pytest.raises(OSError, match="pgvector indisponível"):
                 req(cliente, "DELETE", f"/materiais/{segundo['id']}", sessao=sessao)
             assert servico.repositorio.listar_exclusoes_materiais_pendentes() == [(estudante_id, segundo["id"])]
             falhar = False
             servico.repositorio.retomar_exclusoes_pendentes(
-                armazenamento=servico.armazenamento, chroma_repo=servico.chroma_repo,
+                armazenamento=servico.armazenamento, repo_vetorial=servico.repo_vetorial,
             )
             assert servico.repositorio.listar_exclusoes_materiais_pendentes() == []
             assert apagados == [(estudante_id, primeiro["id"]), (estudante_id, segundo["id"])]

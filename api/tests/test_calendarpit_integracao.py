@@ -23,7 +23,7 @@ from app.modules.jornada.armazenamento import ArmazenamentoArquivos
 from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.router import obter_servico
 from app.modules.jornada.service import ServicoJornada
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal import repositorio_materiais
 
 IMAGEM = "ghcr.io/iktakahiro/calendarpit:0.9.7@sha256:6baaca2eb2e587dbc52f9e63f7bc787188569578a6cba2981b1e380c91e54e96"
 FIXTURE = Path(__file__).parent / "fixtures" / "calendarpit" / "estudante_demo.json"
@@ -71,12 +71,12 @@ def test_calendarpit_conecta_le_confirma_reconcilia_e_preserva_eventos(calendarp
     agora = lambda: datetime(2026, 11, 30, 12, tzinfo=UTC)
     banco = tmp_path / "estudantes.db"
     uploads = ArmazenamentoArquivos(tmp_path / "uploads")
-    chroma = RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma")
+    vetorial = repositorio_materiais.criar_repositorio_materiais()
 
     def abrir_servico():
         return ServicoJornada(
             agora=agora, repositorio=RepositorioJornadaSQLite(banco, chave=b"z" * 32, agora=agora),
-            armazenamento=uploads, chroma_repo=chroma,
+            armazenamento=uploads, repo_vetorial=vetorial,
         )
 
     servico = abrir_servico()

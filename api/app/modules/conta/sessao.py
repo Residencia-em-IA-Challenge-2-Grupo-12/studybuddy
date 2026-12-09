@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, Header, HTTPException, Query, Request, status
+from fastapi import Header, HTTPException, Query, Request, status
 
 from app.core.config import settings
 from app.modules.jornada.dependencias import get_repositorio_contas as get_repositorio_contas
 from app.modules.jornada.dependencias import servico_da_requisicao
-from app.modules.jornada.service import ServicoJornada
 
 from .repositorio import RepositorioContas
 
 ESTUDANTE_PADRAO = "estudante_padrao"
 
 
-def contas_da_requisicao(servico: ServicoJornada = Depends(servico_da_requisicao)) -> RepositorioContas:
-    return RepositorioContas(repositorio=servico.repositorio)
+def contas_da_requisicao(request: Request) -> RepositorioContas:
+    if settings.database_url.strip():
+        contas = getattr(request.state, "contas_pg", None)
+        if contas is not None:
+            return contas
+        provedor = request.app.dependency_overrides.get(get_repositorio_contas, get_repositorio_contas)
+        return provedor()
+    return RepositorioContas(repositorio=servico_da_requisicao(request).repositorio)
 
 
 def token_do_header(authorization: str | None) -> str | None:
@@ -38,8 +43,8 @@ def get_estudante_id(
     authorization: str | None = Header(default=None),
 ) -> str:
     if token_do_header(authorization):
-        if sessao := request.state.sessao:
-            return sessao.conta.estudante_id
+        if titular := request.state.estudante_autenticado:
+            return titular
         mensagem = "Sessão expirada ou inválida. Entre de novo."
     else:
         if titular := estudante_sem_sessao(estudante_id, x_estudante_id):

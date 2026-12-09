@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.core.config import settings
+from app.core import cifra
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
 from app.modules.agentes.research.banco import (
@@ -18,10 +18,11 @@ from app.modules.agentes.research.banco import (
     PlanoConfirmado,
     RegistroCheckIn,
     RepositorioEstudante,
+    criar_repositorio_estudante,
 )
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
-from . import service
+from . import estado_oauth, service
 from .schemas import (
     AgendaConectarIn,
     AgendaOAuthUrlOut,
@@ -49,19 +50,19 @@ logger = logging.getLogger(__name__)
 
 
 def get_repositorio() -> RepositorioEstudante:
-    """Dependência injetável do repositório SQLite do Research (sobrescrevível nos testes)."""
-    return RepositorioEstudante(settings.estudantes_db_path)
+    """Dependência injetável do repositório do estudante (Postgres quando `DATABASE_URL` está ativa; SQLite nos testes)."""
+    return criar_repositorio_estudante()
 
 
 def get_repositorio_vetorial():
-    """Repositório vetorial isolado por estudante (sobrescrevível nos testes). Reexportado por `multimodal.router`."""
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    """Repositório vetorial isolado por estudante no PostgreSQL + pgvector (sobrescrevível nos testes)."""
+    from app.modules.multimodal.repositorio_materiais import criar_repositorio_materiais
 
-    return RepositorioMateriaisChroma(persist_directory=settings.chroma_dir)
+    return criar_repositorio_materiais()
 
 
-def _erro_chroma(exc: Exception) -> HTTPException:
-    logger.error("Falha ao apagar os trechos do upload %s no Chroma", exc, exc_info=exc.__cause__)
+def _erro_repositorio_vetorial(exc: Exception) -> HTTPException:
+    logger.error("Falha ao apagar os trechos do upload %s no pgvector", exc, exc_info=exc.__cause__)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Não foi possível apagar o conteúdo do material agora. Nada foi removido; tente de novo.",
@@ -174,7 +175,7 @@ def salvar_materiais_lote(
     try:
         return service.substituir_materiais(repo, estudante_id, dados.materiais, repo_vetorial)
     except service.ErroApagarTrechos as exc:
-        raise _erro_chroma(exc) from exc
+        raise _erro_repositorio_vetorial(exc) from exc
 
 
 @router.post("/materiais/itens", response_model=Material, status_code=status.HTTP_201_CREATED)
@@ -211,11 +212,11 @@ def remover_material(
     repo: RepositorioEstudante = Depends(get_repositorio),
     repo_vetorial=Depends(get_repositorio_vetorial),
 ):
-    """Remove um material do acervo do estudante e, se era o último do upload, os trechos dele no Chroma ([17.2])."""
+    """Remove um material do acervo do estudante; se era o último do upload, o CASCADE remove os trechos no pgvector."""
     try:
         removido = service.remover_material(repo, estudante_id, material_id, repo_vetorial)
     except service.ErroApagarTrechos as exc:
-        raise _erro_chroma(exc) from exc
+        raise _erro_repositorio_vetorial(exc) from exc
     if not removido:
         raise HTTPException(status_code=404, detail=f"Material {material_id!r} não encontrado.")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -295,29 +296,35 @@ def prazos_proximos(
 # ---------------------------------------------------------------- Google Calendar somente leitura (ADR-0007)
 @router.get("/agenda/oauth-url", response_model=AgendaOAuthUrlOut)
 def obter_url_oauth_agenda(
-    state: str = Query(default="", max_length=200),
     login_hint: str | None = Query(default=None, max_length=200),
+    estudante_id: str = Depends(get_estudante_id),
 ):
-    """Devolve a URL OAuth 2.0 do Google Calendar restrita ao escopo `calendar.readonly`."""
-    return service.obter_url_oauth_agenda(state=state, login_hint=login_hint)
+    """Devolve a URL OAuth 2.0 do Google Calendar (`calendar.readonly`) com `state` assinado para este estudante."""
+    try:
+        return service.obter_url_oauth_agenda(estudante_id, login_hint=login_hint)
+    except cifra.ChaveAusente as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/agenda/callback", response_model=AgendaStatusOut)
 def callback_oauth_agenda(
     code: str | None = Query(default=None, min_length=1),
     error: str | None = Query(default=None, max_length=200),
-    state: str | None = Query(default=None, max_length=200),
-    estudante_id: str = Depends(get_estudante_id),
+    state: str | None = Query(default=None, max_length=500),
     repo: RepositorioEstudante = Depends(get_repositorio),
     token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = Depends(get_oauth_token_client),
 ):
-    """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status."""
-    _ = state
+    """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status.
+
+    O Google redireciona o navegador sem o token de sessão: o estudante vem do `state` assinado
+    emitido por `/agenda/oauth-url` (validade curta e uso único, o que também barra CSRF).
+    """
     if error:
         raise HTTPException(status_code=400, detail=f"Autorização Google OAuth cancelada ou negada ({error}).")
     if not code:
         raise HTTPException(status_code=400, detail="Parâmetro 'code' ausente no callback OAuth.")
     try:
+        estudante_id = estado_oauth.consumir(state)
         return service.finalizar_oauth_agenda(repo, estudante_id, code, token_client=token_client)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -343,7 +350,10 @@ def conectar_agenda(
     repo: RepositorioEstudante = Depends(get_repositorio),
 ):
     """Salva a credencial OAuth `calendar.readonly` no banco local do estudante (nunca em log/prompt)."""
-    return service.conectar_agenda_somente_leitura(repo, estudante_id, dados)
+    try:
+        return service.conectar_agenda_somente_leitura(repo, estudante_id, dados)
+    except cifra.ChaveAusente as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.delete("/agenda", status_code=status.HTTP_204_NO_CONTENT)

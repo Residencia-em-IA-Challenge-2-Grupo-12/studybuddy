@@ -5,16 +5,16 @@ from __future__ import annotations
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.jornada.dependencias import servico_da_requisicao
 from app.modules.jornada.exclusao import recursos_exclusao
 from app.modules.jornada.repositorio import ContaIndisponivelError
-from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import seguranca
+from .exclusao_pg import excluir_conta_atomica_pg
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
     CadastroIn,
@@ -51,16 +51,14 @@ def cadastrar(dados: CadastroIn, contas: RepositorioContas = Depends(contas_da_r
         raise HTTPException(409, detail=f"O termo mudou (versão atual {TERMO_VERSAO}). Leia e aceite de novo.")
     estudante_id = f"est_{uuid.uuid4().hex[:16]}"
     try:
-        sessao = contas.cadastrar_com_sessao(
+        token, expira = contas.cadastrar_com_sessao(
             estudante_id=estudante_id, email=dados.email, senha=dados.senha, nome=dados.nome,
             termo_versao=TERMO_VERSAO, horas=settings.sessao_horas,
         )
     except EmailEmUso:
         raise HTTPException(409, detail="Este e-mail já tem conta. Entre com ele.") from None
     logger.info("conta criada", extra={"estudante": rastreio.pseudonimo(estudante_id)})
-    return SessaoOut(
-        estudante_id=estudante_id, token=sessao.token.get_secret_value(), expira_em=sessao.expira_em.isoformat(),
-    )
+    return SessaoOut(estudante_id=estudante_id, token=token, expira_em=expira)
 
 
 @router.post("/login", response_model=SessaoOut)
@@ -95,11 +93,10 @@ def eu(estudante_id: str = Depends(get_estudante_id), contas: RepositorioContas 
 @router.delete("", response_model=ExclusaoOut)
 def excluir(
     dados: ExclusaoIn,
+    request: Request,
     estudante_id: str = Depends(get_estudante_id),
     contas: RepositorioContas = Depends(contas_da_requisicao),
     authorization: str | None = Header(default=None),
-    recursos: RecursosExclusao = Depends(recursos_exclusao),
-    servico: ServicoJornada = Depends(servico_da_requisicao),
 ):
     """Exclui a conta e todos os dados do estudante ([8.3], RNF08): perfil, check-ins, materiais, compromissos,
     planos, credencial da agenda, a coleção vetorial dos materiais e as chamadas de LLM ligadas a ele."""
@@ -108,11 +105,16 @@ def excluir(
         raise HTTPException(403, detail="Esta conta não tem senha local. Entre com o Google para excluir a conta.")
     if achada is None or not seguranca.conferir_senha(dados.senha, achada[1], achada[0].senha_sal):
         raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.")
-    dados_excluidos = servico.apagar_conta(
-        estudante_id, recursos=recursos, token_sessao=token_do_header(authorization), senha_validada=achada[1],
-    )
+    if contas.usa_postgres:
+        pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
+        linhas, materiais, chamadas = excluir_conta_atomica_pg(contas.db_path, estudante_id, pseudo)
+    else:
+        dados_excluidos = servico_da_requisicao(request).apagar_conta(
+            estudante_id, recursos=recursos_exclusao(request),
+            token_sessao=token_do_header(authorization), senha_validada=achada[1],
+        )
+        linhas, materiais, chamadas = dados_excluidos.linhas, dados_excluidos.colecao, dados_excluidos.chamadas
     logger.info("conta excluída", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return ExclusaoOut(
-        linhas_apagadas=dados_excluidos.linhas, colecao_de_materiais_apagada=dados_excluidos.colecao,
-        chamadas_de_llm_apagadas=dados_excluidos.chamadas,
+        linhas_apagadas=linhas, colecao_de_materiais_apagada=materiais, chamadas_de_llm_apagadas=chamadas,
     )

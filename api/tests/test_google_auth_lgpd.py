@@ -359,12 +359,12 @@ def test_rotas_google_exigem_cookie_e_aplicam_lgpd_antes_do_corpo(ambiente, tmp_
     from app.modules.jornada.armazenamento import ArmazenamentoArquivos
     from app.modules.jornada.router import obter_servico
     from app.modules.jornada.service import ServicoJornada
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    from app.modules.multimodal import repositorio_materiais
 
     auth, repo, google, _, _ = ambiente
     servico = ServicoJornada(
         repositorio=repo, google_auth=auth, armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     monkeypatch.setattr(settings, "calendarpit_origin", "")
     monkeypatch.setattr(settings, "google_oauth_frontend_url", "http://localhost:3000/")
@@ -528,13 +528,13 @@ def test_desconexao_e_exclusao_revogam_token_google_e_renovacao_usa_margem_60s(a
     from app.modules.jornada.armazenamento import ArmazenamentoArquivos
     from app.modules.jornada.router import obter_servico
     from app.modules.jornada.service import ServicoJornada
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    from app.modules.multimodal import repositorio_materiais
 
     auth, repo, google, relogio, _ = ambiente
     servico = ServicoJornada(
         agora=lambda: relogio[0], repositorio=repo, google_auth=auth,
         armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     monkeypatch.setattr(settings, "calendarpit_origin", "")
     monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
@@ -636,7 +636,7 @@ def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_de
     from app.modules.jornada.armazenamento import ArmazenamentoArquivos
     from app.modules.jornada.router import obter_servico
     from app.modules.jornada.service import ServicoJornada
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    from app.modules.multimodal import repositorio_materiais
 
     raiz = Path(__file__).resolve().parents[2]
     dockerfile_cmds = [
@@ -648,7 +648,7 @@ def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_de
     assert dockerfile_cmds[0][:2] == ["uvicorn", "app.main:app"]
     assert "--no-proxy-headers" in dockerfile_cmds[0]
 
-    for relativo in ("docker-compose.yml", "README.md", "api/README.md", "conhecimento.md", "web/src/app/page.tsx"):
+    for relativo in ("docker-compose.yml", "README.md", "api/README.md", "conhecimento.md", "web/src/app/pesquisa/page.tsx"):
         linhas = [
             linha for linha in (raiz / relativo).read_text(encoding="utf-8").splitlines()
             if "uvicorn app.main:app" in linha
@@ -664,7 +664,7 @@ def test_desconexao_e_exclusao_funcionam_com_cifra_corrompida_e_proxy_headers_de
     servico = ServicoJornada(
         agora=lambda: relogio[0], repositorio=repo, google_auth=auth,
         armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     monkeypatch.setattr(settings, "calendarpit_origin", "")
     monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
@@ -737,12 +737,12 @@ def test_google_reautentica_e_exclui_com_lgpd_pendente(ambiente, tmp_path, monke
     from app.modules.jornada.armazenamento import ArmazenamentoArquivos
     from app.modules.jornada.router import obter_servico
     from app.modules.jornada.service import ServicoJornada
-    from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+    from app.modules.multimodal import repositorio_materiais
 
     auth, repo, google, relogio, _ = ambiente
     servico = ServicoJornada(
         repositorio=repo, google_auth=auth, armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     monkeypatch.setattr(settings, "google_oauth_frontend_url", "")
     monkeypatch.setattr(settings, "auth_obrigatoria", True)

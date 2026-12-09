@@ -6,7 +6,7 @@ Responsabilidades no sistema multiagente:
      para construir um `ContextoEstudante` 100% validado no contrato Pydantic da [0.1].
   2. `pesquisar_evidencias`: formula consultas semânticas orientadas ao cronotipo, estado do
      check-in (`alta_energia`, `normal`, `fadiga`) e carga cognitiva dos materiais, recuperando
-     trechos curados no ChromaDB respeitando o porteiro de distância L2 (`tau = 1.026`).
+     trechos curados no pgvector respeitando o porteiro de distância L2 (`tau = 1.026`).
   3. `curar_recomendacao`: sintetiza a orientação bibliotecária via LLM local (Ollama, JSON Schema
      estrito `SaidaResearchLLM`) com citação obrigatória de fontes verificadas por
      `api/app/modules/rag/verificador.py`, ou aciona fallback determinístico sem alucinação caso o
@@ -42,7 +42,7 @@ from app.modules.rag.verificador import verificar
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
 from .acervo import EvidenciaRecuperada, buscar_evidencias
-from .agenda import AgendaFake
+from .agenda import AgendaFake, ErroAgenda
 from .banco import (
     HorarioSono,
     HorariosRefeicoes,
@@ -62,6 +62,16 @@ from .circadiano import (
 )
 
 logger = logging.getLogger("studybuddy.research")
+
+
+def _ler_agenda(agenda, inicio: date, fim: date, estudante_id: str):
+    """Lê a agenda externa; se o Google recusar (token vencido, revogado, fora do ar), segue sem ela."""
+    try:
+        return agenda.ler_janelas(inicio, fim)
+    except ErroAgenda as exc:
+        logger.warning("Research: agenda indisponível para %s (%s); usando só perfil e compromissos",
+                       estudante_id, exc.status or type(exc).__name__)
+        return None
 
 K_TRECHOS_RESEARCH = 4
 
@@ -356,8 +366,8 @@ class AgenteResearch:
                     )
                     if ini < fim
                 ]
-        elif agenda is not None:
-            janelas_livres, janelas_ocupadas = agenda.ler_janelas(dias[0], dias[-1])
+        elif agenda is not None and (lidas := _ler_agenda(agenda, dias[0], dias[-1], estudante_id)) is not None:
+            janelas_livres, janelas_ocupadas = lidas
             if ocupados_override is not None:
                 janelas_ocupadas = list(ocupados_override)
             if janelas_compromissos:

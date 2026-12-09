@@ -32,7 +32,9 @@ from .extrator_imagem import ExtratorImagem
 from .extrator_pdf import ExtratorPDF
 from .guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
 from .leitor_pdf import PaginaPDFExtraida, ler_pdf
-from .repositorio_materiais import RepositorioMateriaisChroma, nome_colecao_estudante
+from .repositorio_materiais import (
+    RepositorioMateriaisPgvector,
+)
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 logger = logging.getLogger("studybuddy.multimodal.api")
@@ -72,6 +74,11 @@ class CachePaginasPendentes:
             self._dados[chave] = registro
             while len(self._dados) > self._capacidade:
                 self._dados.popitem(last=False)
+
+    def ler(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
+        """Consulta sem remover: a entrada só sai depois que a confirmação terminar bem."""
+        with self._trava:
+            return self._dados.get((estudante_id, documento_id))
 
     def retirar(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
         with self._trava:
@@ -221,13 +228,31 @@ def confirmar_extracao(
     *,
     estudante_id: str,
     repo_estudante: RepositorioEstudante,
-    repo_vetorial: RepositorioMateriaisChroma,
+    repo_vetorial: RepositorioMateriaisPgvector,
     cache_paginas: CachePaginasPendentes | None = None,
 ) -> ConfirmarExtracaoOut:
-    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa na coleção vetorial."""
+    """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa no repositório vetorial."""
     inicio = time.perf_counter()
 
-    # 1. Mescla materiais aprovados preservando itens já cadastrados do estudante
+    # 1. Indexa primeiro na coleção vetorial isolada do estudante (páginas do PDF + resumo confirmado).
+    #    Se o embedding ou o banco falhar, nada foi gravado ainda e o cache continua com as páginas.
+    pendentes = cache_paginas.ler(estudante_id, dados.documento.id) if cache_paginas is not None else None
+    paginas_para_indexar: list[PaginaPDFExtraida] = list(pendentes.paginas) if pendentes is not None else []
+    resumo_txt = _resumo_confirmacao_em_texto(dados.documento, dados.materiais, dados.janelas)
+    if dados.materiais or dados.janelas or not paginas_para_indexar:
+        prox_pagina = (max((p.numero for p in paginas_para_indexar), default=0)) + 1
+        paginas_para_indexar.append(PaginaPDFExtraida(numero=prox_pagina, texto=resumo_txt))
+
+    registro_vetorial = repo_vetorial.indexar_paginas(
+        estudante_id,
+        paginas_para_indexar,
+        documento_id=dados.documento.id,
+        nome_arquivo=dados.documento.nome_arquivo,
+        sha256=dados.documento.hash,
+        material_ids=[m.id for m in dados.materiais],
+    )
+
+    # 2. Mescla materiais aprovados preservando itens já cadastrados do estudante
     existentes = {m.id: m for m in repo_estudante.listar_materiais(estudante_id)}
     ordem_ids = list(existentes.keys())
     for mat in dados.materiais:
@@ -236,10 +261,8 @@ def confirmar_extracao(
         existentes[mat.id] = mat
     materiais_finais = [existentes[mid] for mid in ordem_ids]
     repo_estudante.salvar_materiais(estudante_id, materiais_finais, substituir=True)
-    if dados.materiais:
-        repo_estudante.vincular_documento(estudante_id, dados.documento.id, [m.id for m in dados.materiais])
 
-    # 2. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
+    # 3. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
     compromissos_salvos = 0
     prazos_janelas = 0
     for idx, j in enumerate(dados.janelas, start=1):
@@ -274,24 +297,12 @@ def confirmar_extracao(
     prazos_materiais = sum(1 for m in dados.materiais if m.prazo is not None)
     prazos_salvos = prazos_materiais + prazos_janelas
 
-    # 3. Indexa na coleção vetorial isolada do estudante (páginas do PDF enviado + resumo confirmado)
-    pendentes = cache_paginas.retirar(estudante_id, dados.documento.id) if cache_paginas is not None else None
-    paginas_para_indexar: list[PaginaPDFExtraida] = list(pendentes.paginas) if pendentes is not None else []
-    resumo_txt = _resumo_confirmacao_em_texto(dados.documento, dados.materiais, dados.janelas)
-    if dados.materiais or dados.janelas or not paginas_para_indexar:
-        prox_pagina = (max((p.numero for p in paginas_para_indexar), default=0)) + 1
-        paginas_para_indexar.append(PaginaPDFExtraida(numero=prox_pagina, texto=resumo_txt))
-
-    registro_vetorial = repo_vetorial.indexar_paginas(
-        estudante_id,
-        paginas_para_indexar,
-        documento_id=dados.documento.id,
-        nome_arquivo=dados.documento.nome_arquivo,
-        sha256=dados.documento.hash,
-    )
+    # 4. Só agora as páginas saem do cache: se algo acima falhar, a nova tentativa ainda tem o PDF inteiro
+    if cache_paginas is not None:
+        cache_paginas.retirar(estudante_id, dados.documento.id)
 
     duracao_s = round(time.perf_counter() - inicio, 4)
-    colecao = registro_vetorial.colecao or nome_colecao_estudante(estudante_id)
+    colecao = registro_vetorial.colecao
     logger.info(
         "multimodal.confirmar concluido estudante=%s doc=%s materiais=%d prazos=%d "
         "compromissos=%d colecao=%s trechos=%d tempo_s=%.4f",

@@ -5,7 +5,6 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from chromadb.errors import NotFoundError
 from fastapi.testclient import TestClient
 
 from app.core import rastreio
@@ -20,7 +19,8 @@ from app.modules.jornada.armazenamento import ArmazenamentoArquivos
 from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.router import obter_servico
 from app.modules.jornada.service import ServicoJornada
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal import repositorio_materiais
+from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
 from app.modules.multimodal.router import get_cache_paginas
 from app.modules.multimodal.service import CachePaginasPendentes, PaginasPendentes
 
@@ -81,7 +81,7 @@ def test_migracao_legada_colisao_e_retomada_da_exclusao(tmp_path, monkeypatch):
     expira = _preparar_banco_legado(banco)
     legado = RepositorioEstudante(banco)
     uploads = ArmazenamentoArquivos(tmp_path / "uploads")
-    chroma = RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma")
+    vetorial = repositorio_materiais.criar_repositorio_materiais()
     relogio = [AGORA]
     cache = CachePaginasPendentes()
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
@@ -90,7 +90,7 @@ def test_migracao_legada_colisao_e_retomada_da_exclusao(tmp_path, monkeypatch):
     def abrir_servico():
         repo = RepositorioJornadaSQLite(banco, agora=lambda: relogio[0])
         servico = ServicoJornada(
-            repositorio=repo, armazenamento=uploads, chroma_repo=chroma, agora=lambda: relogio[0],
+            repositorio=repo, armazenamento=uploads, repo_vetorial=vetorial, agora=lambda: relogio[0],
         )
         monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
         return repo
@@ -125,11 +125,11 @@ def test_migracao_legada_colisao_e_retomada_da_exclusao(tmp_path, monkeypatch):
         bia = _bearer(login_bia.json()["token"])
 
         def indisponivel(_):
-            raise OSError("Chroma indisponível")
+            raise OSError("pgvector indisponível")
 
         with monkeypatch.context() as falha:
-            falha.setattr(chroma, "excluir_estudante", indisponivel)
-            with pytest.raises(OSError, match="Chroma indisponível"):
+            falha.setattr(vetorial, "excluir_estudante", indisponivel)
+            with pytest.raises(OSError, match="pgvector indisponível"):
                 cliente.delete("/api/v1/eu", headers=_bearer(login_ana.json()["token"], outro="bia"))
         assert repo.listar_exclusoes_pendentes() == ["ana"]
         assert cliente.get("/conta/eu", headers=ana).status_code == 401
@@ -154,7 +154,7 @@ def test_atribuicao_http_e_expurgo_com_auditoria_desligada(tmp_path, monkeypatch
     servico = ServicoJornada(
         repositorio=repo,
         armazenamento=ArmazenamentoArquivos(tmp_path / "uploads"),
-        chroma_repo=RepositorioMateriaisChroma(persist_directory=tmp_path / "chroma"),
+        repo_vetorial=repositorio_materiais.criar_repositorio_materiais(),
     )
     monkeypatch.setitem(app.dependency_overrides, obter_servico, lambda: servico)
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
@@ -204,7 +204,7 @@ def test_atribuicao_http_e_expurgo_com_auditoria_desligada(tmp_path, monkeypatch
             ]
 
 
-def test_cache_e_colecao_removem_so_o_titular_e_preservam_falhas_reais(tmp_path):
+def test_cache_e_indice_removem_so_o_titular_e_preservam_falhas_reais(monkeypatch):
     cache = CachePaginasPendentes()
     for titular, documento in (("ana", "a"), ("ana", "b"), ("bia", "a")):
         cache.guardar(titular, PaginasPendentes(documento, "material.pdf", "", ()))
@@ -212,29 +212,27 @@ def test_cache_e_colecao_removem_so_o_titular_e_preservam_falhas_reais(tmp_path)
     assert cache.remover_estudante("ana") == 0
     assert cache.retirar("bia", "a") is not None
 
-    caminho = tmp_path / "chroma"
-    repo = RepositorioMateriaisChroma(persist_directory=caminho)
-    assert repo.excluir_estudante("ana") is False and not caminho.exists()
-
-    class Chroma:
-        def __init__(self):
-            self.ausente = False
-            self.falha = False
-
-        def delete_collection(self, *, name):
-            assert name.startswith("materiais_ana_")
-            if self.falha:
-                raise OSError("disco indisponível")
-            if self.ausente:
-                raise NotFoundError("coleção ausente")
-            self.ausente = True
-
-    chroma = Chroma()
-    repo = RepositorioMateriaisChroma(client=chroma)
+    repo = repositorio_materiais.criar_repositorio_materiais()
+    assert repo.excluir_estudante("ana") is False
+    repo._embedding_function = type("EmbeddingsFake", (), {
+        "embed_documents": lambda self, textos: [[0.1] for _ in textos],
+    })()
+    for titular in ("ana", "bia"):
+        repo.indexar_paginas(
+            titular, [PaginaPDFExtraida(numero=1, texto="Material de estudo")],
+            documento_id="a", nome_arquivo="material.pdf",
+        )
     assert repo.excluir_estudante("ana") is True
     assert repo.excluir_estudante("ana") is False
-    assert repo.apagar_colecao_estudante("ana") is None
-    chroma.falha = True
-    for excluir in (repo.excluir_estudante, repo.apagar_colecao_estudante):
-        with pytest.raises(OSError, match="disco indisponível"):
-            excluir("ana")
+    assert repo.listar_documentos("bia") == ["a"]
+    executar = repo._conexao.execute
+
+    def falhar_delete(sql, parametros=()):
+        if sql.startswith("DELETE FROM app.documentos"):
+            raise OSError("Postgres indisponível")
+        return executar(sql, parametros)
+
+    monkeypatch.setattr(repo._conexao, "execute", falhar_delete)
+    with pytest.raises(OSError, match="Postgres indisponível"):
+        repo.excluir_estudante("bia")
+    assert repo.listar_documentos("bia") == ["a"]

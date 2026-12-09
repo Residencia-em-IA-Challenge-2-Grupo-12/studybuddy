@@ -3,7 +3,8 @@
 O LLM só escreve texto: dia, horário, carga e pausa já vêm da alocação e não mudam. Uma chamada por
 material (todos os blocos daquele material recebem a mesma técnica e justificativa):
 
-1. Busca na base (ChromaDB) com uma consulta montada a partir do material e da carga; o porteiro de distância é opcional.
+1. Busca na base científica (pgvector) com uma consulta montada a partir do material e da carga; trechos longe demais
+   (acima do corte do porteiro) não entram.
 2. O modelo devolve JSON com técnica, justificativa e IDs opcionais do catálogo (structured output do Ollama).
 3. O verificador de citações (rag/verificador.py) tira [Fonte: ...] de artigos que o modelo não recebeu.
 4. Qualquer falha (Ollama fora, JSON inválido, campo a mais, nenhuma citação válida) mantém a técnica
