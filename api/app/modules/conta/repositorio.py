@@ -93,6 +93,11 @@ class RepositorioContas:
     def usa_postgres(self) -> bool:
         return self._pg
 
+    @property
+    def abre_conexao_propria(self) -> bool:
+        """True quando cada operação abre a própria conexão pela URL (sem conexão injetada nos testes)."""
+        return self._conexao_externa is None
+
     def _t(self, nome: str) -> str:
         return f"app.{nome}" if self._pg else nome
 
@@ -223,7 +228,7 @@ class RepositorioContas:
 
 
 def criar_repositorio_contas() -> RepositorioContas:
-    """Usa Postgres quando `DATABASE_URL` está definida; cai no SQLite local caso contrário."""
+    """Usa Postgres pela `DATABASE_URL`; com ela vazia (só nos testes) cai no SQLite."""
     url = settings.database_url.strip()
     if url:
         return RepositorioContas(url)

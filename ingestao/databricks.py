@@ -29,7 +29,7 @@ class ErroDatabricks(Exception):
 
 class Databricks:
     def __init__(self, cliente: httpx.Client, host: str, token: str, warehouse_id: str, catalogo: str,
-                 tentativas: int = 4, espera_base: float = 2.0):
+                 schema: str = "bronze", tentativas: int = 4, espera_base: float = 2.0):
         self.cliente = cliente
         self.host = host.rstrip("/")
         self.cabecalho = {"Authorization": f"Bearer {token}"}
@@ -37,16 +37,19 @@ class Databricks:
         if not re.fullmatch(r"[\w-]+", catalogo):  # entra em SQL por f-string: só letras, dígitos, _ e -
             raise ValueError(f"nome de catálogo inválido: {catalogo!r}")
         self.catalogo = catalogo
+        if not re.fullmatch(r"[\w-]+", schema):  # idem: entra em SQL e no caminho do Volume
+            raise ValueError(f"nome de schema inválido: {schema!r}")
+        self.schema = schema
         self.tentativas = tentativas
         self.espera_base = espera_base
 
     @property
     def volume(self) -> str:
-        return f"/Volumes/{self.catalogo}/bronze/pdfs"
+        return f"/Volumes/{self.catalogo}/{self.schema}/pdfs"
 
     @property
     def tabela(self) -> str:
-        return f"`{self.catalogo}`.bronze.documentos_brutos"
+        return f"`{self.catalogo}`.`{self.schema}`.documentos_brutos"
 
     def _pedir(self, metodo: str, caminho: str, aceitar: tuple[int, ...] = (), headers: dict | None = None,
                **kw) -> httpx.Response:
@@ -124,8 +127,8 @@ class Databricks:
     def preparar(self) -> None:
         """Schema, Volume e tabela Delta da bronze (IF NOT EXISTS: pode rodar sempre)."""
         colunas = ",\n  ".join(f"{nome} {tipo}" for nome, tipo in COLUNAS)
-        self.sql(f"CREATE SCHEMA IF NOT EXISTS `{self.catalogo}`.bronze")
-        self.sql(f"CREATE VOLUME IF NOT EXISTS `{self.catalogo}`.bronze.pdfs")
+        self.sql(f"CREATE SCHEMA IF NOT EXISTS `{self.catalogo}`.`{self.schema}`")
+        self.sql(f"CREATE VOLUME IF NOT EXISTS `{self.catalogo}`.`{self.schema}`.pdfs")
         self.sql(f"CREATE TABLE IF NOT EXISTS {self.tabela} (\n  {colunas},\n  sincronizado_em TIMESTAMP\n)"
                  " USING DELTA COMMENT 'PDFs brutos coletados pela ingestão local (arquitetura medalhão)'")
 

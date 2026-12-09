@@ -7,10 +7,10 @@
 - `sincronizar`: envia ao Databricks (Volume + tabela Delta) o que ainda não foi;
 - `relatorio`: acompanhamento por tema, rejeições, notas e execuções;
 - `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL);
-- `publicar`: baixa a versão aprovada da ouro no Databricks e grava numa coleção nova do Chroma local;
-- `rollback`: volta a coleção ativa do índice local para a versão anterior sem reiniciar os dados.
+- `publicar`: baixa a versão aprovada da ouro no Databricks e grava em `rag.chunks` (Postgres + pgvector);
+- `rollback`: volta `rag.publicacao_ativa` para a versão anterior sem apagar dados.
 
-Os comandos da bronze aplicam as migrações antes de começar; `publicar` e `rollback` não usam Postgres.
+Os comandos da bronze aplicam as migrações antes de começar; `publicar` aplica as do schema `rag`.
 """
 
 import argparse
@@ -27,7 +27,6 @@ from ingestao import portao as modulo_portao
 from ingestao import publicar as modulo_publicar
 
 CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
-CHROMA_DIR_PADRAO = config.RAIZ / "api" / "chroma_db"
 
 
 class Esteira:
@@ -135,7 +134,8 @@ class Esteira:
         from ingestao.armazem import ArmazemPdf
 
         dbx = databricks.Databricks(self.cliente, self.cfg.databricks_host, self.cfg.databricks_token,
-                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo)
+                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo,
+                                    self.cfg.databricks_schema)
         with db.Execucao(self.conexao, "sincronizar") as execucao:
             execucao.resumo = databricks.sincronizar(self.conexao, ArmazemPdf(self.cfg.pdf_dir), dbx)
         return execucao.resumo
@@ -250,39 +250,23 @@ def _publicar(args, cfg) -> int:
     if not cfg.databricks_ativo:
         raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
     try:
-        with dados.conectar(cfg) as dbx:
-            if args.destino == "pgvector":
-                from ingestao import db
+        from ingestao import db
 
-                database_url = args.database_url or cfg.database_url
-                with db.conectar(database_url) as conexao:
-                    resumo = modulo_publicar.publicar_pg(
-                        dbx,
-                        conexao,
-                        versao=args.versao,
-                        colecao=args.colecao,
-                        limite=args.limite,
-                        ativar=not args.nao_ativar,
-                        sobrescrever=args.sobrescrever,
-                        ollama_base_url=cfg.ollama_base_url,
-                        portao=not args.sem_portao,
-                        tolerancia=args.tolerancia,
-                        experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
-                    )
-            else:
-                resumo = modulo_publicar.publicar(
-                    dbx,
-                    args.chroma_dir,
-                    versao=args.versao,
-                    colecao=args.colecao,
-                    limite=args.limite,
-                    ativar=not args.nao_ativar,
-                    sobrescrever=args.sobrescrever,
-                    ollama_base_url=cfg.ollama_base_url,
-                    portao=not args.sem_portao,
-                    tolerancia=args.tolerancia,
-                    experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
-                )
+        database_url = args.database_url or cfg.database_url
+        with dados.conectar(cfg) as dbx, db.conectar(database_url) as conexao:
+            resumo = modulo_publicar.publicar_pg(
+                dbx,
+                conexao,
+                versao=args.versao,
+                colecao=args.colecao,
+                limite=args.limite,
+                ativar=not args.nao_ativar,
+                sobrescrever=args.sobrescrever,
+                ollama_base_url=cfg.ollama_base_url,
+                portao=not args.sem_portao,
+                tolerancia=args.tolerancia,
+                experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
+            )
     except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
         raise SystemExit(f"erro ao publicar: {erro}") from erro
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
@@ -317,14 +301,11 @@ def _dashboard(args, cfg) -> int:
 
 def _rollback(args, cfg) -> int:
     try:
-        if args.destino == "pgvector":
-            from ingestao import db, rag_pg
+        from ingestao import db, rag_pg
 
-            database_url = args.database_url or cfg.database_url
-            with db.conectar(database_url) as conexao:
-                estado = rag_pg.rollback_pg(conexao)
-        else:
-            estado = modulo_publicar.rollback(args.chroma_dir)
+        database_url = args.database_url or cfg.database_url
+        with db.conectar(database_url) as conexao:
+            estado = rag_pg.rollback_pg(conexao)
     except Exception as erro:
         raise SystemExit(f"erro no rollback: {erro}") from erro
     print(json.dumps(estado, ensure_ascii=False, indent=2))
@@ -382,13 +363,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--recalcular", action="store_true", help="recalcula mesmo os chunks que já possuem embedding")
     p.set_defaults(func=_embutir)
 
-    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava em rag.chunks (pgvector) ou Chroma")
+    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava em rag.chunks (pgvector)")
     p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
     p.add_argument("--colecao", help="nome da coleção/identificador (padrão: artigos_<versao>)")
-    p.add_argument("--destino", choices=("pgvector", "chroma"), default="pgvector",
-                   help="banco de destino da publicação (padrão: %(default)s)")
     p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
-    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local (legado)")
     p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
     p.add_argument("--nao-ativar", action="store_true", help="grava a nova versão sem trocar a versão ativa")
     p.add_argument("--sobrescrever", action="store_true", help="recria a versão de destino se ela já existir (nunca se for a ativa)")
@@ -410,11 +388,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
     p.set_defaults(func=_dashboard)
 
-    p = sub.add_parser("rollback", help="volta rag.publicacao_ativa (pgvector) ou ativa.json (Chroma) para a versão anterior")
-    p.add_argument("--destino", choices=("pgvector", "chroma"), default="pgvector",
-                   help="banco do rollback (padrão: %(default)s)")
+    p = sub.add_parser("rollback", help="volta rag.publicacao_ativa (pgvector) para a versão anterior")
     p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
-    p.add_argument("--chroma-dir", type=Path, default=CHROMA_DIR_PADRAO, help="diretório do ChromaDB local (legado)")
     p.set_defaults(func=_rollback)
 
     args = parser.parse_args(argv)

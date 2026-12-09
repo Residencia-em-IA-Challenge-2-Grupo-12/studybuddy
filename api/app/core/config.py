@@ -88,7 +88,7 @@ class Settings(BaseSettings):
 
     # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
     credenciais_chave: str = ""
-    # Caminhos SQLite usados apenas em testes unitários ou pelo script `app.core.migrar_sqlite`
+    # Caminhos SQLite usados apenas nos testes unitários (com DATABASE_URL vazia)
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
@@ -103,9 +103,9 @@ class Settings(BaseSettings):
 
     # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
     auditoria_ativa: bool = True
-    auditoria_db: Path = API_DIR / "data" / "auditoria.db"
+    auditoria_db: Path = API_DIR / "data" / "auditoria.db"  # SQLite só nos testes (DATABASE_URL vazia)
     auditoria_retencao_dias: int = 90
-    auditoria_sal: str = ""  # vazio: sal aleatório guardado em api/data/.sal_auditoria na primeira vez
+    auditoria_sal: str = ""  # vazio: sal aleatório guardado em auditoria.parametros no Postgres na primeira vez
     # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga
     mlflow_tracking_uri: str = ""
     mlflow_experimento: str = "/Shared/studybuddy/api_traces"

@@ -4,7 +4,7 @@ Três peças, todas sem efeito no resultado da API (uma falha aqui vira aviso no
 
 1. `request_id`: o middleware de `app/main.py` gera um por requisição (ou aceita o header `X-Request-ID`),
    devolve no header e o deixa num contextvar; toda chamada de LLM e todo log da requisição o carregam.
-2. Tabela `chamada_llm` (SQLite em `api/data/auditoria.db`): uma linha por chamada, gravada pelo callback
+2. Tabela `auditoria.chamadas_llm` no Postgres (SQLite só nos testes): uma linha por chamada, gravada pelo callback
    `RegistradorChamadas`, que as fábricas de `rag/llm.py` plugam em todo modelo. Guarda agente, modelo, hash e
    texto do prompt, resposta bruta, se o JSON validou, latência, tokens e o estudante pseudonimizado.
    LGPD: e-mail, telefone, CPF e tokens são mascarados antes de gravar; o `estudante_id` vira um HMAC com sal;
@@ -62,22 +62,48 @@ def mascarar(texto: str | None) -> str:
 
 
 _SAL_EFEMERO: bytes | None = None
+_SAL_PG: tuple[str, bytes] | None = None  # (database_url, sal) lido de auditoria.parametros
+_CHAVE_SAL = "sal_pseudonimo"
+
+
+def _sal_efemero() -> bytes:
+    global _SAL_EFEMERO
+    if _SAL_EFEMERO is None:
+        _SAL_EFEMERO = secrets.token_hex(32).encode()
+    return _SAL_EFEMERO
+
+
+def _sal_do_postgres() -> bytes:
+    """Lê o sal de `auditoria.parametros`, criando-o na primeira vez (o mesmo para todas as réplicas da API)."""
+    conn = _conectar_pg()
+    try:
+        with conn.transaction():
+            conn.execute(
+                "INSERT INTO auditoria.parametros (chave, valor) VALUES (%s, %s) ON CONFLICT (chave) DO NOTHING",
+                (_CHAVE_SAL, secrets.token_hex(32)),
+            )
+            linha = conn.execute("SELECT valor FROM auditoria.parametros WHERE chave = %s", (_CHAVE_SAL,)).fetchone()
+        return str(linha[0]).encode()
+    finally:
+        conn.close()
 
 
 def _sal() -> bytes:
-    global _SAL_EFEMERO
+    """Sal do pseudônimo: AUDITORIA_SAL do .env; senão o guardado no Postgres; em memória só nos testes (SQLite)."""
+    global _SAL_PG
     if settings.auditoria_sal:
         return settings.auditoria_sal.encode()
-    if _usar_pg():
-        if _SAL_EFEMERO is None:
-            _SAL_EFEMERO = secrets.token_hex(32).encode()
-        return _SAL_EFEMERO
-    arquivo = Path(settings.auditoria_db).parent / ".sal_auditoria"
-    if not arquivo.exists():
-        arquivo.parent.mkdir(parents=True, exist_ok=True)
-        arquivo.write_text(secrets.token_hex(32), encoding="utf-8")
-        arquivo.chmod(0o600)
-    return arquivo.read_text(encoding="utf-8").strip().encode()
+    if not _usar_pg():
+        return _sal_efemero()
+    url = settings.database_url.strip()
+    if _SAL_PG is None or _SAL_PG[0] != url:
+        try:
+            _SAL_PG = (url, _sal_do_postgres())
+        except Exception as erro:
+            # Sem banco não há auditoria a gravar; o sal temporário só evita derrubar quem pede o pseudônimo
+            logger.warning("sal da auditoria indisponível no Postgres (%s); usando um temporário", type(erro).__name__)
+            return _sal_efemero()
+    return _SAL_PG[1]
 
 
 def pseudonimo(estudante_id: str | None) -> str | None:
@@ -133,6 +159,11 @@ CREATE TABLE IF NOT EXISTS auditoria.chamadas_llm (
 CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_momento ON auditoria.chamadas_llm (momento);
 CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_request ON auditoria.chamadas_llm (request_id);
 CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_estudante ON auditoria.chamadas_llm (estudante_id);
+CREATE TABLE IF NOT EXISTS auditoria.parametros (
+    chave     TEXT PRIMARY KEY,
+    valor     TEXT NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 _trava = threading.Lock()
 _preparado: set[str] = set()

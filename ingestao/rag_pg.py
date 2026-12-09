@@ -1,11 +1,11 @@
 """Persistência da base científica no PostgreSQL + pgvector ([18.2]).
 
-Substitui o ChromaDB e o arquivo `api/chroma_db/ativa.json` pelas tabelas:
+Tabelas:
 - `rag.chunks` (vetores `vector(1024)` com índice HNSW `vector_l2_ops`);
 - `rag.publicacao_ativa` (linha única `id = 1`; `rollback` vira um `UPDATE` atômico).
 
 Escala do porteiro: o operador `<->` do pgvector devolve distância euclidiana `||q - x||_2`,
-enquanto o ChromaDB ("l2") devolve o quadrado `||q - x||_2^2`. As consultas ordenam por
+enquanto o corte `tau` foi calibrado no quadrado `||q - x||_2^2`. As consultas ordenam por
 `embedding <-> q` (usando o índice HNSW nativamente) e projetam `power(embedding <-> q, 2)`
 para manter 100% de equivalência numérica com o `tau` calibrado (`1.026`; euclidiano `≈ 1.0129`).
 """
@@ -39,7 +39,7 @@ class ErroRagPg(Exception):
 
 
 def tau_euclidiano(tau_l2_quadrado: float | None) -> float | None:
-    """Converte o corte em L2 ao quadrado (Chroma) para distância euclidiana simples (`<->`)."""
+    """Converte o corte em L2 ao quadrado para distância euclidiana simples (`<->`)."""
     if tau_l2_quadrado is None or tau_l2_quadrado < 0:
         return None
     return round(math.sqrt(float(tau_l2_quadrado)), 4)
@@ -387,7 +387,7 @@ def busca_pgvector(
     versao: str,
     embedder: Callable[[list[str]], list[list[float]]],
 ) -> modulo_portao.Busca:
-    """Busca no pgvector com a mesma escala de distância L2 ao quadrado usada pelo Chroma e pela API."""
+    """Busca no pgvector com a mesma escala de distância L2 ao quadrado usada pela API."""
 
     def buscar(perguntas: list[str], k: int) -> list[list[tuple[str | None, float]]]:
         vetores = embedder(perguntas)

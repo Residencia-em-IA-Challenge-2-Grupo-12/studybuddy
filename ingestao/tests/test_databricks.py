@@ -45,15 +45,15 @@ class DatabricksFalso:
 
 def dbx(falso):
     cliente = httpx.Client(transport=httpx.MockTransport(falso))
-    return Databricks(cliente, "https://dbc.cloud.databricks.com/", "tok", "wh", "workspace", espera_base=0)
+    return Databricks(cliente, "https://dbc.cloud.databricks.com/", "tok", "wh", "workspace", "studybuddy_bronze", espera_base=0)
 
 
 def test_enviar_arquivo_e_ja_existir_nao_e_erro():
-    falso = DatabricksFalso(arquivos_existentes=["/Volumes/workspace/bronze/pdfs/ab/x.pdf"])
+    falso = DatabricksFalso(arquivos_existentes=["/Volumes/workspace/studybuddy_bronze/pdfs/ab/x.pdf"])
     d = dbx(falso)
-    d.enviar_arquivo("/Volumes/workspace/bronze/pdfs/cd/y.pdf", b"%PDF-1")
-    d.enviar_arquivo("/Volumes/workspace/bronze/pdfs/ab/x.pdf", b"%PDF-1")
-    assert falso.arquivos["/Volumes/workspace/bronze/pdfs/cd/y.pdf"] == b"%PDF-1"
+    d.enviar_arquivo("/Volumes/workspace/studybuddy_bronze/pdfs/cd/y.pdf", b"%PDF-1")
+    d.enviar_arquivo("/Volumes/workspace/studybuddy_bronze/pdfs/ab/x.pdf", b"%PDF-1")
+    assert falso.arquivos["/Volumes/workspace/studybuddy_bronze/pdfs/cd/y.pdf"] == b"%PDF-1"
 
 
 def test_sql_espera_terminar(monkeypatch):
@@ -72,9 +72,9 @@ def test_sql_que_falha_levanta_erro():
 def test_preparar_cria_schema_volume_e_tabela():
     falso = DatabricksFalso(estados=["SUCCEEDED"] * 3)
     dbx(falso).preparar()
-    assert falso.comandos[0] == "CREATE SCHEMA IF NOT EXISTS `workspace`.bronze"
-    assert falso.comandos[1] == "CREATE VOLUME IF NOT EXISTS `workspace`.bronze.pdfs"
-    assert "CREATE TABLE IF NOT EXISTS `workspace`.bronze.documentos_brutos" in falso.comandos[2]
+    assert falso.comandos[0] == "CREATE SCHEMA IF NOT EXISTS `workspace`.`studybuddy_bronze`"
+    assert falso.comandos[1] == "CREATE VOLUME IF NOT EXISTS `workspace`.`studybuddy_bronze`.pdfs"
+    assert "CREATE TABLE IF NOT EXISTS `workspace`.`studybuddy_bronze`.documentos_brutos" in falso.comandos[2]
     assert "USING DELTA" in falso.comandos[2]
 
 
@@ -82,11 +82,11 @@ def test_carregar_lote_faz_um_merge_e_apaga_o_manifesto():
     falso = DatabricksFalso()
     dbx(falso).carregar_lote([{"id": 1, "source_url": "https://a"}, {"id": 2, "source_url": "https://b"}])
     (merge,) = falso.comandos
-    assert merge.strip().startswith("MERGE INTO `workspace`.bronze.documentos_brutos")
+    assert merge.strip().startswith("MERGE INTO `workspace`.`studybuddy_bronze`.documentos_brutos")
     assert "ON t.content_sha256 = s.content_sha256" in merge and "t.source_url" not in merge
     assert "PARTITION BY content_sha256" in merge  # duas URLs com o mesmo PDF no mesmo lote: uma linha só
     (manifesto,) = falso.apagados
-    assert manifesto.startswith("/Volumes/workspace/bronze/pdfs/_manifestos/") and f"read_files('{manifesto}'" in merge
+    assert manifesto.startswith("/Volumes/workspace/studybuddy_bronze/pdfs/_manifestos/") and f"read_files('{manifesto}'" in merge
     assert manifesto not in falso.arquivos
 
 
@@ -119,7 +119,7 @@ def test_carregar_embeddings_ouro_faz_merge_e_limpa_temporario():
     assert "ON t.versao_publicacao = s.versao_publicacao AND t.chunk_id = s.chunk_id" in merge
     assert "WHEN MATCHED THEN UPDATE SET t.embedding = s.embedding" in merge
     (arq,) = falso.apagados
-    assert arq.startswith("/Volumes/workspace/bronze/pdfs/_embeddings/") and arq not in falso.arquivos
+    assert arq.startswith("/Volumes/workspace/studybuddy_bronze/pdfs/_embeddings/") and arq not in falso.arquivos
 
 
 def test_carregar_embeddings_ouro_limpa_temporario_mesmo_se_falhar():
@@ -172,3 +172,11 @@ def test_consultar_com_links_externos_percorre_paginas_sem_enviar_bearer():
     linhas = dados.consultar(d, "SELECT chunk_id FROM t", links_externos=True)
     assert [l["chunk_id"] for l in linhas] == ["c1", "c2", "c3"]
     assert any(url.startswith("https://storage.exemplo") and auth is None for url, auth in chamadas)
+
+
+def test_schema_padrao_e_bronze_e_nome_invalido_e_recusado():
+    cliente = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    d = Databricks(cliente, "https://dbc", "tok", "wh", "studybuddy")
+    assert d.tabela == "`studybuddy`.`bronze`.documentos_brutos" and d.volume == "/Volumes/studybuddy/bronze/pdfs"
+    with pytest.raises(ValueError, match="schema"):
+        Databricks(cliente, "https://dbc", "tok", "wh", "studybuddy", "bronze`; DROP TABLE x; --")

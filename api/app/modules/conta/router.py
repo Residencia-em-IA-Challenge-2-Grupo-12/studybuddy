@@ -107,11 +107,13 @@ def excluir(
         and repo.usa_postgres
         and isinstance(vetorial, RepositorioMateriaisPgvector)
         and contas.db_path == repo.db_path
-        and getattr(contas, "_conexao_externa", None) is None
+        and contas.abre_conexao_propria
     ):
         pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
         linhas, colecao, chamadas = excluir_conta_atomica_pg(contas.db_path, estudante_id, pseudo)
     else:
+        if contas.usa_postgres:
+            logger.warning("exclusão de conta fora da transação única do Postgres: repositórios em bancos diferentes")
         linhas = repo.excluir_estudante(estudante_id)
         colecao = vetorial.excluir_estudante(estudante_id)
         chamadas = rastreio.expurgar_estudante(estudante_id)

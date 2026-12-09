@@ -10,6 +10,7 @@ def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     """Testes unitários rodam isolados em memória/pasta temporária sem tocar Postgres local."""
     monkeypatch.setattr(settings, "database_url", "")
     monkeypatch.setattr(settings, "auditoria_db", tmp_path / "auditoria.db")
+    monkeypatch.setattr(settings, "estudantes_db_path", tmp_path / "estudantes.db")
     monkeypatch.setattr(settings, "auditoria_sal", "sal-de-teste")
     monkeypatch.setattr(settings, "credenciais_chave", "chave-de-teste")
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")

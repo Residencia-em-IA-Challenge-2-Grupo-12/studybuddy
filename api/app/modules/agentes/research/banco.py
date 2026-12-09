@@ -3,14 +3,15 @@
 Armazena e consulta dados acadêmicos, perfil circadiano base (cronotipo, horários habituais de
 sono e refeições), acervo de materiais/disciplinas com prazos e histórico de check-ins diários.
 
-Utiliza SQLite nativo (`sqlite3`) com validação estrita via contratos Pydantic (`Contrato` com
-`extra="forbid"`), suportando tanto persistência em arquivo (`api/data/estudantes.db`) quanto
-banco em memória (`:memory:`) para testes determinísticos no CI.
+Persiste no Postgres (schema `app`, [18.4]) com validação estrita via contratos Pydantic (`Contrato` com
+`extra="forbid"`). O modo SQLite (arquivo temporário ou `:memory:`) existe só para os testes unitários
+rodarem sem banco.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from datetime import date, datetime, time, timezone
@@ -37,6 +38,8 @@ from app.modules.agentes.research.agenda import (
 )
 
 DEFAULT_DB_PATH = API_DIR / "data" / "estudantes.db"
+
+logger = logging.getLogger("studybuddy.research.banco")
 
 
 class HorarioSono(Contrato):
@@ -1134,10 +1137,17 @@ class RepositorioEstudante:
             if row is None:
                 return None
             contexto_cifra = f"agenda:{estudante_id}"
+            try:
+                access_token = cifra.decifrar(row["access_token"], contexto=contexto_cifra) or ""
+                refresh_token = cifra.decifrar(row["refresh_token"], contexto=contexto_cifra)
+            except ValueError:
+                # Chave trocada ou perdida (ex.: chave em memória após reiniciar): trata como agenda desconectada
+                logger.warning("credencial da agenda não decifra; o estudante precisa reconectar a agenda")
+                return None
             return CredencialAgenda(
                 estudante_id=row["estudante_id"],
-                access_token=cifra.decifrar(row["access_token"], contexto=contexto_cifra) or "",
-                refresh_token=cifra.decifrar(row["refresh_token"], contexto=contexto_cifra),
+                access_token=access_token,
+                refresh_token=refresh_token,
                 escopo=row["escopo"],
                 calendar_id=row["calendar_id"],
                 expira_em=row["expira_em"],
@@ -1253,7 +1263,7 @@ class RepositorioEstudante:
 
 
 def criar_repositorio_estudante() -> RepositorioEstudante:
-    """Usa Postgres (`app.*`) quando `DATABASE_URL` está configurada; SQLite local caso contrário."""
+    """Usa Postgres (`app.*`) pela `DATABASE_URL`; com ela vazia (só nos testes) cai no SQLite."""
     url = settings.database_url.strip()
     if url:
         return RepositorioEstudante(url)

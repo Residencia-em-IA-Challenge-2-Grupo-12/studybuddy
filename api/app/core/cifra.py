@@ -2,7 +2,9 @@
 
 Usa apenas a biblioteca padrão do Python (fluxo SHA-256-CTR + MAC HMAC-SHA256, Encrypt-then-MAC)
 com nonce aleatório de 128 bits por operação e chaves separadas de cifragem e autenticação derivadas
-de `CREDENCIAIS_CHAVE` (ou gerada uma única vez em `api/data/.chave_credenciais` com permissão 0600).
+de `CREDENCIAIS_CHAVE` ou, na falta dela, de `AUDITORIA_SAL`. Sem nenhuma das duas, a chave vive só na
+memória do processo: depois de reiniciar a API, as credenciais antigas não decifram e o estudante precisa
+reconectar a agenda (por isso o aviso no log).
 """
 
 from __future__ import annotations
@@ -10,10 +12,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
-from pathlib import Path
 
 from app.core.config import settings
+
+logger = logging.getLogger("studybuddy.cifra")
 
 PREFIXO = "enc:v1:"
 _CHAVE_EFEMERA: bytes | None = None
@@ -28,6 +32,10 @@ def _chave_mestra() -> bytes:
     if sal:
         return hashlib.sha256(b"credenciais-agenda:" + sal.encode("utf-8")).digest()
     if _CHAVE_EFEMERA is None:
+        logger.warning(
+            "CREDENCIAIS_CHAVE e AUDITORIA_SAL vazias: credenciais da agenda cifradas com chave em memória, "
+            "que se perde ao reiniciar a API"
+        )
         _CHAVE_EFEMERA = hashlib.sha256(secrets.token_bytes(32)).digest()
     return _CHAVE_EFEMERA
 

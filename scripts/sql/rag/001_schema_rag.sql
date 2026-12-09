@@ -36,7 +36,7 @@ CREATE INDEX IF NOT EXISTS ix_rag_chunks_embedding_hnsw
 CREATE INDEX IF NOT EXISTS ix_rag_chunks_versao_tema
     ON rag.chunks (versao_publicacao, tema);
 
--- Ponteiro único (id = 1) no lugar de `api/chroma_db/ativa.json`; rollback vira UPDATE.
+-- Ponteiro único (id = 1) da versão publicada; rollback vira UPDATE.
 CREATE TABLE IF NOT EXISTS rag.publicacao_ativa (
     id                 SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     versao_publicacao  TEXT NOT NULL,

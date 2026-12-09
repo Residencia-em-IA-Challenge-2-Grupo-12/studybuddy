@@ -46,14 +46,9 @@ def excluir_conta_atomica_pg(
         with conn.transaction():
             conn.execute("SELECT set_config('app.estudante_id', %s, true)", (estudante_id,))
 
-            colecao_apagada = False
-            conn.execute("SAVEPOINT sp_docs")
-            try:
-                res_docs = conn.execute("DELETE FROM app.documentos WHERE estudante_id = %s", (estudante_id,))
-                colecao_apagada = bool(res_docs.rowcount and res_docs.rowcount > 0)
-                conn.execute("RELEASE SAVEPOINT sp_docs")
-            except Exception:
-                conn.execute("ROLLBACK TO SAVEPOINT sp_docs")
+            # Nenhum passo engole erro: qualquer falha desfaz a transação inteira e a conta continua intacta
+            res_docs = conn.execute("DELETE FROM app.documentos WHERE estudante_id = %s", (estudante_id,))
+            colecao_apagada = bool(res_docs.rowcount and res_docs.rowcount > 0)
 
             linhas_apagadas = 0
             for tabela in TABELAS_OPERACIONAIS_PG:
@@ -62,16 +57,11 @@ def excluir_conta_atomica_pg(
 
             chamadas_apagadas = 0
             if pseudonimo_id:
-                conn.execute("SAVEPOINT sp_auditoria")
-                try:
-                    res_aud = conn.execute(
-                        "DELETE FROM auditoria.chamadas_llm WHERE estudante_id = %s",
-                        (pseudonimo_id,),
-                    )
-                    chamadas_apagadas = int(res_aud.rowcount or 0)
-                    conn.execute("RELEASE SAVEPOINT sp_auditoria")
-                except Exception:
-                    conn.execute("ROLLBACK TO SAVEPOINT sp_auditoria")
+                res_aud = conn.execute(
+                    "DELETE FROM auditoria.chamadas_llm WHERE estudante_id = %s",
+                    (pseudonimo_id,),
+                )
+                chamadas_apagadas = int(res_aud.rowcount or 0)
 
             conn.execute("DELETE FROM app.sessoes WHERE estudante_id = %s", (estudante_id,))
             conn.execute("DELETE FROM app.contas WHERE estudante_id = %s", (estudante_id,))

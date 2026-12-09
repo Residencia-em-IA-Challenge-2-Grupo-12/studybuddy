@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date, time
 import os
 from pathlib import Path
 import sqlite3
@@ -13,16 +12,11 @@ import pytest
 
 from app.core import cifra, rastreio
 from app.core.config import API_DIR, settings
-from app.core.migrar_sqlite import migrar_sqlite_para_postgres
 from app.main import app
-from app.modules.agentes.contratos import CheckIn, Material
 from app.modules.agentes.research.agenda import GOOGLE_CALENDAR_SCOPE_READONLY
 from app.modules.agentes.research.banco import (
-    CompromissoFixo,
     CredencialAgenda,
-    MetaEstudo,
     PerfilEstudante,
-    RegistroCheckIn,
     RepositorioEstudante,
     _traduzir_sql_pg,
 )
@@ -136,94 +130,53 @@ def test_traducao_sql_pg_e_exclusao_atomica_em_uma_transacao():
     assert any("DELETE FROM app.contas" in e for e in eventos)
 
 
-def test_migrar_sqlite_para_postgres_cifra_credenciais_e_e_idempotente(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(settings, "credenciais_chave", "chave-migracao-18-4")
-    est_db = tmp_path / "estudantes.db"
-    aud_db = tmp_path / "auditoria.db"
+@pytest.mark.parametrize("tabela_que_falha", ["app.documentos", "auditoria.chamadas_llm"])
+def test_exclusao_atomica_nao_engole_falha_e_desfaz_tudo(tabela_que_falha: str):
+    eventos: list[str] = []
 
-    repo_est = RepositorioEstudante(est_db)
-    repo_est.salvar_perfil(PerfilEstudante(estudante_id="est-mig", nome="Luisa"))
-    repo_est.salvar_materiais(
-        "est-mig",
-        [Material(id="m1", disciplina="IA", titulo="RAG", carga="alta", horas_estimadas=2, dificuldade=3)],
-    )
-    repo_est.salvar_compromisso(
-        CompromissoFixo(id="c1", estudante_id="est-mig", titulo="Aula", dias_semana=[0], inicio=time(8, 0), fim=time(10, 0))
-    )
-    repo_est.salvar_meta(MetaEstudo(id="g1", estudante_id="est-mig", titulo="Prova", horas_semanais_meta=4.0))
-    repo_est.registrar_checkin(
-        RegistroCheckIn(
-            estudante_id="est-mig", data_referencia=date(2026, 12, 8),
-            checkin=CheckIn(energia=4, horas_sono=7.5, estresse=2), indice_capacidade=0.8,
-        )
-    )
-    # Grava credencial legada em texto plano direto no SQLite para simular base antiga
-    sq = sqlite3.connect(str(est_db))
-    sq.execute(
-        "INSERT INTO credenciais_agenda VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("est-mig", "token-legado-plano", "refresh-legado", GOOGLE_CALENDAR_SCOPE_READONLY, "primary", None, "2026-12-08T00:00:00Z"),
-    )
-    sq.commit()
-    sq.close()
+    class _Res:
+        rowcount = 1
 
-    contas = RepositorioContas(est_db)
-    contas.criar(estudante_id="est-mig", email="luisa@ex.com", senha="segredo-valido", nome="Luisa", termo_versao="1.0")
-    contas.abrir_sessao("est-mig", 12)
-
-    monkeypatch.setattr(settings, "auditoria_db", aud_db)
-    monkeypatch.setattr(settings, "database_url", "")
-    rastreio._preparado.clear()
-    rastreio.registrar(agente="teste", modelo="qwen3:8b", prompt="oi", resposta="ola", json_valido=None, latencia_s=0.1)
-
-    class _PgMigracaoFake:
-        def __init__(self):
-            self.insercoes: dict[str, set[tuple]] = {}
-
+    class _ConnTxFake:
         @contextmanager
         def transaction(self):
-            yield
+            eventos.append("BEGIN")
+            try:
+                yield
+            except Exception:
+                eventos.append("ROLLBACK")
+                raise
+            eventos.append("COMMIT")
 
         def execute(self, sql: str, params=None):
-            class _R:
-                def __init__(self, n: int):
-                    self.rowcount = n
+            eventos.append(" ".join(sql.split()))
+            if sql.startswith(f"DELETE FROM {tabela_que_falha}"):
+                raise RuntimeError("falha simulada")
+            return _Res()
 
-            norm = " ".join(sql.split())
-            if norm.startswith("INSERT INTO "):
-                tabela = norm.split()[2]
-                if tabela in ("app.estudantes", "app.credenciais_agenda", "app.contas", "app.sessoes", "app.checkins", "auditoria.chamadas_llm"):
-                    chave = (tabela, params[0])
-                else:
-                    chave = (tabela, params[0], params[1])
-                if tabela == "app.credenciais_agenda":
-                    assert str(params[1]).startswith(cifra.PREFIXO) and "token-legado-plano" not in str(params[1])
-                vistos = self.insercoes.setdefault(tabela, set())
-                if chave in vistos:
-                    return _R(0)
-                vistos.add(chave)
-                return _R(1)
-            return _R(0)
+    with pytest.raises(RuntimeError, match="falha simulada"):
+        excluir_conta_atomica_pg("postgresql://fake/db", "est-1", "pseudo-1", conexao=_ConnTxFake())
 
-    pg_fake = _PgMigracaoFake()
-    r1 = migrar_sqlite_para_postgres(
-        sqlite_path=est_db, database_url="postgresql://fake/db",
-        auditoria_sqlite_path=aud_db, conexao_pg=pg_fake,
+    assert "ROLLBACK" in eventos and "COMMIT" not in eventos
+    assert not any("DELETE FROM app.contas" in e for e in eventos)
+
+
+def test_credencial_que_nao_decifra_vira_agenda_desconectada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-antiga")
+    repo = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo.salvar_credencial_agenda(
+        CredencialAgenda(
+            estudante_id="est-chave",
+            access_token="ya29.token",
+            refresh_token="1//refresh",
+            escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+            calendar_id="primary",
+        )
     )
-    assert r1["app.estudantes"] == 1
-    assert r1["app.materiais"] == 1
-    assert r1["app.credenciais_agenda"] == 1
-    assert r1["app.contas"] == 1
-    assert r1["app.sessoes"] == 1
-    assert r1["auditoria.chamadas_llm"] == 1
 
-    # Rodar uma segunda vez é idempotente (0 duplicações)
-    r2 = migrar_sqlite_para_postgres(
-        sqlite_path=est_db, database_url="postgresql://fake/db",
-        auditoria_sqlite_path=aud_db, conexao_pg=pg_fake,
-    )
-    assert all(v == 0 for v in r2.values())
+    # Chave trocada (ou chave em memória perdida ao reiniciar): não derruba a rota com 500
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-nova")
+    assert repo.obter_credencial_agenda("est-chave") is None
 
 
 # ------------------------------------------------------------------ integração real Postgres (CI / compose)
@@ -325,13 +278,3 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
             (rastreio.pseudonimo(estudante_id),),
         ).fetchone()[0]
         assert restantes_aud == 0
-
-    # 4) Valida script de migração SQLite -> Postgres contra o Postgres real
-    sq_path = tmp_path / "legado.db"
-    sq_repo = RepositorioEstudante(sq_path)
-    sq_repo.salvar_perfil(PerfilEstudante(estudante_id="est-legado-pg", nome="Legado"))
-    res_mig1 = migrar_sqlite_para_postgres(sqlite_path=sq_path, database_url=url)
-    res_mig2 = migrar_sqlite_para_postgres(sqlite_path=sq_path, database_url=url)
-    assert res_mig1["app.estudantes"] == 1
-    assert res_mig2["app.estudantes"] == 0
-    assert repo_est.obter_perfil("est-legado-pg") is not None
