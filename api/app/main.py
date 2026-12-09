@@ -59,7 +59,7 @@ async def com_request_id(request: Request, call_next):
     try:
         caminho = request.url.path
         modo_pg = bool(settings.database_url.strip())
-        if modo_pg and caminho.startswith("/api/v1/"):
+        if modo_pg and (caminho == "/api/v1" or caminho.startswith("/api/v1/")):
             return JSONResponse(
                 {"detail": "Jornada em Postgres em implantação (PR-R2)."},
                 status_code=503, headers={"X-Request-ID": rid},
@@ -72,17 +72,18 @@ async def com_request_id(request: Request, call_next):
         sessao = None
         operacao = nullcontext()
         titular = None
-        if bearer and modo_pg:
-            contas = await run_in_threadpool(contas_da_requisicao, request)
-            request.state.contas_pg = contas
-            titular = await run_in_threadpool(contas.estudante_da_sessao, bearer)
-        elif bearer:
-            servico = await run_in_threadpool(resolver_servico, request.app)
-            request.state.servico_jornada = servico
-            resolver_sessao = servico.repositorio.resolver_sessao
-            sessao = await run_in_threadpool(resolver_sessao, bearer)
-            if serializar and sessao is not None:
-                operacao = servico.operacao(sessao.conta.estudante_id)
+        if bearer and caminho != "/health":
+            if modo_pg:
+                contas = await run_in_threadpool(contas_da_requisicao, request)
+                request.state.contas_pg = contas
+                titular = await run_in_threadpool(contas.estudante_da_sessao, bearer)
+            else:
+                servico = await run_in_threadpool(resolver_servico, request.app)
+                request.state.servico_jornada = servico
+                resolver_sessao = servico.repositorio.resolver_sessao
+                sessao = await run_in_threadpool(resolver_sessao, bearer)
+                if serializar and sessao is not None:
+                    operacao = servico.operacao(sessao.conta.estudante_id)
         elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta")):
             titular = estudante_sem_sessao(
                 request.query_params.get("estudante_id"), request.headers.get("X-Estudante-Id"),

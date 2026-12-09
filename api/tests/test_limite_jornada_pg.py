@@ -7,10 +7,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main as app_main
 from app.core.config import settings
 from app.main import app
 from app.modules.conta.termo import TERMO_VERSAO
+from app.modules.jornada import dependencias
 from app.modules.jornada.repositorio import RepositorioJornadaSQLite
+from app.modules.multimodal import repositorio_materiais
 from app.modules.rag import repository
 
 
@@ -36,10 +39,11 @@ def test_postgres_bloqueia_jornada_e_mantem_conta_e_health(monkeypatch):
         assert cadastro.status_code == 201, cadastro.text
         headers = {"Authorization": f"Bearer {cadastro.json()['token']}"}
         try:
-            for cabecalho in ({}, headers):
-                bloqueada = cliente.get("/api/v1/eu", headers=cabecalho)
-                assert bloqueada.status_code == 503
-                assert bloqueada.json() == {"detail": "Jornada em Postgres em implantação (PR-R2)."}
+            for caminho in ("/api/v1", "/api/v1/eu"):
+                for cabecalho in ({}, headers):
+                    bloqueada = cliente.get(caminho, headers=cabecalho)
+                    assert bloqueada.status_code == 503
+                    assert bloqueada.json() == {"detail": "Jornada em Postgres em implantação (PR-R2)."}
             conta = cliente.get("/conta/eu", headers=headers)
             assert conta.status_code == 200 and conta.json()["email"] == email
             health = cliente.get("/health", headers=headers)
@@ -53,3 +57,72 @@ def test_postgres_bloqueia_jornada_e_mantem_conta_e_health(monkeypatch):
         finally:
             removida = cliente.request("DELETE", "/conta", headers=headers, json={"senha": senha})
             assert removida.status_code == 200, removida.text
+
+
+def test_sqlite_sem_database_url_exclui_material_e_contas_com_fabrica_real(monkeypatch):
+    assert settings.database_url == ""
+    monkeypatch.setattr(
+        repositorio_materiais,
+        "criar_repositorio_materiais",
+        lambda: repositorio_materiais.RepositorioMateriaisPgvector(database_url=settings.database_url),
+    )
+    monkeypatch.setattr(dependencias, "_servico_padrao", None)
+
+    with TestClient(app) as cliente:
+        assert dependencias.obter_servico().repo_vetorial is None
+        repo = dependencias.obter_servico().repositorio
+
+        cred_j = {"email": f"jornada-{uuid4().hex}@exemplo.org", "senha": "senha-segura-r1"}
+        cad_j = cliente.post("/api/v1/auth/cadastro", json={
+            **cred_j, "nome": "Jornada SQLite",
+            "consentimento_lgpd": {"versao_termo": TERMO_VERSAO, "aceito": True},
+        })
+        assert cad_j.status_code == 201, cad_j.text
+        login_j = cliente.post("/api/v1/auth/login", json=cred_j)
+        assert login_j.status_code == 200, login_j.text
+        headers_j = {"Authorization": f"Bearer {login_j.json()['token']}"}
+
+        mat = cliente.post("/api/v1/materiais", headers=headers_j, json={
+            "titulo": "Derivadas", "disciplina": "Cálculo", "carga": "alta",
+            "horas_estimadas": 2, "dificuldade": 3, "prazo": "2026-12-06",
+        })
+        assert mat.status_code == 201, mat.text
+        del_mat = cliente.delete(f"/api/v1/materiais/{mat.json()['id']}", headers=headers_j)
+        assert del_mat.status_code == 204, del_mat.text
+        assert repo.listar_exclusoes_materiais_pendentes() == []
+
+        del_eu = cliente.delete("/api/v1/eu", headers=headers_j)
+        assert del_eu.status_code == 204, del_eu.text
+        assert repo.listar_exclusoes_pendentes() == []
+
+        cad_c = cliente.post("/conta/cadastro", json={
+            "email": f"conta-{uuid4().hex}@exemplo.org", "senha": "senha-segura-r1",
+            "nome": "Conta SQLite", "consentimento": True, "termo_versao": TERMO_VERSAO,
+        })
+        assert cad_c.status_code == 201, cad_c.text
+        del_c = cliente.request(
+            "DELETE", "/conta",
+            headers={"Authorization": f"Bearer {cad_c.json()['token']}"},
+            json={"senha": "senha-segura-r1"},
+        )
+        assert del_c.status_code == 200, del_c.text
+        assert del_c.json()["colecao_de_materiais_apagada"] is False
+        assert repo.listar_exclusoes_pendentes() == []
+
+
+def test_health_com_bearer_nao_consulta_postgres_em_queda(monkeypatch):
+    monkeypatch.setattr(settings, "database_url", "postgresql://invalido:5432/nao_existe")
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs: httpx.Response(200))
+    monkeypatch.setattr(
+        repository, "status_indice",
+        lambda: {"existe": False, "caminho": "pgvector", "versao": None, "trechos": 0},
+    )
+
+    def nao_chamar(_request):
+        raise AssertionError("Não deve consultar Postgres ao verificar /health")
+
+    monkeypatch.setattr(app_main, "contas_da_requisicao", nao_chamar)
+    with TestClient(app) as cliente:
+        resposta = cliente.get("/health", headers={"Authorization": "Bearer token-qualquer"})
+    assert resposta.status_code == 200
+    assert resposta.json()["status"] == "degraded"

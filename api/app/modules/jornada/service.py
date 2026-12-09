@@ -114,7 +114,11 @@ class ServicoJornada:
         self._operacoes: dict[str, tuple[Lock, int]] = {}
         self.repositorio = repositorio if repositorio is not None else RepositorioJornadaSQLite(agora=agora)
         self.armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
-        self.repo_vetorial = repo_vetorial if repo_vetorial is not None else repositorio_materiais.criar_repositorio_materiais()
+        self.repo_vetorial: RepositorioMateriaisPgvector | None = (
+            repo_vetorial
+            if repo_vetorial is not None
+            else (repositorio_materiais.criar_repositorio_materiais() if settings.database_url.strip() else None)
+        )
         self.write_gate = write_gate if write_gate is not None else WriteGate()
         self.google_auth = google_auth if google_auth is not None else GoogleAuth(self.repositorio)
         self.agenda_leitura = agenda_leitura or self._agenda_legada
@@ -295,7 +299,8 @@ class ServicoJornada:
     def remover_material(self, estudante: Estudante, material_id: str):
         if material_id not in estudante.materiais:
             if self.repositorio.tem_exclusao_material_pendente(estudante.id, material_id):
-                self.repo_vetorial.desvincular_material(estudante.id, material_id)
+                if self.repo_vetorial is not None:
+                    self.repo_vetorial.desvincular_material(estudante.id, material_id)
                 self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
                 return
             localizar(estudante.materiais, material_id, "Material não encontrado.")
@@ -315,7 +320,8 @@ class ServicoJornada:
             estudante.fontes_materiais.update(fontes_removidas)
             estudante.revisao = revisao_anterior
             raise
-        self.repo_vetorial.desvincular_material(estudante.id, material_id)
+        if self.repo_vetorial is not None:
+            self.repo_vetorial.desvincular_material(estudante.id, material_id)
         self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
 
     def extrair(self, estudante: Estudante, nome: str, dados: bytes, pedido: str | None) -> s.ExtracaoOut:

@@ -784,12 +784,13 @@ class RepositorioJornadaSQLite:
         pendentes = self.listar_exclusoes_materiais_pendentes(estudante_id)
         if not pendentes:
             return
-        if repo_vetorial is None:
+        if repo_vetorial is None and settings.database_url.strip():
             repo_vetorial = repositorio_materiais.criar_repositorio_materiais()
         erros = []
         for titular_id, material_id in pendentes:
             try:
-                repo_vetorial.desvincular_material(titular_id, material_id)
+                if repo_vetorial is not None:
+                    repo_vetorial.desvincular_material(titular_id, material_id)
                 self.concluir_exclusao_material_pendente(titular_id, material_id)
             except Exception as erro:
                 erros.append(erro)
@@ -850,7 +851,8 @@ class RepositorioJornadaSQLite:
         if not estudante_id:
             raise ValueError("Identificador do estudante obrigatório.")
         armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
-        repo_vetorial = repo_vetorial if repo_vetorial is not None else repositorio_materiais.criar_repositorio_materiais()
+        if repo_vetorial is None and settings.database_url.strip():
+            repo_vetorial = repositorio_materiais.criar_repositorio_materiais()
         with self._transacao() as conn:
             if token_sessao is not None and not self._sessao_valida(conn, estudante_id, token_sessao):
                 raise ContaIndisponivelError("Sessão inválida para exclusão.")
@@ -863,7 +865,7 @@ class RepositorioJornadaSQLite:
         if remover_paginas is not None:
             remover_paginas(estudante_id)
         armazenamento.apagar_tudo_estudante(estudante_id)
-        colecao = repo_vetorial.excluir_estudante(estudante_id)
+        colecao = repo_vetorial.excluir_estudante(estudante_id) if repo_vetorial is not None else False
         chamadas = rastreio.expurgar_estudante(estudante_id)
         linhas = 0
         if repo_estudante is not None and (self.db_path == ":memory:" or self.db_path != repo_estudante.db_path):
