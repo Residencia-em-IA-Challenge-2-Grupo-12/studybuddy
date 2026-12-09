@@ -4,15 +4,15 @@ import { useState, type FormEvent } from "react";
 
 import type { CompromissosOut, JanelaHTTP } from "@/lib/contrato-jornada";
 import { hoje, rotuloDia, segundaDaSemana, somarDias } from "@/modules/jornada/datas";
-import { listarCompromissos, salvarCompromissos } from "@/modules/jornada/service";
+import { listarCompromissos, obterPerfilDaJornada, salvarCompromissos } from "@/modules/jornada/service";
 import { mensagemErro, useLeitura } from "@/modules/jornada/useLeitura";
 
 const horaCompleta = (hora: string) => hora.length === 5 ? `${hora}:00` : hora;
 
-function Editor({ dados }: { dados: CompromissosOut }) {
+function Editor({ dados, fuso }: { dados: CompromissosOut; fuso?: string }) {
   const [salvos, setSalvos] = useState(dados);
   const [itens, setItens] = useState(dados.compromissos);
-  const [semana, setSemana] = useState(() => segundaDaSemana(hoje()));
+  const [semana, setSemana] = useState(() => segundaDaSemana(hoje(fuso)));
   const [edicao, setEdicao] = useState<number>();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -81,7 +81,7 @@ function Editor({ dados }: { dados: CompromissosOut }) {
           </div>
           <div className="acoes">
             <button className="botao" type="button" aria-label="Semana anterior" onClick={() => setSemana(somarDias(semana, -7))}>←</button>
-            <button className="botao" type="button" onClick={() => setSemana(segundaDaSemana(hoje()))}>Esta semana</button>
+            <button className="botao" type="button" onClick={() => setSemana(segundaDaSemana(hoje(fuso)))}>Esta semana</button>
             <button className="botao" type="button" aria-label="Próxima semana" onClick={() => setSemana(somarDias(semana, 7))}>→</button>
           </div>
         </div>
@@ -143,9 +143,19 @@ function Editor({ dados }: { dados: CompromissosOut }) {
 }
 
 export function Compromissos() {
-  const { dados, erro, recarregar } = useLeitura(listarCompromissos);
+  const compromissos = useLeitura(listarCompromissos);
+  const perfil = useLeitura(obterPerfilDaJornada);
+  const erro = compromissos.erro || perfil.erro;
   if (erro) return (
-    <div><p className="falha" role="alert">{erro}</p><button type="button" className="botao" onClick={recarregar}>Tentar novamente</button></div>
+    <div>
+      <p className="falha" role="alert">{erro}</p>
+      <button type="button" className="botao" onClick={() => {
+        compromissos.recarregar();
+        perfil.recarregar();
+      }}>Tentar novamente</button>
+    </div>
   );
-  return dados ? <Editor dados={dados} /> : <p role="status">Carregando compromissos.</p>;
+  return compromissos.dados && perfil.dados
+    ? <Editor dados={compromissos.dados} fuso={perfil.dados.perfil?.fuso_horario} />
+    : <p role="status">Carregando compromissos.</p>;
 }

@@ -58,7 +58,7 @@ export async function enviarMateriais(materiais: Material[], removidos: string[]
   return listarMateriais();
 }
 
-export function carregarPlano(semana = segundaDaSemana(hoje())): Promise<PreviaPlanoOut> {
+export function carregarPlano(semana: string): Promise<PreviaPlanoOut> {
   const entrada: CriarPreviaIn = { semana_inicio: semana };
   return api<PreviaPlanoOut>("/api/v1/planos/previas", corpoJson(entrada));
 }
