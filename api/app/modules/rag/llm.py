@@ -9,14 +9,27 @@ from langchain_ollama import ChatOllama
 from app.core.config import Settings, settings
 from app.core.rastreio import rastreado
 
+from . import carregar_perfis
 from .openai_compat import ChatOpenAICompat, formato_estruturado
 
 
 class ProvedorLLM:
     def __init__(self, config: Settings):
-        if config.llm_provedor == "openai_compat" and not config.llm_permitir_remoto_dev:
-            raise ValueError("LLM_PROVEDOR=openai_compat exige LLM_PERMITIR_REMOTO_DEV=true em dev/eval.")
         self.config = config
+        self._perfil = carregar_perfis()[config.llm_perfil] if config.llm_perfil is not None else {}
+        self.provedor = self._resolver("llm_provedor", "provedor")
+        if self.provedor == "openai_compat" and config.llm_permitir_remoto_dev is not True:
+            raise ValueError("LLM_PROVEDOR=openai_compat exige LLM_PERMITIR_REMOTO_DEV=true em dev/eval.")
+
+    def _resolver(self, campo: str, chave_perfil: str):
+        valor = getattr(self.config, campo)
+        if campo in self.config.model_fields_set or valor != type(self.config).model_fields[campo].default:
+            return valor
+        return self._perfil.get(chave_perfil, valor)
+
+    @property
+    def guardrails_max_tokens(self) -> int | None:
+        return self._resolver("ollama_guardrails_max_tokens", "guardrails_max_tokens")
 
     def chat(
         self, modelo: str, *, formato: dict | None = None, timeout: float,
@@ -24,19 +37,25 @@ class ProvedorLLM:
         substituir_modelo: bool = True,
     ) -> BaseChatModel:
         config = self.config
-        if config.llm_provedor == "ollama":
+        temperature = self._resolver("llm_temperature", "temperature")
+        if self.provedor == "ollama":
             return ChatOllama(
-                model=modelo, temperature=0, reasoning=reasoning, format=formato or "",
+                model=modelo, temperature=temperature, reasoning=reasoning, format=formato or "",
                 num_predict=max_tokens, base_url=config.ollama_base_url, client_kwargs={"timeout": timeout},
             )
         segredo = config.llm_openai_compat_api_key
         chave = segredo.get_secret_value() if segredo else ""
         headers = {"Authorization": f"Bearer {chave}"} if chave else {}
+        modelo_config = self._resolver("llm_openai_compat_model", "model")
+        max_tokens_config = self._resolver("llm_openai_compat_max_tokens", "max_tokens")
+        limite_tokens = max_tokens_config if max_tokens_config is not None else max_tokens
         return ChatOpenAICompat(
-            model=(config.llm_openai_compat_model or modelo) if substituir_modelo else modelo,
-            base_url=config.llm_openai_compat_base_url,
+            model=(modelo_config or modelo) if substituir_modelo else modelo,
+            base_url=self._resolver("llm_openai_compat_base_url", "base_url"),
             response_format=formato_estruturado(formato) if formato else None,
-            max_tokens=max_tokens,
+            max_tokens=limite_tokens,
+            temperature=temperature,
+            reasoning_effort=self._resolver("llm_openai_compat_reasoning_effort", "reasoning_effort"),
             client=httpx.Client(timeout=timeout, headers=headers),
         )
 
@@ -110,9 +129,10 @@ def guardrails_fallback():
 def guardrails_veredito():
     from app.modules.agentes.guardrails import ESQUEMA_VEREDITO_GATEKEEPER
 
-    return ProvedorLLM(settings).chat(
+    provedor = ProvedorLLM(settings)
+    return provedor.chat(
         settings.ollama_guardrails_model, formato=ESQUEMA_VEREDITO_GATEKEEPER,
-        timeout=settings.ollama_timeout_guardrails, max_tokens=160,
+        timeout=settings.ollama_timeout_guardrails, max_tokens=provedor.guardrails_max_tokens,
     )
 
 
@@ -123,10 +143,11 @@ def moderacao():
 
     provedor = ProvedorLLM(settings)
     modelo = settings.ollama_moderacao_model
-    if settings.llm_provedor == "ollama" and eh_modelo_llama_guard(modelo):
+    if provedor.provedor == "ollama" and eh_modelo_llama_guard(modelo):
         return provedor.chat(modelo, timeout=settings.ollama_timeout_guardrails, reasoning=None)
     return provedor.chat(
-        modelo, formato=ESQUEMA_HATE_SPEECH, timeout=settings.ollama_timeout_guardrails, max_tokens=160,
+        modelo, formato=ESQUEMA_HATE_SPEECH, timeout=settings.ollama_timeout_guardrails,
+        max_tokens=provedor.guardrails_max_tokens,
     )
 
 

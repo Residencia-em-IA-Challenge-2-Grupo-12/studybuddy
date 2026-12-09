@@ -111,6 +111,7 @@ _preparado: set[str] = set()
 
 def _conectar() -> sqlite3.Connection:
     caminho = Path(settings.auditoria_db)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(caminho, timeout=5)
     if str(caminho) not in _preparado:
         conn.executescript(_ESQUEMA)
