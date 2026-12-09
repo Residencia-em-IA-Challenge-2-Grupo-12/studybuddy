@@ -136,6 +136,55 @@ def test_traducao_sql_pg_e_exclusao_atomica_em_uma_transacao():
     assert any("DELETE FROM app.contas" in e for e in eventos)
 
 
+@pytest.mark.parametrize("tabela_que_falha", ["app.documentos", "auditoria.chamadas_llm"])
+def test_exclusao_atomica_nao_engole_falha_e_desfaz_tudo(tabela_que_falha: str):
+    eventos: list[str] = []
+
+    class _Res:
+        rowcount = 1
+
+    class _ConnTxFake:
+        @contextmanager
+        def transaction(self):
+            eventos.append("BEGIN")
+            try:
+                yield
+            except Exception:
+                eventos.append("ROLLBACK")
+                raise
+            eventos.append("COMMIT")
+
+        def execute(self, sql: str, params=None):
+            eventos.append(" ".join(sql.split()))
+            if sql.startswith(f"DELETE FROM {tabela_que_falha}"):
+                raise RuntimeError("falha simulada")
+            return _Res()
+
+    with pytest.raises(RuntimeError, match="falha simulada"):
+        excluir_conta_atomica_pg("postgresql://fake/db", "est-1", "pseudo-1", conexao=_ConnTxFake())
+
+    assert "ROLLBACK" in eventos and "COMMIT" not in eventos
+    assert not any("DELETE FROM app.contas" in e for e in eventos)
+
+
+def test_credencial_que_nao_decifra_vira_agenda_desconectada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-antiga")
+    repo = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo.salvar_credencial_agenda(
+        CredencialAgenda(
+            estudante_id="est-chave",
+            access_token="ya29.token",
+            refresh_token="1//refresh",
+            escopo=GOOGLE_CALENDAR_SCOPE_READONLY,
+            calendar_id="primary",
+        )
+    )
+
+    # Chave trocada (ou chave em memória perdida ao reiniciar): não derruba a rota com 500
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-nova")
+    assert repo.obter_credencial_agenda("est-chave") is None
+
+
 def test_migrar_sqlite_para_postgres_cifra_credenciais_e_e_idempotente(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

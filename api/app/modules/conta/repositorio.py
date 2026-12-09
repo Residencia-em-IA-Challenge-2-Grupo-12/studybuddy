@@ -93,6 +93,11 @@ class RepositorioContas:
     def usa_postgres(self) -> bool:
         return self._pg
 
+    @property
+    def abre_conexao_propria(self) -> bool:
+        """True quando cada operação abre a própria conexão pela URL (sem conexão injetada nos testes)."""
+        return self._conexao_externa is None
+
     def _t(self, nome: str) -> str:
         return f"app.{nome}" if self._pg else nome
 

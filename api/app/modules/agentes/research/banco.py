@@ -11,6 +11,7 @@ banco em memória (`:memory:`) para testes determinísticos no CI.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from datetime import date, datetime, time, timezone
@@ -37,6 +38,8 @@ from app.modules.agentes.research.agenda import (
 )
 
 DEFAULT_DB_PATH = API_DIR / "data" / "estudantes.db"
+
+logger = logging.getLogger("studybuddy.research.banco")
 
 
 class HorarioSono(Contrato):
@@ -1134,10 +1137,17 @@ class RepositorioEstudante:
             if row is None:
                 return None
             contexto_cifra = f"agenda:{estudante_id}"
+            try:
+                access_token = cifra.decifrar(row["access_token"], contexto=contexto_cifra) or ""
+                refresh_token = cifra.decifrar(row["refresh_token"], contexto=contexto_cifra)
+            except ValueError:
+                # Chave trocada ou perdida (ex.: chave em memória após reiniciar): trata como agenda desconectada
+                logger.warning("credencial da agenda não decifra; o estudante precisa reconectar a agenda")
+                return None
             return CredencialAgenda(
                 estudante_id=row["estudante_id"],
-                access_token=cifra.decifrar(row["access_token"], contexto=contexto_cifra) or "",
-                refresh_token=cifra.decifrar(row["refresh_token"], contexto=contexto_cifra),
+                access_token=access_token,
+                refresh_token=refresh_token,
                 escopo=row["escopo"],
                 calendar_id=row["calendar_id"],
                 expira_em=row["expira_em"],
