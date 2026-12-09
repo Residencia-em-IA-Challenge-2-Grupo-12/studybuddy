@@ -3,32 +3,46 @@
 Armazena e consulta dados acadêmicos, perfil circadiano base (cronotipo, horários habituais de
 sono e refeições), acervo de materiais/disciplinas com prazos e histórico de check-ins diários.
 
-Utiliza SQLite nativo (`sqlite3`) com validação estrita via contratos Pydantic (`Contrato` com
-`extra="forbid"`), suportando tanto persistência em arquivo (`api/data/estudantes.db`) quanto
-banco em memória (`:memory:`) para testes determinísticos no CI.
+Persiste no Postgres (schema `app`, [18.4]) com validação estrita via contratos Pydantic (`Contrato` com
+`extra="forbid"`). O modo SQLite (arquivo temporário ou `:memory:`) existe só para os testes unitários
+rodarem sem banco.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import re
 import sqlite3
 from datetime import date, datetime, time, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from app.core.config import API_DIR
+from app.core import cifra
+from app.core.config import API_DIR, settings
 from app.modules.agentes.contratos import (
     CargaCognitiva,
     CheckIn,
     ContextoEstudante,
     Contrato,
     Cronotipo,
+    Janela,
     Material,
+    PropostaGrade,
+)
+from app.modules.agentes.research.agenda import (
+    GOOGLE_CALENDAR_SCOPE_READONLY,
+    validar_escopo_somente_leitura,
 )
 
 DEFAULT_DB_PATH = API_DIR / "data" / "estudantes.db"
+
+logger = logging.getLogger("studybuddy.research.banco")
+
+# URLs do Postgres cujo esquema já foi garantido neste processo: o DDL roda uma vez, não a cada request
+_ESQUEMA_PRONTO: set[str] = set()
 
 
 class HorarioSono(Contrato):
@@ -95,6 +109,77 @@ class RegistroHistoricoEstudo(Contrato):
     minutos_estudados: int = Field(gt=0)
     tecnica: str = ""
     concluido: bool = True
+
+
+class CompromissoFixo(Contrato):
+    """Compromisso fixo recorrente semanal (ex.: trabalho, aulas, estágio).
+
+    `dias_semana` segue a convenção Python `date.weekday()`: 0 = segunda, ..., 6 = domingo.
+    """
+
+    id: str = Field(min_length=1)
+    estudante_id: str = Field(min_length=1)
+    titulo: str = Field(min_length=1)
+    dias_semana: list[int] = Field(min_length=1)
+    inicio: time
+    fim: time
+
+    @model_validator(mode="after")
+    def _validar(self):
+        if any(d < 0 or d > 6 for d in self.dias_semana):
+            raise ValueError("dias_semana aceita apenas inteiros de 0 (segunda) a 6 (domingo)")
+        if self.inicio >= self.fim:
+            raise ValueError(f"compromisso {self.id}: inicio ({self.inicio}) precisa ser antes do fim ({self.fim})")
+        object.__setattr__(self, "dias_semana", sorted(set(self.dias_semana)))
+        return self
+
+
+def expandir_compromissos_em_janelas(
+    compromissos: list[CompromissoFixo],
+    dias: list[date],
+) -> list[Janela]:
+    """Expande compromissos fixos recorrentes em `Janela` ocupadas para os dias informados."""
+    janelas: list[Janela] = []
+    for dia in dias:
+        wd = dia.weekday()
+        for comp in compromissos:
+            if wd in comp.dias_semana:
+                janelas.append(Janela(dia=dia, inicio=comp.inicio, fim=comp.fim))
+    return sorted(janelas, key=lambda j: (j.dia, j.inicio, j.fim))
+
+
+class CredencialAgenda(Contrato):
+    """Credencial OAuth somente leitura (`calendar.readonly`) persistida localmente no banco (RNF09)."""
+
+    estudante_id: str = Field(min_length=1)
+    access_token: str = Field(min_length=1)
+    refresh_token: str | None = None
+    escopo: str = GOOGLE_CALENDAR_SCOPE_READONLY
+    calendar_id: str = Field(default="primary", min_length=1)
+    expira_em: str | None = None
+
+    @model_validator(mode="after")
+    def _validar_escopo(self):
+        object.__setattr__(self, "escopo", validar_escopo_somente_leitura(self.escopo))
+        return self
+
+    def __repr__(self) -> str:
+        return (
+            f"CredencialAgenda(estudante_id={self.estudante_id!r}, "
+            f"calendar_id={self.calendar_id!r}, escopo={self.escopo!r}, access_token='***')"
+        )
+
+    def __str__(self) -> str:
+        return self.__repr__()
+
+
+class PlanoConfirmado(Contrato):
+    """Plano semanal confirmado pelo estudante e salvo exclusivamente no produto (ADR-0007)."""
+
+    estudante_id: str = Field(min_length=1)
+    semana_inicio: date
+    proposta: PropostaGrade
+    confirmado_em: str
 
 
 _SCHEMA_SQL = """
@@ -168,6 +253,18 @@ CREATE TABLE IF NOT EXISTS historico_estudo (
     FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS compromissos_fixos (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    dias_semana TEXT NOT NULL,
+    inicio TEXT NOT NULL,
+    fim TEXT NOT NULL,
+    ordem INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS contextos_snapshot (
     estudante_id TEXT NOT NULL,
     semana_inicio TEXT NOT NULL,
@@ -175,7 +272,193 @@ CREATE TABLE IF NOT EXISTS contextos_snapshot (
     atualizado_em TEXT NOT NULL,
     PRIMARY KEY (estudante_id, semana_inicio)
 );
+
+CREATE TABLE IF NOT EXISTS credenciais_agenda (
+    estudante_id TEXT PRIMARY KEY,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    escopo TEXT NOT NULL,
+    calendar_id TEXT NOT NULL DEFAULT 'primary',
+    expira_em TEXT,
+    atualizado_em TEXT NOT NULL,
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS planos_confirmados (
+    estudante_id TEXT NOT NULL,
+    semana_inicio TEXT NOT NULL,
+    proposta_json TEXT NOT NULL,
+    confirmado_em TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, semana_inicio),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
 """
+
+
+_SCHEMA_PG_SQL = """
+CREATE SCHEMA IF NOT EXISTS app;
+
+CREATE TABLE IF NOT EXISTS app.estudantes (
+    estudante_id TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    cronotipo TEXT NOT NULL,
+    sono_inicio TEXT NOT NULL,
+    sono_fim TEXT NOT NULL,
+    refeicao_cafe TEXT,
+    refeicao_almoco TEXT NOT NULL,
+    refeicao_jantar TEXT NOT NULL,
+    refeicao_duracao_min INTEGER NOT NULL DEFAULT 60,
+    refeicao_incluir_cafe INTEGER NOT NULL DEFAULT 0,
+    expediente_inicio TEXT NOT NULL DEFAULT '07:00',
+    expediente_fim TEXT NOT NULL DEFAULT '18:00',
+    agenda_conectada INTEGER NOT NULL DEFAULT 0,
+    atualizado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app.materiais (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    disciplina TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    carga TEXT NOT NULL,
+    horas_estimadas DOUBLE PRECISION NOT NULL,
+    dificuldade INTEGER NOT NULL,
+    prazo TEXT,
+    ordem INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.metas_estudo (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    horas_semanais_meta DOUBLE PRECISION NOT NULL,
+    prazo_final TEXT,
+    prioridade INTEGER NOT NULL DEFAULT 3,
+    concluida INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.checkins (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    estudante_id TEXT NOT NULL,
+    data_referencia TEXT NOT NULL,
+    energia INTEGER NOT NULL,
+    horas_sono DOUBLE PRECISION NOT NULL,
+    estresse INTEGER NOT NULL,
+    indice_capacidade DOUBLE PRECISION NOT NULL,
+    humor INTEGER,
+    qualidade_sono INTEGER,
+    fadiga INTEGER,
+    criado_em TEXT NOT NULL,
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.historico_estudo (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    material_id TEXT NOT NULL,
+    dia TEXT NOT NULL,
+    minutos_estudados INTEGER NOT NULL,
+    tecnica TEXT NOT NULL DEFAULT '',
+    concluido INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.compromissos_fixos (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    dias_semana TEXT NOT NULL,
+    inicio TEXT NOT NULL,
+    fim TEXT NOT NULL,
+    ordem INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.contextos_snapshot (
+    estudante_id TEXT NOT NULL,
+    semana_inicio TEXT NOT NULL,
+    contexto_json TEXT NOT NULL,
+    atualizado_em TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, semana_inicio),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.credenciais_agenda (
+    estudante_id TEXT PRIMARY KEY,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    escopo TEXT NOT NULL,
+    calendar_id TEXT NOT NULL DEFAULT 'primary',
+    expira_em TEXT,
+    atualizado_em TEXT NOT NULL,
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS app.planos_confirmados (
+    estudante_id TEXT NOT NULL,
+    semana_inicio TEXT NOT NULL,
+    proposta_json TEXT NOT NULL,
+    confirmado_em TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, semana_inicio),
+    FOREIGN KEY (estudante_id) REFERENCES app.estudantes(estudante_id) ON DELETE CASCADE
+);
+"""
+
+_TABELAS_APP_RE = re.compile(
+    r"\b(FROM|INTO|UPDATE)\s+(estudantes|materiais|metas_estudo|checkins|"
+    r"historico_estudo|compromissos_fixos|contextos_snapshot|credenciais_agenda|planos_confirmados)\b"
+)
+
+
+def _eh_url_pg(valor: str | Path) -> bool:
+    s = str(valor).strip().lower()
+    return s.startswith("postgresql://") or s.startswith("postgres://")
+
+
+def _traduzir_sql_pg(sql: str) -> str:
+    com_schema = _TABELAS_APP_RE.sub(r"\1 app.\2", sql)
+    return com_schema.replace("?", "%s")
+
+
+class _ConexaoPgAdaptada:
+    """Adapta `psycopg.Connection` (`dict_row`) para a interface SQL usada em `RepositorioEstudante`."""
+
+    def __init__(self, conn: Any, *, proprietaria: bool = True) -> None:
+        self._conn = conn
+        self._proprietaria = proprietaria
+        self._tx = None
+
+    def __enter__(self):
+        self._tx = self._conn.transaction()
+        self._tx.__enter__()
+        return self
+
+    def __exit__(self, tipo, erro, rastro):
+        assert self._tx is not None
+        res = self._tx.__exit__(tipo, erro, rastro)
+        self._tx = None
+        return res
+
+    def execute(self, sql: str, params: tuple = ()):
+        return self._conn.execute(_traduzir_sql_pg(sql), params)
+
+    def executemany(self, sql: str, seq):
+        trad = _traduzir_sql_pg(sql)
+        with self._conn.cursor() as cur:
+            cur.executemany(trad, seq)
+
+    def executescript(self, sql: str) -> None:
+        self._conn.execute(sql)
+
+    def close(self) -> None:
+        if self._proprietaria:
+            self._conn.close()
 
 
 def _fmt_time(t: time | None) -> str | None:
@@ -191,20 +474,37 @@ def _parse_time(valor: str | None) -> time | None:
 
 
 class RepositorioEstudante:
-    """Repositório SQLite para persistência dos dados do estudante, materiais, metas e check-ins."""
+    """Repositório do estudante: Postgres (`app.*`, [18.4]) quando recebe `postgresql://...`, SQLite nos testes."""
 
-    def __init__(self, db_path: str | Path = ":memory:") -> None:
+    def __init__(self, db_path: str | Path = ":memory:", *, conexao: Any | None = None) -> None:
         self.db_path = str(db_path)
+        self._conexao_externa = conexao
+        self._pg = conexao is not None or _eh_url_pg(self.db_path)
         self._memoria_conn: sqlite3.Connection | None = None
-        if self.db_path != ":memory:":
-            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        else:
-            self._memoria_conn = sqlite3.connect(":memory:", check_same_thread=False)
-            self._memoria_conn.row_factory = sqlite3.Row
-            self._memoria_conn.execute("PRAGMA foreign_keys = ON;")
+        if not self._pg:
+            if self.db_path != ":memory:":
+                Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+            else:
+                self._memoria_conn = sqlite3.connect(":memory:", check_same_thread=False)
+                self._memoria_conn.row_factory = sqlite3.Row
+                self._memoria_conn.execute("PRAGMA foreign_keys = ON;")
         self._inicializar_banco()
 
-    def _conectar(self) -> sqlite3.Connection:
+    @property
+    def usa_postgres(self) -> bool:
+        return self._pg
+
+    def _conectar(self):
+        if self._conexao_externa is not None:
+            return _ConexaoPgAdaptada(self._conexao_externa, proprietaria=False)
+        if self._pg:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            return _ConexaoPgAdaptada(
+                psycopg.connect(self.db_path, autocommit=False, row_factory=dict_row),
+                proprietaria=True,
+            )
         if self._memoria_conn is not None:
             return self._memoria_conn
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
@@ -212,17 +512,58 @@ class RepositorioEstudante:
         conn.execute("PRAGMA foreign_keys = ON;")
         return conn
 
-    def _fechar_se_arquivo(self, conn: sqlite3.Connection) -> None:
-        if self._memoria_conn is None:
+    def _fechar_se_arquivo(self, conn) -> None:
+        if self._pg:
+            conn.close()
+        elif self._memoria_conn is None:
             conn.close()
 
-    def _inicializar_banco(self) -> None:
+    TABELAS_DO_ESTUDANTE = (  # filhas antes de `estudantes`, por causa das chaves estrangeiras
+        "materiais", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
+        "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "estudantes",
+    )
+
+    def _tabelas_ativas(self) -> tuple[str, ...]:
+        return self.TABELAS_DO_ESTUDANTE
+
+    def excluir_estudante(self, estudante_id: str) -> int:
+        """Apaga todos os dados do estudante em todas as tabelas ([8.3], RNF08). Devolve as linhas apagadas."""
         conn = self._conectar()
         try:
             with conn:
-                conn.executescript(_SCHEMA_SQL)
+                return sum(
+                    int(conn.execute(f"DELETE FROM {t} WHERE estudante_id = ?", (estudante_id,)).rowcount or 0)
+                    for t in self._tabelas_ativas()
+                )
         finally:
             self._fechar_se_arquivo(conn)
+
+    def contar_dados_do_estudante(self, estudante_id: str) -> int:
+        conn = self._conectar()
+        try:
+            return sum(
+                int(
+                    conn.execute(
+                        f"SELECT count(*) AS total FROM {t} WHERE estudante_id = ?", (estudante_id,)
+                    ).fetchone()["total"]
+                )
+                for t in self._tabelas_ativas()
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def _inicializar_banco(self) -> None:
+        por_url = self._pg and self._conexao_externa is None
+        if por_url and self.db_path in _ESQUEMA_PRONTO:
+            return
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.executescript(_SCHEMA_PG_SQL if self._pg else _SCHEMA_SQL)
+        finally:
+            self._fechar_se_arquivo(conn)
+        if por_url:
+            _ESQUEMA_PRONTO.add(self.db_path)
 
     # ---------------------------------------------------------------- Perfil do Estudante
     def salvar_perfil(self, perfil: PerfilEstudante) -> PerfilEstudante:
@@ -392,6 +733,97 @@ class RepositorioEstudante:
                 cur = conn.execute(
                     "DELETE FROM materiais WHERE estudante_id = ? AND id = ?",
                     (estudante_id, material_id),
+                )
+                return cur.rowcount > 0
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Compromissos Fixos Recorrentes
+    def salvar_compromisso(self, compromisso: CompromissoFixo) -> CompromissoFixo:
+        if self.obter_perfil(compromisso.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=compromisso.estudante_id))
+
+        conn = self._conectar()
+        try:
+            with conn:
+                row_ord = conn.execute(
+                    "SELECT COALESCE(MAX(ordem), -1) + 1 AS prox FROM compromissos_fixos WHERE estudante_id = ?",
+                    (compromisso.estudante_id,),
+                ).fetchone()
+                prox_ordem = int(row_ord["prox"]) if row_ord is not None else 0
+                conn.execute(
+                    """
+                    INSERT INTO compromissos_fixos (
+                        estudante_id, id, titulo, dias_semana, inicio, fim, ordem
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(estudante_id, id) DO UPDATE SET
+                        titulo = excluded.titulo,
+                        dias_semana = excluded.dias_semana,
+                        inicio = excluded.inicio,
+                        fim = excluded.fim
+                    """,
+                    (
+                        compromisso.estudante_id,
+                        compromisso.id,
+                        compromisso.titulo,
+                        json.dumps(compromisso.dias_semana),
+                        _fmt_time(compromisso.inicio),
+                        _fmt_time(compromisso.fim),
+                        prox_ordem,
+                    ),
+                )
+            return compromisso
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_compromisso(self, estudante_id: str, compromisso_id: str) -> CompromissoFixo | None:
+        conn = self._conectar()
+        try:
+            row = conn.execute(
+                "SELECT * FROM compromissos_fixos WHERE estudante_id = ? AND id = ?",
+                (estudante_id, compromisso_id),
+            ).fetchone()
+            if row is None:
+                return None
+            return CompromissoFixo(
+                id=row["id"],
+                estudante_id=row["estudante_id"],
+                titulo=row["titulo"],
+                dias_semana=json.loads(row["dias_semana"]),
+                inicio=_parse_time(row["inicio"]) or time(8, 0),
+                fim=_parse_time(row["fim"]) or time(9, 0),
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def listar_compromissos(self, estudante_id: str) -> list[CompromissoFixo]:
+        conn = self._conectar()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM compromissos_fixos WHERE estudante_id = ? ORDER BY ordem ASC, id ASC",
+                (estudante_id,),
+            ).fetchall()
+            return [
+                CompromissoFixo(
+                    id=r["id"],
+                    estudante_id=r["estudante_id"],
+                    titulo=r["titulo"],
+                    dias_semana=json.loads(r["dias_semana"]),
+                    inicio=_parse_time(r["inicio"]) or time(8, 0),
+                    fim=_parse_time(r["fim"]) or time(9, 0),
+                )
+                for r in rows
+            ]
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def remover_compromisso(self, estudante_id: str, compromisso_id: str) -> bool:
+        conn = self._conectar()
+        try:
+            with conn:
+                cur = conn.execute(
+                    "DELETE FROM compromissos_fixos WHERE estudante_id = ? AND id = ?",
+                    (estudante_id, compromisso_id),
                 )
                 return cur.rowcount > 0
         finally:
@@ -662,3 +1094,185 @@ class RepositorioEstudante:
             return ContextoEstudante.model_validate_json(row["contexto_json"])
         finally:
             self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Credenciais OAuth Agenda (somente leitura)
+    def salvar_credencial_agenda(self, credencial: CredencialAgenda) -> None:
+        """Persiste credencial OAuth `calendar.readonly` apenas no banco local (nunca em log/prompt)."""
+        if self.obter_perfil(credencial.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=credencial.estudante_id, agenda_conectada=True))
+
+        agora = datetime.now(timezone.utc).isoformat()
+        contexto_cifra = f"agenda:{credencial.estudante_id}"
+        access_cifrado = cifra.cifrar(credencial.access_token, contexto=contexto_cifra)
+        refresh_cifrado = cifra.cifrar(credencial.refresh_token, contexto=contexto_cifra)
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO credenciais_agenda (
+                        estudante_id, access_token, refresh_token, escopo,
+                        calendar_id, expira_em, atualizado_em
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(estudante_id) DO UPDATE SET
+                        access_token = excluded.access_token,
+                        refresh_token = excluded.refresh_token,
+                        escopo = excluded.escopo,
+                        calendar_id = excluded.calendar_id,
+                        expira_em = excluded.expira_em,
+                        atualizado_em = excluded.atualizado_em
+                    """,
+                    (
+                        credencial.estudante_id,
+                        access_cifrado,
+                        refresh_cifrado,
+                        credencial.escopo,
+                        credencial.calendar_id,
+                        credencial.expira_em,
+                        agora,
+                    ),
+                )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_credencial_agenda(self, estudante_id: str) -> CredencialAgenda | None:
+        conn = self._conectar()
+        try:
+            row = conn.execute(
+                "SELECT * FROM credenciais_agenda WHERE estudante_id = ?",
+                (estudante_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            contexto_cifra = f"agenda:{estudante_id}"
+            try:
+                access_token = cifra.decifrar(row["access_token"], contexto=contexto_cifra) or ""
+                refresh_token = cifra.decifrar(row["refresh_token"], contexto=contexto_cifra)
+            except (ValueError, cifra.ChaveAusente):
+                # Chave trocada, perdida ou não configurada: trata como agenda desconectada
+                logger.warning("credencial da agenda não decifra; o estudante precisa reconectar a agenda")
+                return None
+            return CredencialAgenda(
+                estudante_id=row["estudante_id"],
+                access_token=access_token,
+                refresh_token=refresh_token,
+                escopo=row["escopo"],
+                calendar_id=row["calendar_id"],
+                expira_em=row["expira_em"],
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def remover_credencial_agenda(self, estudante_id: str) -> bool:
+        conn = self._conectar()
+        try:
+            with conn:
+                cur = conn.execute(
+                    "DELETE FROM credenciais_agenda WHERE estudante_id = ?",
+                    (estudante_id,),
+                )
+                return cur.rowcount > 0
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    # ---------------------------------------------------------------- Planos Confirmados (apenas no produto)
+    def salvar_plano_confirmado(self, proposta: PropostaGrade) -> PlanoConfirmado:
+        """Persiste o plano confirmado exclusivamente no banco do produto (ADR-0007)."""
+        if self.obter_perfil(proposta.estudante_id) is None:
+            self.salvar_perfil(PerfilEstudante(estudante_id=proposta.estudante_id))
+
+        agora = datetime.now(timezone.utc).isoformat()
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO planos_confirmados (
+                        estudante_id, semana_inicio, proposta_json, confirmado_em
+                    ) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(estudante_id, semana_inicio) DO UPDATE SET
+                        proposta_json = excluded.proposta_json,
+                        confirmado_em = excluded.confirmado_em
+                    """,
+                    (
+                        proposta.estudante_id,
+                        proposta.semana_inicio.isoformat(),
+                        proposta.model_dump_json(),
+                        agora,
+                    ),
+                )
+            return PlanoConfirmado(
+                estudante_id=proposta.estudante_id,
+                semana_inicio=proposta.semana_inicio,
+                proposta=proposta,
+                confirmado_em=agora,
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def obter_plano_confirmado(
+        self,
+        estudante_id: str,
+        semana_inicio: date | None = None,
+    ) -> PlanoConfirmado | None:
+        conn = self._conectar()
+        try:
+            if semana_inicio is not None:
+                row = conn.execute(
+                    """
+                    SELECT * FROM planos_confirmados
+                    WHERE estudante_id = ? AND semana_inicio = ?
+                    """,
+                    (estudante_id, semana_inicio.isoformat()),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT * FROM planos_confirmados
+                    WHERE estudante_id = ?
+                    ORDER BY confirmado_em DESC, semana_inicio DESC
+                    LIMIT 1
+                    """,
+                    (estudante_id,),
+                ).fetchone()
+            if row is None:
+                return None
+            return PlanoConfirmado(
+                estudante_id=row["estudante_id"],
+                semana_inicio=date.fromisoformat(row["semana_inicio"]),
+                proposta=PropostaGrade.model_validate_json(row["proposta_json"]),
+                confirmado_em=row["confirmado_em"],
+            )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def listar_planos_confirmados(self, estudante_id: str) -> list[PlanoConfirmado]:
+        conn = self._conectar()
+        try:
+            rows = conn.execute(
+                """
+                SELECT * FROM planos_confirmados
+                WHERE estudante_id = ?
+                ORDER BY semana_inicio DESC, confirmado_em DESC
+                """,
+                (estudante_id,),
+            ).fetchall()
+            return [
+                PlanoConfirmado(
+                    estudante_id=r["estudante_id"],
+                    semana_inicio=date.fromisoformat(r["semana_inicio"]),
+                    proposta=PropostaGrade.model_validate_json(r["proposta_json"]),
+                    confirmado_em=r["confirmado_em"],
+                )
+                for r in rows
+            ]
+        finally:
+            self._fechar_se_arquivo(conn)
+
+
+def criar_repositorio_estudante() -> RepositorioEstudante:
+    """Usa Postgres (`app.*`) pela `DATABASE_URL`; com ela vazia (só nos testes) cai no SQLite."""
+    url = settings.database_url.strip()
+    if url:
+        return RepositorioEstudante(url)
+    return RepositorioEstudante(settings.estudantes_db_path)

@@ -1,31 +1,78 @@
-# Dois ambientes da mesma imagem, para comparar os pipelines lado a lado:
-#   http://localhost:8001/docs  -> clássico (T3 + porteiro)
-#   http://localhost:8002/docs  -> multiagente (Triagem + Planejador)
+# Aplicação completa ([0.5], [18.5]): `make up` sobe api + web + Postgres (pgvector); a web fica em http://localhost:3000.
 #
-# O Ollama roda no Mac, FORA do Docker: dentro de container ele não usa a GPU (Metal) e fica lento demais.
-# Antes de subir: Ollama aberto com bge-m3 e qwen3:8b, e o índice gerado em api/chroma_db
-# (pesquisa/rag_pipeline_semana2.ipynb).
+# O Ollama roda no host, FORA do Docker (no Mac, dentro de container ele não usa a GPU Metal e fica lento demais).
+# No Linux, o Ollama precisa escutar fora do localhost para o container alcançá-lo (OLLAMA_HOST=0.0.0.0);
+# sem ele a API sobe assim mesmo e o /health mostra "ollama": "indisponivel".
+# Antes de usar a base científica: aplique as migrações (`make migrate`) e publique o índice no Postgres
+# (`python -m ingestao publicar` ou `make indice` para a base local de demonstração).
 #
-# Atenção ao medir latência: os dois containers dividem o mesmo Ollama. Rode as perguntas em um de cada vez.
+# Toda a persistência operacional fica no Postgres (`db`, volume `ingestao-db`):
+#   - `rag.*`: base científica no pgvector e ponteiro de publicação ativa (`rag.publicacao_ativa`);
+#   - `app.*`: contas, sessões, perfil, materiais, check-ins, compromissos, planos e trechos pgvector;
+#   - `auditoria.*`: trilha de chamadas ao LLM.
+#
+# Comparar os pipelines lado a lado (ambos consultando o mesmo Postgres com pgvector):
+#   docker compose --profile comparacao up -d api-classico api-agentes   # :8001 clássico, :8002 agentes
+# Atenção ao medir latência: os dois dividem o mesmo Ollama. Rode as perguntas em um de cada vez.
 
 x-api: &api
   build: ./api
-  volumes:
-    - ./api/chroma_db:/indice:ro
   extra_hosts:
     - "host.docker.internal:host-gateway"
+  depends_on:
+    db:
+      condition: service_healthy
+  env_file:
+    - path: .env
+      required: false
   environment: &env
+    DATABASE_URL: ${DATABASE_URL:-postgresql://studybuddy:studybuddy@db:5432/studybuddy}
     OLLAMA_BASE_URL: http://host.docker.internal:11434
-    OLLAMA_EMBEDDING_MODEL: bge-m3
-    OLLAMA_LLM_MODEL: qwen3:8b
-    OLLAMA_TRIAGEM_MODEL: qwen3:8b
-    OLLAMA_ANALYSIS_MODEL: llama3.1:8b
+    OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+    OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen3:8b}
+    OLLAMA_TRIAGEM_MODEL: ${OLLAMA_TRIAGEM_MODEL:-qwen3:8b}
+    OLLAMA_ANALYSIS_MODEL: ${OLLAMA_ANALYSIS_MODEL:-llama3.1:8b}
+    OLLAMA_GUARDRAILS_MODEL: ${OLLAMA_GUARDRAILS_MODEL:-qwen3:4b-q8_0}
+    OLLAMA_COMMUNICATION_MODEL: ${OLLAMA_COMMUNICATION_MODEL:-qwen3:8b}
     TOP_K: "5"
     CORS_ORIGINS: '["http://localhost:3000"]'
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 20s
+
+x-api-comparacao: &api-comparacao
+  <<: *api
+  profiles: [comparacao]
 
 services:
-  api-classico:
+  api:
     <<: *api
+    container_name: studybuddy-api
+    restart: unless-stopped
+    ports: ["8000:8000"]
+    environment:
+      <<: *env
+      PIPELINE: ${PIPELINE:-agentes}
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Embutida no bundle no build: é o endereço da API visto pelo navegador, não pelo container
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-real}
+    container_name: studybuddy-web
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api-classico:
+    <<: *api-comparacao
     container_name: studybuddy-classico
     ports: ["8001:8000"]
     environment:
@@ -33,7 +80,7 @@ services:
       PIPELINE: classico
 
   api-agentes:
-    <<: *api
+    <<: *api-comparacao
     container_name: studybuddy-agentes
     ports: ["8002:8000"]
     environment:

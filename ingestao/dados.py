@@ -27,18 +27,32 @@ def conectar(cfg: config.Config | None = None) -> Iterator[Databricks]:
         raise ErroDatabricks("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
     with httpx.Client(timeout=cfg.timeout) as cliente:
         yield Databricks(cliente, cfg.databricks_host, cfg.databricks_token,
-                         cfg.databricks_warehouse_id, cfg.databricks_catalogo)
+                         cfg.databricks_warehouse_id, cfg.databricks_catalogo, cfg.databricks_schema)
 
 
-def consultar(dbx: Databricks, sql: str) -> list[dict]:
-    """Executa o SQL no warehouse e devolve uma lista de dicts (valores como texto, NULL como None)."""
-    resposta = dbx.sql(sql)
+def consultar(dbx: Databricks, sql: str, *, links_externos: bool = False) -> list[dict]:
+    """Executa o SQL no warehouse e devolve uma lista de dicts (valores como texto, NULL como None).
+
+    Use `links_externos=True` em consultas volumosas (ex.: `gold.chunks` com embeddings) para usar
+    `EXTERNAL_LINKS` e evitar o teto de 25 MiB do modo `INLINE`.
+    """
+    resposta = dbx.sql(sql, disposition="EXTERNAL_LINKS" if links_externos else "INLINE")
     colunas = [c["name"] for c in resposta.get("manifest", {}).get("schema", {}).get("columns", [])]
     resultado = resposta.get("result") or {}
     linhas: list[dict] = []
     while resultado:
-        linhas.extend(dict(zip(colunas, valores)) for valores in resultado.get("data_array") or [])
-        link = resultado.get("next_chunk_internal_link")
+        externos = resultado.get("external_links")
+        if externos:
+            prox_link = None
+            for item in externos:
+                bloco = dbx.baixar_link_externo(item["external_link"])
+                linhas.extend(dict(zip(colunas, valores)) for valores in bloco or [])
+                if item.get("next_chunk_internal_link"):
+                    prox_link = item["next_chunk_internal_link"]
+            link = prox_link or resultado.get("next_chunk_internal_link")
+        else:
+            linhas.extend(dict(zip(colunas, valores)) for valores in resultado.get("data_array") or [])
+            link = resultado.get("next_chunk_internal_link")
         resultado = dbx.pagina_de_resultado(link) if link else None
     return linhas
 
@@ -48,7 +62,7 @@ def caminho_pdf(dbx: Databricks, sha256: str) -> str:
 
 
 def baixar_pdf(dbx: Databricks, sha256: str) -> bytes:
-    """PDF da bronze pelo SHA-256 (Volume studybuddy.bronze.pdfs)."""
+    """PDF da bronze pelo SHA-256 (Volume `<catálogo>.<schema>.pdfs`)."""
     return dbx.ler_arquivo(caminho_pdf(dbx, sha256))
 
 

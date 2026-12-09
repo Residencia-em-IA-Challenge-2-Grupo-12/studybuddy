@@ -1,0 +1,243 @@
+"""Maestro ([8.6], [1.3]): encadeia os agentes do pedido de plano.
+
+    guardrails -> Research (contexto) -> diretiva -> Analysis <-> Validation (loop) -> justificativa -> Communication
+
+- Guardrails só rodam quando o estudante escreve algo (`pedido`); barrado, nada mais é chamado.
+- Diretiva: `reducao_danos` quando o check-in indica fadiga extrema (escala de fadiga 5/5 ou índice de
+  capacidade abaixo de `MAESTRO_INDICE_REDUCAO_DANOS`); senão `planejar`, ou `reajustar` no recálculo.
+- Loop: o Validation aprova ou aponta violações; o Analysis reajusta só o que foi apontado, até
+  `MAESTRO_MAX_REAJUSTES` vezes. Se terminar reprovado, o plano volta reprovado (`aprovado=False`) e a
+  mensagem diz que não coube, nunca o apresenta como aprovado.
+- Justificativa (LLM) só depois da aprovação, para o loop não gastar chamadas. Communication escreve a
+  abertura com o LLM; se o LLM falhar, a mensagem sai só com o plano, sem derrubar a rota.
+- `MAESTRO_LLM=false` desliga as três partes com LLM (gatekeeper, justificativa e abertura): a rota funciona
+  sem Ollama, com as mesmas regras determinísticas. Cada skill também pode ser injetada (fakes nos testes).
+"""
+
+from __future__ import annotations
+
+import inspect
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+
+from app.core.config import settings
+from app.modules.agentes.contratos import (
+    ContextoEstudante,
+    DiretivaMaestro,
+    MensagemFinal,
+    PropostaGrade,
+    ResultadoValidacao,
+    Veredito,
+)
+from app.modules.rag.resultado import Cronometro, Evento
+
+logger = logging.getLogger("studybuddy.maestro")
+
+DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+
+def _aceita_parametro(funcao: Callable, nome: str) -> bool:
+    try:
+        parametros = inspect.signature(funcao).parameters
+    except (TypeError, ValueError):
+        return False
+    return nome in parametros or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+
+
+@dataclass
+class ResultadoPlano:
+    veredito: Veredito
+    diretiva: DiretivaMaestro | None = None
+    contexto: ContextoEstudante | None = None
+    proposta: PropostaGrade | None = None
+    validacao: ResultadoValidacao | None = None
+    mensagem: MensagemFinal | None = None
+    iteracoes: int = 0
+    rastro: list[Evento] = field(default_factory=list)
+
+    @property
+    def aprovado(self) -> bool:
+        return self.validacao is not None and self.validacao.status == "APROVADO"
+
+
+# ---------------------------------------------------------------- skills reais (adaptadores finos)
+class GuardrailsReal:
+    nome = "Guardrails"
+
+    def __init__(self, usar_llm: bool | None = None) -> None:
+        self.usar_llm = usar_llm
+
+    def verificar(self, mensagem: str, rastro: list[Evento] | None = None) -> Veredito:
+        from app.modules.guardrails import verificar_guardrails
+
+        return verificar_guardrails(mensagem, usar_llm=self.usar_llm, rastro=rastro)
+
+
+class CommunicationReal:
+    """Traduz os contratos oficiais para o contrato provisório do Communication e chama o LLM."""
+
+    nome = "Communication"
+
+    def montar_mensagem(self, grade: PropostaGrade, checkin=None, evidencias=None) -> MensagemFinal:
+        from app.modules.agentes import communication as com
+        from app.modules.agentes import communication_schemas as cs
+
+        blocos = [
+            cs.BlocoEstudo(dia=f"{DIAS[b.dia.weekday()]} {b.dia:%d/%m}", inicio=f"{b.inicio:%H:%M}",
+                           fim=f"{b.fim:%H:%M}", disciplina=f"{b.disciplina} ({b.tecnica})")
+            for b in grade.blocos
+        ]
+        msg = com.montar_mensagem(cs.PropostaGrade(blocos=blocos), checkin, evidencias or [])
+        return MensagemFinal(markdown=msg.markdown, tom=msg.tom, links=msg.links)
+
+
+def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None = None):
+    """CheckIn do Communication (humor, estresse, sono, fadiga de 1 a 5) a partir do check-in registrado."""
+    from app.modules.agentes import communication_schemas as cs
+
+    e = escalas or {}
+    c = contexto.checkin
+    sono = e.get("qualidade_sono") or (5 if c.horas_sono >= 8 else 4 if c.horas_sono >= 7 else 3 if c.horas_sono >= 6 else 2)
+    return cs.CheckIn(humor=e.get("humor") or 3, estresse=c.estresse, sono=sono, fadiga=e.get("fadiga") or 6 - c.energia)
+
+
+def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
+    """Mensagem sem LLM: o plano em lista ou, se reprovado, o que impediu montar a semana."""
+    if validacao.status != "APROVADO":
+        linhas = ["Não consegui montar uma semana que respeite seu sono, suas pausas e seus compromissos.",
+                  "O que impediu:"]
+        linhas += [f"- {v.mensagem}" for v in validacao.violacoes]
+        linhas.append("Tente tirar um material ou estender um prazo, e eu monto de novo.")
+        return MensagemFinal(markdown="\n".join(linhas), tom="acolhedor")
+    linhas = ["## Seu plano da semana"]
+    for b in proposta.blocos:
+        linhas.append(f"- {DIAS[b.dia.weekday()]} {b.dia:%d/%m}, {b.inicio:%H:%M}-{b.fim:%H:%M}: "
+                      f"{b.disciplina} ({b.tecnica})")
+    if proposta.fora_da_grade:
+        linhas.append(f"\nFicaram fora desta semana: {', '.join(proposta.fora_da_grade)}.")
+    return MensagemFinal(markdown="\n".join(linhas), tom="equilibrado")
+
+
+# ---------------------------------------------------------------- Maestro
+class Maestro:
+    def __init__(self, *, guardrails, research, analysis, validation, communication=None,
+                 justificar: bool | None = None, max_reajustes: int | None = None) -> None:
+        self.guardrails = guardrails
+        self.research = research
+        self.analysis = analysis
+        self.validation = validation
+        self.communication = communication
+        self.justificar = settings.maestro_llm if justificar is None else justificar
+        self.max_reajustes = settings.maestro_max_reajustes if max_reajustes is None else max_reajustes
+
+    # -- etapas
+    def _diretiva(self, ctx: ContextoEstudante, escalas: dict | None, rota_pedida: str, pedido: str) -> DiretivaMaestro:
+        fadiga = (escalas or {}).get("fadiga")
+        extrema = fadiga == 5 or ctx.indice_capacidade < settings.maestro_indice_reducao_danos
+        rota = "reducao_danos" if extrema else rota_pedida
+        return DiretivaMaestro(intencao=pedido or "planejar a semana", rota=rota)
+
+    def _loop(self, r: ResultadoPlano) -> None:
+        ctx = r.contexto
+        with Cronometro() as c:
+            proposta = self.analysis.propor(ctx, r.diretiva)
+        r.rastro.append(Evento("Analysis", "propôs a grade",
+                               f"{len(proposta.blocos)} blocos, modo {proposta.modo}", c.segundos))
+        while True:
+            with Cronometro() as c:
+                validacao = self.validation.validar(proposta, ctx)
+            r.rastro.append(Evento("Validation", "aprovou" if validacao.status == "APROVADO" else "reprovou",
+                                   "; ".join(v.regra for v in validacao.violacoes) or "sem violações", c.segundos))
+            if validacao.status == "APROVADO" or r.iteracoes >= self.max_reajustes:
+                break
+            r.iteracoes += 1
+            with Cronometro() as c:
+                proposta = self.analysis.reajustar(proposta, validacao.violacoes, ctx)
+            proposta = proposta.model_copy(update={"iteracao": r.iteracoes})
+            r.rastro.append(Evento("Analysis", f"reajustou ({r.iteracoes}/{self.max_reajustes})",
+                                   f"{len(validacao.violacoes)} violação(ões) apontada(s)", c.segundos))
+        r.proposta, r.validacao = proposta, validacao
+
+    def _justificar(self, r: ResultadoPlano) -> None:
+        if not (self.justificar and r.aprovado and hasattr(self.analysis, "justificar")):
+            return
+        with Cronometro() as c:
+            try:
+                r.proposta, relatos = self.analysis.justificar(r.proposta, r.contexto)
+                detalhe = f"{sum(x.usou_llm for x in relatos)} de {len(relatos)} materiais justificados pelo LLM"
+            except Exception as exc:  # a grade aprovada vale mais que a justificativa
+                logger.warning("Maestro: justificativa falhou (%s); segue com a técnica padrão", exc)
+                detalhe = f"falhou ({type(exc).__name__}); ficou a técnica padrão"
+        r.rastro.append(Evento("Analysis", "justificou as técnicas", detalhe, c.segundos))
+
+    def _comunicar(self, r: ResultadoPlano, escalas: dict | None) -> None:
+        with Cronometro() as c:
+            if not r.aprovado or self.communication is None:
+                r.mensagem = mensagem_padrao(r.proposta, r.validacao)
+                acao = "explicou por que não coube" if not r.aprovado else "escreveu a mensagem (sem LLM)"
+            else:
+                try:
+                    from app.modules.agentes import communication_schemas as cs
+
+                    evidencias = [cs.Evidencia(fonte=f, trecho=b.justificativa)
+                                  for b in r.proposta.blocos if b.justificativa for f in b.fontes]
+                    r.mensagem = self.communication.montar_mensagem(
+                        r.proposta, escalas_para_communication(r.contexto, escalas), evidencias)
+                    acao = "escreveu a mensagem"
+                except Exception as exc:  # LLM fora do ar: o plano ainda chega ao estudante
+                    logger.warning("Maestro: Communication falhou (%s); mensagem sem LLM", exc)
+                    r.mensagem = mensagem_padrao(r.proposta, r.validacao)
+                    acao = f"escreveu a mensagem sem LLM ({type(exc).__name__})"
+        r.rastro.append(Evento("Communication", acao, f"tom {r.mensagem.tom}", c.segundos))
+
+    # -- ponto de entrada
+    def planejar(self, estudante_id: str, semana_inicio: date, *, pedido: str = "", rota: str = "planejar",
+                 escalas: dict | None = None,
+                 filtrar_contexto: Callable[[ContextoEstudante], ContextoEstudante] | None = None) -> ResultadoPlano:
+        r = ResultadoPlano(veredito=Veredito(permitido=True, categoria="OK"))
+        if pedido.strip():
+            eventos: list[Evento] = []
+            with Cronometro() as c:
+                # Fakes antigos não aceitam `rastro`: decide pela assinatura, e não com `except TypeError`,
+                # que também pegaria um erro real de dentro dos guardrails e rodaria tudo (e o LLM) de novo
+                if _aceita_parametro(self.guardrails.verificar, "rastro"):
+                    r.veredito = self.guardrails.verificar(pedido, rastro=eventos)
+                else:
+                    r.veredito = self.guardrails.verificar(pedido)
+            r.rastro += eventos or [Evento("Guardrails", "liberou" if r.veredito.permitido else "bloqueou",
+                                           r.veredito.categoria, c.segundos)]
+            if not r.veredito.permitido:
+                return r
+
+        with Cronometro() as c:
+            r.contexto = self.research.montar_contexto(estudante_id, semana_inicio, persistir=False)
+            if filtrar_contexto is not None:
+                r.contexto = filtrar_contexto(r.contexto)
+        r.rastro.append(Evento("Research", "montou o contexto",
+                               f"{len(r.contexto.materiais)} materiais, {len(r.contexto.livres)} janelas livres, "
+                               f"capacidade {r.contexto.indice_capacidade:.2f}", c.segundos))
+
+        r.diretiva = self._diretiva(r.contexto, escalas, rota, pedido)
+        r.rastro.append(Evento("Maestro", f"rota {r.diretiva.rota}", r.diretiva.intencao, 0.0))
+        self._loop(r)
+        self._justificar(r)
+        self._comunicar(r, escalas)
+        return r
+
+
+def maestro_padrao(*, research, validation_kw: dict | None = None) -> Maestro:
+    """Maestro com os agentes reais. `MAESTRO_LLM=false` deixa só a parte determinística."""
+    from app.modules.agentes.analysis.agente import AgenteAnalysis
+    from app.modules.agentes.validation import AgenteValidation
+
+    llm = settings.maestro_llm
+    return Maestro(
+        guardrails=GuardrailsReal(usar_llm=None if llm else False),
+        research=research,
+        analysis=AgenteAnalysis(),
+        validation=AgenteValidation(**(validation_kw or {})),
+        communication=CommunicationReal() if llm else None,
+        justificar=llm,
+    )

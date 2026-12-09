@@ -60,10 +60,11 @@ def mapear_escalas_para_checkin(escalas: EscalasCheckIn) -> CheckIn:
 def calcular_indice_capacidade(checkin: CheckIn) -> float:
     """Calcula o índice de capacidade cognitiva em [0.0, 1.0] a partir do CheckIn.
 
-    Fundamentação científica na base do projeto:
-      - `artigo_05_sleep_consolidation_walker.txt`: sono < 7h deteriora a capacidade de foco e LTP;
-      - `artigo_14_willpower_depletion_baumeister.txt`: estresse e fadiga decisória depletam o
-        autocontrole disponível para tarefas de alta carga.
+    Fundamentação científica na base do projeto (camada ouro):
+      - `artigo_420c8f25d174` (2026, revisão sistemática e meta-análise): a qualidade do sono afeta o
+        desempenho acadêmico;
+      - `artigo_9bb431bdffaa` (2022, revisão): a privação de sono gera fadiga e reduz o desempenho
+        em tarefas que exigem atenção.
 
     Calibração canônica com as fixtures da [0.2]:
       - `CheckIn(energia=5, horas_sono=8, estresse=1)` -> `0.9` (`alta_energia.json`)

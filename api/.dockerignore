@@ -1,5 +1,4 @@
 .env
-chroma_db
 data
 tests
 __pycache__

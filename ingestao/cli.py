@@ -6,27 +6,25 @@
 - `reconciliar`: tira da fila o que o Databricks já tem (coletado por outra máquina);
 - `sincronizar`: envia ao Databricks (Volume + tabela Delta) o que ainda não foi;
 - `relatorio`: acompanhamento por tema, rejeições, notas e execuções;
-- `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL).
+- `importar`: põe na fila uma lista de candidatos escrita à mão (JSONL);
+- `publicar`: baixa a versão aprovada da ouro no Databricks e grava em `rag.chunks` (Postgres + pgvector);
+- `rollback`: volta `rag.publicacao_ativa` para a versão anterior sem apagar dados.
 
-Todo comando aplica as migrações antes de começar.
+Os comandos da bronze aplicam as migrações antes de começar; `publicar` aplica as do schema `rag`.
 """
 
 import argparse
 import json
 import signal
+import sys
 from functools import partial
 from pathlib import Path
 
 import httpx
-import psycopg
 
-from ingestao import bronze, busca, config, dados, databricks, db, download, rotina
-from ingestao.armazem import ArmazemPdf
-from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
-from ingestao.fontes.base import ClienteFonte
-from ingestao.fontes.pagina import LeitorPaginas
-from ingestao.relevancia import AvaliadorOllama, ErroRelevancia
-from ingestao.ritmo import Espacador
+from ingestao import bronze, config, dados, databricks
+from ingestao import portao as modulo_portao
+from ingestao import publicar as modulo_publicar
 
 CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
 
@@ -34,7 +32,13 @@ CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
 class Esteira:
     """Monta clientes, fontes e repositórios uma vez e expõe as duas etapas."""
 
-    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list[busca.Tema], corte: float):
+    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list, corte: float):
+        from ingestao import db
+        from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
+        from ingestao.fontes.base import ClienteFonte
+        from ingestao.fontes.pagina import LeitorPaginas
+        from ingestao.ritmo import Espacador
+
         self.cfg, self.conexao, self.temas, self.corte = cfg, conexao, temas, corte
         self.cliente = cliente
         self.fila = db.RepositorioCandidatos(conexao)
@@ -65,7 +69,9 @@ class Esteira:
             if falta:
                 print("aviso:", aviso)
 
-    def avaliador(self) -> AvaliadorOllama | None:
+    def avaliador(self):
+        from ingestao.relevancia import AvaliadorOllama, ErroRelevancia
+
         avaliador = AvaliadorOllama(self.cliente, self.cfg.ollama_base_url, self.cfg.ollama_embedding_model)
         try:
             avaliador.verificar()
@@ -76,6 +82,8 @@ class Esteira:
         return avaliador
 
     def coletar(self, max_paginas: int | None) -> dict:
+        from ingestao import busca, db
+
         with db.Execucao(self.conexao, "buscar") as execucao:
             execucao.resumo = busca.coletar(
                 self.temas, self.paginadores, self.fila, self.avaliador(), self.corte,
@@ -96,6 +104,8 @@ class Esteira:
             return None
 
     def baixar(self, limite: int | None) -> dict:
+        from ingestao import db
+
         if not db.obter_trava_download(self.conexao):
             print("  outro download já está rodando neste banco (a rotina ou um `baixar` manual); pulando")
             return {"contagens": {}, "rejeicoes": {}}
@@ -105,6 +115,9 @@ class Esteira:
             db.soltar_trava_download(self.conexao)
 
     def _baixar_fila(self, limite: int | None) -> dict:
+        from ingestao import db, download
+        from ingestao.armazem import ArmazemPdf
+
         with db.Execucao(self.conexao, "baixar") as execucao:
             resumo = download.baixar_fila(
                 self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,
@@ -117,14 +130,20 @@ class Esteira:
         return execucao.resumo
 
     def sincronizar(self) -> dict:
+        from ingestao import db
+        from ingestao.armazem import ArmazemPdf
+
         dbx = databricks.Databricks(self.cliente, self.cfg.databricks_host, self.cfg.databricks_token,
-                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo)
+                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo,
+                                    self.cfg.databricks_schema)
         with db.Execucao(self.conexao, "sincronizar") as execucao:
             execucao.resumo = databricks.sincronizar(self.conexao, ArmazemPdf(self.cfg.pdf_dir), dbx)
         return execucao.resumo
 
 
 def _abrir(args: argparse.Namespace, cfg: config.Config):
+    from ingestao import busca, db
+
     conexao = db.conectar(cfg.database_url)
     db.migrar(conexao)
     temas = busca.carregar_consultas(getattr(args, "consultas", CONSULTAS))
@@ -163,6 +182,9 @@ def _reconciliar(args, cfg) -> int:
 
 
 def _rotina(args, cfg) -> int:
+    import psycopg
+    from ingestao import rotina
+
     conexao, cliente, esteira = _abrir(args, cfg)
     with conexao, cliente:
         if not cfg.databricks_ativo:
@@ -183,6 +205,8 @@ def _sincronizar(args, cfg) -> int:
 
 
 def _relatorio(args, cfg) -> int:
+    from ingestao import db
+
     corte = cfg.corte_relevancia if args.corte is None else args.corte
     with db.conectar(cfg.database_url) as conexao:
         db.migrar(conexao)
@@ -191,11 +215,100 @@ def _relatorio(args, cfg) -> int:
 
 
 def _importar(args, cfg) -> int:
+    from ingestao import db
+
     with db.conectar(cfg.database_url) as conexao:
         db.migrar(conexao)
         candidatos = list(bronze.ler_candidatos(args.arquivo))
         novos = db.RepositorioCandidatos(conexao).inserir(candidatos, args.tema)
         print(f"{novos} de {len(candidatos)} candidatos novos na fila (tema {args.tema})")
+    return 0
+
+
+def _embutir(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    try:
+        with dados.conectar(cfg) as dbx:
+            resumo = modulo_publicar.embutir_ouro(
+                dbx,
+                versao=args.versao,
+                modelo=args.modelo or cfg.ollama_embedding_model,
+                lote_ollama=args.lote_ollama,
+                lote_merge=args.lote,
+                recalcular=args.recalcular,
+                limite=args.limite,
+                ollama_base_url=cfg.ollama_base_url,
+            )
+    except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
+        raise SystemExit(f"erro ao gerar embeddings da ouro: {erro}") from erro
+    print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _publicar(args, cfg) -> int:
+    if not cfg.databricks_ativo:
+        raise SystemExit("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
+    try:
+        from ingestao import db
+
+        database_url = args.database_url or cfg.database_url
+        with dados.conectar(cfg) as dbx, db.conectar(database_url) as conexao:
+            resumo = modulo_publicar.publicar_pg(
+                dbx,
+                conexao,
+                versao=args.versao,
+                colecao=args.colecao,
+                limite=args.limite,
+                ativar=not args.nao_ativar,
+                sobrescrever=args.sobrescrever,
+                ollama_base_url=cfg.ollama_base_url,
+                portao=not args.sem_portao,
+                tolerancia=args.tolerancia,
+                experimento_mlflow=None if args.sem_mlflow else cfg.databricks_mlflow_experimento,
+            )
+    except (databricks.ErroDatabricks, modulo_publicar.ErroPublicacao) as erro:
+        raise SystemExit(f"erro ao publicar: {erro}") from erro
+    print(json.dumps(resumo, ensure_ascii=False, indent=2))
+    barrada = not args.nao_ativar and not resumo["ativada"]
+    return 1 if barrada else 0
+
+
+def _qualidade(args, cfg) -> int:
+    from ingestao import busca, qualidade
+
+    relevancia = json.loads(args.relevancia.read_text(encoding="utf-8")) if args.relevancia else None
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = qualidade.avaliar(dbx, busca.carregar_consultas(args.consultas), relevancia)
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao consultar o Databricks: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0 if resultado["ok"] else 1
+
+
+def _dashboard(args, cfg) -> int:
+    from ingestao import busca, dashboard
+
+    try:
+        with dados.conectar(cfg) as dbx:
+            resultado = dashboard.publicar(dbx, busca.carregar_consultas(args.consultas), log=lambda m: print(m, file=sys.stderr))
+    except databricks.ErroDatabricks as erro:
+        raise SystemExit(f"erro ao montar o dashboard: {erro}") from erro
+    print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _rollback(args, cfg) -> int:
+    try:
+        from ingestao import db, rag_pg
+
+        database_url = args.database_url or cfg.database_url
+        with db.conectar(database_url) as conexao:
+            estado = rag_pg.rollback_pg(conexao)
+    except Exception as erro:
+        raise SystemExit(f"erro no rollback: {erro}") from erro
+    print(json.dumps(estado, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -240,6 +353,44 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("arquivo", type=Path)
     p.add_argument("--tema", required=True)
     p.set_defaults(func=_importar)
+
+    p = sub.add_parser("embutir", help="gera embeddings bge-m3 no Ollama e grava em studybuddy.gold.chunks em lote")
+    p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
+    p.add_argument("--modelo", help="modelo de embedding no Ollama (padrão: OLLAMA_EMBEDDING_MODEL / manifesto)")
+    p.add_argument("--lote", type=int, default=500, help="chunks por MERGE no Databricks (padrão: %(default)s)")
+    p.add_argument("--lote-ollama", type=int, default=32, help="textos por chamada /api/embed no Ollama (padrão: %(default)s)")
+    p.add_argument("--limite", type=int, help="limita a quantidade de chunks nesta execução (resumível)")
+    p.add_argument("--recalcular", action="store_true", help="recalcula mesmo os chunks que já possuem embedding")
+    p.set_defaults(func=_embutir)
+
+    p = sub.add_parser("publicar", help="baixa a versão aprovada da ouro e grava em rag.chunks (pgvector)")
+    p.add_argument("--versao", help="versão em studybuddy.gold.manifestos (padrão: última publicada)")
+    p.add_argument("--colecao", help="nome da coleção/identificador (padrão: artigos_<versao>)")
+    p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
+    p.add_argument("--limite", type=int, help="limita a quantidade de chunks (útil para teste local)")
+    p.add_argument("--nao-ativar", action="store_true", help="grava a nova versão sem trocar a versão ativa")
+    p.add_argument("--sobrescrever", action="store_true", help="recria a versão de destino se ela já existir (nunca se for a ativa)")
+    p.add_argument("--tolerancia", type=float, default=modulo_portao.TOLERANCIA_PADRAO,
+                   help="queda máxima aceita em cada métrica do portão de regressão (padrão: %(default)s)")
+    p.add_argument("--sem-portao", action="store_true",
+                   help="ativa sem comparar com a versão ativa (só para recuperar um índice quebrado)")
+    p.add_argument("--sem-mlflow", action="store_true",
+                   help="não registra o portão no MLflow do Databricks (DATABRICKS_MLFLOW_EXPERIMENTO)")
+    p.set_defaults(func=_publicar)
+
+    p = sub.add_parser("qualidade", help="checagens e metas da bronze no Databricks (sai com 1 se houver problema)")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.add_argument("--relevancia", type=Path,
+                   help="JSON de pesquisa/metricas/relevancia/analisar.py, para a precisão estimada por tema")
+    p.set_defaults(func=_qualidade)
+
+    p = sub.add_parser("dashboard", help="cria ou atualiza o dashboard da base no Databricks SQL e compartilha com a equipe")
+    p.add_argument("--consultas", type=Path, default=CONSULTAS, help="arquivo de temas (YAML)")
+    p.set_defaults(func=_dashboard)
+
+    p = sub.add_parser("rollback", help="volta rag.publicacao_ativa (pgvector) para a versão anterior")
+    p.add_argument("--database-url", help="URL do Postgres (padrão: INGESTAO_DATABASE_URL)")
+    p.set_defaults(func=_rollback)
 
     args = parser.parse_args(argv)
     try:

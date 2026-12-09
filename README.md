@@ -1,66 +1,66 @@
 # StudyBuddy
 
 Assistente de estudos e bem-estar para estudantes. Responde perguntas de organização de estudo com base em
-20 artigos científicos, citando a fonte no texto, e monta um plano semanal a partir do cronotipo, do sono,
-das refeições, do check-in diário e dos materiais do estudante.
+artigos científicos de acesso aberto (a camada ouro da ingestão, ver `ingestao/`), citando a fonte no texto,
+e monta um plano semanal a partir do cronotipo, do sono, das refeições, do check-in diário e dos materiais
+do estudante.
 
-As respostas vêm de RAG: os artigos ficam num índice vetorial (ChromaDB, embeddings `bge-m3`) e um modelo
-local (Ollama) responde só com os trechos recuperados. Há dois pipelines: `classico` (busca, porteiro de
-distância, geração e verificador de citações) e `agentes` (Triagem, Planejador e verificador). O backend é
-FastAPI (`api/`) e o frontend é Next.js (`web/`).
+## Arquitetura de 2 bancos
 
-Estado atual: a cadeia completa de guardrails (`AgenteGuardrails`, limite clínico, hate speech) e o
-Validation da grade existem como módulos e testes, mas `POST /assistente/perguntar` hoje usa só o filtro de
-injection, o porteiro, os agentes e o verificador de citações. As rotas `/fluxo/*` e `/multimodal/*` ainda
-não existem no backend; essas telas só funcionam no modo mock do frontend.
+Toda a persistência do projeto fica concentrada em **dois bancos**:
+
+1. **Databricks (`studybuddy.bronze`, `studybuddy.silver`, `studybuddy.gold`)**: arquitetura medalhão da
+   esteira de artigos científicos abertos, incluindo os embeddings `bge-m3` (`vector(1024)`) na camada ouro
+   e o MLflow para rastreio de publicações e traces. Nenhum dado pessoal de estudante vai para o Databricks.
+2. **PostgreSQL + pgvector (`pgvector/pgvector:pg17`, `DATABASE_URL`)**: banco único da aplicação e da
+   ingestão local, organizado em quatro schemas versionados em `scripts/sql/`:
+   - `bronze.*`: controle local de coleta/download da esteira de artigos;
+   - `rag.*`: base científica no pgvector (`rag.chunks` com HNSW L2) e ponteiro atômico `rag.publicacao_ativa`;
+   - `app.*`: contas, sessões, perfil, materiais, check-ins, compromissos, metas, planos, credenciais cifradas
+     da agenda e trechos dos materiais enviados (`app.material_trechos` com `ON DELETE CASCADE` e RLS);
+   - `auditoria.*`: trilha de chamadas ao LLM (`auditoria.chamadas_llm`) com PII mascarado e retenção configurável.
+
+As respostas vêm de RAG sobre o pgvector com embeddings `bge-m3` e modelos locais via Ollama. Há dois pipelines
+de resposta: `classico` (busca, porteiro de distância, geração e verificador de citações) e `agentes`
+(Triagem, Planejador e verificador). O backend é FastAPI (`api/`) e o frontend é Next.js (`web/`).
 
 ## Como rodar
 
 ### Pré-requisitos
-- Python 3.12, Node 22 e Docker
-- Ollama com os modelos `bge-m3` (embeddings), `qwen3:8b` (respostas e triagem) e `llama3.1:8b` (Analysis):
-  `ollama pull bge-m3 qwen3:8b llama3.1:8b`
+- Docker, Ollama no host; Python 3.12 e Node 22 para o modo desenvolvimento
+- Modelos: `ollama pull bge-m3 qwen3:8b llama3.1:8b qwen3:4b-q8_0 phi4-mini qwen3.5:4b gemma4:e4b`
+  (os três primeiros bastam para o plano e o assistente)
 
-### Backend
+### Com Docker
 ```
-cd api
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
+cp api/.env.example api/.env
+make up                          # api :8000, web :3000 (modo real), Postgres+pgvector :5433
+make migrate                     # aplica scripts/sql/{bronze,rag,app,auditoria}/*.sql
+make indice                      # índice vetorial de demonstração no pgvector (ou `python -m ingestao publicar`)
+make smoke                       # jornada inteira contra a API, com o Ollama
+```
+No Linux, rode o Ollama com `OLLAMA_HOST=0.0.0.0 ollama serve` para o container alcançá-lo.
+
+### Modo desenvolvimento
+```
+make db && make migrate          # sobe apenas o Postgres + pgvector na porta 5433
+cd api && python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && cp .env.example .env
 uvicorn app.main:app --reload    # http://localhost:8000/docs
-```
-O índice `api/chroma_db/` não é versionado. Gere-o executando `pesquisa/rag_pipeline_semana2.ipynb` de dentro
-de `pesquisa/`, com o Ollama aberto (o notebook grava em `../api/chroma_db`). Sem o índice, `/assistente/perguntar`
-responde 503.
 
-### Frontend
+cd web && npm ci
+NEXT_PUBLIC_API_MODE=real npm run dev   # http://localhost:3000; sem a variável, modo mock
 ```
-cd web
-npm ci
-npm run dev                      # http://localhost:3000
-```
-Por padrão roda em modo mock, sem backend. Para usar a API, defina `NEXT_PUBLIC_API_MODE=real` (e
-`NEXT_PUBLIC_API_URL`, padrão `http://localhost:8000`). As telas `/fluxo/*` e `/multimodal/*` só respondem em
-mock. Detalhes em `web/README.md`.
-
-### Docker
-Com o Ollama aberto no host e o índice gerado em `api/chroma_db`:
-```
-docker compose up -d --build api-classico api-agentes
-```
-Clássico em http://localhost:8001/docs e multiagente em http://localhost:8002/docs. O `docker-compose.yml`
-também define `db` (Postgres com pgvector) e `ingestao` (esteira de ingestão de PDFs); ambos são opcionais e
-não são necessários para a API.
 
 ### Testes
 ```
-cd api && python -m pytest -q    # sem LLM nem Ollama
+cd api && python -m pytest -q    # unitários offline (com RAG_TEST_DATABASE_URL, roda integração Postgres real)
 cd web && npx tsc --noEmit && npm run build
 ```
 
 ## Mais detalhes
+- [Execução e implantação](https://residencia-em-ia-challenge-2-grupo-12.github.io/documentacao/plataforma/execucao/): passo a passo completo e problemas comuns
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
-- [docs/](docs/): planos e relatórios (alguns são históricos)
+- [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
 - [pesquisa/](pesquisa/): notebooks, experimentos e relatórios

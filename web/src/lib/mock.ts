@@ -1,7 +1,7 @@
 /** Transporte mock: responde por caminho, com os dados das fixtures da [0.2].
  *
- *  A superfície `/fluxo/*` é **provisória** — não existe rota no backend. Quando o Maestro expuser as
- *  dele, estes caminhos são reconciliados e o mock passa a ser só um cenário de desenvolvimento. */
+ *  Os caminhos seguem o contrato das rotas `/fluxo/*` da API (OpenAPI em `/docs`); o mock é só um
+ *  cenário de desenvolvimento, sem backend. */
 
 import { CONTEXTO, PROPOSTA, RESULTADO } from "@/mocks";
 
@@ -71,7 +71,34 @@ const BLOQUEIO_CLINICO = {
 };
 
 /** Chave: "MÉTODO /caminho", igual ao que `api()` recebe. A função recebe o corpo já decodificado. */
+const SESSAO_MOCK = {
+  estudante_id: "est_mock",
+  token: "token-do-mock",
+  expira_em: "2099-01-01T00:00:00+00:00",
+};
+
 export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unknown> = {
+  // Conta ([8.2], [8.3]): no mock qualquer e-mail entra; nada sai do navegador.
+  "GET /conta/termo": () => ({
+    versao: "2026-12-v1",
+    texto: "Termo de exemplo (modo mock). No modo real, este texto vem da API e diz o que é guardado, para quê e por quanto tempo.",
+  }),
+  "POST /conta/cadastro": () => SESSAO_MOCK,
+  "POST /conta/login": () => SESSAO_MOCK,
+  "POST /conta/sair": () => ({}),
+  "GET /conta/eu": () => ({
+    estudante_id: "est_mock",
+    email: "estudante@exemplo.org",
+    nome: "Estudante",
+    termo_versao: "2026-12-v1",
+    consentido_em: "2026-12-06T12:00:00+00:00",
+  }),
+  "DELETE /conta": () => ({
+    excluida: true,
+    linhas_apagadas: 0,
+    colecao_de_materiais_apagada: false,
+    chamadas_de_llm_apagadas: 0,
+  }),
   // As três fixtures de cronotipo existem: o mock devolve a que combina com a escolha.
   "POST /fluxo/contexto": (corpo) => {
     const cronotipo = corpo?.cronotipo as Cronotipo | undefined;
@@ -84,7 +111,25 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
   "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
-  "POST /fluxo/confirmar": () => ({ sincronizado: true }),
+  "POST /fluxo/plano/recalcular": () => ({
+    plano: CENARIOS.reducao_danos(),
+    mudancas: [
+      "Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa carga, pausas maiores e menos blocos por dia.",
+    ],
+    plano_atual: PROPOSTA.valida,
+    gravado: false,
+  }),
+  "POST /fluxo/confirmar": (corpo) => {
+    const proposta = (corpo?.proposta as { semana_inicio?: string; blocos?: unknown[] } | undefined) ?? PROPOSTA.valida;
+    return {
+      confirmado: true,
+      destino: "produto",
+      escrito_no_google_calendar: false,
+      semana_inicio: proposta.semana_inicio ?? PROPOSTA.valida.semana_inicio,
+      blocos_salvos: Array.isArray(proposta.blocos) ? proposta.blocos.length : PROPOSTA.valida.blocos.length,
+      confirmado_em: new Date().toISOString(),
+    };
+  },
 };
 
 function corpoDecodificado(corpo: BodyInit | null | undefined): Record<string, unknown> | undefined {

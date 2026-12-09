@@ -26,11 +26,12 @@ from app.modules.agentes.contratos import CheckIn, ContextoEstudante
 from app.modules.agentes.research import (
     AgenteResearch,
     SaidaResearchLLM,
-    carregar_e_segmentar_acervo,
     classificar_estado_capacidade,
     montar_prompt_research,
 )
 from app.modules.rag.fontes import formatar_trechos, nome_fonte
+
+from .acervo_legado import carregar_e_segmentar_acervo
 from app.modules.rag.verificador import verificar
 
 FIXTURES = API_DIR / "tests" / "fixtures" / "contexto"

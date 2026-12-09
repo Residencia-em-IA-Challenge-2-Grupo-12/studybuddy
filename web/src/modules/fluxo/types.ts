@@ -106,10 +106,41 @@ export type EscalasCheckIn = {
   fadiga: number; // 1..5
 };
 
-/** Resposta do passo do plano. `mensagem` é opcional porque a [0.2] não tem fixture de
- *  `MensagemFinal`; enquanto não houver, o mock devolve só proposta e validação. */
+/** Uma etapa do Maestro (guardrails, Research, Analysis, Validation, Communication) e quanto levou. */
+export type EventoRastro = {
+  agente: string;
+  acao: string;
+  detalhe: string;
+  segundos: number;
+};
+
+/** Resposta de `POST /fluxo/plano` (Maestro, [8.6]). Os campos além de proposta e validação são
+ *  opcionais para o mock e um servidor anterior continuarem válidos. */
 export type PlanoResposta = {
   proposta: PropostaGrade;
   validacao: ResultadoValidacao;
   mensagem?: MensagemFinal;
+  aprovado?: boolean;
+  iteracoes?: number;
+  diretiva?: { intencao: string; rota: string; iteracao: number } | null;
+  rastro?: EventoRastro[];
+};
+
+/** Resposta de `POST /fluxo/plano/recalcular` ([8.7]): uma proposta, nunca gravada. Aceitar é confirmar
+ *  a proposta; recusar é não fazer nada, e o plano confirmado continua o mesmo. */
+export type RecalculoResposta = {
+  plano: PlanoResposta;
+  mudancas: string[];
+  plano_atual: PropostaGrade | null;
+  gravado: false;
+};
+
+/** Retorno da confirmação do plano no produto (`POST /fluxo/confirmar`, ADR-0007). */
+export type ConfirmacaoPlanoResposta = {
+  confirmado: boolean;
+  destino: "produto";
+  escrito_no_google_calendar: false;
+  semana_inicio: string;
+  blocos_salvos: number;
+  confirmado_em: string;
 };

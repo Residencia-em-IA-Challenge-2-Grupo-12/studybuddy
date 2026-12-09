@@ -1,17 +1,17 @@
-"""Integração com Google Calendar: leitura de disponibilidade e escrita de blocos ([2.4] Issue #15).
+"""Integração com Google Calendar somente leitura ([2.4] Issue #15 / ADR-0007).
 
 Implementa o protocolo `ProvedorAgenda` definido em `api/app/modules/agentes/contratos.py`:
   - `ler_janelas(inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]`
-  - `gravar_blocos(blocos: list[BlocoEstudo]) -> list[str]`
+
+Por decisão arquitetural (ADR-0007 / RNF09), esta integração é estritamente somente leitura:
+  - OAuth usa exclusivamente o escopo `https://www.googleapis.com/auth/calendar.readonly`.
+  - Nenhuma operação de escrita (POST/PUT/PATCH/DELETE) é permitida na API do Google Calendar.
+  - Tokens de acesso ficam restritos a `.env` ou banco local, nunca em logs, exceções ou prompts.
 
 Oferece duas implementações intercambiáveis:
-  1. `GoogleCalendarProvedor`: cliente HTTP REST para a API v3 do Google Calendar
-     (`https://www.googleapis.com/calendar/v3/calendars/{calendar_id}/events`), validando
-     entradas e saídas com contratos Pydantic (`EventoGoogleCalendar`, `PayloadEventoCalendar`).
-     Inclui divisão automática de eventos que cruzam a meia-noite e recorte do tempo disponível
-     contra compromissos, sono e refeições.
-  2. `AgendaFake`: implementação determinística em memória para testes unitários, CI e modo
-     offline/demonstração.
+  1. `GoogleCalendarProvedor`: cliente HTTP REST somente leitura (GET) para a API v3 do Google Calendar
+     (`https://www.googleapis.com/calendar/v3/calendars/{calendar_id}/events`).
+  2. `AgendaFake`: implementação determinística em memória para testes unitários, CI e modo offline.
 """
 
 from __future__ import annotations
@@ -22,29 +22,28 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from pydantic import Field
-
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair, unir
-from app.modules.agentes.contratos import BlocoEstudo, Contrato, Janela, ProvedorAgenda
+from app.modules.agentes.contratos import Contrato, Janela, ProvedorAgenda
 
 logger = logging.getLogger("studybuddy.research.agenda")
 
 FIM_DIA_MIN = 23 * 60 + 59
 MAX_PAGINAS_EVENTOS = 100
+GOOGLE_CALENDAR_SCOPE_READONLY = "https://www.googleapis.com/auth/calendar.readonly"
+GOOGLE_OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
+_METODOS_PERMITIDOS_AGENDA = frozenset({"GET"})
 
 
 class ErroAgenda(RuntimeError):
-    """Falha na API de agenda. Em gravação parcial, `ids_criados` lista o que ficou e `desfeito` diz se foi revertido."""
+    """Falha na leitura ou configuração da integração somente leitura do Google Calendar."""
 
-    def __init__(self, mensagem: str, *, status: int | None = None, ids_criados: list[str] | None = None,
-                 desfeito: bool = False) -> None:
+    def __init__(self, mensagem: str, *, status: int | None = None) -> None:
         super().__init__(mensagem)
         self.status = status
-        self.ids_criados = list(ids_criados or [])
-        self.desfeito = desfeito
 
 
 class DataHoraCalendar(Contrato):
@@ -66,13 +65,159 @@ class EventoGoogleCalendar(Contrato):
     end: DataHoraCalendar
 
 
-class PayloadEventoCalendar(Contrato):
-    """Payload enviado no POST de criação de blocos de estudo no Google Calendar."""
+def validar_escopo_somente_leitura(escopo: str) -> str:
+    """Garante que o escopo OAuth seja estritamente `calendar.readonly` (ADR-0007 / RNF09)."""
+    normalizado = escopo.strip()
+    partes = [p for p in normalizado.split() if p]
+    if partes != [GOOGLE_CALENDAR_SCOPE_READONLY]:
+        raise ValueError(
+            f"Escopo inválido ({escopo!r}): apenas {GOOGLE_CALENDAR_SCOPE_READONLY!r} é permitido (ADR-0007)."
+        )
+    return GOOGLE_CALENDAR_SCOPE_READONLY
 
-    summary: str = Field(min_length=1)
-    description: str = ""
-    start: DataHoraCalendar
-    end: DataHoraCalendar
+
+def montar_url_oauth_google(
+    client_id: str,
+    redirect_uri: str,
+    *,
+    state: str = "",
+    login_hint: str | None = None,
+) -> str:
+    """Monta a URL de consentimento OAuth 2.0 do Google restrita ao escopo `calendar.readonly`."""
+    if not client_id.strip():
+        raise ValueError("GOOGLE_CALENDAR_CLIENT_ID não configurado.")
+    if not redirect_uri.strip():
+        raise ValueError("GOOGLE_CALENDAR_REDIRECT_URI não configurado.")
+
+    params: dict[str, str] = {
+        "client_id": client_id.strip(),
+        "redirect_uri": redirect_uri.strip(),
+        "response_type": "code",
+        "scope": GOOGLE_CALENDAR_SCOPE_READONLY,
+        "access_type": "offline",
+        "include_granted_scopes": "false",
+        "prompt": "consent",
+    }
+    if state.strip():
+        params["state"] = state.strip()
+    if login_hint and login_hint.strip():
+        params["login_hint"] = login_hint.strip()
+    return f"{GOOGLE_OAUTH_AUTH_URL}?{urllib.parse.urlencode(params)}"
+
+
+def _trocar_token_padrao(url: str, form: dict[str, str]) -> dict[str, Any]:
+    """POST x-www-form-urlencoded exclusivo para o endpoint de token OAuth 2.0 do Google."""
+    dados = urllib.parse.urlencode(form).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=dados,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            conteudo = resp.read().decode("utf-8")
+            return json.loads(conteudo) if conteudo else {}
+    except urllib.error.HTTPError as exc:
+        raise ErroAgenda(
+            f"Google OAuth recusou a troca do código de autorização (HTTP {exc.code}).",
+            status=exc.code,
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise ErroAgenda(f"Não foi possível alcançar o endpoint OAuth do Google: {exc.reason}") from exc
+    except json.JSONDecodeError as exc:
+        raise ErroAgenda("Resposta inválida (não JSON) do endpoint OAuth do Google.") from exc
+
+
+def trocar_codigo_oauth_google(
+    *,
+    code: str,
+    client_id: str,
+    client_secret: str,
+    redirect_uri: str,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Troca o `code` OAuth 2.0 por token de acesso validando escopo estritamente `calendar.readonly`."""
+    if not code.strip():
+        raise ValueError("Código de autorização OAuth ausente.")
+    if not client_id.strip() or not client_secret.strip():
+        raise ValueError("Credenciais OAuth do Google Calendar não configuradas no ambiente.")
+    if not redirect_uri.strip():
+        raise ValueError("GOOGLE_CALENDAR_REDIRECT_URI não configurado.")
+
+    cliente = token_client or _trocar_token_padrao
+    resposta = cliente(
+        GOOGLE_OAUTH_TOKEN_URL,
+        {
+            "code": code.strip(),
+            "client_id": client_id.strip(),
+            "client_secret": client_secret.strip(),
+            "redirect_uri": redirect_uri.strip(),
+            "grant_type": "authorization_code",
+        },
+    )
+
+    access_token = str(resposta.get("access_token") or "").strip()
+    if not access_token:
+        raise ErroAgenda("Google OAuth não devolveu access_token válido.")
+
+    escopo_raw = str(resposta.get("scope") or GOOGLE_CALENDAR_SCOPE_READONLY)
+    escopo_validado = validar_escopo_somente_leitura(escopo_raw)
+
+    expira_em: str | None = None
+    expires_in = resposta.get("expires_in")
+    if isinstance(expires_in, (int, float)) and expires_in > 0:
+        expira_em = (datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))).isoformat()
+
+    refresh_token_raw = resposta.get("refresh_token")
+    refresh_token = str(refresh_token_raw).strip() if refresh_token_raw else None
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "escopo": escopo_validado,
+        "expira_em": expira_em,
+    }
+
+
+def renovar_token_google(
+    *,
+    refresh_token: str,
+    client_id: str,
+    client_secret: str,
+    token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Troca o `refresh_token` por um access token novo (o do Google vale cerca de 1 hora).
+
+    Mantém a exigência de escopo somente leitura. O Google normalmente não devolve outro `refresh_token`
+    nesta troca; quando não devolve, o atual continua valendo.
+    """
+    if not refresh_token.strip():
+        raise ValueError("Credencial da agenda sem refresh_token para renovar o acesso.")
+    if not client_id.strip() or not client_secret.strip():
+        raise ValueError("Credenciais OAuth do Google Calendar não configuradas no ambiente.")
+    cliente = token_client or _trocar_token_padrao
+    resposta = cliente(
+        GOOGLE_OAUTH_TOKEN_URL,
+        {
+            "refresh_token": refresh_token.strip(),
+            "client_id": client_id.strip(),
+            "client_secret": client_secret.strip(),
+            "grant_type": "refresh_token",
+        },
+    )
+    access_token = str(resposta.get("access_token") or "").strip()
+    if not access_token:
+        raise ErroAgenda("Google OAuth não devolveu access_token ao renovar a credencial.")
+    escopo = validar_escopo_somente_leitura(str(resposta.get("scope") or GOOGLE_CALENDAR_SCOPE_READONLY))
+    expira_em: str | None = None
+    expires_in = resposta.get("expires_in")
+    if isinstance(expires_in, (int, float)) and expires_in > 0:
+        expira_em = (datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))).isoformat()
+    novo_refresh = str(resposta.get("refresh_token") or "").strip() or refresh_token.strip()
+    return {"access_token": access_token, "refresh_token": novo_refresh, "escopo": escopo, "expira_em": expira_em}
 
 
 def _iterar_dias(inicio: date, fim: date) -> list[date]:
@@ -162,14 +307,7 @@ def derivar_janelas_livres(
     refeicoes: Iterable[Janela] = (),
     expediente_estudo: tuple[time, time] = (time(7, 0), time(18, 0)),
 ) -> list[Janela]:
-    """Deriva as janelas `livres` do dia recortando o horário ativo contra sono, refeições e opcionalmente ocupados.
-
-    Nota de compatibilidade com os contratos de `Analysis` e `Validation`:
-      Em `api/app/modules/agentes/analysis/janelas.py` (`disponivel(ctx)`), o Analysis subtrai
-      `ocupados`, `sono` e `refeicoes` de `ctx.livres`. Nas fixtures da [0.2], `livres` representa as
-      faixas de estudo do dia já recortadas pelas refeições e sono, enquanto `ocupados` guarda os
-      compromissos pontuais do Google Calendar.
-    """
+    """Deriva as janelas `livres` do dia recortando o horário ativo contra sono, refeições e ocupados."""
     ini_base = minutos(expediente_estudo[0])
     fim_base = minutos(expediente_estudo[1])
     if ini_base >= fim_base:
@@ -188,55 +326,32 @@ def derivar_janelas_livres(
     return livres
 
 
-def montar_payload_bloco(
-    bloco: BlocoEstudo,
-    *,
-    fuso_horario: str = "America/Sao_Paulo",
-    offset_iso: str = "-03:00",
-) -> PayloadEventoCalendar:
-    """Converte um `BlocoEstudo` aprovado em um `PayloadEventoCalendar` validado por Pydantic."""
-    dt_ini = f"{bloco.dia.isoformat()}T{bloco.inicio.strftime('%H:%M:%S')}{offset_iso}"
-    dt_fim = f"{bloco.dia.isoformat()}T{bloco.fim.strftime('%H:%M:%S')}{offset_iso}"
-
-    fontes_txt = ", ".join(bloco.fontes) if bloco.fontes else "Base científica StudyBuddy"
-    descricao = (
-        f"Material: {bloco.material_id} ({bloco.disciplina})\n"
-        f"Carga cognitiva: {bloco.carga} | Técnica: {bloco.tecnica}\n"
-        f"Ritmo: {bloco.foco_min} min foco + {bloco.pausa_min} min pausa\n"
-        f"Justificativa: {bloco.justificativa or 'Alocação otimizada pelo perfil circadiano.'}\n"
-        f"Fontes: {fontes_txt}"
-    )
-
-    return PayloadEventoCalendar(
-        summary=f"[StudyBuddy] {bloco.disciplina} — {bloco.tecnica}",
-        description=descricao,
-        start=DataHoraCalendar(dateTime=dt_ini, timeZone=fuso_horario),
-        end=DataHoraCalendar(dateTime=dt_fim, timeZone=fuso_horario),
-    )
-
-
 class AgendaFake(ProvedorAgenda):
-    """Implementação determinística em memória do protocolo `ProvedorAgenda` para testes e modo offline."""
+    """Implementação determinística somente leitura de `ProvedorAgenda` para testes e modo offline."""
 
     def __init__(
         self,
         *,
         livres: list[Janela] | None = None,
         ocupados: list[Janela] | None = None,
+        eventos_google: list[dict[str, Any]] | None = None,
         sono: list[Janela] | None = None,
         refeicoes: list[Janela] | None = None,
         expediente_estudo: tuple[time, time] = (time(7, 0), time(18, 0)),
     ) -> None:
         self._livres_fixos = list(livres) if livres is not None else None
         self._ocupados = list(ocupados or [])
+        self._eventos_google = list(eventos_google or [])
         self._sono = list(sono or [])
         self._refeicoes = list(refeicoes or [])
         self._expediente = expediente_estudo
-        self.blocos_gravados: list[BlocoEstudo] = []
-        self.payloads_gravados: list[PayloadEventoCalendar] = []
 
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
         ocupados_periodo = [j for j in self._ocupados if inicio <= j.dia <= fim]
+        for evento in self._eventos_google:
+            ocupados_periodo.extend(parse_evento_google(evento, dia_min=inicio, dia_max=fim))
+        ocupados_periodo.sort(key=lambda j: (j.dia, j.inicio, j.fim))
+
         if self._livres_fixos is not None:
             livres_periodo = [j for j in self._livres_fixos if inicio <= j.dia <= fim]
             return livres_periodo, ocupados_periodo
@@ -251,20 +366,13 @@ class AgendaFake(ProvedorAgenda):
         )
         return livres_derivados, ocupados_periodo
 
-    def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
-        ids: list[str] = []
-        for idx, bloco in enumerate(blocos, start=len(self.blocos_gravados) + 1):
-            payload = montar_payload_bloco(bloco)
-            self.blocos_gravados.append(bloco)
-            self.payloads_gravados.append(payload)
-            ids.append(f"gcal-evt-{idx:03d}-{bloco.id}")
-        return ids
-
 
 class GoogleCalendarProvedor(ProvedorAgenda):
-    """Cliente da API v3 do Google Calendar compatível com o contrato `ProvedorAgenda`."""
+    """Cliente somente leitura (GET / `calendar.readonly`) da API v3 do Google Calendar (ADR-0007)."""
 
     BASE_URL = "https://www.googleapis.com/calendar/v3"
+    ESCOPO = GOOGLE_CALENDAR_SCOPE_READONLY
+    SCOPES = (GOOGLE_CALENDAR_SCOPE_READONLY,)
 
     def __init__(
         self,
@@ -279,7 +387,7 @@ class GoogleCalendarProvedor(ProvedorAgenda):
         http_client: Callable[[str, str, dict[str, Any] | None, dict[str, str]], dict[str, Any]] | None = None,
     ) -> None:
         self.calendar_id = calendar_id
-        self.access_token = access_token or ""
+        self._access_token = (access_token or "").strip()
         self.fuso_horario = fuso_horario
         self.offset_iso = offset_iso
         self.expediente_estudo = expediente_estudo
@@ -287,11 +395,31 @@ class GoogleCalendarProvedor(ProvedorAgenda):
         self._refeicoes = list(refeicoes or [])
         self._http_client = http_client or self._requisicao_padrao
 
+    @property
+    def autenticado(self) -> bool:
+        return bool(self._access_token)
+
+    def __repr__(self) -> str:
+        return (
+            f"GoogleCalendarProvedor(calendar_id={self.calendar_id!r}, "
+            f"autenticado={self.autenticado}, escopo={self.ESCOPO!r})"
+        )
+
     def _headers(self) -> dict[str, str]:
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self.access_token:
-            headers["Authorization"] = f"Bearer {self.access_token}"
+        headers = {"Accept": "application/json"}
+        if self._access_token:
+            headers["Authorization"] = f"Bearer {self._access_token}"
         return headers
+
+    @staticmethod
+    def _garantir_somente_leitura(metodo: str) -> str:
+        metodo_norm = metodo.strip().upper()
+        if metodo_norm not in _METODOS_PERMITIDOS_AGENDA:
+            raise ErroAgenda(
+                f"Operação de escrita ({metodo_norm}) bloqueada: "
+                "a integração com o Google Calendar é somente leitura (ADR-0007)."
+            )
+        return metodo_norm
 
     @staticmethod
     def _requisicao_padrao(
@@ -300,8 +428,10 @@ class GoogleCalendarProvedor(ProvedorAgenda):
         corpo: dict[str, Any] | None,
         headers: dict[str, str],
     ) -> dict[str, Any]:
-        dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
-        req = urllib.request.Request(url, data=dados, headers=headers, method=metodo)
+        metodo_norm = GoogleCalendarProvedor._garantir_somente_leitura(metodo)
+        if corpo is not None:
+            raise ErroAgenda("Corpo de requisição não é permitido em integração somente leitura (ADR-0007).")
+        req = urllib.request.Request(url, data=None, headers=headers, method=metodo_norm)
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 conteudo = resp.read().decode("utf-8")
@@ -310,17 +440,21 @@ class GoogleCalendarProvedor(ProvedorAgenda):
             if exc.code == 401:
                 msg = "Google Calendar recusou a credencial (401): token ausente, inválido ou expirado."
             elif exc.code == 403:
-                msg = "Google Calendar negou o acesso (403): permissão ou cota insuficiente."
+                msg = "Google Calendar negou o acesso (403): permissão calendar.readonly ou cota insuficiente."
             else:
-                msg = f"Google Calendar respondeu HTTP {exc.code} em {metodo}."
+                msg = f"Google Calendar respondeu HTTP {exc.code} em {metodo_norm}."
             raise ErroAgenda(msg, status=exc.code) from exc
         except urllib.error.URLError as exc:
             raise ErroAgenda(f"Não foi possível alcançar o Google Calendar: {exc.reason}") from exc
         except json.JSONDecodeError as exc:
             raise ErroAgenda("Resposta inválida (não JSON) do Google Calendar.") from exc
 
+    def _executar_leitura(self, url: str) -> dict[str, Any]:
+        metodo_norm = self._garantir_somente_leitura("GET")
+        return self._http_client(metodo_norm, url, None, self._headers())
+
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
-        """Consulta eventos no Google Calendar entre `inicio` e `fim` e devolve `(livres, ocupados)`."""
+        """Consulta eventos no Google Calendar (somente GET) entre `inicio` e `fim` e devolve `(livres, ocupados)`."""
         time_min = f"{inicio.isoformat()}T00:00:00{self.offset_iso}"
         time_max = f"{fim.isoformat()}T23:59:59{self.offset_iso}"
         cal_encoded = urllib.parse.quote(self.calendar_id, safe="")
@@ -340,7 +474,7 @@ class GoogleCalendarProvedor(ProvedorAgenda):
             if page_token:
                 params["pageToken"] = page_token
             url = f"{self.BASE_URL}/calendars/{cal_encoded}/events?{urllib.parse.urlencode(params)}"
-            resposta = self._http_client("GET", url, None, self._headers())
+            resposta = self._executar_leitura(url)
             itens.extend(resposta.get("items", []))
             page_token = resposta.get("nextPageToken")
             if not page_token:
@@ -354,6 +488,7 @@ class GoogleCalendarProvedor(ProvedorAgenda):
         ocupados: list[Janela] = []
         for item in itens:
             ocupados.extend(parse_evento_google(item, dia_min=inicio, dia_max=fim))
+        ocupados.sort(key=lambda j: (j.dia, j.inicio, j.fim))
 
         dias = _iterar_dias(inicio, fim)
         livres = derivar_janelas_livres(
@@ -364,52 +499,3 @@ class GoogleCalendarProvedor(ProvedorAgenda):
             expediente_estudo=self.expediente_estudo,
         )
         return livres, ocupados
-
-    def gravar_blocos(self, blocos: list[BlocoEstudo]) -> list[str]:
-        """Cria um evento no Google Calendar para cada `BlocoEstudo` e devolve os IDs gerados."""
-        cal_encoded = urllib.parse.quote(self.calendar_id, safe="")
-        url = f"{self.BASE_URL}/calendars/{cal_encoded}/events"
-        ids_criados: list[str] = []
-
-        for bloco in blocos:
-            payload = montar_payload_bloco(
-                bloco,
-                fuso_horario=self.fuso_horario,
-                offset_iso=self.offset_iso,
-            )
-            try:
-                resposta = self._http_client(
-                    "POST",
-                    url,
-                    payload.model_dump(exclude_none=True),
-                    self._headers(),
-                )
-            except Exception as exc:
-                # Gravação atômica na prática: desfaz o que já foi criado para o retry não duplicar.
-                desfeito = self._desfazer(url, ids_criados)
-                restantes = [] if desfeito else ids_criados
-                status = getattr(exc, "status", None)
-                raise ErroAgenda(
-                    f"Falha ao gravar o bloco {bloco.id} ({len(ids_criados)} de {len(blocos)} já criados; "
-                    f"{'revertidos' if desfeito else 'NÃO revertidos: ids em ids_criados'}): {exc}",
-                    status=status,
-                    ids_criados=restantes,
-                    desfeito=desfeito,
-                ) from exc
-            evento_id = str(resposta.get("id") or f"gcal-{bloco.id}")
-            ids_criados.append(evento_id)
-
-        return ids_criados
-
-    def _desfazer(self, url_eventos: str, ids: list[str]) -> bool:
-        """Apaga os eventos criados. Devolve True se todos foram removidos."""
-        todos = True
-        for evento_id in ids:
-            try:
-                self._http_client(
-                    "DELETE", f"{url_eventos}/{urllib.parse.quote(evento_id, safe='')}", None, self._headers()
-                )
-            except Exception:
-                logger.warning("Não foi possível apagar o evento %s ao reverter a gravação", evento_id)
-                todos = False
-        return todos

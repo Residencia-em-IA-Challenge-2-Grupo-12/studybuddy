@@ -6,15 +6,15 @@ import io
 import wave
 import zipfile
 
-import chromadb
 import pytest
+from fakes_pg import ConexaoMateriaisPgFake
 from langchain_core.documents import Document
 
 from app.modules.agentes.contratos import DocumentoEnviado
 from app.modules.multimodal.consulta_material import responder_sobre_material
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, validar_arquivo
 from app.modules.multimodal.leitor_documentos import ler_documento_material
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 from app.modules.rag.verificador import verificar
 
 
@@ -120,7 +120,7 @@ def test_texto_utf8_e_audio_wav_validados_com_limites():
     ).paginas == 2
 
 
-def test_chroma_e_verificador_funcionam_com_pptx_docx_e_markdown(tmp_path):
+def test_repositorio_vetorial_e_verificador_funcionam_com_pptx_docx_e_markdown():
     class EmbFixo:
         def embed_documents(self, texts):
             return [[1.0, 0.0] for _ in texts]
@@ -128,8 +128,8 @@ def test_chroma_e_verificador_funcionam_com_pptx_docx_e_markdown(tmp_path):
         def embed_query(self, text):
             return [1.0, 0.0]
 
-    repo = RepositorioMateriaisChroma(
-        client=chromadb.PersistentClient(path=str(tmp_path / "chroma_multi")),
+    repo = RepositorioMateriaisPgvector(
+        conexao=ConexaoMateriaisPgFake(),
         embedding_function=EmbFixo(),
     )
     pptx = _criar_pptx([["Capa da Disciplina de Redes"], ["Roteamento OSPF e BGP caem na P2."]])

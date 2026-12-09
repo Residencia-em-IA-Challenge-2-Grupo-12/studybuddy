@@ -1,8 +1,8 @@
 # Relatório Final do Research Agent ([2.7] Issue #42)
 
-> Relatório completo espelhado em [`docs/research_final_report.md`](../../../docs/research_final_report.md).
+> Relatório completo espelhado em [`docs/plataforma/research-final-report.md` (repositório de documentação)](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/research-final-report.md).
 
-Avaliação consolidada do **Research Agent** (`api/app/modules/agentes/research/`) com as métricas definidas em [`docs/research_metrics.md`](../../../docs/research_metrics.md) e [`../agentes/research/METRICAS.md`](../agentes/research/METRICAS.md), sobre os **22 cenários rotulados** de [`../agentes/research/cenarios.json`](../agentes/research/cenarios.json) e o benchmark de modelos locais de [`../../experimentos/modelos/research_escolha.md`](../../experimentos/modelos/research_escolha.md).
+Avaliação consolidada do **Research Agent** (`api/app/modules/agentes/research/`) com as métricas definidas em [`docs/plataforma/research-metrics.md` (repositório de documentação)](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/research-metrics.md) e [`../agentes/research/METRICAS.md`](../agentes/research/METRICAS.md), sobre os **22 cenários rotulados** de [`../agentes/research/cenarios.json`](../agentes/research/cenarios.json) e o benchmark de modelos locais de [`../../experimentos/modelos/research_escolha.md`](../../experimentos/modelos/research_escolha.md).
 
 **Como reproduzir** (a partir de `pesquisa/`):
 
@@ -31,4 +31,4 @@ python -m pytest -q metricas/agentes/research                       # testes aut
 | Curadoria LLM (`llama3.1:8b`): aderência ao cronotipo e estado | ≥ 90% | 100% | sim |
 | Curadoria LLM (`llama3.1:8b`): fidelidade ao contexto (juiz) | ≥ 85% | 95% | sim |
 
-Consulte [`docs/research_final_report.md`](../../../docs/research_final_report.md) para a arquitetura detalhada, diagrama Mermaid, tabela completa de comparação dos 9 modelos locais do Ollama e análise crítica métrica a métrica.
+Consulte [`docs/plataforma/research-final-report.md` (repositório de documentação)](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/research-final-report.md) para a arquitetura detalhada, diagrama Mermaid, tabela completa de comparação dos 9 modelos locais do Ollama e análise crítica métrica a métrica.

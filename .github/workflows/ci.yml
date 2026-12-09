@@ -18,6 +18,19 @@ jobs:
     name: Backend (FastAPI)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: studybuddy
+          POSTGRES_PASSWORD: studybuddy
+          POSTGRES_DB: studybuddy_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U studybuddy -d studybuddy_test" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      PGPASSWORD: studybuddy
+      RAG_TEST_DATABASE_URL: postgresql://studybuddy:studybuddy@localhost:5433/studybuddy_test
     defaults:
       run:
         working-directory: api
@@ -30,11 +43,19 @@ jobs:
           cache-dependency-path: api/requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt pytest
+      - name: Apply rag, app and auditoria migrations
+        working-directory: .
+        run: |
+          for f in scripts/sql/rag/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/app/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/auditoria/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Check no chromadb in API
+        run: '! grep -rn chromadb app'
       - name: Check syntax
         run: python -m compileall -q app
       - name: Check app imports
         run: python -c "from app.main import app; print('ok:', app.title)"
-      - name: Unit tests (agentes, sem LLM)
+      - name: Unit and Postgres integration tests (sem LLM)
         run: python -m pytest -q
 
   ingestao:
@@ -50,7 +71,7 @@ jobs:
           POSTGRES_DB: studybuddy_test
         ports: ["5433:5432"]
         options: >-
-          --health-cmd "pg_isready -U studybuddy" --health-interval 2s --health-timeout 3s --health-retries 30
+          --health-cmd "pg_isready -U studybuddy -d studybuddy_test" --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       PGPASSWORD: studybuddy
       INGESTAO_TEST_DATABASE_URL: postgresql://studybuddy:studybuddy@localhost:5433/studybuddy_test
@@ -63,8 +84,14 @@ jobs:
           cache-dependency-path: ingestao/requirements.txt
       - name: Install dependencies
         run: pip install -r ingestao/requirements.txt
-      - name: Apply bronze migrations
-        run: for f in scripts/sql/bronze/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Apply bronze, rag, app and auditoria migrations
+        run: |
+          for f in scripts/sql/bronze/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/rag/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/app/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+          for f in scripts/sql/auditoria/*.sql; do psql -h localhost -p 5433 -U studybuddy -d studybuddy_test -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Check no chromadb in ingestao
+        run: '! grep -rn chromadb ingestao'
       - name: Lint (erros e pyflakes)
         run: pip install ruff && ruff check --isolated --select E9,F ingestao
       - name: Unit and integration tests
@@ -73,6 +100,8 @@ jobs:
         run: docker compose config -q
       - name: Imagem da ingestao builda
         run: docker build -f ingestao/Dockerfile -t ingestao-ci .
+      - name: Imagens da api e da web buildam
+        run: docker compose build api web
 
   pesquisa:
     name: Pesquisa (metricas)
@@ -87,7 +116,7 @@ jobs:
         run: pip install pytest
       # Só os módulos de métricas que não dependem do app (sem pydantic/langchain nem Ollama)
       - name: Testes das metricas
-        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication
+        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication pesquisa/metricas/alucinacao
 
   frontend:
     name: Frontend (Next.js)

@@ -32,6 +32,7 @@ def para_candidato(artigo: dict, tema: str) -> Candidato | None:
             "ano": int(ano) if str(ano or "").isdigit() else None,
             "idioma": artigo.get("language"),
             "resumo": re.sub(r"<[^>]+>", " ", artigo.get("abstractText") or "").strip() or None,
+            "revista": ((artigo.get("journalInfo") or {}).get("journal") or {}).get("title"),
             "pmcid": artigo.get("pmcid"),
             "tema": tema,
         },

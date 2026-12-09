@@ -21,13 +21,13 @@ from dataclasses import asdict, dataclass, field
 
 from langchain_core.documents import Document
 
+from .fontes import ID_ARTIGO as _ARTIGO
 from .fontes import nome_fonte
 from .prompts import FRASE_RECUSA
 
 # Qualquer colchete com "Fonte:" ou "Fragmento #N:" dentro. Grupo 1: espaço antes; grupo 2: o conteúdo.
 _CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#\s*\d+)[^\[\]]*)\]", re.IGNORECASE)
 _PADRAO = re.compile(r"^\s*Fonte\s*:", re.IGNORECASE)
-_ARTIGO = re.compile(r"artigo_(\d{2})")
 _FRAGMENTO = re.compile(r"#\s*(\d+)")
 _EXTENSOES_MATERIAL = (".pdf", ".docx", ".pptx", ".txt", ".md")
 _DOC_PAGINA = re.compile(
@@ -36,6 +36,8 @@ _DOC_PAGINA = re.compile(
 )
 
 NOTA_SEM_CITACAO = "Trechos consultados (a resposta não citou a fonte): {fontes}."
+# Porteiro rebaixado ([4.7]): longe da base, os trechos mais próximos não sustentam a resposta; não os lista
+NOTA_SEM_EVIDENCIA = "Não encontrei evidência na base de artigos para esta pergunta: a resposta acima não tem fonte."
 
 
 def _normalizar(texto: str) -> str:
@@ -75,7 +77,7 @@ class Verificacao:
         return {**asdict(self), "alterou": self.alterou}
 
 
-def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]:
+def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
     """(resposta conferida, o que foi encontrado). Suporta artigos (`artigo_NN`) e PDFs (`arquivo.pdf, p. N`)."""
     if e_recusa(resposta):
         return resposta, Verificacao(recusa=True)
@@ -97,14 +99,14 @@ def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]
                 fontes.append(rotulo)
         elif nome and nome not in fontes:
             fontes.append(nome)
-    por_numero = {m.group(1): f for f in fontes if (m := _ARTIGO.search(f))}
+    por_numero = {m.group(1).lower(): f for f in fontes if (m := _ARTIGO.search(f))}
     recebidos = set(por_numero)
 
     v = Verificacao()
 
     def conferir(m: re.Match) -> str:
         espaco, conteudo = m.group(1), m.group(2)
-        numeros = _ARTIGO.findall(conteudo)
+        numeros = [n.lower() for n in _ARTIGO.findall(conteudo)]
         if numeros:
             validos = [n for n in numeros if n in recebidos]
             # Com pelo menos um artigo recebido, a citação fica (o estudante consegue conferir); sem nenhum, sai.
@@ -148,7 +150,7 @@ def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]
         if "fragmento" in conteudo.lower():  # "[Fragmento #2]": resolve pelo número do trecho
             frags = [int(n) for n in _FRAGMENTO.findall(conteudo)]
             fora = [f"fragmento_{n}" for n in frags if not 1 <= n <= len(ordem)]
-            numeros_frag = [a.group(1) for n in frags if 1 <= n <= len(ordem) and (a := _ARTIGO.search(ordem[n - 1]))]
+            numeros_frag = [a.group(1).lower() for n in frags if 1 <= n <= len(ordem) and (a := _ARTIGO.search(ordem[n - 1]))]
             if not numeros_frag:
                 v.fora_do_contexto.extend(f for f in fora if f not in v.fora_do_contexto)
                 return "" if fora else m.group(0)
@@ -168,5 +170,6 @@ def verificar(resposta: str, trechos: list[Document]) -> tuple[str, Verificacao]
 
     if not v.citadas and fontes:
         v.sem_citacao = True
-        texto = f"{texto}\n\n{NOTA_SEM_CITACAO.format(fontes=', '.join(fontes))}"
+        nota = NOTA_SEM_EVIDENCIA if sem_evidencia else NOTA_SEM_CITACAO.format(fontes=", ".join(fontes))
+        texto = f"{texto}\n\n{nota}"
     return texto, v

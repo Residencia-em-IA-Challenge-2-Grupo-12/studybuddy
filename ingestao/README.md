@@ -1,5 +1,7 @@
 # Ingestão de PDFs (arquitetura medalhão)
 
+Documentação completa (fontes, licenças, qualidade, portão de publicação e versões da base) no [repositório de documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation/blob/main/docs/plataforma/ingestao.md).
+
 Coleta PDFs científicos de acesso aberto (licença Creative Commons) para uma base de mais de 10 mil documentos. Este repositório cuida só da **bronze** (o PDF como veio da fonte, com SHA-256) e da conexão com o Databricks. A silver (texto e chunks) e a gold (vetores) são feitas em notebooks no Databricks; o repositório apenas lê o que estiver pronto.
 
 Uma rotina roda em segundo plano e, a cada rodada:
@@ -10,7 +12,7 @@ Uma rotina roda em segundo plano e, a cada rodada:
 4. **baixa** os mais relevantes em lotes, com pausa curta entre lotes, pausa longa entre rodadas e teto diário;
 5. **sincroniza** a bronze nova com o Databricks.
 
-Os PDFs ficam em `dados/pdfs/` (fora do git) e o Postgres local guarda hash, caminho, metadados e a fila (`bronze.candidatos`). No Databricks, os PDFs vão para o Volume `bronze.pdfs` (caminho pelo hash) e os metadados para a tabela Delta `bronze.documentos_brutos`. O único scraping é ler a tag `citation_pdf_url` da página do artigo quando o DOAJ não traz o link do PDF, respeitando o `robots.txt`.
+Os PDFs ficam em `dados/pdfs/` (fora do git) e o Postgres local guarda hash, caminho, metadados e a fila (`bronze.candidatos`). No Databricks, os PDFs vão para o Volume `<catálogo>.<schema>.pdfs` (caminho pelo hash) e os metadados para a tabela Delta `<catálogo>.<schema>.documentos_brutos`; o padrão é `studybuddy.bronze`, e `DATABRICKS_CATALOG`/`DATABRICKS_SCHEMA` trocam (ex.: `workspace.studybuddy_bronze` no Free Edition). O único scraping é ler a tag `citation_pdf_url` da página do artigo quando o DOAJ não traz o link do PDF, respeitando o `robots.txt`.
 
 ## Como rodar
 
@@ -43,6 +45,11 @@ As migrações (`scripts/sql/bronze/`) são aplicadas sozinhas a cada comando; s
 | `sincronizar` | envia ao Databricks o que ainda não foi |
 | `relatorio` | acompanhamento por tema, rejeições, notas e execuções |
 | `importar ARQUIVO --tema ID` | põe na fila uma lista de candidatos escrita à mão (JSONL) |
+| `embutir` | gera os embeddings `bge-m3` (1024 dimensões) para os chunks sem vetor em `studybuddy.gold.chunks`, grava em lote no Databricks via Volume + `MERGE` (resumível) e registra modelo e versão em `studybuddy.gold.manifestos` (não precisa de Postgres) |
+| `publicar` | baixa a versão aprovada da camada ouro no Databricks (reaproveitando os embeddings já gravados em `gold.chunks` e chamando o Ollama apenas para os faltantes), grava por `COPY` em `rag.chunks` no Postgres + `pgvector`, passa pelo portão de regressão (gabarito na versão nova contra a ativa, `--tolerancia`) e só então atualiza `rag.publicacao_ativa` atomicamente com o tau recalibrado (`l2_quadrado`); cada avaliação vira um run no MLflow do Databricks (`DATABRICKS_MLFLOW_EXPERIMENTO`, `--sem-mlflow` desliga) e uma linha em `gold.portao_recuperacao`. O gabarito é `pesquisa/metricas/dataset/gabarito.json` + `gabarito_temas.json` (os 8 temas e 10 fora de escopo) |
+| `qualidade` | checagens e metas no Databricks. Bronze: hash duplicado, licença fora de CC, temas sem documento, coletado contra a meta (`--relevancia` traz a precisão por tema). Prata: hash duplicado, aprovado sem texto, aprovado com licença fechada, reprovados por motivo. Também documentos por camada. Sai com 1 se houver problema |
+| `dashboard` | cria ou atualiza o dashboard "StudyBuddy: base de artigos" no Databricks SQL (`/Shared/studybuddy`) a partir de `ingestao/sql/dashboard.sql`, publica e dá leitura ao grupo `users` |
+| `rollback` | volta `rag.publicacao_ativa` (via `UPDATE` atômico no Postgres) para a versão anterior sem apagar dados |
 
 Testes: `make ingestao-test` (unitários e de integração, com o Postgres do compose).
 

@@ -12,9 +12,6 @@ node_modules/
 next-env.d.ts
 .env*.local
 
-# Banco vetorial local (regenerado pelo notebook em pesquisa/), em qualquer pasta
-chroma_db/
-
 # Build / cache
 *.tsbuildinfo
 
@@ -35,6 +32,3 @@ pesquisa/metricas/agentes/communication/saidas/
 
 # PDFs baixados pela ingestão (ficam no disco, o banco guarda o caminho)
 dados/
-
-# banco SQLite do estudante (dados pessoais)
-api/data/*.db

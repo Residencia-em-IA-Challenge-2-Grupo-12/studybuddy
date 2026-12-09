@@ -1,11 +1,12 @@
-"""Acervo de materiais do estudante e base científica curada no ChromaDB ([2.3] Issue #14).
+"""Acervo de materiais do estudante e base científica curada no pgvector ([2.3] Issue #14).
 
 Responsabilidades:
-  1. Ingestão e segmentação (`chunk_size=500`, `chunk_overlap=50`) dos 20 artigos científicos de
-     `api/data/` com enriquecimento de metadados (`source`, `chunk_id`, `bloco_tematico`,
-     `carga_recomendada`, `tecnica_principal`, `autor_ano`).
-  2. Indexação e recuperação semântica no ChromaDB (`residencia_ia_semana2`) com filtro por
-     metadados e validação pelo porteiro de distância L2 (`api/app/modules/rag/repository.py`).
+  1. Metadados de cada evidência (`bloco_tematico`, `carga_recomendada`, `tecnica_principal`, `autor_ano`)
+     derivados dos metadados que a camada ouro grava no índice (`tema`, `autores`, `ano`), via
+     `python -m ingestao publicar` ([7.1]). A base legada de 20 resumos foi aposentada e está em
+     `pesquisa/dados/base_legada/`.
+  2. Recuperação semântica na base científica no pgvector com filtro por metadados e validação pelo
+     porteiro de distância L2 (`api/app/modules/rag/repository.py`).
   3. Classificação e normalização de materiais acadêmicos do estudante (`Material`), inferindo
      `carga` cognitiva (`"alta"` vs. `"baixa"`) e consultas científicas associadas.
 """
@@ -17,12 +18,11 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
 from typing import Literal
 
 from langchain_core.documents import Document
 
-from app.core.config import API_DIR, settings
+from app.core.config import settings
 from app.modules.agentes.contratos import CargaCognitiva, Contrato, Material
 from app.modules.rag import repository as rag_repo
 from app.modules.rag.fontes import nome_fonte
@@ -36,129 +36,6 @@ BlocoTematico = Literal[
     "planejamento_editais",
 ]
 
-# Catálogo de metadados ricos dos 20 artigos científicos da base curada
-CATALOGO_ARTIGOS: dict[str, dict[str, str]] = {
-    "artigo_01_active_recall_karpicke.txt": {
-        "bloco_tematico": "retencao_neurociencia",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Active Recall",
-        "autor_ano": "Karpicke & Roediger (2008)",
-    },
-    "artigo_02_spaced_repetition_cepeda.txt": {
-        "bloco_tematico": "retencao_neurociencia",
-        "carga_recomendada": "baixa",
-        "tecnica_principal": "Repetição Espaçada",
-        "autor_ano": "Cepeda et al. (2006)",
-    },
-    "artigo_03_interleaving_rohwer.txt": {
-        "bloco_tematico": "retencao_neurociencia",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Prática Intercalada",
-        "autor_ano": "Rohrer & Taylor (2007)",
-    },
-    "artigo_04_cognitive_load_sweller.txt": {
-        "bloco_tematico": "retencao_neurociencia",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Gestão da Carga Cognitiva",
-        "autor_ano": "Sweller (2005)",
-    },
-    "artigo_05_sleep_consolidation_walker.txt": {
-        "bloco_tematico": "retencao_neurociencia",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Consolidação no Sono",
-        "autor_ano": "Walker (2009)",
-    },
-    "artigo_06_deep_work_newport.txt": {
-        "bloco_tematico": "foco_produtividade",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Deep Work",
-        "autor_ano": "Newport (2016)",
-    },
-    "artigo_07_attention_residue_leroy.txt": {
-        "bloco_tematico": "foco_produtividade",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Mitigação de Resíduo de Atenção",
-        "autor_ano": "Leroy (2009)",
-    },
-    "artigo_08_implementation_intentions_gollwitzer.txt": {
-        "bloco_tematico": "foco_produtividade",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Intenções de Implementação (Se-Então)",
-        "autor_ano": "Gollwitzer (1999)",
-    },
-    "artigo_09_timeboxing_allen.txt": {
-        "bloco_tematico": "foco_produtividade",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Timeboxing",
-        "autor_ano": "Allen & Pozen (2012)",
-    },
-    "artigo_10_pomodoro_cirillo.txt": {
-        "bloco_tematico": "foco_produtividade",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Pomodoro",
-        "autor_ano": "Cirillo (2006)",
-    },
-    "artigo_11_temporal_motivation_steel.txt": {
-        "bloco_tematico": "comportamento_procrastinacao",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Decomposição de Metas (TMT)",
-        "autor_ano": "Steel (2007)",
-    },
-    "artigo_12_perfectionism_flett.txt": {
-        "bloco_tematico": "comportamento_procrastinacao",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Combate ao Overplanning",
-        "autor_ano": "Flett & Hewitt (2002)",
-    },
-    "artigo_13_habit_loop_wood.txt": {
-        "bloco_tematico": "comportamento_procrastinacao",
-        "carga_recomendada": "baixa",
-        "tecnica_principal": "Loop do Hábito",
-        "autor_ano": "Wood & Rünger (2016)",
-    },
-    "artigo_14_willpower_depletion_baumeister.txt": {
-        "bloco_tematico": "comportamento_procrastinacao",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Preservação Volitiva Matinal",
-        "autor_ano": "Baumeister et al. (1998)",
-    },
-    "artigo_15_self_efficacy_bandura.txt": {
-        "bloco_tematico": "comportamento_procrastinacao",
-        "carga_recomendada": "baixa",
-        "tecnica_principal": "Microtarefas de Autoeficácia",
-        "autor_ano": "Bandura (1977)",
-    },
-    "artigo_16_pareto_engineering_box.txt": {
-        "bloco_tematico": "planejamento_editais",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Princípio de Pareto 80/20",
-        "autor_ano": "Box et al. (1987)",
-    },
-    "artigo_17_study_cycle_perez.txt": {
-        "bloco_tematico": "planejamento_editais",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Ciclo de Estudos Flexível",
-        "autor_ano": "Meirelles & Perez (2015)",
-    },
-    "artigo_18_project_based_learning_thomas.txt": {
-        "bloco_tematico": "planejamento_editais",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Project-Based Learning (PBL)",
-        "autor_ano": "Thomas (2000)",
-    },
-    "artigo_19_dual_burden_clt_martins.txt": {
-        "bloco_tematico": "planejamento_editais",
-        "carga_recomendada": "ambas",
-        "tecnica_principal": "Micro-blocos CLT",
-        "autor_ano": "Martins & Silveira (2020)",
-    },
-    "artigo_20_feynman_technique_gleick.txt": {
-        "bloco_tematico": "planejamento_editais",
-        "carga_recomendada": "alta",
-        "tecnica_principal": "Técnica Feynman",
-        "autor_ano": "Gleick & Goodstein (1992)",
-    },
-}
 
 _TERMOS_ALTA_CARGA = (
     "calculo", "cálculo", "algebra", "álgebra", "fisica", "física", "quimica", "química",
@@ -174,7 +51,7 @@ _TERMOS_BAIXA_CARGA = (
 
 
 class EvidenciaRecuperada(Contrato):
-    """Um trecho recuperado do ChromaDB com metadados enriquecidos e distância L2."""
+    """Um trecho recuperado do pgvector com metadados enriquecidos e distância L2."""
 
     source: str
     chunk_id: int | str
@@ -186,110 +63,39 @@ class EvidenciaRecuperada(Contrato):
     autor_ano: str = ""
 
 
-def metadados_do_artigo(source: str) -> dict[str, str]:
-    """Retorna os metadados catalogados para o nome do arquivo de origem."""
-    arquivo = nome_fonte(source)
-    return dict(
-        CATALOGO_ARTIGOS.get(
-            arquivo,
-            {
-                "bloco_tematico": "geral",
-                "carga_recomendada": "ambas",
-                "tecnica_principal": "Estudo Estruturado",
-                "autor_ano": "Base Curada",
-            },
-        )
-    )
+# Tema da ingestão (ingestao/consultas.yaml) -> bloco temático e técnica que o Research usa
+TEMA_PARA_BLOCO: dict[str, tuple[BlocoTematico, str]] = {
+    "sono": ("retencao_neurociencia", "Higiene do sono"),
+    "repeticao_espacada": ("retencao_neurociencia", "Repetição espaçada e prática de recuperação"),
+    "pausas": ("foco_produtividade", "Pausas e blocos de foco"),
+    "esgotamento": ("foco_produtividade", "Produtividade sustentável"),
+    "humor": ("foco_produtividade", "Regulação emocional"),
+    "procrastinacao": ("comportamento_procrastinacao", "Autorregulação contra a procrastinação"),
+    "planejamento": ("planejamento_editais", "Planejamento e gestão do tempo"),
+    "trabalho_estudo": ("planejamento_editais", "Conciliar trabalho e estudo"),
+}
 
 
-def _dividir_texto(
-    texto: str,
-    *,
-    chunk_size: int = 500,
-    chunk_overlap: int = 50,
-) -> list[tuple[str, int]]:
-    """Segmentação hierárquica idêntica ao RecursiveCharacterTextSplitter (separadores ['\\n\\n', '\\n', '. ', ' ', ''])."""
-    texto = texto.strip()
-    if len(texto) <= chunk_size:
-        return [(texto, 0)] if texto else []
-
-    # Primeiro separa cabeçalho bibliográfico (TÍTULO/AUTORES/TEMA) do corpo do artigo quando houver '\n\n'
-    if "\n\n" in texto:
-        cabecalho, corpo = texto.split("\n\n", 1)
-        if len(cabecalho) <= chunk_size:
-            offset_corpo = texto.find(corpo)
-            fatias_corpo = _dividir_bloco_continuo(corpo, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-            return [(cabecalho.strip(), 0)] + [(trecho, offset_corpo + ini) for trecho, ini in fatias_corpo]
-
-    return _dividir_bloco_continuo(texto, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+def _autor_ano(autores: str, ano) -> str:
+    """"Ana Souza; Bruno Lima" e 2021 -> "Souza et al. (2021)"."""
+    nomes = [a.strip() for a in str(autores or "").split(";") if a.strip()]
+    sobrenome = nomes[0].split()[-1] if nomes else ""
+    autor = f"{sobrenome} et al." if len(nomes) > 1 else sobrenome
+    ano_txt = str(ano) if ano else ""
+    if autor and ano_txt:
+        return f"{autor} ({ano_txt})"
+    return autor or ano_txt
 
 
-def _dividir_bloco_continuo(
-    bloco: str,
-    *,
-    chunk_size: int = 500,
-    chunk_overlap: int = 50,
-) -> list[tuple[str, int]]:
-    if len(bloco) <= chunk_size:
-        return [(bloco.strip(), 0)] if bloco.strip() else []
-
-    resultado: list[tuple[str, int]] = []
-    pos = 0
-    n = len(bloco)
-    while pos < n:
-        fim = min(n, pos + chunk_size)
-        if fim < n:
-            janela = bloco[pos:fim]
-            corte = max(janela.rfind(". "), janela.rfind("\n"), janela.rfind(" "))
-            if corte > chunk_size // 3:
-                fim = pos + corte + (1 if bloco[pos + corte] == "." else 0)
-        trecho = bloco[pos:fim].strip()
-        if trecho:
-            resultado.append((trecho, pos))
-        if fim >= n:
-            break
-        pos = max(pos + 1, fim - chunk_overlap)
-    return resultado
-
-
-def carregar_e_segmentar_acervo(
-    data_dir: Path | None = None,
-    *,
-    chunk_size: int = 500,
-    chunk_overlap: int = 50,
-) -> list[Document]:
-    """Carrega os 20 artigos científicos de `api/data/` e gera os chunks com metadados ricos."""
-    diretorio = data_dir or (API_DIR / "data")
-    if not diretorio.exists():
-        raise FileNotFoundError(f"Diretório de artigos científicos não encontrado: {diretorio}")
-
-    arquivos = sorted(diretorio.glob("*.txt"))
-    if not arquivos:
-        raise FileNotFoundError(f"Nenhum arquivo .txt encontrado em {diretorio}")
-
-    chunks: list[Document] = []
-    chunk_id = 0
-    for caminho in arquivos:
-        conteudo = caminho.read_text(encoding="utf-8")
-        meta_artigo = metadados_do_artigo(caminho.name)
-        fatias = _dividir_texto(conteudo, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-        for texto_fatia, start_index in fatias:
-            eh_cabecalho = texto_fatia.startswith("TÍTULO:") and len(texto_fatia) <= 235
-            chunks.append(
-                Document(
-                    page_content=texto_fatia,
-                    metadata={
-                        "source": f"../api/data/{caminho.name}",
-                        "arquivo": caminho.name,
-                        "chunk_id": chunk_id,
-                        "start_index": start_index,
-                        "tipo_chunk": "cabecalho" if eh_cabecalho else "conteudo",
-                        **meta_artigo,
-                    },
-                )
-            )
-            chunk_id += 1
-    return chunks
+def metadados_do_artigo(metadata: dict) -> dict[str, str]:
+    """Metadados do Research a partir dos metadados do chunk no índice (os que a ouro grava)."""
+    bloco, tecnica = TEMA_PARA_BLOCO.get(str(metadata.get("tema") or ""), ("geral", "Estudo estruturado"))
+    return {
+        "bloco_tematico": bloco,
+        "carga_recomendada": "ambas",
+        "tecnica_principal": tecnica,
+        "autor_ano": _autor_ano(metadata.get("autores", ""), metadata.get("ano")),
+    }
 
 
 def inferir_carga_cognitiva(
@@ -346,10 +152,10 @@ def buscar_evidencias(
     aplicar_porteiro: bool = True,
     buscador: Callable[[str, int], list[tuple[Document, float]]] | None = None,
 ) -> list[EvidenciaRecuperada]:
-    """Recupera evidências científicas do ChromaDB com enriquecimento de metadados e filtragem opcional.
+    """Recupera evidências científicas do pgvector com enriquecimento de metadados e filtragem opcional.
 
     Respeita o porteiro de distância L2 de `api/app/modules/rag/repository.py` quando `aplicar_porteiro=True`.
-    Aceita um `buscador` injetável para testes unitários sem depender de servidor Ollama/Chroma ativo.
+    Aceita um `buscador` injetável para testes unitários sem depender de servidor Ollama/Postgres ativo.
     """
     fn_busca = buscador or (lambda q, top_k: rag_repo.buscar(q, k=top_k))
     # Busca uma janela um pouco maior quando há filtros pós-busca para manter até k resultados
@@ -369,7 +175,7 @@ def buscar_evidencias(
 
         source_raw = str(doc.metadata.get("source", "desconhecida"))
         arquivo = nome_fonte(source_raw)
-        meta_cat = metadados_do_artigo(arquivo)
+        meta_cat = metadados_do_artigo(doc.metadata)
 
         bloco_doc = str(doc.metadata.get("bloco_tematico") or meta_cat["bloco_tematico"])
         carga_doc = str(doc.metadata.get("carga_recomendada") or meta_cat["carga_recomendada"])

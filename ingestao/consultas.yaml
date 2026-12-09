@@ -78,22 +78,22 @@ temas:
       - prática de recuperação
 
   - id: planejamento
-    nome: planejamento de estudos e estudo para concursos
+    nome: planejamento de estudos e gestão do tempo
     descricao: >-
-      Planejamento e organização dos estudos, gestão do tempo, estratégias de estudo e
-      aprendizagem autorregulada, inclusive preparação para provas, vestibulares e concursos públicos.
+      Planejamento dos estudos e gestão do tempo de estudantes: organizar a rotina, definir metas
+      e prioridades, cronogramas, aprendizagem autorregulada e estratégias de estudo para provas.
     meta: 2500
     fontes: [doaj, openalex, semanticscholar, europepmc]
     termos:
-      - study strategies
-      - time management students
-      - learning strategies university
-      - study habits
-      - exam preparation
-      - metacognition students
-      - estratégias de estudo
+      - self-regulated learning
+      - study planning students
+      - time management academic performance
+      - study habits university students
+      - metacognitive strategies students
+      - exam preparation strategies
+      - planejamento de estudos
       - gestão do tempo estudantes
-      - concursos públicos
+      - aprendizagem autorregulada
       - hábitos de estudo
 
   - id: esgotamento
