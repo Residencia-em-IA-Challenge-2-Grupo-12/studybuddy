@@ -63,7 +63,7 @@ def test_bronze_sem_problema_mostra_metas_e_tema_sem_documento():
     assert r["temas_sem_documento"] == ["pausas"]
     assert r["totais"] == {"linhas": 10, "pdfs": 10, "megabytes": 5.0, "meta": 150, "percentual_meta": 6.7}
     assert r["por_fonte"] == {"doaj": 6, "europepmc": 4} and r["por_dia"]["2026-12-02"] == 7
-    assert all("`studybuddy`.bronze.documentos_brutos" in c for c in falso.comandos[:6])
+    assert all("`studybuddy`.`bronze`.documentos_brutos" in c for c in falso.comandos[:6])
     assert r["prata"]["camadas"] == {"bronze": 10, "prata": 7, "ouro": 7}
     assert r["prata"]["reprovados_por_motivo"] == {"sem_texto": 2}
 

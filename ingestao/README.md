@@ -12,7 +12,7 @@ Uma rotina roda em segundo plano e, a cada rodada:
 4. **baixa** os mais relevantes em lotes, com pausa curta entre lotes, pausa longa entre rodadas e teto diário;
 5. **sincroniza** a bronze nova com o Databricks.
 
-Os PDFs ficam em `dados/pdfs/` (fora do git) e o Postgres local guarda hash, caminho, metadados e a fila (`bronze.candidatos`). No Databricks, os PDFs vão para o Volume `bronze.pdfs` (caminho pelo hash) e os metadados para a tabela Delta `bronze.documentos_brutos`. O único scraping é ler a tag `citation_pdf_url` da página do artigo quando o DOAJ não traz o link do PDF, respeitando o `robots.txt`.
+Os PDFs ficam em `dados/pdfs/` (fora do git) e o Postgres local guarda hash, caminho, metadados e a fila (`bronze.candidatos`). No Databricks, os PDFs vão para o Volume `<catálogo>.<schema>.pdfs` (caminho pelo hash) e os metadados para a tabela Delta `<catálogo>.<schema>.documentos_brutos`; o padrão é `studybuddy.bronze`, e `DATABRICKS_CATALOG`/`DATABRICKS_SCHEMA` trocam (ex.: `workspace.studybuddy_bronze` no Free Edition). O único scraping é ler a tag `citation_pdf_url` da página do artigo quando o DOAJ não traz o link do PDF, respeitando o `robots.txt`.
 
 ## Como rodar
 

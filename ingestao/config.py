@@ -49,6 +49,7 @@ class Config:
     databricks_warehouse_id: str
     databricks_catalogo: str
     databricks_mlflow_experimento: str
+    databricks_schema: str
     fontes_desativadas: frozenset[str]
 
     @property
@@ -91,6 +92,7 @@ def carregar() -> Config:
         databricks_token=_env("DATABRICKS_TOKEN", ""),
         databricks_warehouse_id=_env("DATABRICKS_WAREHOUSE_ID", ""),
         databricks_catalogo=_env("DATABRICKS_CATALOG", "studybuddy"),
+        databricks_schema=_env("DATABRICKS_SCHEMA", "bronze"),
         # Experimento do MLflow do workspace onde cada publicação registra o portão de regressão
         databricks_mlflow_experimento=_env("DATABRICKS_MLFLOW_EXPERIMENTO", "/Shared/studybuddy/portao_publicacao"),
         fontes_desativadas=frozenset(

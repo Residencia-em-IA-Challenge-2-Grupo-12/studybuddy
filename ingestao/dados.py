@@ -27,7 +27,7 @@ def conectar(cfg: config.Config | None = None) -> Iterator[Databricks]:
         raise ErroDatabricks("configure DATABRICKS_HOST, DATABRICKS_TOKEN e DATABRICKS_WAREHOUSE_ID no .env")
     with httpx.Client(timeout=cfg.timeout) as cliente:
         yield Databricks(cliente, cfg.databricks_host, cfg.databricks_token,
-                         cfg.databricks_warehouse_id, cfg.databricks_catalogo)
+                         cfg.databricks_warehouse_id, cfg.databricks_catalogo, cfg.databricks_schema)
 
 
 def consultar(dbx: Databricks, sql: str, *, links_externos: bool = False) -> list[dict]:
@@ -62,7 +62,7 @@ def caminho_pdf(dbx: Databricks, sha256: str) -> str:
 
 
 def baixar_pdf(dbx: Databricks, sha256: str) -> bytes:
-    """PDF da bronze pelo SHA-256 (Volume studybuddy.bronze.pdfs)."""
+    """PDF da bronze pelo SHA-256 (Volume `<catálogo>.<schema>.pdfs`)."""
     return dbx.ler_arquivo(caminho_pdf(dbx, sha256))
 
 

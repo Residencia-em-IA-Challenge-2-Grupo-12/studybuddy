@@ -134,7 +134,8 @@ class Esteira:
         from ingestao.armazem import ArmazemPdf
 
         dbx = databricks.Databricks(self.cliente, self.cfg.databricks_host, self.cfg.databricks_token,
-                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo)
+                                    self.cfg.databricks_warehouse_id, self.cfg.databricks_catalogo,
+                                    self.cfg.databricks_schema)
         with db.Execucao(self.conexao, "sincronizar") as execucao:
             execucao.resumo = databricks.sincronizar(self.conexao, ArmazemPdf(self.cfg.pdf_dir), dbx)
         return execucao.resumo
