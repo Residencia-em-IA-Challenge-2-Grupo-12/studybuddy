@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
+import { AppShell } from "@/modules/fluxo/components/AppShell";
+
 import "./globals.css";
+import "./bancada.css";
 
 export const metadata: Metadata = {
   title: "StudyBuddy",
-  description: "Assistente de estudos que responde a partir de artigos científicos, com as fontes à vista.",
+  description: "Sua bancada de estudos, com planejamento, agenda e check-ins.",
 };
 
 export const viewport: Viewport = {
@@ -15,9 +18,17 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `
+          try {
+            const tema = localStorage.getItem("studybuddy.tema");
+            if (tema === "claro" || tema === "escuro") document.documentElement.dataset.tema = tema;
+          } catch {}
+        ` }} />
+      </head>
       <body>
-        {children}
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

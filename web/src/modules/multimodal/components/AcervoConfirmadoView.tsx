@@ -1,13 +1,13 @@
 "use client";
 
+import Link from "next/link";
+
 import type { AcervoConfirmado } from "../types";
 
 interface AcervoConfirmadoViewProps {
   acervo: AcervoConfirmado;
   onNovoUpload: () => void;
   onRemoverMaterial: (id: string) => void;
-  onRemoverJanela: (idx: number) => void;
-  onLimparAcervo: () => void;
 }
 
 function formatarHora(h: string): string {
@@ -18,8 +18,6 @@ export function AcervoConfirmadoView({
   acervo,
   onNovoUpload,
   onRemoverMaterial,
-  onRemoverJanela,
-  onLimparAcervo,
 }: AcervoConfirmadoViewProps) {
   return (
     <section className="sb-stack" aria-label="Materiais confirmados no acervo">
@@ -28,18 +26,14 @@ export function AcervoConfirmadoView({
           <div>
             <h2 className="sb-item-title">Acervo confirmado ({acervo.materiais.length} materiais)</h2>
             <p className="sb-subtitle">
-              Somente os itens revisados e aceitos por você ficam neste acervo. Ele é guardado à parte e ainda não alimenta a grade semanal; para montar o plano, cadastre os materiais no fluxo principal.
+              Os itens revisados e aceitos ficam disponíveis em Materiais e no planejamento.
             </p>
           </div>
           <div className="sb-actions-left">
             <button type="button" className="sb-btn sb-btn-primary sb-btn-sm" onClick={onNovoUpload}>
               Enviar novo documento
             </button>
-            {(acervo.materiais.length > 0 || acervo.janelas.length > 0) && (
-              <button type="button" className="sb-btn sb-btn-danger sb-btn-sm" onClick={onLimparAcervo}>
-                Limpar acervo
-              </button>
-            )}
+            <Link href="/materiais" className="sb-btn sb-btn-sm">Abrir materiais</Link>
           </div>
         </div>
 
@@ -85,13 +79,6 @@ export function AcervoConfirmadoView({
                   <strong>{j.tipo === "ocupado" ? "Ocupado (aula)" : "Prazo"}</strong>
                   {j.janela.dia} · {formatarHora(j.janela.inicio)}–{formatarHora(j.janela.fim)}
                 </div>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn-sm sb-btn-danger"
-                  onClick={() => onRemoverJanela(idx)}
-                >
-                  Remover
-                </button>
               </div>
               <div className="sb-evidence">
                 <span className="sb-evidence-loc">{j.descricao}</span>

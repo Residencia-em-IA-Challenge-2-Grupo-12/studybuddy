@@ -6,13 +6,18 @@ import { Suspense } from "react";
 import { EntrarForm } from "@/modules/conta/components/EntrarForm";
 
 function Conteudo() {
-  const volta = useSearchParams().get("volta") ?? "/onboarding";
-  return <EntrarForm volta={volta} />;
+  const parametros = useSearchParams();
+  return (
+    <>
+      {parametros.get("excluida") === "1" && <p className="aviso aviso--sucesso" role="status">Conta excluída.</p>}
+      <EntrarForm volta={parametros.get("volta") ?? "/onboarding"} />
+    </>
+  );
 }
 
 export default function EntrarPage() {
   return (
-    <main className="pagina">
+    <main id="conteudo" tabIndex={-1} className="pagina">
       <h1 className="fluxo__titulo">Entrar no StudyBuddy</h1>
       <Suspense fallback={null}>
         <Conteudo />

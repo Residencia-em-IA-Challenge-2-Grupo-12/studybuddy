@@ -2,15 +2,16 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import type { PreviaPlanoOut } from "@/lib/contrato-jornada";
 import { MODO } from "@/lib/modo";
 import { useSessao } from "@/lib/useSessao";
 
-import type { CheckIn, ContextoEstudante, EscalasCheckIn, Material } from "./types";
+import type { CheckIn, ContextoFluxo, EscalasCheckIn, Material } from "./types";
 
 const CHAVE = "studybuddy.fluxo.v1";
 
 export type EstadoFluxo = {
-  contexto: ContextoEstudante | null;
+  contexto: ContextoFluxo | null;
   checkin: CheckIn | null;
   /** As quatro escalas da issue. `checkin` carrega os três campos do contrato; estas sobram
    *  e ficam guardadas para não descartar o que o estudante respondeu. */
@@ -22,6 +23,10 @@ const VAZIO: EstadoFluxo = { contexto: null, checkin: null, escalas: null, mater
 
 type Fluxo = EstadoFluxo & {
   hidratado: boolean;
+  propostaMentor: PreviaPlanoOut | null;
+  definirPropostaMentor: (proposta: PreviaPlanoOut | null) => void;
+  sincronizarAgenda: boolean;
+  definirSincronizarAgenda: (sincronizar: boolean) => void;
   definir: (parcial: Partial<EstadoFluxo>) => void;
   limpar: () => void;
 };
@@ -42,8 +47,8 @@ function hidratar(salvo: unknown, estudanteId?: string): EstadoFluxo {
     typeof salvo.contexto.cronotipo === "string" &&
     typeof salvo.contexto.semana_inicio === "string" &&
     typeof salvo.contexto.estudante_id === "string" &&
-    (MODO === "mock" || salvo.contexto.estudante_id === estudanteId)
-      ? (salvo.contexto as unknown as ContextoEstudante)
+    (!estudanteId || salvo.contexto.estudante_id === estudanteId)
+      ? (salvo.contexto as unknown as ContextoFluxo)
       : null;
   // Sem contexto válido o resto não tem a que se ligar: recomeça do onboarding.
   if (!contexto) return VAZIO;
@@ -80,6 +85,8 @@ function FluxoDoEstudante({ chave, estudanteId, children }: {
 }) {
   const [estado, setEstado] = useState<EstadoFluxo>(VAZIO);
   const [hidratado, setHidratado] = useState(false);
+  const [propostaMentor, definirPropostaMentor] = useState<PreviaPlanoOut | null>(null);
+  const [sincronizarAgenda, definirSincronizarAgenda] = useState(false);
 
   // O servidor renderiza vazio e o estado vem do localStorage depois da montagem: assim a
   // hidratação não diverge e os passos não piscam com dado de outra sessão.
@@ -111,8 +118,11 @@ function FluxoDoEstudante({ chave, estudanteId, children }: {
   const limpar = useCallback(() => setEstado(VAZIO), []);
 
   const valor = useMemo<Fluxo>(
-    () => ({ ...estado, hidratado, definir, limpar }),
-    [estado, hidratado, definir, limpar],
+    () => ({
+      ...estado, hidratado, definir, limpar,
+      propostaMentor, definirPropostaMentor, sincronizarAgenda, definirSincronizarAgenda,
+    }),
+    [estado, hidratado, definir, limpar, propostaMentor, sincronizarAgenda],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { BloqueioError } from "@/lib/veredito";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EscolhaUnica } from "@/modules/fluxo/components/EscolhaUnica";
-import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { enviarCheckin } from "@/modules/fluxo/service";
+import { enviarCheckin, obterPerfilDaJornada } from "@/modules/jornada/service";
+import { hoje } from "@/modules/jornada/datas";
+import { useLeitura } from "@/modules/jornada/useLeitura";
 import type { EscalasCheckIn } from "@/modules/fluxo/types";
 
 import { paraCheckIn } from "../mapeamento";
@@ -17,6 +17,7 @@ const AJUDA = "1 = muito baixo, 5 = muito alto";
 
 export function CheckinForm() {
   const { definir } = useFluxo();
+  const { dados: perfil, erro: erroPerfil, recarregar } = useLeitura(obterPerfilDaJornada);
   const router = useRouter();
 
   const [humor, setHumor] = useState<number | null>(null);
@@ -26,12 +27,11 @@ export function CheckinForm() {
   const [horas, setHoras] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [bloqueio, setBloqueio] = useState<BloqueioError | null>(null);
 
   const horasNumero = Number(horas);
   const horasOk = horas !== "" && Number.isFinite(horasNumero) && horasNumero >= 0 && horasNumero <= 24;
   const escalasOk = humor !== null && estresse !== null && sono !== null && fadiga !== null;
-  const pronto = escalasOk && horasOk;
+  const pronto = escalasOk && horasOk && perfil !== undefined;
 
   async function enviar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -39,16 +39,16 @@ export function CheckinForm() {
 
     setEnviando(true);
     setErro(null);
-    setBloqueio(null);
     try {
       const escalas: EscalasCheckIn = { humor, estresse, sono, fadiga };
       const checkin = paraCheckIn(escalas, horasNumero);
-      const devolvido = await enviarCheckin(checkin, escalas);
-      definir({ checkin: devolvido, escalas });
+      await enviarCheckin({
+        ...checkin, humor, qualidade_sono: sono, fadiga,
+      }, hoje(perfil?.perfil?.fuso_horario));
+      definir({ checkin, escalas });
       router.push("/materiais");
     } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueio(exc);
-      else setErro(exc instanceof Error ? exc.message : "Não foi possível registrar o check-in.");
+      setErro(exc instanceof Error ? exc.message : "Não foi possível registrar o check-in.");
       setEnviando(false);
     }
   }
@@ -76,14 +76,11 @@ export function CheckinForm() {
           />
         </label>
         <p className="texto-menor secundario">
-          As horas vão para o contrato do check-in; humor e qualidade do sono ficam guardados aqui.
+          Os registros ficam disponíveis em Meus padrões.
         </p>
       </div>
 
-      {bloqueio ? (
-        <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />
-      ) : null}
-
+      {erroPerfil && <p className="falha" role="alert">{erroPerfil} <button type="button" className="botao-texto" onClick={recarregar}>Recarregar perfil</button></p>}
       {erro ? (
         <p className="falha" role="alert">
           {erro}

@@ -136,7 +136,7 @@ export default function Home() {
   }
 
   return (
-    <main className="pagina">
+    <main id="conteudo" tabIndex={-1} className="pagina">
       {/* Região viva: anuncia o começo e o fim da espera sem repetir o resultado inteiro. */}
       <p className="sr-only" aria-live="polite">
         {estado.tipo === "esperando" ? "Consultando os artigos." : resposta ? "Resposta pronta." : ""}

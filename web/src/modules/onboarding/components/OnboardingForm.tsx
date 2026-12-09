@@ -3,12 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { MODO } from "@/lib/modo";
-import { BloqueioError } from "@/lib/veredito";
+import type { PerfilProntidaoOut } from "@/lib/contrato-jornada";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { EscolhaUnica } from "@/modules/fluxo/components/EscolhaUnica";
-import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarContexto } from "@/modules/fluxo/service";
+import { carregarContexto, obterPerfilDaJornada } from "@/modules/jornada/service";
+import { useLeitura } from "@/modules/jornada/useLeitura";
 import type { Cronotipo } from "@/modules/fluxo/types";
 
 const CRONOTIPOS: { valor: Cronotipo; rotulo: string }[] = [
@@ -18,19 +17,28 @@ const CRONOTIPOS: { valor: Cronotipo; rotulo: string }[] = [
 ];
 
 export function OnboardingForm() {
+  const { dados, erro, recarregar } = useLeitura(obterPerfilDaJornada);
+  if (erro) return (
+    <>
+      <p className="falha" role="alert">{erro}</p>
+      <button type="button" className="botao" onClick={recarregar}>Tentar novamente</button>
+    </>
+  );
+  return dados ? <RotinaForm perfil={dados.perfil} /> : <p role="status">Carregando rotina.</p>;
+}
+
+function RotinaForm({ perfil }: { perfil: PerfilProntidaoOut["perfil"] }) {
   const { definir } = useFluxo();
   const router = useRouter();
 
-  const [cronotipo, setCronotipo] = useState<Cronotipo | null>(null);
-  const [dormir, setDormir] = useState("");
-  const [acordar, setAcordar] = useState("");
-  const [cafe, setCafe] = useState("");
-  const [almoco, setAlmoco] = useState("");
-  const [jantar, setJantar] = useState("");
-  const [agenda, setAgenda] = useState(false);
+  const [cronotipo, setCronotipo] = useState<Cronotipo | null>(perfil?.cronotipo ?? null);
+  const [dormir, setDormir] = useState(perfil?.sono.inicio.slice(0, 5) ?? "");
+  const [acordar, setAcordar] = useState(perfil?.sono.fim.slice(0, 5) ?? "");
+  const [cafe, setCafe] = useState(perfil?.refeicoes.cafe.slice(0, 5) ?? "");
+  const [almoco, setAlmoco] = useState(perfil?.refeicoes.almoco.slice(0, 5) ?? "");
+  const [jantar, setJantar] = useState(perfil?.refeicoes.jantar.slice(0, 5) ?? "");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [bloqueio, setBloqueio] = useState<BloqueioError | null>(null);
 
   const horarios = [dormir, acordar, cafe, almoco, jantar];
   const pronto = cronotipo !== null && horarios.every((horario) => horario !== "") && dormir !== acordar;
@@ -41,21 +49,18 @@ export function OnboardingForm() {
 
     setEnviando(true);
     setErro(null);
-    setBloqueio(null);
     try {
       // A tela manda horários, não datas: quem distribui pelos dias da semana é o Research.
       const contexto = await carregarContexto({
         cronotipo,
         sono: { inicio: dormir, fim: acordar },
         refeicoes: { cafe, almoco, jantar },
-        agendaConectada: agenda,
+        fuso_horario: perfil?.fuso_horario,
       });
-      // Refazer o onboarding invalida o que dependia dele: o guard de /plano volta a exigir os passos.
-      definir({ contexto, checkin: null, escalas: null, materiais: null });
+      definir({ contexto });
       router.push("/check-in");
     } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueio(exc);
-      else setErro(exc instanceof Error ? exc.message : "Não foi possível carregar o contexto.");
+      setErro(exc instanceof Error ? exc.message : "Não foi possível carregar o contexto.");
       setEnviando(false);
     }
   }
@@ -125,28 +130,6 @@ export function OnboardingForm() {
           </label>
         </div>
       </fieldset>
-
-      {MODO === "mock" && (
-        <div className="campo">
-          <button
-            type="button"
-            className="botao botao--secundario"
-            aria-pressed={agenda}
-            onClick={() => setAgenda((conectada) => !conectada)}
-          >
-            {agenda ? "Desconectar Google Calendar" : "Conectar Google Calendar"}
-          </button>
-          <p className="texto-menor secundario" role="status">
-            {agenda
-              ? "Agenda conectada (simulada neste modo): nada é lido do seu calendário."
-              : "Nenhuma agenda conectada."}
-          </p>
-        </div>
-      )}
-
-      {bloqueio ? (
-        <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />
-      ) : null}
 
       {erro ? (
         <p className="falha" role="alert">

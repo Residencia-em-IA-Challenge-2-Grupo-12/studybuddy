@@ -1,11 +1,9 @@
-"use client";
-
 import { ContaPainel } from "@/modules/conta/components/ContaPainel";
 
 export default function ContaPage() {
   return (
-    <main className="pagina">
-      <h1 className="fluxo__titulo">Minha conta</h1>
+    <main id="conteudo" tabIndex={-1} className="pagina pilha">
+      <header><h1>Minha conta</h1></header>
       <ContaPainel />
     </main>
   );
