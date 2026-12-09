@@ -14,6 +14,7 @@ def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     # Conta ([8.2]): os testes anteriores à sessão usam X-Estudante-Id; os de conta religam a exigência
     monkeypatch.setattr(settings, "auth_obrigatoria", False)
     # Isola testes unitários do api/.env local do desenvolvedor
+    monkeypatch.setattr(settings, "llm_perfil", None)
     monkeypatch.setattr(settings, "llm_provedor", "ollama")
     monkeypatch.setattr(settings, "llm_permitir_remoto_dev", False)
     monkeypatch.setattr(settings, "llm_openai_compat_base_url", "http://localhost:8000/v1")

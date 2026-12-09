@@ -11,12 +11,13 @@ from langchain_core.documents import Document
 from langchain_ollama import ChatOllama
 from pydantic import SecretStr, ValidationError
 
-from app.core import rastreio
+from app.core import config as config_app, rastreio
 from app.core.config import Settings, settings
 from app.core.rastreio import RegistradorChamadas
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.analysis.justificativa import JustificativaLLM, justificar_material
 from app.modules.agentes.contratos import ContextoEstudante
+from app.modules.agentes.guardrails import PROMPT_HATE_SPEECH, verificar_hate_speech
 from app.modules.rag import llm
 from app.modules.rag.openai_compat import ChatOpenAICompat
 
@@ -106,8 +107,9 @@ def test_auditoria_distingue_json_malformado_esquema_e_fallback(servidor, tmp_pa
 def test_provedor_exige_opt_in_e_usa_ollama_por_padrao():
     assert Settings.model_fields["llm_provedor"].default == "ollama"
     with pytest.raises(ValueError, match="exige LLM_PERMITIR_REMOTO_DEV=true"):
-        llm.ProvedorLLM(Settings(llm_provedor="openai_compat", llm_permitir_remoto_dev=False))
-    assert isinstance(llm.ProvedorLLM(Settings(llm_provedor="ollama")).chat("ollama", timeout=1), ChatOllama)
+        llm.ProvedorLLM(Settings(_env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=False))
+    config = Settings(_env_file=None)
+    assert isinstance(llm.ProvedorLLM(config).chat("ollama", timeout=1), ChatOllama)
 
 
 def test_provedor_nao_envia_authorization_com_segredo_vazio(monkeypatch):
@@ -119,7 +121,7 @@ def test_provedor_nao_envia_authorization_com_segredo_vazio(monkeypatch):
         return httpx.Client(transport=httpx.MockTransport(responder), **kwargs)
 
     monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=cliente))
-    config = Settings(llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
+    config = Settings(_env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
                       llm_openai_compat_api_key=SecretStr(""))
     chat = llm.ProvedorLLM(config).chat("teste", timeout=1)
     with chat.client:
@@ -129,7 +131,7 @@ def test_provedor_nao_envia_authorization_com_segredo_vazio(monkeypatch):
 def test_selecao_do_provedor_so_se_aplica_aos_nove_papeis_textuais(monkeypatch, servidor):
     client, _, _ = servidor
     monkeypatch.setattr(llm, "settings", Settings(
-        llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
+        _env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
         llm_openai_compat_model="remoto", llm_openai_compat_api_key=SecretStr("teste"),
     ))
     clientes = []
@@ -157,52 +159,127 @@ def test_selecao_do_provedor_so_se_aplica_aos_nove_papeis_textuais(monkeypatch, 
             criar.cache_clear()
 
 
-def test_config_tokens_e_reasoning_effort_no_provedor_e_payload(monkeypatch, servidor):
+@pytest.fixture
+def fabricas_guardrails():
+    fabricas = (llm.guardrails_veredito, llm.moderacao)
+    for criar in fabricas:
+        criar.cache_clear()
+    yield fabricas
+    for criar in fabricas:
+        criar.cache_clear()
+
+
+@pytest.mark.parametrize(("opcoes", "limite"), [({}, 160), ({"ollama_guardrails_max_tokens": 200}, 200)])
+def test_perfil_ollama_limite_guardrails(monkeypatch, fabricas_guardrails, opcoes, limite):
+    config = Settings(_env_file=None, llm_perfil="ollama", **opcoes)
+    monkeypatch.setattr(llm, "settings", config)
+    for criar in fabricas_guardrails:
+        assert criar().num_predict == limite
+
+
+def test_openai_compat_preserva_limite_do_papel(monkeypatch, servidor, fabricas_guardrails):
     client, pedidos, respostas = servidor
-    respostas.extend(["ok-padrao", "ok-custom"])
+    respostas.extend(["ok", "ok"])
     monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=lambda **_: client))
-
-    monkeypatch.setattr(llm, "settings", Settings(_env_file=None, llm_provedor="ollama", ollama_guardrails_max_tokens=200))
-    llm.guardrails_veredito.cache_clear()
-    llm.moderacao.cache_clear()
-    try:
-        assert llm.guardrails_veredito().num_predict == 200
-        assert llm.moderacao().num_predict == 200
-    finally:
-        llm.guardrails_veredito.cache_clear()
-        llm.moderacao.cache_clear()
-
     monkeypatch.setattr(llm, "settings", Settings(
         _env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
-        llm_openai_compat_model="remoto", ollama_guardrails_max_tokens=200,
     ))
-    llm.guardrails_veredito.cache_clear()
-    llm.moderacao.cache_clear()
-    try:
-        veredito = llm.guardrails_veredito()
-        mod = llm.moderacao()
-        assert veredito.max_tokens is None and veredito.reasoning_effort is None
-        assert mod.max_tokens is None and mod.temperature == 0.0
-        assert veredito.invoke("Teste").content == "ok-padrao"
-        _, corpo_padrao = pedidos[0]
-        assert "max_tokens" not in corpo_padrao and "reasoning_effort" not in corpo_padrao
-        assert corpo_padrao["temperature"] == 0.0
+    for criar in fabricas_guardrails:
+        chat = criar()
+        assert chat.max_tokens == 160 and chat.reasoning_effort is None
+        assert chat.invoke("Teste").content == "ok"
+        _, corpo = pedidos[-1]
+        assert corpo["max_tokens"] == 160
+        assert "reasoning_effort" not in corpo
+        assert corpo["temperature"] == 0.0
 
-        cfg_custom = Settings(
-            _env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
-            llm_openai_compat_model="remoto", llm_openai_compat_max_tokens=512,
-            llm_openai_compat_reasoning_effort="low", llm_temperature=0.25,
-        )
-        chat_custom = llm.ProvedorLLM(cfg_custom).chat("remoto", timeout=1, max_tokens=160)
-        assert chat_custom.max_tokens == 512 and chat_custom.reasoning_effort == "low"
-        assert chat_custom.invoke("Teste custom").content == "ok-custom"
-        _, corpo_custom = pedidos[1]
-        assert corpo_custom["max_tokens"] == 512
-        assert corpo_custom["reasoning_effort"] == "low"
-        assert corpo_custom["temperature"] == 0.25
-    finally:
-        llm.guardrails_veredito.cache_clear()
-        llm.moderacao.cache_clear()
+
+def test_perfil_muse_exige_opt_in_e_configura_guardrails(monkeypatch, servidor, fabricas_guardrails):
+    client, pedidos, respostas = servidor
+    respostas.extend(["ok", '{"permitido": true, "categoria": "OK"}'])
+    monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=lambda **_: client))
+    config = Settings(_env_file=None, llm_perfil="muse-ember-1.1")
+    with pytest.raises(ValueError, match="exige LLM_PERMITIR_REMOTO_DEV=true"):
+        llm.ProvedorLLM(config)
+
+    config = Settings(
+        _env_file=None, llm_perfil="muse-ember-1.1", llm_permitir_remoto_dev=True,
+        ollama_moderacao_model="llama-guard3:1b",
+    )
+    monkeypatch.setattr(llm, "settings", config)
+    monkeypatch.setattr(config_app, "settings", config)
+    for criar in fabricas_guardrails:
+        chat = criar()
+        assert isinstance(chat, ChatOpenAICompat)
+        assert chat.base_url == "https://api.meta.ai/v1"
+        assert chat.model == "muse-ember-1.1"
+        assert chat.max_tokens == 2048
+        assert chat.reasoning_effort == "low"
+        assert chat.temperature == 0.0
+    assert llm.guardrails_veredito().invoke("Teste").content == "ok"
+    req, corpo = pedidos[0]
+    assert str(req.url) == "https://api.meta.ai/v1/chat/completions"
+    assert corpo["max_tokens"] == 2048
+    assert corpo["reasoning_effort"] == "low"
+    mensagem = "Como estudar física?"
+    assert verificar_hate_speech(mensagem).permitido
+    _, corpo_moderacao = pedidos[1]
+    assert corpo_moderacao["messages"][0]["content"] == PROMPT_HATE_SPEECH.format(mensagem=mensagem)
+
+
+@pytest.mark.parametrize("origem", ["settings", "monkeypatch", "dotenv"])
+def test_config_explicita_sobrescreve_perfil(origem, tmp_path, monkeypatch, servidor):
+    client, pedidos, respostas = servidor
+    respostas.append("ok")
+    monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=lambda **_: client))
+    perfil = dict(llm_perfil="muse-ember-1.1", llm_permitir_remoto_dev=True)
+    overrides = dict(
+        llm_openai_compat_max_tokens=4096, llm_openai_compat_reasoning_effort="minimal",
+        llm_openai_compat_model="outro", llm_temperature=0.3,
+    )
+    if origem == "settings":
+        config = Settings(_env_file=None, **perfil, **overrides)
+    elif origem == "monkeypatch":
+        config = Settings(_env_file=None, **perfil)
+        for campo, valor in overrides.items():
+            monkeypatch.setattr(config, campo, valor)
+    else:
+        env = tmp_path / ".env"
+        env.write_text("\n".join(f"{campo.upper()}={valor}" for campo, valor in overrides.items()), encoding="utf-8")
+        config = Settings(_env_file=env, **perfil)
+
+    chat = llm.ProvedorLLM(config).chat("local", timeout=1, max_tokens=160)
+    assert chat.invoke("Teste").content == "ok"
+    _, corpo = pedidos[0]
+    assert corpo["model"] == "outro"
+    assert corpo["max_tokens"] == 4096
+    assert corpo["reasoning_effort"] == "minimal"
+    assert corpo["temperature"] == 0.3
+
+
+def test_provedor_explicito_igual_ao_padrao_sobrescreve_perfil_remoto():
+    config = Settings(_env_file=None, llm_perfil="muse-ember-1.1", llm_provedor="ollama")
+    assert isinstance(llm.ProvedorLLM(config).chat("local", timeout=1), ChatOllama)
+
+
+@pytest.mark.parametrize(("campo", "valor"), [
+    ("llm_perfil", "nao-existe"), ("llm_openai_compat_reasoning_effort", "typo"),
+])
+def test_settings_rejeita_config_invalida(campo, valor):
+    with pytest.raises(ValidationError, match=campo):
+        Settings(_env_file=None, **{campo: valor})
+
+
+@pytest.mark.parametrize("vazio", ["", " \t "])
+def test_settings_normaliza_opcoes_vazias(vazio):
+    config = Settings(
+        _env_file=None, llm_perfil=vazio, llm_openai_compat_reasoning_effort=vazio,
+        llm_openai_compat_max_tokens=vazio, ollama_guardrails_max_tokens=vazio,
+    )
+    assert config.llm_perfil is None
+    assert config.llm_openai_compat_reasoning_effort is None
+    assert config.llm_openai_compat_max_tokens is None
+    assert config.ollama_guardrails_max_tokens is None
 
 
 def test_finish_reason_length_sem_texto_explica_limite():

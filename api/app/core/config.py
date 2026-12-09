@@ -1,8 +1,10 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.modules.rag import carregar_perfis
 
 API_DIR = Path(__file__).resolve().parents[2]  # api/
 
@@ -21,6 +23,7 @@ class Settings(BaseSettings):
     top_k: int = 5
 
     # Alternativa para papéis textuais em um processo explícito de desenvolvimento/avaliação.
+    llm_perfil: str | None = None
     llm_provedor: Literal["ollama", "openai_compat"] = "ollama"
     llm_permitir_remoto_dev: bool = False
     llm_openai_compat_base_url: str = "http://localhost:8000/v1"
@@ -28,7 +31,7 @@ class Settings(BaseSettings):
     llm_openai_compat_model: str | None = None
     llm_temperature: float = 0.0
     llm_openai_compat_max_tokens: int | None = None
-    llm_openai_compat_reasoning_effort: str | None = None
+    llm_openai_compat_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
 
     # Modelos locais (Ollama). Mesmos nomes de variável do notebook.
     ollama_base_url: str = "http://localhost:11434"
@@ -139,6 +142,21 @@ class Settings(BaseSettings):
     # .env de api/, de onde quer que o processo seja iniciado.
     # extra="ignore": o api/.env também guarda chaves do notebook (OPENAI_API_KEY, LLM_PROVIDER...)
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")
+
+    @field_validator(
+        "llm_perfil", "llm_openai_compat_reasoning_effort",
+        "llm_openai_compat_max_tokens", "ollama_guardrails_max_tokens", mode="before",
+    )
+    @classmethod
+    def _vazio_como_none(cls, valor: object) -> object:
+        return None if isinstance(valor, str) and not valor.strip() else valor
+
+    @field_validator("llm_perfil")
+    @classmethod
+    def _validar_perfil(cls, perfil: str | None) -> str | None:
+        if perfil is not None and perfil not in carregar_perfis():
+            raise ValueError(f"LLM_PERFIL desconhecido: {perfil!r}. Consulte modelos.json.")
+        return perfil
 
 
 settings = Settings()

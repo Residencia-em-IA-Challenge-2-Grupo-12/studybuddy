@@ -321,7 +321,10 @@ def verificar_hate_speech(
 
         classificador = llm.moderacao()
         if usar_prompt is None:
-            usar_prompt = settings.llm_provedor != "ollama" or not eh_modelo_llama_guard(settings.ollama_moderacao_model)
+            usar_prompt = (
+                llm.ProvedorLLM(settings).provedor != "ollama"
+                or not eh_modelo_llama_guard(settings.ollama_moderacao_model)
+            )
     elif usar_prompt is None:
         usar_prompt = True
 
