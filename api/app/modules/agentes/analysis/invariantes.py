@@ -15,7 +15,7 @@ def _iv(b) -> tuple[int, int]:
 
 def alta_em_vale(p: PropostaGrade, ctx: ContextoEstudante) -> list[str]:
     vales = por_dia(ctx.vales)
-    return [b.id for b in p.blocos if b.carga == "alta" and sobrepoe(_iv(b), vales.get(b.dia, []))]
+    return [b.id for b in p.blocos if b.carga == "alta" and b.alinhamento != "fallback_vale" and sobrepoe(_iv(b), vales.get(b.dia, []))]
 
 
 def fora_dos_livres(p: PropostaGrade, ctx: ContextoEstudante) -> list[str]:

@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from app.modules.agentes.contratos import (
-    BlocoEstudo, Cronotipo, DocumentoEnviado, JanelaExtraida, MaterialExtraido,
+    AlinhamentoBloco, AvisoValidacao as AvisoValidacao, BlocoEstudo, Cronotipo, DocumentoEnviado, JanelaExtraida, MaterialExtraido,
     MensagemFinal, ResultadoValidacao, Veredito,
 )
 
@@ -347,7 +347,7 @@ class CriarPreviaIn(DTO):
 
 class BlocoPlano(BlocoEstudo):
     bloco_ocorrencia_id: Identificador
-    alinhamento: Literal["preferido", "aceitavel", "fallback_vale"]
+    alinhamento: AlinhamentoBloco
     motivo_escolha: str
 
 
@@ -359,11 +359,6 @@ class PropostaPlano(DTO):
     fora_da_grade: list[str]
     iteracao: int
     deficit_min: dict[str, int]
-
-
-class AvisoValidacao(DTO):
-    codigo: str
-    mensagem: str
 
 
 class ValidacaoPlano(ResultadoValidacao):

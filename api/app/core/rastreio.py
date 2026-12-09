@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from jsonschema.validators import validator_for
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.core.config import settings
@@ -194,12 +195,16 @@ class RegistradorChamadas(BaseCallbackHandler):
 
     def __init__(self, agente: str) -> None:
         self.agente = agente
-        self._abertas: dict[Any, tuple[float, str, str | None, bool]] = {}
+        self._abertas: dict[Any, tuple[float, str, str | None, bool, dict | None]] = {}
 
     def _abrir(self, run_id, prompt: str, invocation_params: dict | None, metadata: dict | None) -> None:
         params = invocation_params or {}
         modelo = params.get("model") or (metadata or {}).get("ls_model_name")
-        self._abertas[run_id] = (time.perf_counter(), prompt, modelo, bool(params.get("format")))
+        formato, response_format = params.get("format"), params.get("response_format")
+        esquema = formato if isinstance(formato, dict) else None
+        if isinstance(response_format, dict) and response_format.get("type") == "json_schema":
+            esquema = response_format.get("json_schema", {}).get("schema")
+        self._abertas[run_id] = (time.perf_counter(), prompt, modelo, bool(formato or response_format), esquema)
 
     def on_chat_model_start(self, serialized, messages, *, run_id, invocation_params=None, metadata=None, **kw):
         self._abrir(run_id, _texto_mensagens(messages), invocation_params, metadata)
@@ -208,24 +213,27 @@ class RegistradorChamadas(BaseCallbackHandler):
         self._abrir(run_id, "\n".join(prompts), invocation_params, metadata)
 
     def on_llm_end(self, response, *, run_id, **kw):
-        inicio, prompt, modelo, com_formato = self._abertas.pop(run_id, (None, "", None, False))
+        inicio, prompt, modelo, com_formato, esquema = self._abertas.pop(run_id, (None, "", None, False, None))
         geracao = response.generations[0][0] if response.generations and response.generations[0] else None
         mensagem = getattr(geracao, "message", None)
         texto = getattr(mensagem, "content", None) or (geracao.text if geracao else "")
         uso = getattr(mensagem, "usage_metadata", None) or {}
-        json_valido = None
+        json_valido, erro = None, None
         if com_formato:
             try:
-                json.loads(texto)
+                dados = json.loads(texto)
                 json_valido = True
+                if esquema and not validator_for(esquema)(esquema).is_valid(dados):
+                    erro = "resposta_fora_do_esquema"
             except (TypeError, ValueError):
                 json_valido = False
+                erro = "json_malformado"
         registrar(agente=self.agente, modelo=modelo, prompt=prompt, resposta=str(texto), json_valido=json_valido,
                   latencia_s=None if inicio is None else time.perf_counter() - inicio,
-                  tokens_entrada=uso.get("input_tokens"), tokens_saida=uso.get("output_tokens"))
+                  tokens_entrada=uso.get("input_tokens"), tokens_saida=uso.get("output_tokens"), erro=erro)
 
     def on_llm_error(self, error, *, run_id, **kw):
-        inicio, prompt, modelo, _ = self._abertas.pop(run_id, (None, "", None, False))
+        inicio, prompt, modelo, _, _ = self._abertas.pop(run_id, (None, "", None, False, None))
         registrar(agente=self.agente, modelo=modelo, prompt=prompt, resposta=None, json_valido=None,
                   latencia_s=None if inicio is None else time.perf_counter() - inicio, erro=repr(error))
 

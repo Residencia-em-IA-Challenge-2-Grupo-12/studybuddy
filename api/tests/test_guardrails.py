@@ -36,10 +36,89 @@ def test_citacao_de_artigo_que_o_llm_nao_recebeu_sai_do_texto():
     assert v.fora_do_contexto == ["artigo_10"] and v.citadas == ["artigo_05"] and v.alterou
 
 
-def test_citacao_com_um_artigo_recebido_e_outro_nao_fica():
+def test_citacao_mista_mantem_apenas_o_artigo_recebido():
     resposta = "Ponto [Fonte: artigo_05_sleep.txt, artigo_10_pomodoro.txt]"
     texto, v = verificar(resposta, TRECHOS)
-    assert texto == resposta and v.citadas == ["artigo_05"] and v.fora_do_contexto == []
+    assert texto == "Ponto [Fonte: artigo_05_sleep.txt]"
+    assert v.citadas == ["artigo_05"] and v.fora_do_contexto == ["artigo_10"]
+
+
+def test_citacao_de_artigo_com_autor_e_ano_fica_intacta():
+    resposta = "Alterne os tópicos [Fonte: artigo_03_interleaving_rohwer.txt (Rohwer, 2015)]."
+    texto, v = verificar(resposta, [doc("artigo_03_interleaving_rohwer")])
+    assert texto == resposta
+    assert v.citadas == ["artigo_03"] and not v.alterou
+
+
+def test_citacao_com_varios_artigos_no_mesmo_token_confere_cada_id():
+    texto, v = verificar(
+        "Ponto [Fonte: artigo_03_interleaving_rohwer.txt (Rohwer, 2015, cf. artigo_04_outro.txt), "
+        "artigo_10_pomodoro.txt (Ismail, 2022)].",
+        [doc("artigo_03_interleaving_rohwer")],
+    )
+    assert texto == "Ponto [Fonte: artigo_03_interleaving_rohwer.txt]."
+    assert v.citadas == ["artigo_03"] and v.fora_do_contexto == ["artigo_04", "artigo_10"]
+
+
+def test_citacao_de_pdf_paginado_sem_pagina_fica_intacta():
+    trechos = [Document(page_content="material", metadata={"arquivo": "apostila.pdf", "pagina": 2})]
+    resposta = "Ponto [Fonte: apostila.pdf]."
+    texto, v = verificar(resposta, trechos)
+    assert texto == resposta and v.citadas == ["apostila.pdf"] and not v.alterou
+
+    texto, v = verificar("Ponto [Fonte: apostila.pdf, p. 99].", trechos)
+    assert texto == f"Ponto.\n\n{NOTA_SEM_CITACAO.format(fontes='apostila.pdf, p. 2')}"
+    assert v.citadas == [] and v.fora_do_contexto == ["apostila.pdf, p. 99"]
+
+
+def test_citacao_de_pdf_com_pagina_entre_parenteses():
+    trechos = [
+        Document(page_content="material", metadata={"arquivo": "Apostila.pdf", "pagina": 4}),
+        Document(page_content="material v2", metadata={"arquivo": "Apostila (v2).pdf", "pagina": 4}),
+    ]
+    for citacao in ("[Fonte: Apostila.pdf (p. 4)]", "[Fonte: Apostila.pdf (pág. 4)]"):
+        texto, v = verificar(f"Ponto {citacao}.", trechos)
+        assert texto == "Ponto [Fonte: Apostila.pdf, p. 4]."
+        assert v.citadas == ["Apostila.pdf, p. 4"] and v.normalizadas == 1 and not v.sem_citacao
+
+    texto, v = verificar("Ponto [Fonte: Apostila (v2).pdf (p. 4)].", trechos)
+    assert texto == "Ponto [Fonte: Apostila (v2).pdf, p. 4]."
+    assert v.citadas == ["Apostila (v2).pdf, p. 4"] and v.normalizadas == 1
+
+    texto, v = verificar("Ponto [Fonte: Apostila.pdf (p. 4, p. 99)].", trechos)
+    assert texto == "Ponto [Fonte: Apostila.pdf, p. 4]."
+    assert v.citadas == ["Apostila.pdf, p. 4"] and v.fora_do_contexto == ["Apostila.pdf, p. 99"]
+
+    texto, v = verificar("Ponto [Fonte: Apostila.pdf (p. 99)].", trechos)
+    assert "[Fonte:" not in texto and v.citadas == [] and v.fora_do_contexto == ["Apostila.pdf, p. 99"] and v.sem_citacao
+
+
+def test_citacao_de_material_com_id_de_artigo_no_meio_do_nome():
+    trechos = [Document(page_content="material", metadata={"arquivo": "Aula sobre artigo_03.pdf", "pagina": 2})]
+    resposta = "Ponto [Fonte: Aula sobre artigo_03.pdf, p. 2]."
+    texto, v = verificar(resposta, trechos)
+    assert texto == resposta and v.citadas == ["Aula sobre artigo_03.pdf, p. 2"] and not v.alterou
+
+
+def test_citacao_mista_filtra_cartoes_arquivos_e_paginas_individualmente():
+    trechos = [*TRECHOS,
+               Document(page_content="técnica", metadata={"source": "card_recuperacao_ativa"}),
+               Document(page_content="material", metadata={"arquivo": "aula de redes.pptx", "pagina": 2}),
+               Document(page_content="notas", metadata={"source": "notas.md", "pagina": 1,
+                                                        "fonte_id": "material_pagina_notas"})]
+    texto, v = verificar(
+        "Ponto [Fonte: artigo_05_sleep.txt, card_inventado, card_recuperacao_ativa, aula de redes.pptx, p. 2, p. 9, "
+        "outro.docx, p. 1, material_pagina_nao_recuperada, material_pagina_notas, livro de neurociência].",
+        trechos,
+    )
+    assert texto == (
+        "Ponto [Fonte: artigo_05_sleep.txt, card_recuperacao_ativa, aula de redes.pptx, p. 2, material_pagina_notas]."
+    )
+    assert v.citadas == ["artigo_05", "card_recuperacao_ativa", "aula de redes.pptx, p. 2", "material_pagina_notas"]
+    assert v.fora_do_contexto == [
+        "card_inventado", "aula de redes.pptx, p. 9", "outro.docx, p. 1", "material_pagina_nao_recuperada",
+        "livro de neurociência",
+    ]
 
 
 def test_resposta_sem_citacao_ganha_a_lista_dos_trechos_consultados():
@@ -53,9 +132,10 @@ def test_so_citacoes_inventadas_vira_sem_citacao():
     assert "[Fonte:" not in texto and v.fora_do_contexto == ["artigo_10"] and v.sem_citacao
 
 
-def test_citacao_sem_numero_de_artigo_nao_e_removida():
-    texto, v = verificar("Ponto [Fonte: livro de neurociência]", TRECHOS)
-    assert texto.startswith("Ponto [Fonte: livro de neurociência]") and v.fora_do_contexto == [] and v.sem_citacao
+def test_citacao_generica_de_livro_e_removida():
+    texto, v = verificar("Ponto [Fonte: livro X]", TRECHOS)
+    assert "[Fonte:" not in texto and v.sem_citacao
+    assert v.fora_do_contexto == ["livro X"]
 
 
 def test_citacao_pelo_numero_do_fragmento_vira_o_artigo_do_trecho():
@@ -67,6 +147,16 @@ def test_citacao_pelo_numero_do_fragmento_vira_o_artigo_do_trecho():
 def test_fragmento_que_nao_existe_nos_trechos_sai():
     texto, v = verificar("Use Pomodoro [Fragmento #7]", TRECHOS)
     assert "Fragmento #7" not in texto and v.fora_do_contexto == ["fragmento_7"] and v.sem_citacao
+
+
+def test_fragmento_recebido_sem_fonte_padronizada_fica_no_texto():
+    trechos = [Document(page_content="trecho", metadata={"source": "anotações"})]
+    resposta = "Ponto [Fragmento #1]."
+    texto, v = verificar(resposta, trechos)
+    assert texto == resposta and v.citadas == ["Fragmento #1"] and not v.alterou
+
+    texto, v = verificar("Ponto [Fragmento #1, #2].", trechos)
+    assert texto == "Ponto [Fonte: Fragmento #1]." and v.fora_do_contexto == ["fragmento_2"]
 
 
 def test_fragmentos_juntos_viram_uma_citacao():
@@ -93,8 +183,9 @@ def test_colchete_sem_fonte_nao_e_tocado():
 
 
 def test_recusa_passa_sem_alteracao():
-    texto, v = verificar(FRASE_RECUSA, TRECHOS)
-    assert texto == FRASE_RECUSA and v.recusa and not v.alterou
+    resposta = f"{FRASE_RECUSA} [Fonte: artigo_10_pomodoro.txt]  \n"
+    texto, v = verificar(resposta, TRECHOS)
+    assert texto == resposta and v.recusa and not v.alterou
 
 
 def test_pipeline_classico_passa_pelo_verificador(monkeypatch):

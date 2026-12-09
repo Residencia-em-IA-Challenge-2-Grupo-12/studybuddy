@@ -264,7 +264,7 @@ _PREPARAR_DADOS = (
     "INSERT INTO metas_estudo VALUES (?, 'meta', 'T', 1, NULL, 1, 0)",
     """INSERT INTO checkins (estudante_id, data_referencia, energia, horas_sono, estresse, indice_capacidade, criado_em)
        VALUES (?, '2026-12-06', 2, 8, 2, 0.5, 'agora')""",
-    "INSERT INTO historico_estudo VALUES (?, 'hist', 'm', '2026-12-06', 30, '', 1)",
+    "INSERT INTO historico_estudo (estudante_id, id, material_id, dia, minutos_estudados, tecnica, concluido) VALUES (?, 'hist', 'm', '2026-12-06', 30, '', 1)",
     "INSERT INTO compromissos_fixos VALUES (?, 'fixo', 'T', '0', '10:00', '11:00', 0)",
     "INSERT INTO contextos_snapshot VALUES (?, '2026-12-06', '{}', 'agora')",
     "INSERT INTO planos_confirmados VALUES (?, '2026-12-06', '{}', 'agora')",

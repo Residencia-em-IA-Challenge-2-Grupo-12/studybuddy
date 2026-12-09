@@ -15,7 +15,8 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
 from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar
-from app.modules.agentes.contratos import Evidencia, Janela
+from app.modules.agentes.contratos import Evidencia, Janela, Veredito
+from app.modules.agentes.maestro import ResultadoPlano
 from app.modules.assistente import service as assistente
 from app.modules.jornada import schemas as s
 from app.modules.jornada.armazenamento import ArmazenamentoArquivos
@@ -372,6 +373,72 @@ def test_checkins_tier_zero_com_quatro_escalas_e_sessao_zero_minutos(ambiente, m
     assert estudante.eventos == {}
 
 
+def test_previa_e_recalculo_usam_motor_com_contexto_preparado(ambiente, monkeypatch):
+    from app.modules.agentes.maestro import maestro_padrao
+    from app.modules.agentes.research.banco import RepositorioEstudante
+
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    alta = material(cliente, sessao)
+    baixa = material(cliente, sessao, carga="baixa", titulo="Revisão", horas_estimadas=0.5)
+    escolhido = req(cliente, "PUT", f"/checkins/diarios/{SEMANA}", sessao=sessao, json=ESCALAS).json()
+    req(cliente, "PUT", "/checkins/diarios/2026-12-01", sessao=sessao, json={**ESCALAS, "fadiga": 2, "horas_sono": 7})
+
+    motores, chamadas = [], []
+
+    def criar():
+        motor = maestro_padrao(usar_llm=False)
+        original = motor.planejar_contexto
+
+        def observar(ctx, restricoes, *, rota):
+            chamadas.append((ctx, restricoes, rota))
+            return original(ctx, restricoes, rota=rota)
+
+        motor.planejar_contexto = observar
+        motores.append(motor)
+        return motor
+
+    monkeypatch.setattr(servico, "criar_motor", criar)
+    monkeypatch.setattr(RepositorioEstudante, "obter_ultimo_checkin", lambda *_: pytest.fail("Leitura fora da Jornada"))
+    primeira = previa(
+        cliente, sessao, checkin_id=escolhido["checkin_id"], duracao_bloco_min=45, meta_horas_semana=0.75,
+        excecoes_semana=[{"dia": SEMANA, "inicio": "13:00", "fim": "14:00"}],
+    )
+    segunda_resposta = req(cliente, "POST", f"/planos/{primeira['previa_id']}/recalcular", sessao=sessao)
+    assert segunda_resposta.status_code == 200, segunda_resposta.text
+    segunda = segunda_resposta.json()
+    assert len(motores) == 2 and motores[0] is not motores[1]
+    assert [rota for _, _, rota in chamadas] == ["planejar", "reajustar"]
+    for ctx, restricoes, _ in chamadas:
+        assert (ctx.humor, ctx.fadiga, ctx.checkin.horas_sono) == (2, 5, 5)
+        assert {b.id for b in ctx.materiais} == {alta["id"], baixa["id"]}
+        assert any(j.dia.isoformat() == SEMANA and j.inicio.hour == 13 and j.fim.hour == 14 for j in ctx.ocupados)
+        assert (restricoes.duracao_bloco_min, restricoes.teto_semanal_min) == (45, 45)
+    assert segunda["previa_id"] != primeira["previa_id"]
+    assert segunda["digest_agenda"] == primeira["digest_agenda"]
+    assert segunda["proposta"]["modo"] == "reducao_danos"
+    assert segunda["proposta"]["iteracao"] == primeira["proposta"]["iteracao"] + 1
+    bloco, = segunda["proposta"]["blocos"]
+    assert bloco["material_id"] == baixa["id"] and bloco["foco_min"] + bloco["pausa_min"] == 45
+    assert bloco["bloco_ocorrencia_id"] == primeira["proposta"]["blocos"][0]["bloco_ocorrencia_id"]
+    assert alta["id"] in segunda["proposta"]["deficit_min"]
+
+
+def test_previa_de_30_minutos_preserva_pausa_do_checkin_com_fadiga(ambiente):
+    cliente, _ = ambiente
+    sessao, _ = conta(cliente)
+    material(cliente, sessao, carga="baixa")
+    checkin = req(cliente, "PUT", f"/checkins/diarios/{SEMANA}", sessao=sessao, json={
+        "humor": 3, "estresse": 2, "qualidade_sono": 4, "fadiga": 4, "horas_sono": 7,
+    })
+    assert checkin.status_code == 200, checkin.text
+
+    plano = previa(cliente, sessao, duracao_bloco_min=30, checkin_id=checkin.json()["checkin_id"])
+    assert plano["validacao"]["status"] == "APROVADO"
+    assert plano["proposta"]["modo"] == "normal"
+    assert {(b["foco_min"], b["pausa_min"]) for b in plano["proposta"]["blocos"]} == {(20, 10)}
+
+
 def test_previa_obsoleta_confirmacao_concorrente_e_etags(ambiente):
     cliente, servico = ambiente
     sessao, _ = conta(cliente)
@@ -575,7 +642,7 @@ def test_isolamento_de_titular_logout_e_apagamento(ambiente):
     fonte_id = req(cliente, "GET", "/eu/exportacao", sessao=a).json()["fontes_materiais"][0]["fonte_id"]
     erro(req(cliente, "GET", f"/fontes/{fonte_id}", sessao=b), 404, "NAO_ENCONTRADO")
     erro(req(cliente, "DELETE", f"/materiais/{revisado['id']}", sessao=b), 404, "NAO_ENCONTRADO")
-    req(cliente, "PUT", f"/checkins/diarios/{SEMANA}", sessao=a, json=ESCALAS)
+    req(cliente, "PUT", f"/checkins/diarios/{SEMANA}", sessao=a, json={**ESCALAS, "fadiga": 2, "horas_sono": 7})
     plano = previa(cliente, a)
     erro(confirmar(cliente, b, plano), 404, "NAO_ENCONTRADO")
     assert confirmar(cliente, a, plano).status_code == 200
@@ -983,3 +1050,17 @@ def test_exclusao_material_com_falha_chroma_retomavel_via_retry_e_startup(tmp_pa
             assert apagados == [(estudante_id, primeiro["id"]), (estudante_id, segundo["id"])]
     finally:
         app.dependency_overrides.pop(obter_servico, None)
+
+
+def test_previa_sem_proposta_do_motor_retorna_503_plano_indisponivel(ambiente, monkeypatch):
+    cliente, servico = ambiente
+    sessao, _ = conta(cliente)
+    material(cliente, sessao)
+
+    class MotorVazio:
+        def planejar_contexto(self, *_args, **_kwargs):
+            return ResultadoPlano(veredito=Veredito(permitido=True), proposta=None, validacao=None)
+
+    monkeypatch.setattr(servico, "criar_motor", lambda: MotorVazio())
+    r = req(cliente, "POST", "/planos/previas", sessao=sessao, json={"semana_inicio": SEMANA})
+    erro(r, 503, "PLANO_INDISPONIVEL")

@@ -4,9 +4,9 @@
 
 | Arquivo | O que faz |
 | :-- | :-- |
-| `janelas.py` | Intervalos em minutos: tempo disponível (livres − ocupados − sono − refeições) recortado em fatias de pico, vale e neutro |
-| `alocacao.py` | Encaixe guloso: alta carga em pico → neutro (nunca vale); baixa em vale → neutro → pico; urgentes primeiro; matérias intercaladas e espalhadas pela semana |
-| `pomodoro.py` | Tamanho do bloco e da pausa pelo índice de capacidade |
+| `janelas.py` | Disponibilidade contígua em minutos, descontando compromissos, sono, higiene do sono e refeições |
+| `alocacao.py` | Alta carga em pico, horário neutro e vale, nessa ordem. O vale só recebe demanda restante e gera aviso. A baixa carga prefere o vale |
+| `pomodoro.py` | Cadência sugerida pelos sinais brutos do check-in |
 | `prioridade.py` | Ordem por prazo e dificuldade, blocos extras |
 | `invariantes.py` | Regras que toda proposta cumpre (usadas pelos testes e pelas métricas) |
 | `justificativa.py` | Técnica + justificativa por LLM, uma chamada por material, com citações conferidas |
@@ -15,12 +15,15 @@
 
 ## Pomodoro adaptativo
 
-| Índice de capacidade | Estado | Foco (min) | Pausa (min) |
+| Sinais do check-in | Estado | Foco (min) | Pausa (min) |
 | :-- | :-- | --: | --: |
-| ≥ `ANALYSIS_INDICE_ALTO` (0,7) | energia alta | 50 | 10 |
-| entre os limiares | normal | 25 | 5 |
-| < `ANALYSIS_INDICE_BAIXO` (0,4) | fadiga | 25 | 10 |
-| rota `reducao_danos` | dia leve | 25 | `ANALYSIS_REDUCAO_PAUSA_MIN` (15) |
+| Energia ≥ 4, fadiga ausente ou ≤ 2 e sem sinais de corte | Energia alta | 50 | 10 |
+| Sinais dentro dos limiares | Normal | 25 | 5 |
+| Energia ≤ 2, fadiga alta, humor baixo ou limiar de sobrecarga reduzido | Fadiga | 25 | 10 |
+| Rota `reducao_danos` | Dia leve | 25 | `ANALYSIS_REDUCAO_PAUSA_MIN` (15) |
+
+A Jornada fornece a duração da reserva. O motor divide essa duração entre foco e pausa conforme os
+limites efetivos. O catálogo em `tecnicas.py` sugere cadências que cabem dentro da reserva.
 
 ## Prioridade
 
@@ -30,7 +33,7 @@
 
 ## Redução de danos
 
-Quando a `DiretivaMaestro.rota` é `reducao_danos`: só baixa carga (a alta vai para `fora_da_grade`), pausa de 15 min e no máximo `ANALYSIS_REDUCAO_MAX_BLOCOS_DIA` (3) blocos por dia.
+Quando a `DiretivaMaestro.rota` é `reducao_danos`: só baixa carga (a alta vai para `fora_da_grade`), pausa maior, ajustada à duração da reserva, e no máximo `ANALYSIS_REDUCAO_MAX_BLOCOS_DIA` (3) blocos por dia.
 
 ## Reajuste
 
@@ -47,8 +50,8 @@ Nenhum dia que recebe bloco novo passa do limite: o maior dia da proposta origin
 
 `justificar(proposta, ctx)` devolve a proposta com técnica e justificativa em cada bloco, mais um `Relato` por material: se usou o LLM, citações válidas e removidas, tempo e o motivo quando ficou a técnica padrão.
 
-- O LLM só escreve texto. Dia, horário, carga e pausa não mudam, e um campo a mais no JSON (ex.: `"dia"`) é rejeitado.
+- A resposta estruturada contém a técnica, a justificativa e IDs opcionais de preset e cartão. O catálogo limita esses IDs e o horário reservado vem do alocador.
 - Uma chamada por material. A busca e as técnicas aceitas dependem da carga: alta → active recall, prática intercalada, Feynman; baixa → flashcards, repetição espaçada.
-- O verificador de citações (`rag/verificador.py`) tira `[Fonte: ...]` de artigos que o modelo não recebeu. Se não sobrar nenhuma citação válida, fica a técnica padrão (`tecnicas.py`), o mesmo que acontece se o Ollama falhar ou o JSON vier inválido.
+- O verificador de citações (`rag/verificador.py`) filtra cada ID conforme os trechos recuperados. O corte por distância é opt-in. Se não sobrar nenhuma citação válida, fica a técnica padrão (`tecnicas.py`), o mesmo que acontece se o Ollama falhar ou o JSON vier inválido.
 - Modelo em `OLLAMA_ANALYSIS_MODEL` (padrão `llama3.1:8b`; alternativa leve `qwen3.5:4b`), separado do gerador e da Triagem. A escolha está em `pesquisa/experimentos/modelos/analysis_escolha.md`.
 - O Maestro chama só depois que o Validation aprova, para o loop de reajuste não gastar chamadas ao LLM.

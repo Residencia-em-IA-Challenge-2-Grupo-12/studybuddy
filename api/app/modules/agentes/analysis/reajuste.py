@@ -21,8 +21,12 @@ from datetime import date
 from app.modules.agentes.contratos import BlocoEstudo, ContextoEstudante, PropostaGrade, Violacao
 
 from . import invariantes, prioridade
-from .alocacao import alocar
-from .janelas import Intervalo, fatias, minutos, recortar
+from app.modules.agentes.limiares import calcular_limiares
+
+from .alocacao import alocar, avisos_alocacao, deficit_por_material
+from .janelas import Intervalo, minutos, recortar, trechos_livres
+from .pomodoro import ritmo_por_checkin
+from .tecnicas import presets_compativeis
 
 DIA_INTEIRO: Intervalo = (0, 24 * 60)
 
@@ -48,6 +52,9 @@ def _cortar_excesso(blocos_do_dia: list[BlocoEstudo], excesso_min: int, ordem: d
 
 
 def reajustar(proposta: PropostaGrade, violacoes: list[Violacao], ctx: ContextoEstudante) -> PropostaGrade:
+    if not violacoes:
+        return proposta
+
     hoje = ctx.semana_inicio
     ordenados = prioridade.ordenar(ctx.materiais, hoje)
     ordem = {m.id: i for i, m in enumerate(ordenados)}  # 0 = mais prioritário
@@ -57,6 +64,10 @@ def reajustar(proposta: PropostaGrade, violacoes: list[Violacao], ctx: ContextoE
     dias_fechados: set[date] = set()  # dias com SOBRECARGA: nada novo entra neles
     for v in violacoes:
         if v.regra == "SOBRECARGA":
+            if v.bloco_id in por_id:
+                remover.add(v.bloco_id)
+                dias_fechados.add(v.dia)
+                continue
             do_dia = [b for b in proposta.blocos if b.dia == v.dia and b.id not in remover]
             excesso = v.excesso_min if v.excesso_min is not None else max((b.foco_min for b in do_dia), default=0)
             remover |= _cortar_excesso(do_dia, excesso, ordem)
@@ -72,42 +83,58 @@ def reajustar(proposta: PropostaGrade, violacoes: list[Violacao], ctx: ContextoE
     carga = Counter(b.dia for b in mantidos)
     limite = max(Counter(b.dia for b in proposta.blocos).values(), default=0)
     if dias_fechados:
-        limite = min([limite, *(carga[d] for d in dias_fechados)])
+        # Fora dos dias cortados, respeita a carga de sessões que o plano já comportava.
+        limite = min(limite, max(1, min(carga[d] for d in dias_fechados)))
 
     cortes: dict[date, list[Intervalo]] = defaultdict(list)
     for b in [*mantidos, *saindo]:
         cortes[b.dia].append(_ocupa(b))  # o que fica não se mexe; de onde saiu, não volta
     for d in dias_fechados:
         cortes[d].append(DIA_INTEIRO)
-    sobra = recortar(fatias(ctx), cortes)
+    base = trechos_livres(ctx)
+    sobra = recortar(base, cortes)
 
     iteracao = proposta.iteracao + 1
     novos: list[BlocoEstudo] = []
     nao_couberam: list[str] = []
     materiais = {m.id: m for m in ctx.materiais}
-    # um ritmo por vez (numa proposta normal há um só): cada bloco volta com o foco e a pausa que tinha
+    limiares = calcular_limiares(ctx.checkin)
+    ritmo = ritmo_por_checkin(ctx.checkin, humor=ctx.humor, fadiga=ctx.fadiga, limiares=limiares,
+                              reducao_danos=proposta.modo == "reducao_danos")
+    # Só volta a reservar sessões cuja duração de foco é admitida pelos limiares atuais.
     for (foco, pausa), grupo in _por_ritmo(saindo).items():
+        if foco > limiares.bloco_continuo_max_min:
+            nao_couberam.extend(b.material_id for b in grupo)
+            continue
+        pausa = pausa or ritmo.pausa_min
+        presets = presets_compativeis(foco, pausa, ritmo.estado)
         falta = Counter(b.material_id for b in grupo)
         lista = [m for m in ordenados if m.id in falta and m.id in materiais]
         nao_couberam += [mid for mid in falta if mid not in materiais]  # material sumiu do contexto
         blocos, fora = alocar(
             ctx, foco_min=foco, pausa_min=pausa, materiais=lista, necessidade=lambda m: falta[m.id],
             urgentes={m.id for m in lista if prioridade.urgente(m, hoje)},
-            max_blocos_dia=limite, fatias_base=sobra, carga_inicial=carga,
+            max_blocos_dia=min(limite, limiares.carga_max_diaria_min // foco),
+            trechos_base=sobra, carga_inicial=carga, preset_id=next(iter(presets), None),
         )
         novos += blocos
         nao_couberam += fora
         for b in blocos:  # o próximo ritmo não pode usar o que este acabou de ocupar
             carga[b.dia] += 1
             cortes[b.dia].append(_ocupa(b))
-        sobra = recortar(fatias(ctx), cortes)
+        sobra = recortar(base, cortes)
 
     novos = [b.model_copy(update={"id": f"r{iteracao}-{i:02d}"})
              for i, b in enumerate(sorted(novos, key=lambda b: (b.dia, b.inicio)), start=1)]
-    fora_da_grade = list(dict.fromkeys([*proposta.fora_da_grade, *nao_couberam]))
+    blocos = sorted([*mantidos, *novos], key=lambda b: (b.dia, b.inicio))
+    deficit = deficit_por_material(ordenados, blocos)
+    deficit_min = sum(deficit.values())
+    avisos = [a for a in proposta.avisos if a.codigo not in ("FALLBACK_VALE", "DEFICIT_ESTUDO")]
     return proposta.model_copy(update={
-        "blocos": sorted([*mantidos, *novos], key=lambda b: (b.dia, b.inicio)),
-        "fora_da_grade": fora_da_grade,
+        "blocos": blocos,
+        "fora_da_grade": list(dict.fromkeys([*proposta.fora_da_grade, *deficit, *nao_couberam])),
+        "deficit_min": deficit_min,
+        "avisos": [*avisos, *avisos_alocacao(blocos, deficit_min)],
         "iteracao": iteracao,
     })
 

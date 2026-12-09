@@ -50,7 +50,7 @@ def avaliar(e: EntradaResearch, buscador=None) -> tuple[dict, dict]:
     c_db = mt.persistencia_integra(e.ctx_montado, e.agente.repositorio)
     c_circ = mt.integridade_circadiana_janelas(e.ctx_montado, e.esperado)
     c_cap = mt.precisao_checkin_capacidade(e.ctx_montado, e.esperado)
-    c_ag = mt.consistencia_agenda(e.ctx_montado, e.agente, e.agenda, e.esperado)
+    c_ag = mt.consistencia_agenda(e.ctx_montado, e.agenda, e.esperado)
     rec = mt.avaliar_recuperacao(e.ctx_montado, e.agente, e.cenario, fn_busca)
 
     ok_rotulo, erros = mt.rotulo(

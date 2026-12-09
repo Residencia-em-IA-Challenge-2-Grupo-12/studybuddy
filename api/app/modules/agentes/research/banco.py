@@ -96,7 +96,9 @@ class RegistroHistoricoEstudo(Contrato):
     estudante_id: str = Field(min_length=1)
     material_id: str = Field(min_length=1)
     dia: date
-    minutos_estudados: int = Field(gt=0)
+    minutos_estudados: int = Field(ge=0)
+    planejado_min: int | None = Field(default=None, gt=0, frozen=True)
+    bloco_ocorrencia_id: str | None = None
     tecnica: str = ""
     concluido: bool = True
 
@@ -172,7 +174,23 @@ class PlanoConfirmado(Contrato):
     confirmado_em: str
 
 
-_SCHEMA_SQL = """
+_SCHEMA_HISTORICO = """
+CREATE TABLE IF NOT EXISTS {tabela} (
+    estudante_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    material_id TEXT NOT NULL,
+    dia TEXT NOT NULL,
+    minutos_estudados INTEGER NOT NULL CHECK (minutos_estudados >= 0),
+    planejado_min INTEGER CHECK (planejado_min > 0),
+    bloco_ocorrencia_id TEXT,
+    tecnica TEXT NOT NULL DEFAULT '',
+    concluido INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (estudante_id, id),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+)
+"""
+
+_SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS estudantes (
     estudante_id TEXT PRIMARY KEY,
     nome TEXT NOT NULL,
@@ -241,17 +259,7 @@ CREATE TABLE IF NOT EXISTS checkins (
     FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS historico_estudo (
-    estudante_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    material_id TEXT NOT NULL,
-    dia TEXT NOT NULL,
-    minutos_estudados INTEGER NOT NULL,
-    tecnica TEXT NOT NULL DEFAULT '',
-    concluido INTEGER NOT NULL DEFAULT 1,
-    PRIMARY KEY (estudante_id, id),
-    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
-);
+{_SCHEMA_HISTORICO.format(tabela="historico_estudo")};
 
 CREATE TABLE IF NOT EXISTS compromissos_fixos (
     estudante_id TEXT NOT NULL,
@@ -356,11 +364,37 @@ class RepositorioEstudante:
         finally:
             self._fechar_se_arquivo(conn)
 
+    @staticmethod
+    def _migrar_historico(conn: sqlite3.Connection) -> None:
+        # A leitura do esquema e a troca de tabelas usam a mesma transação de escrita.
+        conn.execute("BEGIN IMMEDIATE")
+        sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'historico_estudo'").fetchone()[0]
+        colunas = {r["name"] for r in conn.execute("PRAGMA table_info(historico_estudo)")}
+        novas = ("planejado_min", "bloco_ocorrencia_id")
+        if "check(minutos_estudados>=0)" not in "".join(sql.lower().split()) or not colunas.issuperset(novas):
+            conn.execute(_SCHEMA_HISTORICO.format(tabela="historico_estudo_migracao"))
+            base = "estudante_id, id, material_id, dia, minutos_estudados, tecnica, concluido"
+            campos = ", ".join((base, *(campo for campo in novas if campo in colunas)))
+            conn.execute(
+                f"INSERT INTO historico_estudo_migracao ({campos}) SELECT {campos} FROM historico_estudo"
+            )
+            conn.execute("DROP TABLE historico_estudo")
+            conn.execute("ALTER TABLE historico_estudo_migracao RENAME TO historico_estudo")
+        conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS historico_planejado_imutavel
+            BEFORE UPDATE OF planejado_min ON historico_estudo
+            WHEN NEW.planejado_min IS NOT OLD.planejado_min
+            BEGIN
+                SELECT RAISE(ABORT, 'planejado_min e imutavel');
+            END
+        """)
+
     def _inicializar_banco(self) -> None:
         conn = self._conectar()
         try:
             with conn:
                 conn.executescript(_SCHEMA_SQL)
+                self._migrar_historico(conn)
         finally:
             self._fechar_se_arquivo(conn)
 
@@ -830,17 +864,19 @@ class RepositorioEstudante:
         conn = self._conectar()
         try:
             with conn:
-                conn.execute(
+                gravada = conn.execute(
                     """
                     INSERT INTO historico_estudo (
-                        estudante_id, id, material_id, dia, minutos_estudados, tecnica, concluido
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        estudante_id, id, material_id, dia, minutos_estudados, tecnica, concluido,
+                        planejado_min, bloco_ocorrencia_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(estudante_id, id) DO UPDATE SET
                         material_id = excluded.material_id,
                         dia = excluded.dia,
                         minutos_estudados = excluded.minutos_estudados,
                         tecnica = excluded.tecnica,
                         concluido = excluded.concluido
+                    RETURNING *
                     """,
                     (
                         sessao.estudante_id,
@@ -850,9 +886,11 @@ class RepositorioEstudante:
                         int(sessao.minutos_estudados),
                         sessao.tecnica,
                         int(sessao.concluido),
+                        sessao.planejado_min,
+                        sessao.bloco_ocorrencia_id,
                     ),
-                )
-            return sessao
+                ).fetchone()
+            return self._sessao_do_banco(gravada)
         finally:
             self._fechar_se_arquivo(conn)
 
@@ -863,20 +901,18 @@ class RepositorioEstudante:
                 "SELECT * FROM historico_estudo WHERE estudante_id = ? ORDER BY dia DESC, id ASC",
                 (estudante_id,),
             ).fetchall()
-            return [
-                RegistroHistoricoEstudo(
-                    id=r["id"],
-                    estudante_id=r["estudante_id"],
-                    material_id=r["material_id"],
-                    dia=date.fromisoformat(r["dia"]),
-                    minutos_estudados=int(r["minutos_estudados"]),
-                    tecnica=r["tecnica"],
-                    concluido=bool(r["concluido"]),
-                )
-                for r in rows
-            ]
+            return [self._sessao_do_banco(r) for r in rows]
         finally:
             self._fechar_se_arquivo(conn)
+
+    @staticmethod
+    def _sessao_do_banco(r: sqlite3.Row) -> RegistroHistoricoEstudo:
+        return RegistroHistoricoEstudo(
+            id=r["id"], estudante_id=r["estudante_id"], material_id=r["material_id"],
+            dia=date.fromisoformat(r["dia"]), minutos_estudados=r["minutos_estudados"],
+            tecnica=r["tecnica"], concluido=bool(r["concluido"]),
+            planejado_min=r["planejado_min"], bloco_ocorrencia_id=r["bloco_ocorrencia_id"],
+        )
 
     # ---------------------------------------------------------------- Snapshots de ContextoEstudante
     def salvar_contexto(self, contexto: ContextoEstudante) -> ContextoEstudante:
@@ -895,6 +931,8 @@ class RepositorioEstudante:
                 data_referencia=contexto.semana_inicio,
                 checkin=contexto.checkin,
                 indice_capacidade=contexto.indice_capacidade,
+                humor=contexto.humor,
+                fadiga=contexto.fadiga,
             )
         )
 
