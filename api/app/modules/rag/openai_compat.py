@@ -25,6 +25,8 @@ class ChatOpenAICompat(BaseChatModel):
     client: httpx.Client = Field(exclude=True, repr=False)
     response_format: dict | None = None
     max_tokens: int | None = None
+    temperature: float = 0.0
+    reasoning_effort: str | None = None
 
     @property
     def _llm_type(self) -> str:
@@ -32,7 +34,12 @@ class ChatOpenAICompat(BaseChatModel):
 
     @property
     def _identifying_params(self) -> dict:
-        return {"model": self.model, "response_format": self.response_format or {}}
+        return {
+            "model": self.model,
+            "response_format": self.response_format or {},
+            "temperature": self.temperature,
+            "reasoning_effort": self.reasoning_effort,
+        }
 
     def _generate(
         self, messages: list[BaseMessage], stop: list[str] | None = None, run_manager=None,
@@ -41,13 +48,15 @@ class ChatOpenAICompat(BaseChatModel):
         payload = {
             "model": self.model,
             "messages": convert_to_openai_messages(messages, text_format="string"),
-            "temperature": 0,
+            "temperature": self.temperature,
             **kwargs,
         }
         if formato := response_format or self.response_format:
             payload["response_format"] = formato
         if self.max_tokens is not None:
             payload.setdefault("max_tokens", self.max_tokens)
+        if self.reasoning_effort:
+            payload.setdefault("reasoning_effort", self.reasoning_effort)
         if stop:
             payload["stop"] = stop
         resposta = self.client.post(f"{self.base_url.rstrip('/')}/chat/completions", json=payload)
@@ -56,6 +65,8 @@ class ChatOpenAICompat(BaseChatModel):
         escolha = dados["choices"][0]
         content = escolha["message"]["content"]
         if not isinstance(content, str):
+            if escolha.get("finish_reason") == "length":
+                raise ValueError("O servidor encerrou a resposta por limite de tokens (finish_reason=length) sem conteúdo textual.")
             raise ValueError("O servidor retornou uma resposta de chat sem conteúdo textual.")
         uso = dados.get("usage") or {}
         metadados_uso = None

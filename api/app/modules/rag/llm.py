@@ -26,17 +26,20 @@ class ProvedorLLM:
         config = self.config
         if config.llm_provedor == "ollama":
             return ChatOllama(
-                model=modelo, temperature=0, reasoning=reasoning, format=formato or "",
+                model=modelo, temperature=config.llm_temperature, reasoning=reasoning, format=formato or "",
                 num_predict=max_tokens, base_url=config.ollama_base_url, client_kwargs={"timeout": timeout},
             )
         segredo = config.llm_openai_compat_api_key
         chave = segredo.get_secret_value() if segredo else ""
         headers = {"Authorization": f"Bearer {chave}"} if chave else {}
+        effort = (config.llm_openai_compat_reasoning_effort or "").strip() or None
         return ChatOpenAICompat(
             model=(config.llm_openai_compat_model or modelo) if substituir_modelo else modelo,
             base_url=config.llm_openai_compat_base_url,
             response_format=formato_estruturado(formato) if formato else None,
-            max_tokens=max_tokens,
+            max_tokens=config.llm_openai_compat_max_tokens,
+            temperature=config.llm_temperature,
+            reasoning_effort=effort,
             client=httpx.Client(timeout=timeout, headers=headers),
         )
 
@@ -112,7 +115,7 @@ def guardrails_veredito():
 
     return ProvedorLLM(settings).chat(
         settings.ollama_guardrails_model, formato=ESQUEMA_VEREDITO_GATEKEEPER,
-        timeout=settings.ollama_timeout_guardrails, max_tokens=160,
+        timeout=settings.ollama_timeout_guardrails, max_tokens=settings.ollama_guardrails_max_tokens,
     )
 
 
@@ -126,7 +129,8 @@ def moderacao():
     if settings.llm_provedor == "ollama" and eh_modelo_llama_guard(modelo):
         return provedor.chat(modelo, timeout=settings.ollama_timeout_guardrails, reasoning=None)
     return provedor.chat(
-        modelo, formato=ESQUEMA_HATE_SPEECH, timeout=settings.ollama_timeout_guardrails, max_tokens=160,
+        modelo, formato=ESQUEMA_HATE_SPEECH, timeout=settings.ollama_timeout_guardrails,
+        max_tokens=settings.ollama_guardrails_max_tokens,
     )
 
 

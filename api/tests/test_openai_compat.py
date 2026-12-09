@@ -11,6 +11,7 @@ from langchain_core.documents import Document
 from langchain_ollama import ChatOllama
 from pydantic import SecretStr, ValidationError
 
+from app.core import rastreio
 from app.core.config import Settings, settings
 from app.core.rastreio import RegistradorChamadas
 from app.modules.agentes.analysis import AgenteAnalysis
@@ -154,3 +155,76 @@ def test_selecao_do_provedor_so_se_aplica_aos_nove_papeis_textuais(monkeypatch, 
     finally:
         for criar in (*texto, *multimodal):
             criar.cache_clear()
+
+
+def test_config_tokens_e_reasoning_effort_no_provedor_e_payload(monkeypatch, servidor):
+    client, pedidos, respostas = servidor
+    respostas.extend(["ok-padrao", "ok-custom"])
+    monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=lambda **_: client))
+
+    monkeypatch.setattr(llm, "settings", Settings(_env_file=None, llm_provedor="ollama", ollama_guardrails_max_tokens=200))
+    llm.guardrails_veredito.cache_clear()
+    llm.moderacao.cache_clear()
+    try:
+        assert llm.guardrails_veredito().num_predict == 200
+        assert llm.moderacao().num_predict == 200
+    finally:
+        llm.guardrails_veredito.cache_clear()
+        llm.moderacao.cache_clear()
+
+    monkeypatch.setattr(llm, "settings", Settings(
+        _env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
+        llm_openai_compat_model="remoto", ollama_guardrails_max_tokens=200,
+    ))
+    llm.guardrails_veredito.cache_clear()
+    llm.moderacao.cache_clear()
+    try:
+        veredito = llm.guardrails_veredito()
+        mod = llm.moderacao()
+        assert veredito.max_tokens is None and veredito.reasoning_effort is None
+        assert mod.max_tokens is None and mod.temperature == 0.0
+        assert veredito.invoke("Teste").content == "ok-padrao"
+        _, corpo_padrao = pedidos[0]
+        assert "max_tokens" not in corpo_padrao and "reasoning_effort" not in corpo_padrao
+        assert corpo_padrao["temperature"] == 0.0
+
+        cfg_custom = Settings(
+            _env_file=None, llm_provedor="openai_compat", llm_permitir_remoto_dev=True,
+            llm_openai_compat_model="remoto", llm_openai_compat_max_tokens=512,
+            llm_openai_compat_reasoning_effort="low", llm_temperature=0.25,
+        )
+        chat_custom = llm.ProvedorLLM(cfg_custom).chat("remoto", timeout=1, max_tokens=160)
+        assert chat_custom.max_tokens == 512 and chat_custom.reasoning_effort == "low"
+        assert chat_custom.invoke("Teste custom").content == "ok-custom"
+        _, corpo_custom = pedidos[1]
+        assert corpo_custom["max_tokens"] == 512
+        assert corpo_custom["reasoning_effort"] == "low"
+        assert corpo_custom["temperature"] == 0.25
+    finally:
+        llm.guardrails_veredito.cache_clear()
+        llm.moderacao.cache_clear()
+
+
+def test_finish_reason_length_sem_texto_explica_limite():
+    def responder(_):
+        return httpx.Response(200, json={
+            "model": "muse-ember-1.1",
+            "choices": [{"message": {"role": "assistant", "content": None}, "finish_reason": "length"}],
+        })
+
+    with httpx.Client(transport=httpx.MockTransport(responder)) as client:
+        chat = ChatOpenAICompat(model="muse-ember-1.1", base_url="https://invalido.test/v1", client=client)
+        with pytest.raises(ValueError, match="finish_reason=length"):
+            chat.invoke("Olá")
+
+
+def test_rastreio_cria_diretorio_ausente_ao_conectar(tmp_path, monkeypatch):
+    destino = tmp_path / "pasta_inexistente" / "auditoria.db"
+    monkeypatch.setattr(settings, "auditoria_db", destino)
+    rastreio._preparado.discard(str(destino))
+    conn = rastreio._conectar()
+    try:
+        assert destino.parent.is_dir() and destino.is_file()
+    finally:
+        conn.close()
+        rastreio._preparado.discard(str(destino))

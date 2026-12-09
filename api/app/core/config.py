@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     llm_openai_compat_base_url: str = "http://localhost:8000/v1"
     llm_openai_compat_api_key: SecretStr | None = None
     llm_openai_compat_model: str | None = None
+    llm_temperature: float = 0.0
+    llm_openai_compat_max_tokens: int | None = None
+    llm_openai_compat_reasoning_effort: str | None = None
 
     # Modelos locais (Ollama). Mesmos nomes de variável do notebook.
     ollama_base_url: str = "http://localhost:11434"
@@ -45,6 +48,7 @@ class Settings(BaseSettings):
     ollama_guardrails_model: str = "qwen3:4b-q8_0"
     ollama_guardrails_fallback_model: str = "phi4-mini"
     ollama_moderacao_model: str = "qwen3:4b-q8_0"
+    ollama_guardrails_max_tokens: int | None = 160
     ollama_timeout_guardrails: float = 30.0
     # Pipeline de guardrails ([4.8], app/modules/guardrails/pipeline.py): regras sempre; o LLM só se ligado.
     # Em falha ou timeout do classificador: "bloquear" (padrão, só o ódio disfarçado depende do LLM) ou "liberar"
