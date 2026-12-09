@@ -73,6 +73,10 @@ class CachePaginasPendentes:
         while len(self._dados) > self._capacidade:
             self._dados.popitem(last=False)
 
+    def ler(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
+        """Consulta sem remover: a entrada só sai depois que a confirmação terminar bem."""
+        return self._dados.get((estudante_id, documento_id))
+
     def retirar(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
         return self._dados.pop((estudante_id, documento_id), None)
 
@@ -218,7 +222,25 @@ def confirmar_extracao(
     """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa no repositório vetorial."""
     inicio = time.perf_counter()
 
-    # 1. Mescla materiais aprovados preservando itens já cadastrados do estudante
+    # 1. Indexa primeiro na coleção vetorial isolada do estudante (páginas do PDF + resumo confirmado).
+    #    Se o embedding ou o banco falhar, nada foi gravado ainda e o cache continua com as páginas.
+    pendentes = cache_paginas.ler(estudante_id, dados.documento.id) if cache_paginas is not None else None
+    paginas_para_indexar: list[PaginaPDFExtraida] = list(pendentes.paginas) if pendentes is not None else []
+    resumo_txt = _resumo_confirmacao_em_texto(dados.documento, dados.materiais, dados.janelas)
+    if dados.materiais or dados.janelas or not paginas_para_indexar:
+        prox_pagina = (max((p.numero for p in paginas_para_indexar), default=0)) + 1
+        paginas_para_indexar.append(PaginaPDFExtraida(numero=prox_pagina, texto=resumo_txt))
+
+    registro_vetorial = repo_vetorial.indexar_paginas(
+        estudante_id,
+        paginas_para_indexar,
+        documento_id=dados.documento.id,
+        nome_arquivo=dados.documento.nome_arquivo,
+        sha256=dados.documento.hash,
+        material_ids=[m.id for m in dados.materiais],
+    )
+
+    # 2. Mescla materiais aprovados preservando itens já cadastrados do estudante
     existentes = {m.id: m for m in repo_estudante.listar_materiais(estudante_id)}
     ordem_ids = list(existentes.keys())
     for mat in dados.materiais:
@@ -228,7 +250,7 @@ def confirmar_extracao(
     materiais_finais = [existentes[mid] for mid in ordem_ids]
     repo_estudante.salvar_materiais(estudante_id, materiais_finais, substituir=True)
 
-    # 2. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
+    # 3. Converte janelas confirmadas: "ocupado" -> CompromissoFixo; "prazo" -> MetaEstudo com prazo_final
     compromissos_salvos = 0
     prazos_janelas = 0
     for idx, j in enumerate(dados.janelas, start=1):
@@ -263,22 +285,9 @@ def confirmar_extracao(
     prazos_materiais = sum(1 for m in dados.materiais if m.prazo is not None)
     prazos_salvos = prazos_materiais + prazos_janelas
 
-    # 3. Indexa na coleção vetorial isolada do estudante (páginas do PDF enviado + resumo confirmado)
-    pendentes = cache_paginas.retirar(estudante_id, dados.documento.id) if cache_paginas is not None else None
-    paginas_para_indexar: list[PaginaPDFExtraida] = list(pendentes.paginas) if pendentes is not None else []
-    resumo_txt = _resumo_confirmacao_em_texto(dados.documento, dados.materiais, dados.janelas)
-    if dados.materiais or dados.janelas or not paginas_para_indexar:
-        prox_pagina = (max((p.numero for p in paginas_para_indexar), default=0)) + 1
-        paginas_para_indexar.append(PaginaPDFExtraida(numero=prox_pagina, texto=resumo_txt))
-
-    registro_vetorial = repo_vetorial.indexar_paginas(
-        estudante_id,
-        paginas_para_indexar,
-        documento_id=dados.documento.id,
-        nome_arquivo=dados.documento.nome_arquivo,
-        sha256=dados.documento.hash,
-        material_ids=[m.id for m in dados.materiais],
-    )
+    # 4. Só agora as páginas saem do cache: se algo acima falhar, a nova tentativa ainda tem o PDF inteiro
+    if cache_paginas is not None:
+        cache_paginas.retirar(estudante_id, dados.documento.id)
 
     duracao_s = round(time.perf_counter() - inicio, 4)
     colecao = registro_vetorial.colecao or nome_colecao_estudante(estudante_id)

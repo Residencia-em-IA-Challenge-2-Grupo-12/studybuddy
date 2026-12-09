@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
+import { destinoInterno } from "@/lib/destino";
 
 import { cadastrar, entrar, obterTermo } from "../service";
 import type { Termo } from "../types";
@@ -33,7 +34,7 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
       } else {
         await entrar(email, senha);
       }
-      window.location.assign(volta.startsWith("/") ? volta : "/onboarding");
+      window.location.assign(destinoInterno(volta));
     } catch (exc) {
       setErro(exc instanceof ApiError || exc instanceof Error ? exc.message : "Não foi possível continuar.");
     } finally {

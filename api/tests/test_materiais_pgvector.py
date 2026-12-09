@@ -10,13 +10,12 @@ Cobre:
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import hashlib
-import json
-import math
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
+from fakes_pg import ConexaoMateriaisPgFake
 from fastapi.testclient import TestClient
 import pytest
 
@@ -34,167 +33,6 @@ from app.modules.multimodal import (
 )
 from app.modules.multimodal import router as multimodal_router
 from app.modules.multimodal.service import CachePaginasPendentes
-
-
-class _ResultadoPgFake:
-    def __init__(self, linhas: list[tuple] | None = None, rowcount: int = 0):
-        self._linhas = list(linhas or [])
-        self.rowcount = rowcount
-
-    def fetchone(self):
-        return self._linhas[0] if self._linhas else None
-
-    def fetchall(self):
-        return list(self._linhas)
-
-
-class ConexaoMateriaisPgFake:
-    """Simula `app.documentos`, `app.documento_materiais`, `app.material_trechos`, trigger, CASCADE e RLS."""
-
-    def __init__(self):
-        self.documentos: dict[tuple[str, str], dict] = {}
-        self.vinculos: dict[tuple[str, str], str] = {}  # (estudante_id, material_id) -> documento_id
-        self.trechos: dict[tuple[str, str, int, int], dict] = {}
-        self.rls_atual: str | None = None
-        self.rls_historico: list[str] = []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_a):
-        return False
-
-    @contextmanager
-    def transaction(self):
-        try:
-            yield
-        finally:
-            self.rls_atual = None
-
-    def _exigir_rls(self, estudante_id: str) -> None:
-        assert self.rls_atual == estudante_id, f"RLS não configurado para {estudante_id!r} (atual={self.rls_atual!r})"
-
-    def _apagar_documento_cascata(self, estudante_id: str, documento_id: str) -> int:
-        chave = (estudante_id, documento_id)
-        if chave not in self.documentos:
-            return 0
-        del self.documentos[chave]
-        for k in [k for k in self.trechos if k[0] == estudante_id and k[1] == documento_id]:
-            del self.trechos[k]
-        for k in [k for k, d in self.vinculos.items() if k[0] == estudante_id and d == documento_id]:
-            del self.vinculos[k]
-        return 1
-
-    def _disparar_trigger_orfaos(self, estudante_id: str, docs_afetados: set[str]) -> None:
-        for doc_id in docs_afetados:
-            ainda_tem = any(
-                est == estudante_id and d == doc_id for (est, _), d in self.vinculos.items()
-            )
-            if not ainda_tem:
-                self._apagar_documento_cascata(estudante_id, doc_id)
-
-    def execute(self, sql: str, params=None):
-        norm = " ".join(sql.split())
-        if "set_config('app.estudante_id'" in norm:
-            self.rls_atual = params[0]
-            self.rls_historico.append(params[0])
-            return _ResultadoPgFake([(params[0],)])
-
-        if norm.startswith("INSERT INTO app.documentos"):
-            est, doc_id, arq, sha = params
-            self._exigir_rls(est)
-            self.documentos[(est, doc_id)] = {"arquivo": arq, "sha256": sha}
-            return _ResultadoPgFake(rowcount=1)
-
-        if norm.startswith("DELETE FROM app.material_trechos"):
-            est, doc_id = params
-            self._exigir_rls(est)
-            chaves = [k for k in self.trechos if k[0] == est and k[1] == doc_id]
-            for k in chaves:
-                del self.trechos[k]
-            return _ResultadoPgFake(rowcount=len(chaves))
-
-        if norm.startswith("INSERT INTO app.material_trechos"):
-            est, doc_id, pag, cid, arq, texto, vec_lit = params
-            self._exigir_rls(est)
-            assert (est, doc_id) in self.documentos  # integridade referencial FK
-            self.trechos[(est, doc_id, int(pag), int(cid))] = {
-                "estudante_id": est, "documento_id": doc_id, "pagina": int(pag),
-                "chunk_id": int(cid), "arquivo": arq, "texto": texto,
-                "embedding": json.loads(vec_lit),
-            }
-            return _ResultadoPgFake(rowcount=1)
-
-        if norm.startswith("INSERT INTO app.documento_materiais"):
-            est, mid, doc_id = params
-            self._exigir_rls(est)
-            assert (est, doc_id) in self.documentos
-            self.vinculos[(est, mid)] = doc_id
-            return _ResultadoPgFake(rowcount=1)
-
-        if norm.startswith("DELETE FROM app.documento_materiais"):
-            est = params[0]
-            self._exigir_rls(est)
-            if "AND material_id = %s" in norm:
-                mid = params[1]
-                doc = self.vinculos.pop((est, mid), None)
-                if doc is not None:
-                    self._disparar_trigger_orfaos(est, {doc})
-                    return _ResultadoPgFake(rowcount=1)
-                return _ResultadoPgFake(rowcount=0)
-            if "AND NOT (material_id = ANY(%s))" in norm:
-                manter = set(params[1])
-                remover = [k for k in self.vinculos if k[0] == est and k[1] not in manter]
-            else:
-                remover = [k for k in self.vinculos if k[0] == est]
-            docs = {self.vinculos.pop(k) for k in remover}
-            self._disparar_trigger_orfaos(est, docs)
-            return _ResultadoPgFake(rowcount=len(remover))
-
-        if norm.startswith("DELETE FROM app.documentos"):
-            est = params[0]
-            self._exigir_rls(est)
-            if "AND documento_id = %s" in norm:
-                apagados = self._apagar_documento_cascata(est, params[1])
-            else:
-                docs = [d for (e, d) in list(self.documentos) if e == est]
-                apagados = sum(self._apagar_documento_cascata(est, d) for d in docs)
-            return _ResultadoPgFake(rowcount=apagados)
-
-        if norm.startswith("SELECT count(*) FROM app.material_trechos"):
-            est = params[0]
-            self._exigir_rls(est)
-            if "AND documento_id = %s" in norm:
-                doc_id = params[1]
-                total = sum(1 for k in self.trechos if k[0] == est and k[1] == doc_id)
-            else:
-                total = sum(1 for k in self.trechos if k[0] == est)
-            return _ResultadoPgFake([(total,)])
-
-        if norm.startswith("SELECT documento_id FROM app.documentos"):
-            est = params[0]
-            self._exigir_rls(est)
-            docs = sorted(d for (e, d) in self.documentos if e == est)
-            return _ResultadoPgFake([(d,) for d in docs])
-
-        if "power(embedding <-> %s::vector, 2)" in norm:
-            q_vec = json.loads(params[0])
-            est = params[1]
-            k = int(params[3])
-            self._exigir_rls(est)
-            linhas = []
-            for item in self.trechos.values():
-                if item["estudante_id"] != est:
-                    continue
-                d_euclid = math.sqrt(sum((a - b) ** 2 for a, b in zip(q_vec, item["embedding"])))
-                linhas.append((
-                    item["documento_id"], item["pagina"], item["chunk_id"],
-                    item["arquivo"], item["texto"], d_euclid ** 2,
-                ))
-            linhas.sort(key=lambda r: r[-1])
-            return _ResultadoPgFake(linhas[:k])
-
-        return _ResultadoPgFake()
 
 
 class _EmbeddingsSemanticosFake:
@@ -440,3 +278,81 @@ def test_integracao_pgvector_real_materiais_cascade_e_rls():
         # 4) Exclusão da conta/estudante apaga em cascata
         assert repo.excluir_estudante("est-bruno") is True
         assert repo.contar_trechos("est-bruno") == 0
+
+
+def test_falha_ao_indexar_nao_grava_nada_e_a_nova_tentativa_ainda_tem_o_pdf(tmp_path: Path):
+    from app.modules.multimodal import service as mm_service
+    from app.modules.multimodal.schemas import ConfirmarExtracaoIn
+
+    repo_estudante = RepositorioEstudante(tmp_path / "estudantes.db")
+    cache = CachePaginasPendentes()
+    paginas = tuple(PaginaPDFExtraida(numero=n, texto=f"Conteudo da pagina {n}.") for n in (1, 2, 3))
+    cache.guardar("est-ana", mm_service.PaginasPendentes(
+        documento_id="doc-1", nome_arquivo="apostila.pdf", sha256="a" * 64, paginas=paginas))
+    dados = ConfirmarExtracaoIn.model_validate({
+        "documento": {"id": "doc-1", "estudante_id": "est-ana", "tipo": "pdf", "nome_arquivo": "apostila.pdf",
+                      "hash": "a" * 64, "paginas": 3},
+        "materiais": [{"id": "mat-1", "disciplina": "Calculo", "titulo": "Derivadas", "carga": "alta",
+                       "horas_estimadas": 3, "dificuldade": 4, "prazo": None}],
+        "janelas": [],
+    })
+
+    class VetorialForaDoAr:
+        def indexar_paginas(self, *_a, **_k):
+            raise RuntimeError("Ollama fora do ar")
+
+    with pytest.raises(RuntimeError, match="Ollama"):
+        mm_service.confirmar_extracao(dados, estudante_id="est-ana", repo_estudante=repo_estudante,
+                                      repo_vetorial=VetorialForaDoAr(), cache_paginas=cache)
+    assert repo_estudante.listar_materiais("est-ana") == []  # nada gravado pela metade
+    assert cache.ler("est-ana", "doc-1") is not None  # o PDF continua no cache
+
+    indexadas: list[int] = []
+
+    class VetorialOk:
+        def indexar_paginas(self, _estudante, paginas_idx, **_k):
+            indexadas.extend(p.numero for p in paginas_idx)
+            return SimpleNamespace(colecao="app.material_trechos", trechos_indexados=len(paginas_idx))
+
+    mm_service.confirmar_extracao(dados, estudante_id="est-ana", repo_estudante=repo_estudante,
+                                  repo_vetorial=VetorialOk(), cache_paginas=cache)
+    assert indexadas[:3] == [1, 2, 3]  # as páginas do PDF, não só o resumo
+    assert [m.id for m in repo_estudante.listar_materiais("est-ana")] == ["mat-1"]
+    assert cache.ler("est-ana", "doc-1") is None  # sai do cache só depois do sucesso
+
+
+def test_material_que_muda_de_documento_nao_deixa_trechos_orfaos():
+    conn_pg = ConexaoMateriaisPgFake()
+    repo = RepositorioMateriaisPgvector(conexao=conn_pg, embedding_function=_EmbeddingsSemanticosFake())
+
+    repo.indexar_paginas("est-ana", [PaginaPDFExtraida(numero=1, texto="Apostila antiga de calculo.")],
+                         documento_id="doc-a", nome_arquivo="a.pdf", material_ids=["m1"])
+    repo.indexar_paginas("est-ana", [PaginaPDFExtraida(numero=1, texto="Apostila nova de calculo.")],
+                         documento_id="doc-b", nome_arquivo="b.pdf", material_ids=["m1"])
+    assert repo.listar_documentos("est-ana") == ["doc-b"]  # doc-a ficou sem material e saiu com os trechos
+
+    # Reindexar o mesmo documento com o mesmo material não apaga o próprio documento
+    repo.indexar_paginas("est-ana", [PaginaPDFExtraida(numero=1, texto="Apostila nova revisada.")],
+                         documento_id="doc-b", nome_arquivo="b.pdf", material_ids=["m1"])
+    assert repo.listar_documentos("est-ana") == ["doc-b"] and repo.contar_trechos("est-ana") > 0
+
+
+def test_documento_sem_material_pode_ser_listado_e_apagado_pela_rota(monkeypatch: pytest.MonkeyPatch):
+    conn_pg = ConexaoMateriaisPgFake()
+    repo_pg = RepositorioMateriaisPgvector(conexao=conn_pg, embedding_function=_EmbeddingsSemanticosFake())
+    repo_pg.indexar_paginas("est-ana", [PaginaPDFExtraida(numero=1, texto="Calendario da faculdade.")],
+                            documento_id="doc-sem-material", nome_arquivo="calendario.pdf")
+    repo_pg.indexar_paginas("est-bia", [PaginaPDFExtraida(numero=1, texto="Material da Bia.")],
+                            documento_id="doc-bia", nome_arquivo="bia.pdf")
+    monkeypatch.setattr(settings, "auth_obrigatoria", False)
+    app.dependency_overrides[fluxo_router.get_repositorio_vetorial] = lambda: repo_pg
+    try:
+        client = TestClient(app)
+        h_ana = {"X-Estudante-Id": "est-ana"}
+        assert client.get("/multimodal/documentos", headers=h_ana).json() == ["doc-sem-material"]
+        # Documento de outra estudante: 404, e nada é apagado
+        assert client.delete("/multimodal/documentos/doc-bia", headers=h_ana).status_code == 404
+        assert client.delete("/multimodal/documentos/doc-sem-material", headers=h_ana).status_code == 204
+        assert repo_pg.contar_trechos("est-ana") == 0 and repo_pg.contar_trechos("est-bia") == 1
+    finally:
+        app.dependency_overrides.clear()

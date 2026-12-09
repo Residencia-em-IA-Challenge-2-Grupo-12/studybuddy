@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -35,6 +36,14 @@ from app.modules.rag.resultado import Cronometro, Evento
 logger = logging.getLogger("studybuddy.maestro")
 
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+
+def _aceita_parametro(funcao: Callable, nome: str) -> bool:
+    try:
+        parametros = inspect.signature(funcao).parameters
+    except (TypeError, ValueError):
+        return False
+    return nome in parametros or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parametros.values())
 
 
 @dataclass
@@ -191,9 +200,11 @@ class Maestro:
         if pedido.strip():
             eventos: list[Evento] = []
             with Cronometro() as c:
-                try:
+                # Fakes antigos não aceitam `rastro`: decide pela assinatura, e não com `except TypeError`,
+                # que também pegaria um erro real de dentro dos guardrails e rodaria tudo (e o LLM) de novo
+                if _aceita_parametro(self.guardrails.verificar, "rastro"):
                     r.veredito = self.guardrails.verificar(pedido, rastro=eventos)
-                except TypeError:  # fakes sem rastro
+                else:
                     r.veredito = self.guardrails.verificar(pedido)
             r.rastro += eventos or [Evento("Guardrails", "liberou" if r.veredito.permitido else "bloqueou",
                                            r.veredito.categoria, c.segundos)]

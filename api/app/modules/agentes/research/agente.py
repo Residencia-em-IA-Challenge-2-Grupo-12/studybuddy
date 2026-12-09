@@ -43,7 +43,7 @@ from app.modules.rag.verificador import verificar
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
 from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
-from .agenda import AgendaFake
+from .agenda import AgendaFake, ErroAgenda
 from .banco import (
     HorarioSono,
     HorariosRefeicoes,
@@ -64,6 +64,16 @@ from .circadiano import (
 )
 
 logger = logging.getLogger("studybuddy.research")
+
+
+def _ler_agenda(agenda, inicio: date, fim: date, estudante_id: str):
+    """Lê a agenda externa; se o Google recusar (token vencido, revogado, fora do ar), segue sem ela."""
+    try:
+        return agenda.ler_janelas(inicio, fim)
+    except ErroAgenda as exc:
+        logger.warning("Research: agenda indisponível para %s (%s); usando só perfil e compromissos",
+                       estudante_id, exc.status or type(exc).__name__)
+        return None
 
 K_TRECHOS_RESEARCH = 4
 
@@ -351,8 +361,8 @@ class AgenteResearch:
                     )
                     if ini < fim
                 ]
-        elif agenda is not None:
-            janelas_livres, janelas_ocupadas = agenda.ler_janelas(dias[0], dias[-1])
+        elif agenda is not None and (lidas := _ler_agenda(agenda, dias[0], dias[-1], estudante_id)) is not None:
+            janelas_livres, janelas_ocupadas = lidas
             if ocupados_override is not None:
                 janelas_ocupadas = list(ocupados_override)
             if janelas_compromissos:

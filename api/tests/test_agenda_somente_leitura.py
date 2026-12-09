@@ -29,11 +29,13 @@ from app.modules.agentes.research import (
     CredencialAgenda,
     ErroAgenda,
     GoogleCalendarProvedor,
+    PerfilEstudante,
     RepositorioEstudante,
     montar_prompt_research,
     montar_url_oauth_google,
 )
 from app.modules.agentes.validation import AgenteValidation
+from app.modules.fluxo import estado_oauth, service as fluxo_service
 from app.modules.fluxo.router import get_oauth_token_client, get_provedor_agenda, get_repositorio
 
 
@@ -302,7 +304,7 @@ def test_oauth_url_usa_apenas_calendar_readonly_e_nao_vaza_segredos(
     monkeypatch.setattr(settings, "google_calendar_client_secret", "segredo-oauth-super-privado")
     monkeypatch.setattr(settings, "google_calendar_redirect_uri", "http://localhost:8000/fluxo/agenda/callback")
 
-    resp = cliente.get("/fluxo/agenda/oauth-url", params={"state": "csrf-123"})
+    resp = cliente.get("/fluxo/agenda/oauth-url")
     assert resp.status_code == 200
     dados = resp.json()
     assert dados["configurado"] is True
@@ -314,7 +316,8 @@ def test_oauth_url_usa_apenas_calendar_readonly_e_nao_vaza_segredos(
     assert qs["scope"] == [GOOGLE_CALENDAR_SCOPE_READONLY]
     assert qs["include_granted_scopes"] == ["false"]
     assert qs["response_type"] == ["code"]
-    assert qs["state"] == ["csrf-123"]
+    # `state` assinado e ligado ao estudante que pediu a URL (o callback não recebe o token de sessão)
+    assert estado_oauth.consumir(qs["state"][0]) == "estudante_padrao"
 
 
 def test_conectar_agenda_rejeita_escopo_de_escrita_e_nunca_expoe_token(
@@ -437,7 +440,8 @@ def test_oauth_callback_troca_code_salva_somente_leitura_e_nao_vaza_token(
     app.dependency_overrides[get_oauth_token_client] = lambda: fake_token_client
 
     with caplog.at_level(logging.DEBUG):
-        resp = cliente.get("/fluxo/agenda/callback", params={"code": "auth-code-xyz", "state": "s1"})
+        resp = cliente.get("/fluxo/agenda/callback",
+                           params={"code": "auth-code-xyz", "state": estado_oauth.emitir("estudante_padrao")})
 
     assert resp.status_code == 200
     assert resp.json() == {
@@ -484,10 +488,99 @@ def test_oauth_callback_recusa_escopo_escrita_e_trata_erros(
             "scope": "https://www.googleapis.com/auth/calendar.events",
         }
     )
-    resp_escrita = cliente.get("/fluxo/agenda/callback", params={"code": "code-escrita"})
+    resp_escrita = cliente.get("/fluxo/agenda/callback",
+                               params={"code": "code-escrita", "state": estado_oauth.emitir("estudante_padrao")})
     assert resp_escrita.status_code == 400
     assert repo_memoria.obter_credencial_agenda("estudante_padrao") is None
 
     # Sem client_secret configurado -> 503
     monkeypatch.setattr(settings, "google_calendar_client_secret", "")
-    assert cliente.get("/fluxo/agenda/callback", params={"code": "abc"}).status_code == 503
+    assert cliente.get("/fluxo/agenda/callback",
+                       params={"code": "abc", "state": estado_oauth.emitir("estudante_padrao")}).status_code == 503
+
+
+# ==============================================================================
+# 4. Revisão geral: state assinado, token do .env só em dev e renovação do token
+# ==============================================================================
+def test_state_forjado_expirado_ou_reusado_e_recusado(cliente: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "google_calendar_client_id", "cid")
+    monkeypatch.setattr(settings, "google_calendar_client_secret", "sec")
+    app.dependency_overrides[get_oauth_token_client] = lambda: (
+        lambda url, form: {"access_token": "ya29.x", "scope": GOOGLE_CALENDAR_SCOPE_READONLY}
+    )
+
+    # Sem state, state de outro formato e state com assinatura trocada: 400 e nada é gravado
+    assert cliente.get("/fluxo/agenda/callback", params={"code": "c"}).status_code == 400
+    assert cliente.get("/fluxo/agenda/callback", params={"code": "c", "state": "s1"}).status_code == 400
+    valido = estado_oauth.emitir("vitima")
+    payload, _ = valido.split(".")
+    forjado = f"{payload}.{'A' * 43}"
+    assert cliente.get("/fluxo/agenda/callback", params={"code": "c", "state": forjado}).status_code == 400
+
+    # Expirado
+    with pytest.raises(estado_oauth.EstadoOAuthInvalido, match="expirou"):
+        estado_oauth.consumir(estado_oauth.emitir("est", agora=0), agora=estado_oauth.VALIDADE_S + 1)
+
+    # Uso único: o mesmo state não liga uma segunda agenda
+    assert cliente.get("/fluxo/agenda/callback", params={"code": "c", "state": valido}).status_code == 200
+    assert cliente.get("/fluxo/agenda/callback", params={"code": "c", "state": valido}).status_code == 400
+
+
+def test_token_do_env_nao_vale_para_estudantes_com_login_obrigatorio(
+    repo_memoria: RepositorioEstudante, monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "google_calendar_access_token", "ya29.token-do-dono-do-servidor")
+    perfil = PerfilEstudante(estudante_id="est-b", agenda_conectada=True)
+    repo_memoria.salvar_perfil(perfil)
+
+    monkeypatch.setattr(settings, "auth_obrigatoria", True)
+    assert fluxo_service.resolver_provedor_agenda(repo_memoria, "est-b", perfil, date(2026, 12, 7)) is None
+    assert fluxo_service.obter_status_agenda(repo_memoria, "est-b").conectada is False
+
+    # Em modo de desenvolvimento (sem login), o token único continua servindo para testes locais
+    monkeypatch.setattr(settings, "auth_obrigatoria", False)
+    assert fluxo_service.resolver_provedor_agenda(repo_memoria, "est-b", perfil, date(2026, 12, 7)) is not None
+
+
+def _credencial(expira_em: str | None, refresh: str | None = "1//refresh") -> CredencialAgenda:
+    return CredencialAgenda(estudante_id="est-r", access_token="ya29.velho", refresh_token=refresh,
+                            escopo=GOOGLE_CALENDAR_SCOPE_READONLY, calendar_id="primary", expira_em=expira_em)
+
+
+def test_token_vencido_e_renovado_pelo_refresh_token(repo_memoria: RepositorioEstudante, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "google_calendar_client_id", "cid")
+    monkeypatch.setattr(settings, "google_calendar_client_secret", "sec")
+    perfil = PerfilEstudante(estudante_id="est-r", agenda_conectada=True)
+    repo_memoria.salvar_perfil(perfil)
+    repo_memoria.salvar_credencial_agenda(_credencial("2020-01-01T00:00:00+00:00"))
+    chamadas: list[dict[str, str]] = []
+
+    def token_client(url: str, form: dict[str, str]) -> dict[str, Any]:
+        chamadas.append(form)
+        return {"access_token": "ya29.novo", "scope": GOOGLE_CALENDAR_SCOPE_READONLY, "expires_in": 3600}
+
+    provedor = fluxo_service.resolver_provedor_agenda(repo_memoria, "est-r", perfil, date(2026, 12, 7),
+                                                      token_client=token_client)
+    assert provedor is not None
+    assert chamadas[0]["grant_type"] == "refresh_token" and chamadas[0]["refresh_token"] == "1//refresh"
+    salva = repo_memoria.obter_credencial_agenda("est-r")
+    assert salva.access_token == "ya29.novo" and salva.refresh_token == "1//refresh"  # o refresh antigo continua
+
+
+def test_token_vencido_sem_como_renovar_segue_sem_agenda(repo_memoria: RepositorioEstudante):
+    perfil = PerfilEstudante(estudante_id="est-r", agenda_conectada=True)
+    repo_memoria.salvar_perfil(perfil)
+    repo_memoria.salvar_credencial_agenda(_credencial("2020-01-01T00:00:00+00:00", refresh=None))
+    assert fluxo_service.resolver_provedor_agenda(repo_memoria, "est-r", perfil, date(2026, 12, 7)) is None
+
+
+def test_google_recusando_a_leitura_nao_derruba_o_plano(repo_memoria: RepositorioEstudante):
+    class AgendaRecusada(ProvedorAgenda):
+        def ler_janelas(self, inicio, fim):
+            raise ErroAgenda("Google Calendar recusou a credencial (401).", status=401)
+
+    repo_memoria.salvar_perfil(PerfilEstudante(estudante_id="est-x", agenda_conectada=True))
+    contexto = AgenteResearch(repositorio=repo_memoria, provedor_agenda=AgendaRecusada()).montar_contexto(
+        "est-x", date(2026, 12, 7)
+    )
+    assert contexto.livres  # caiu no perfil (expediente, sono e refeições) em vez de 500

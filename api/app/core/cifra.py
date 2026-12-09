@@ -2,9 +2,9 @@
 
 Usa apenas a biblioteca padrão do Python (fluxo SHA-256-CTR + MAC HMAC-SHA256, Encrypt-then-MAC)
 com nonce aleatório de 128 bits por operação e chaves separadas de cifragem e autenticação derivadas
-de `CREDENCIAIS_CHAVE` ou, na falta dela, de `AUDITORIA_SAL`. Sem nenhuma das duas, a chave vive só na
-memória do processo: depois de reiniciar a API, as credenciais antigas não decifram e o estudante precisa
-reconectar a agenda (por isso o aviso no log).
+de `CREDENCIAIS_CHAVE` ou, na falta dela, de `AUDITORIA_SAL`. Com o Postgres (`DATABASE_URL`), uma das duas é
+obrigatória: uma chave só em memória se perderia no reinício e divergiria entre workers, e as agendas
+conectadas deixariam de decifrar. Sem banco (só nos testes), a chave em memória é aceita.
 """
 
 from __future__ import annotations
@@ -23,6 +23,20 @@ PREFIXO = "enc:v1:"
 _CHAVE_EFEMERA: bytes | None = None
 
 
+class ChaveAusente(RuntimeError):
+    """Postgres em uso sem CREDENCIAIS_CHAVE nem AUDITORIA_SAL: não há chave estável para as credenciais."""
+
+
+def chave_configurada() -> bool:
+    """True quando há chave estável (CREDENCIAIS_CHAVE ou AUDITORIA_SAL) para cifrar credenciais."""
+    return bool(getattr(settings, "credenciais_chave", "").strip() or getattr(settings, "auditoria_sal", "").strip())
+
+
+def derivar_chave(rotulo: str) -> bytes:
+    """Subchave HMAC para outro uso (ex.: assinar o `state` do OAuth), separada das de cifragem."""
+    return hmac.new(_chave_mestra(), f"studybuddy:{rotulo}".encode("utf-8"), hashlib.sha256).digest()
+
+
 def _chave_mestra() -> bytes:
     global _CHAVE_EFEMERA
     configurada = getattr(settings, "credenciais_chave", "").strip()
@@ -31,10 +45,14 @@ def _chave_mestra() -> bytes:
     sal = getattr(settings, "auditoria_sal", "").strip()
     if sal:
         return hashlib.sha256(b"credenciais-agenda:" + sal.encode("utf-8")).digest()
+    if getattr(settings, "database_url", "").strip():
+        raise ChaveAusente(
+            "Configure CREDENCIAIS_CHAVE no .env (ex.: `python -c \"import secrets; print(secrets.token_urlsafe(32))\"`) "
+            "para conectar a agenda: sem ela as credenciais não sobrevivem a um reinício da API."
+        )
     if _CHAVE_EFEMERA is None:
         logger.warning(
-            "CREDENCIAIS_CHAVE e AUDITORIA_SAL vazias: credenciais da agenda cifradas com chave em memória, "
-            "que se perde ao reiniciar a API"
+            "CREDENCIAIS_CHAVE e AUDITORIA_SAL vazias e sem banco: chave das credenciais só em memória (modo de teste)"
         )
         _CHAVE_EFEMERA = hashlib.sha256(secrets.token_bytes(32)).digest()
     return _CHAVE_EFEMERA

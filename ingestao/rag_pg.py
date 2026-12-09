@@ -223,6 +223,22 @@ def copiar_chunks_pg(
     return len(chunks)
 
 
+def _retrato_para_rollback(estado: dict) -> dict:
+    """Tudo o que descreve a versão ativa, para o rollback devolver os metadados certos (não só versão e tau)."""
+    return {
+        "versao": estado["versao"],
+        "colecao": estado["colecao"],
+        "embedding_model": estado.get("embedding_model"),
+        "tau": estado.get("tau"),
+        "chunk_size": estado.get("chunk_size"),
+        "chunk_overlap": estado.get("chunk_overlap"),
+        "versao_chunker": estado.get("versao_chunker"),
+        "total_docs": estado.get("total_docs"),
+        "portao": estado.get("portao"),
+        "publicado_em": estado.get("publicado_em"),
+    }
+
+
 def ativar_publicacao_pg(
     conexao: psycopg.Connection,
     *,
@@ -245,13 +261,7 @@ def ativar_publicacao_pg(
     if atual:
         historico = list(atual.get("historico") or [])
         if atual["versao"] != versao:
-            anterior = {
-                "versao": atual["versao"],
-                "colecao": atual["colecao"],
-                "embedding_model": atual.get("embedding_model"),
-                "tau": atual.get("tau"),
-                "publicado_em": atual.get("publicado_em"),
-            }
+            anterior = _retrato_para_rollback(atual)
             historico.append({**anterior, "substituida_em": agora.isoformat()})
 
     tau_final = float(tau) if tau is not None else (
@@ -320,13 +330,11 @@ def rollback_pg(conexao: psycopg.Connection) -> dict:
         )
 
     agora = datetime.now(timezone.utc)
-    nova_anterior = {
-        "versao": atual["versao"],
-        "colecao": atual["colecao"],
-        "embedding_model": atual.get("embedding_model"),
-        "tau": atual.get("tau"),
-        "publicado_em": atual.get("publicado_em"),
-    }
+    nova_anterior = _retrato_para_rollback(atual)
+
+    def do_alvo(campo: str, padrao):
+        # Registros antigos de `anterior` não tinham todos os campos: nesse caso mantém o valor atual
+        return anterior[campo] if anterior.get(campo) is not None else padrao
     historico = list(atual.get("historico") or [])
     historico.append({
         "acao": "rollback",
@@ -349,7 +357,13 @@ def rollback_pg(conexao: psycopg.Connection) -> dict:
                    colecao           = %s,
                    embedding_model   = %s,
                    tau               = %s,
+                   chunk_size        = %s,
+                   chunk_overlap     = %s,
+                   versao_chunker    = %s,
+                   total_docs        = %s,
                    total_chunks      = %s,
+                   portao            = %s::jsonb,
+                   publicado_em      = %s,
                    anterior          = %s::jsonb,
                    historico         = %s::jsonb,
                    atualizado_em     = %s
@@ -359,8 +373,14 @@ def rollback_pg(conexao: psycopg.Connection) -> dict:
                 versao_alvo,
                 colecao_alvo,
                 anterior.get("embedding_model") or atual.get("embedding_model") or "bge-m3",
-                anterior.get("tau") if anterior.get("tau") is not None else atual.get("tau"),
+                do_alvo("tau", atual.get("tau")),
+                int(do_alvo("chunk_size", atual.get("chunk_size") or 0)),
+                int(do_alvo("chunk_overlap", atual.get("chunk_overlap") or 0)),
+                str(do_alvo("versao_chunker", atual.get("versao_chunker") or "")),
+                int(do_alvo("total_docs", atual.get("total_docs") or 0)),
                 total_alvo,
+                json.dumps(anterior["portao"], ensure_ascii=False) if "portao" in anterior and anterior["portao"] is not None else None,
+                do_alvo("publicado_em", atual.get("publicado_em")),
                 json.dumps(nova_anterior, ensure_ascii=False),
                 json.dumps(historico[-20:], ensure_ascii=False),
                 agora,

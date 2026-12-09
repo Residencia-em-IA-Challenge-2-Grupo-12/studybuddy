@@ -92,12 +92,13 @@ class ConexaoPgFake:
             )
             return _ResultadoFake(rowcount=1)
         if sql_norm.startswith("UPDATE rag.publicacao_ativa"):
-            versao, colecao, modelo, tau, total_chunks, ant_j, hist_j, atu_em = params
+            (versao, colecao, modelo, tau, chunk_size, chunk_overlap, versao_chunker, total_docs,
+             total_chunks, portao_j, pub_em, ant_j, hist_j, atu_em) = params
             assert self.ativa is not None
             self.ativa = (
-                versao, colecao, modelo, self.ativa[3], tau, self.ativa[5], self.ativa[6],
-                self.ativa[7], self.ativa[8], total_chunks, self.ativa[10], ant_j, hist_j,
-                self.ativa[13], atu_em,
+                versao, colecao, modelo, self.ativa[3], tau, chunk_size, chunk_overlap,
+                versao_chunker, total_docs, total_chunks, portao_j, ant_j, hist_j,
+                pub_em, atu_em,
             )
             return _ResultadoFake(rowcount=1)
         if "power(embedding <-> %s::vector, 2)" in sql_norm:

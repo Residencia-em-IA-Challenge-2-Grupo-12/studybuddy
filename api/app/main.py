@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core import rastreio
@@ -32,8 +33,10 @@ async def com_request_id(request: Request, call_next):
     """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela chamada_llm."""
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
-    estudante = rastreio.estudante.set(
-        estudante_para_auditoria(request.headers.get("Authorization"), request.headers.get("X-Estudante-Id")))
+    # A consulta da sessão vai ao Postgres: numa thread, para não travar o loop de eventos de todos os requests
+    pseudo_fonte = await run_in_threadpool(
+        estudante_para_auditoria, request.headers.get("Authorization"), request.headers.get("X-Estudante-Id"))
+    estudante = rastreio.estudante.set(pseudo_fonte)
     try:
         resposta = await call_next(request)
     finally:

@@ -184,3 +184,28 @@ def test_recalculo_por_sessoes_nao_cumpridas_so_usa_os_dias_que_faltam(cliente):
                                    maestro=m, hoje=date(2026, 12, 2))
     assert all(date.fromisoformat(str(b.dia)) >= date(2026, 12, 2) for b in out.plano.proposta.blocos)
     assert any("não cumprida" in x for x in out.mudancas)
+
+
+def test_erro_real_dos_guardrails_nao_roda_a_checagem_duas_vezes():
+    class GuardrailsQuebrado:
+        def __init__(self):
+            self.chamadas = 0
+
+        def verificar(self, pedido, rastro=None):
+            self.chamadas += 1
+            raise TypeError("bug no parsing do gatekeeper")
+
+    guardrails = GuardrailsQuebrado()
+    with pytest.raises(TypeError, match="gatekeeper"):
+        _maestro(guardrails=guardrails).planejar("est-1", SEMANA, pedido="organiza minha semana")
+    assert guardrails.chamadas == 1  # antes, o except TypeError chamava de novo (outra ida ao LLM)
+
+
+def test_guardrails_sem_rastro_ainda_funcionam():
+    class GuardrailsAntigo:
+        def verificar(self, pedido):
+            from app.modules.agentes.contratos import Veredito
+            return Veredito(permitido=True, categoria="OK")
+
+    r = _maestro(guardrails=GuardrailsAntigo()).planejar("est-1", SEMANA, pedido="organiza minha semana")
+    assert r.veredito.permitido and r.rastro[0].agente == "Guardrails"

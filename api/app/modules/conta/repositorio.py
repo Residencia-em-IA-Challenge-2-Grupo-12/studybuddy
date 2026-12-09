@@ -70,6 +70,10 @@ def _agora() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# URLs do Postgres cujo esquema já foi garantido neste processo: o DDL roda uma vez, não a cada request
+_ESQUEMA_PRONTO: set[str] = set()
+
+
 class EmailEmUso(Exception):
     pass
 
@@ -125,6 +129,9 @@ class RepositorioContas:
             conn.close()
 
     def _inicializar(self) -> None:
+        por_url = self._pg and self._conexao_externa is None
+        if por_url and self.db_path in _ESQUEMA_PRONTO:
+            return
         conn = self._conectar()
         try:
             if self._pg:
@@ -134,6 +141,8 @@ class RepositorioContas:
                 conn.executescript(_ESQUEMA_SQLITE)
         finally:
             self._fechar(conn)
+        if por_url:
+            _ESQUEMA_PRONTO.add(self.db_path)
 
     def criar(self, *, estudante_id: str, email: str, senha: str, nome: str, termo_versao: str) -> Conta:
         agora = _agora().isoformat()
