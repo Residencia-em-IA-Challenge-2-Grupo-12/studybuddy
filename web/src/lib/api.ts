@@ -55,6 +55,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   // para que a tela do assistente continue funcionando contra a API real no mesmo servidor.
   if (MODO === "mock") {
     const mock = respostaMock(init?.method ?? "GET", path, init?.body);
+    if (mock.falha) throw new ApiError(mock.falha.status, mock.falha.erro.mensagem, "", mock.falha.erro);
     if (mock.encontrada) return mock.corpo as T;
     if (ehJornada(path)) throw new ApiError(404, "Rota indisponível no modo mock.");
   }
@@ -77,6 +78,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     if (
       res.status === 401 && tokenEnviado && obterSessao()?.token === tokenEnviado &&
+      !(path === "/api/v1/eu" && init?.method === "DELETE") &&
       !path.startsWith("/conta/") && !path.startsWith("/api/v1/auth/") && typeof window !== "undefined"
     ) {
       limparSessao();

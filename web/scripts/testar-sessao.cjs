@@ -137,3 +137,12 @@ test("FluxoProvider remonta o estado e troca a chave por estudante no login e no
   assert.equal(anonimo.props.chave, null);
   assert.notEqual(anonimo.key, bia.key);
 });
+
+test("o destino canônico permanece interno após normalizar caminhos", () => {
+  const { destinoInterno } = carregar("lib/destino.ts", {});
+  for (const volta of ["//evil.example", "/\\evil.example", "/plano/..//evil.example"]) {
+    assert.equal(destinoInterno(volta), "/onboarding", volta);
+  }
+  assert.equal(destinoInterno("/plano?semana=2026-12-07#agenda"), "/plano?semana=2026-12-07#agenda");
+  assert.equal(destinoInterno(null, "/"), "/");
+});

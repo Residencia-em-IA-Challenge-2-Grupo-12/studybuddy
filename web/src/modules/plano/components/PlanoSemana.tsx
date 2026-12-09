@@ -1,301 +1,203 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
-import { BloqueioError } from "@/lib/veredito";
-import { useFluxo } from "@/modules/fluxo/FluxoProvider";
-import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarPlano, confirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
-import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
-
+import { ApiError } from "@/lib/api";
+import type { BlocoPlano, ConfirmarPlanoOut, PreviaPlanoOut } from "@/lib/contrato-jornada";
 import { MODO } from "@/lib/modo";
+import { Calendario, eventosDaAgenda, intervaloDaVista, useVistaCalendario } from "@/modules/agenda/Calendario";
+import { ConexaoAgenda, FeedbackPlano } from "@/modules/agenda/ConexaoAgenda";
+import { useFluxo } from "@/modules/fluxo/FluxoProvider";
+import { Dialogo } from "@/modules/jornada/Dialogo";
+import { FonteModal } from "@/modules/jornada/FonteModal";
+import { hoje, rotuloDia, segundaDaSemana, somarDias } from "@/modules/jornada/datas";
+import {
+  carregarPlano, confirmarPlano, listarCompromissos, novoIdentificador, obterCalendario, obterPerfilDaJornada,
+  obterPlano, recalcularPlano,
+} from "@/modules/jornada/service";
+import { mensagemErro, useLeitura } from "@/modules/jornada/useLeitura";
 
 import { Markdown } from "../Markdown";
 
-/** "08:00:00" (pydantic) vira "08:00". */
-function formatarHora(hora: string): string {
-  return hora.length >= 5 ? hora.slice(0, 5) : hora;
-}
-
-const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-/** Sete dias a partir de `semana_inicio`, em UTC para não depender do fuso de quem renderiza. */
-function diasDaSemana(inicio: string): string[] {
-  const base = new Date(`${inicio}T00:00:00Z`).getTime();
-  if (Number.isNaN(base)) return [];
-  return Array.from({ length: 7 }, (_, i) => new Date(base + i * 86_400_000).toISOString().slice(0, 10));
-}
-
-function rotuloDoDia(dia: string): string {
-  const data = new Date(`${dia}T00:00:00Z`);
-  const curto = DIAS_CURTOS[data.getUTCDay()] ?? "";
-  const dd = String(data.getUTCDate()).padStart(2, "0");
-  const mm = String(data.getUTCMonth() + 1).padStart(2, "0");
-  return `${curto} ${dd}/${mm}`;
-}
-
-type Estado =
-  | { tipo: "carregando" }
-  | { tipo: "erro"; mensagem: string }
-  | { tipo: "bloqueado"; bloqueio: BloqueioError }
-  | { tipo: "pronto"; dados: PlanoResposta };
+type Confirmacao = { chave: string; sincronizar: boolean };
+type Revisao = { previa: PreviaPlanoOut; tentativa?: Confirmacao; conflito?: boolean };
+type Salvo = { previa: PreviaPlanoOut; resultado: ConfirmarPlanoOut };
 
 export function PlanoSemana() {
-  const { materiais } = useFluxo();
-  const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
-  const [confirmado, setConfirmado] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
-  const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
-  // Recálculo ([8.7]): a proposta nova só substitui a atual se o estudante confirmar.
-  const [recalculo, setRecalculo] = useState<{ mudancas: string[]; anterior: PlanoResposta } | null>(null);
-  const [recalculando, setRecalculando] = useState(false);
+  const { propostaMentor, definirPropostaMentor } = useFluxo();
+  const { dados: perfil, erro, recarregar } = useLeitura(obterPerfilDaJornada);
+  if (erro) return <><p className="falha" role="alert">{erro}</p><button type="button" className="botao" onClick={recarregar}>Carregar perfil</button></>;
+  if (!perfil) return <p role="status">Carregando planejamento.</p>;
+  return <Planejamento diaAtual={hoje(perfil.perfil?.fuso_horario)} propostaInicial={propostaMentor}
+    consumirProposta={() => definirPropostaMentor(null)} />;
+}
 
-  useEffect(() => {
-    let ativo = true;
-    carregarPlano()
-      .then((dados) => {
-        if (ativo) setEstado({ tipo: "pronto", dados });
-      })
-      .catch((exc) => {
-        if (!ativo) return;
-        if (exc instanceof BloqueioError) setEstado({ tipo: "bloqueado", bloqueio: exc });
-        else
-          setEstado({
-            tipo: "erro",
-            mensagem: exc instanceof Error ? exc.message : "Falha ao montar o plano.",
-          });
-      });
-    return () => {
-      ativo = false;
-    };
-  }, []);
+function Planejamento({ diaAtual, propostaInicial, consumirProposta }: {
+  diaAtual: string; propostaInicial: PreviaPlanoOut | null; consumirProposta: () => void;
+}) {
+  const { sincronizarAgenda, definirSincronizarAgenda } = useFluxo();
+  const [semanaAtual] = useState(() => segundaDaSemana(diaAtual));
+  const [semana, setSemana] = useState(() => propostaInicial?.proposta.semana_inicio ?? semanaAtual);
+  const [data, setData] = useState(semana);
+  const [vista, setVista] = useVistaCalendario("Semana");
+  const [revisao, setRevisao] = useState<Revisao | null>(() => propostaInicial ? { previa: propostaInicial } : null);
+  const [salvo, setSalvo] = useState<Salvo | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+  const [bloco, setBloco] = useState<BlocoPlano>();
+  const [fonte, setFonte] = useState<string>();
 
-  if (estado.tipo === "carregando") {
-    return (
-      <p className="secundario" role="status">
-        Montando a sua semana.
-      </p>
-    );
+  const { de, ate } = intervaloDaVista(data, vista);
+  const carregarCalendario = useCallback(() => obterCalendario(de, ate), [de, ate]);
+  const carregarConfirmado = useCallback(() => obterPlano(semana), [semana]);
+  const calendario = useLeitura(carregarCalendario);
+  const confirmado = useLeitura(carregarConfirmado);
+  const compromissos = useLeitura(listarCompromissos);
+  const plano = revisao?.previa ?? salvo?.previa ?? confirmado.dados;
+  const claim = salvo?.resultado.reivindicacao_escrita ?? confirmado.dados?.reivindicacao_escrita;
+  const exibidos = new Map(calendario.dados?.blocos_confirmados.map((b) => [b.bloco_ocorrencia_id, b]));
+  if (plano) {
+    const fimDaSemana = somarDias(semana, 6);
+    for (const [id, item] of exibidos) {
+      if (item.dia >= semana && item.dia <= fimDaSemana) exibidos.delete(id);
+    }
+    for (const item of plano.proposta.blocos) exibidos.set(item.bloco_ocorrencia_id, item);
   }
 
-  if (estado.tipo === "erro") {
-    return (
-      <p className="falha" role="alert">
-        {estado.mensagem}
-      </p>
-    );
+  function trocarSemana(nova: string) {
+    setSemana(nova);
+    setData(nova);
+    setRevisao(null);
+    setSalvo(null);
+    setErro("");
+    consumirProposta();
   }
 
-  if (estado.tipo === "bloqueado") {
-    return (
-      <EstadoBloqueio
-        frase={estado.bloqueio.mensagem}
-        causa={causaDoBloqueio(estado.bloqueio.categoria, "pedido")}
-      />
-    );
+  async function gerar(recalcular = false) {
+    setOcupado(true);
+    setErro("");
+    try {
+      const previa = recalcular && revisao ? await recalcularPlano(revisao.previa.previa_id) : await carregarPlano(semana);
+      setRevisao({ previa });
+      setData(semana);
+      if (vista === "Dia" || vista === "Mês") setVista("Semana");
+      consumirProposta();
+      calendario.recarregar();
+      compromissos.recarregar();
+    } catch (erro) {
+      setErro(mensagemErro(erro));
+    } finally {
+      setOcupado(false);
+    }
   }
-
-  const { proposta, validacao, mensagem } = estado.dados;
-  const reprovado = validacao.status === "REPROVADO";
-  const dias = diasDaSemana(proposta.semana_inicio);
-  const porDia = new Map<string, BlocoEstudo[]>();
-  for (const bloco of proposta.blocos) {
-    porDia.set(bloco.dia, [...(porDia.get(bloco.dia) ?? []), bloco]);
-  }
-
-  // Id que não está nos materiais do estudante (ex.: fixture do mock) não aparece cru na tela.
-  const tituloDoMaterial = (id: string) =>
-    materiais?.find((material) => material.id === id)?.titulo ?? "Material que não está na sua lista";
 
   async function confirmar() {
-    if (reprovado || confirmando) return;
-    setConfirmando(true);
-    setErroConfirmacao(null);
-    setBloqueioConfirmacao(null);
+    if (!revisao || revisao.previa.validacao.status === "REPROVADO" || revisao.conflito || ocupado) return;
+    const { previa } = revisao;
+    const tentativa = revisao.tentativa ?? { chave: novoIdentificador(), sincronizar: sincronizarAgenda };
+    setRevisao({ previa, tentativa });
+    setOcupado(true);
+    setErro("");
     try {
-      const resultado = await confirmarPlano(proposta);
-      if (resultado.confirmado) {
-        setConfirmado(true);
-        setRecalculo(null);
-      }
-      else setErroConfirmacao("O plano não foi confirmado. Tente confirmar de novo.");
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
+      const resultado = await confirmarPlano(previa, tentativa.chave, tentativa.sincronizar,
+        semana > semanaAtual ? "proxima_semana" : "semana_atual");
+      setSalvo({ previa, resultado });
+      setRevisao(null);
+      consumirProposta();
+      definirSincronizarAgenda(false);
+      confirmado.recarregar();
+      calendario.recarregar();
+      compromissos.recarregar();
+    } catch (erro) {
+      const conflito = erro instanceof ApiError && erro.status === 409;
+      setRevisao({ previa, tentativa, conflito });
+      setErro(conflito ? `${mensagemErro(erro)} Gere uma nova prévia com “Recalcular prévia”.` : mensagemErro(erro));
     } finally {
-      setConfirmando(false);
+      setOcupado(false);
     }
-  }
-
-  async function recalcular() {
-    if (estado.tipo !== "pronto" || recalculando) return;
-    setRecalculando(true);
-    setErroConfirmacao(null);
-    try {
-      const r = await recalcularPlano("checkin");
-      setRecalculo({ mudancas: r.mudancas, anterior: estado.dados });
-      setEstado({ tipo: "pronto", dados: r.plano });
-      setConfirmado(false);
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível refazer o plano.");
-    } finally {
-      setRecalculando(false);
-    }
-  }
-
-  function manterAtual() {
-    if (!recalculo) return;
-    setEstado({ tipo: "pronto", dados: recalculo.anterior });
-    setRecalculo(null);
-    setConfirmado(true);
   }
 
   return (
-    <div className="plano">
-      {recalculo ? (
-        <section className="plano__mensagem" aria-labelledby="titulo-mudancas">
-          <h2 id="titulo-mudancas" className="plano__subtitulo">
-            O que mudou nesta proposta
-          </h2>
-          <ul className="lista-simples">
-            {recalculo.mudancas.map((mudanca, indice) => (
-              <li key={indice}>{mudanca}</li>
-            ))}
-          </ul>
-          <p className="texto-menor secundario">
-            Seu plano confirmado continua valendo até você escolher usar este.
-          </p>
-        </section>
-      ) : null}
-      {MODO === "mock" ? (
-        <p className="texto-menor secundario" role="note">
-          Plano de exemplo (modo mock): a grade não é calculada a partir do que você informou.
-        </p>
-      ) : null}
-      {mensagem ? (
-        <section className="plano__mensagem" aria-labelledby="titulo-mensagem">
-          <h2 id="titulo-mensagem" className="plano__subtitulo">
-            Mensagem do mentor
-          </h2>
-          <div className="prosa mensagem">
-            <Markdown texto={mensagem.markdown} />
-          </div>
-          <p className="texto-menor secundario">tom: {mensagem.tom}</p>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="titulo-grade">
-        <h2 id="titulo-grade" className="plano__subtitulo">
-          Semana de {rotuloDoDia(proposta.semana_inicio)}
-        </h2>
-        <p className="texto-menor secundario">
-          {proposta.blocos.length} blocos
-          {proposta.modo === "reducao_danos" ? " · modo redução de danos" : ""}
-        </p>
-
-        <div className="grade">
-          {dias.map((dia) => {
-            const blocos = porDia.get(dia) ?? [];
-            return (
-              <section key={dia} className="grade__dia">
-                <h3 className="grade__rotulo">{rotuloDoDia(dia)}</h3>
-                {blocos.length === 0 ? (
-                  <p className="texto-menor secundario grade__vazio">—</p>
-                ) : (
-                  <ul className="grade__blocos">
-                    {blocos.map((bloco) => (
-                      <li key={bloco.id} className="bloco">
-                        <p className="bloco__hora">
-                          {formatarHora(bloco.inicio)}–{formatarHora(bloco.fim)}
-                        </p>
-                        <p className="bloco__disciplina">{bloco.disciplina}</p>
-                        <p className="bloco__tecnica texto-menor secundario">{bloco.tecnica}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
+    <div className="pilha">
+      <section className="cartao titulo-acoes sem-impressao" aria-label="Preparar plano">
+        <div>
+          <h2>{revisao ? "Revisar prévia" : "Plano da semana"}</h2>
+          <p className="secundario">{rotuloDia(semana)} a {rotuloDia(somarDias(semana, 6))}</p>
+        </div>
+        <div className="acoes">
+          <button type="button" className="botao" disabled={ocupado} aria-label="Semana anterior do plano"
+            onClick={() => trocarSemana(somarDias(semana, -7))}>←</button>
+          <button type="button" className="botao" disabled={ocupado} onClick={() => trocarSemana(semanaAtual)}>Esta semana</button>
+          <button type="button" className="botao" disabled={ocupado} aria-label="Próxima semana do plano"
+            onClick={() => trocarSemana(somarDias(semana, 7))}>→</button>
+          <button type="button" className="botao botao--principal" onClick={() => void gerar(Boolean(revisao))} disabled={ocupado}>
+            {revisao ? "Recalcular prévia" : "Gerar prévia"}
+          </button>
         </div>
       </section>
-
-      {proposta.fora_da_grade.length > 0 ? (
-        <section aria-labelledby="titulo-fora">
-          <h2 id="titulo-fora" className="plano__subtitulo">
-            Ficaram fora da grade
-          </h2>
+      {ocupado && <p role="status" className="sem-impressao">Atualizando planejamento.</p>}
+      {erro && <p className="falha sem-impressao" role="alert">{erro}</p>}
+      {confirmado.erro && <p className="falha sem-impressao" role="alert">{confirmado.erro}</p>}
+      {claim && <FeedbackPlano claim={claim} />}
+      {revisao && (
+        <section className="cartao sem-impressao" aria-label="Aprovação da prévia">
+          <div className="prosa"><Markdown texto={revisao.previa.mensagem.markdown} /></div>
+          {MODO === "mock" && <p className="texto-menor secundario">Grade de exemplo do modo demonstração.</p>}
           <ul className="lista-simples">
-            {proposta.fora_da_grade.map((id) => (
-              <li key={id}>{tituloDoMaterial(id)}</li>
-            ))}
+            {revisao.previa.validacao.avisos.map((aviso, i) => <li key={i}>{aviso.mensagem}</li>)}
+            {revisao.previa.validacao.violacoes.map((violacao, i) => <li key={i} className="falha">{violacao.mensagem}</li>)}
           </ul>
-        </section>
-      ) : null}
-
-      {reprovado ? (
-        <section className="violacoes" aria-labelledby="titulo-violacoes">
-          <h2 id="titulo-violacoes" className="plano__subtitulo">
-            O plano precisa de ajuste
-          </h2>
-          <ul className="lista-simples">
-            {validacao.violacoes.map((violacao, indice) => (
-              <li key={indice}>
-                {violacao.mensagem}
-                {typeof violacao.excesso_min === "number" && violacao.excesso_min > 0
-                  ? ` Cortar ${violacao.excesso_min} min.`
-                  : ""}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {bloqueioConfirmacao ? (
-        <EstadoBloqueio
-          frase={bloqueioConfirmacao.mensagem}
-          causa={causaDoBloqueio(bloqueioConfirmacao.categoria, "pedido")}
-        />
-      ) : null}
-
-      {erroConfirmacao ? (
-        <p className="falha" role="alert">
-          {erroConfirmacao}
-        </p>
-      ) : null}
-
-      <div className="acoes">
-        {confirmado ? (
-          <>
-            <p className="texto-menor" role="status">
-              {MODO === "mock"
-                ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
-                : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
-            </p>
-            <button type="button" className="botao" disabled={recalculando} onClick={recalcular}>
-              {recalculando ? "Refazendo…" : "Refazer com meu check-in de hoje"}
+          <div className="acoes">
+            <button className="botao botao--principal" type="button" onClick={() => void confirmar()}
+              disabled={ocupado || revisao.conflito || revisao.previa.validacao.status !== "APROVADO"}>
+              {revisao.tentativa && !revisao.conflito ? "Tentar confirmar novamente" : "Confirmar plano"}
             </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="botao botao--principal"
-              disabled={reprovado || confirmando}
-              onClick={confirmar}
-            >
-              {confirmando ? "Confirmando…" : recalculo ? "Usar este plano" : "Confirmar plano"}
-            </button>
-            {recalculo ? (
-              <button type="button" className="botao" onClick={manterAtual}>
-                Manter o plano atual
-              </button>
-            ) : null}
-          </>
-        )}
+            <button className="botao" type="button" disabled={ocupado} onClick={() => {
+              setRevisao(null);
+              setErro("");
+              consumirProposta();
+              definirSincronizarAgenda(false);
+            }}>Descartar prévia</button>
+          </div>
+        </section>
+      )}
+      <div className="grade-plano">
+        <Calendario data={data} hoje={diaAtual} vista={vista} navegar={(dia, modo) => { setData(dia); setVista(modo); }}
+          eventos={eventosDaAgenda([...exibidos.values()], calendario.dados?.ocupados ?? [], compromissos.dados?.compromissos ?? [])}
+          prazos={calendario.dados?.prazos ?? []} selecionar={setBloco}
+          ocupado={!calendario.dados && !calendario.erro}
+          rotuloImpressao={revisao ? "Prévia em revisão" : undefined} />
+        <div className="pilha sem-impressao">
+          <ConexaoAgenda bloqueado={ocupado || Boolean(revisao?.tentativa && !revisao.conflito)} />
+          {plano && (
+            <section className="cartao">
+              <h2>Matérias da semana</h2>
+              <ul className="lista-simples">
+                {[...new Set(plano.proposta.blocos.map((b) => b.disciplina))].map((disciplina) => {
+                  const blocos = plano.proposta.blocos.filter((b) => b.disciplina === disciplina);
+                  return <li key={disciplina}>{disciplina} · {blocos.reduce((total, b) => total + b.foco_min, 0)} min</li>;
+                })}
+              </ul>
+              {plano.proposta.modo === "reducao_danos" && <p className="aviso aviso--atencao">Plano em modo redução de danos.</p>}
+            </section>
+          )}
+        </div>
       </div>
+      {calendario.erro && <p role="alert" className="falha sem-impressao">{calendario.erro}</p>}
+      {compromissos.erro && <p role="alert" className="falha sem-impressao">{compromissos.erro}</p>}
+      {bloco && (
+        <Dialogo titulo={bloco.disciplina} fechar={() => setBloco(undefined)}>
+          <p><strong>{rotuloDia(bloco.dia)} · {bloco.inicio.slice(0, 5)}–{bloco.fim.slice(0, 5)}</strong></p>
+          <p>{bloco.tecnica} · {bloco.foco_min} min de foco · {bloco.pausa_min} min de pausa</p>
+          <p>{bloco.justificativa || bloco.motivo_escolha}</p>
+          {[...new Set([bloco.card_id, ...(bloco.fontes ?? []).map((id) =>
+            /^artigo_\d{2}_/.test(id) ? id.slice(0, 9) : id,
+          )].filter((id): id is string => Boolean(id && /^(card_|artigo_\d{2}$|material_pagina_)/.test(id))))].map((id, indice) => (
+            <button type="button" key={id} className="botao" onClick={() => setFonte(id)}>Ver fonte {indice + 1}</button>
+          ))}
+        </Dialogo>
+      )}
+      {fonte && <FonteModal id={fonte} fechar={() => setFonte(undefined)} />}
     </div>
   );
 }

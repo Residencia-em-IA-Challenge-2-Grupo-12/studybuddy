@@ -29,7 +29,7 @@ export function PassoShell({ numero, titulo, faltando = null, largura = "normal"
 
   if (!hidratado) {
     return (
-      <main className="pagina">
+      <main id="conteudo" tabIndex={-1} className="pagina">
         <p className="secundario" role="status">
           Carregando o seu fluxo.
         </p>
@@ -38,7 +38,7 @@ export function PassoShell({ numero, titulo, faltando = null, largura = "normal"
   }
 
   return (
-    <main className={largura === "larga" ? "pagina pagina--larga" : "pagina"}>
+    <main id="conteudo" tabIndex={-1} className={largura === "larga" ? "pagina pagina--larga" : "pagina"}>
       <nav className="fluxo__nav" aria-label="Passos do fluxo">
         {PASSOS.map((passo, indice) => (
           <Link

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { confirmarExtracao, confirmarParaMaterial } from "../service";
+import { confirmarExtracao } from "@/modules/jornada/extracoes";
+
+import { confirmarParaMaterial } from "../service";
 import type {
   CampoMaterial,
   CargaCognitiva,
@@ -162,7 +164,7 @@ export function RevisaoExtracao({
       const confirmados = await confirmarExtracao(
         resultado,
         aceitosMat.map((m) => confirmarParaMaterial(m.dados)),
-        janelas.filter((j) => j.status === "aceito").map((j) => j.dados),
+        janelas.flatMap((j, indice) => j.status === "aceito" ? [{ indice, dados: j.dados }] : []),
       );
       onConfirmarParaAcervo(confirmados.materiais, confirmados.janelas);
     } catch (exc) {

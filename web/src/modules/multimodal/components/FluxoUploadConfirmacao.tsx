@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useSessao } from "@/lib/useSessao";
-import { modoApiAtual, removerMaterialDoAcervo } from "../service";
+import { listarMateriais } from "@/modules/jornada/service";
+import { removerMaterialDoAcervo } from "@/modules/jornada/extracoes";
+
+import { modoApiAtual } from "../service";
 import type { AcervoConfirmado, JanelaExtraida, Material, ResultadoExtracao } from "../types";
 import { AcervoConfirmadoView } from "./AcervoConfirmadoView";
 import { RevisaoExtracao } from "./RevisaoExtracao";
@@ -38,7 +41,17 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
     try {
       const salvo = chaveAcervo && window.localStorage.getItem(chaveAcervo);
       if (salvo) {
-        setAcervo(JSON.parse(salvo) as AcervoConfirmado);
+        const local = JSON.parse(salvo) as AcervoConfirmado;
+        let ativo = true;
+        setAcervo(local);
+        listarMateriais().then((materiais) => {
+          if (!ativo) return;
+          const importados = new Set(local.materiais.map((m) => m.id));
+          setAcervo((atual) => atual === local ? { ...local, materiais: materiais.filter((m) => importados.has(m.id)) } : atual);
+        }).catch((exc: unknown) => {
+          if (ativo) setErro(exc instanceof Error ? exc.message : "Não foi possível atualizar o acervo.");
+        });
+        return () => { ativo = false; };
       }
     } catch {
       // ignora erro de leitura do localStorage
@@ -98,19 +111,8 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
     }
   }
 
-  function removerJanela(idx: number) {
-    salvarAcervo({
-      ...acervo,
-      janelas: acervo.janelas.filter((_, i) => i !== idx),
-    });
-  }
-
-  function limparAcervo() {
-    salvarAcervo(ACERVO_VAZIO);
-  }
-
   return (
-    <main className="sb-shell">
+    <main id="conteudo" tabIndex={-1} className="sb-shell">
       <header className="sb-header">
         <div>
           <h1 className="sb-title">Entrada Multimodal — Upload e Confirmação</h1>
@@ -129,6 +131,7 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
           type="button"
           className="sb-step"
           data-active={passo === "upload"}
+          aria-current={passo === "upload" ? "step" : undefined}
           data-done={passo !== "upload"}
           onClick={() => setPasso("upload")}
         >
@@ -139,6 +142,7 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
           type="button"
           className="sb-step"
           data-active={passo === "revisao"}
+          aria-current={passo === "revisao" ? "step" : undefined}
           data-done={passo === "acervo"}
           disabled={!resultadoAtual}
           onClick={() => resultadoAtual && setPasso("revisao")}
@@ -150,6 +154,7 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
           type="button"
           className="sb-step"
           data-active={passo === "acervo"}
+          aria-current={passo === "acervo" ? "step" : undefined}
           data-done={false}
           onClick={() => setPasso("acervo")}
         >
@@ -176,8 +181,6 @@ function UploadDoEstudante({ chaveAcervo }: { chaveAcervo: string | null }) {
           acervo={acervo}
           onNovoUpload={() => setPasso("upload")}
           onRemoverMaterial={removerMaterial}
-          onRemoverJanela={removerJanela}
-          onLimparAcervo={limparAcervo}
         />
       )}
     </main>

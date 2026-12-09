@@ -1,15 +1,21 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ApiError } from "@/lib/api";
+import { MODO } from "@/lib/modo";
+import { destinoInterno } from "@/lib/destino";
+import { guardarSessao } from "@/lib/sessao";
+import { cadastrarNaJornada, entrarNaJornada, iniciarGoogle } from "@/modules/jornada/service";
+import { mensagemErro } from "@/modules/jornada/useLeitura";
 
-import { cadastrar, entrar, obterTermo } from "../service";
+import { obterTermo } from "../service";
 import type { Termo } from "../types";
-import { sanitizarVolta } from "../volta";
+import { guardarVoltaGoogle } from "../volta-google";
 
 /** Entrar ou criar conta ([8.2]). Criar conta exige aceitar o termo, que vem da API ([8.3]). */
 export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
+  const router = useRouter();
   const [modo, setModo] = useState<"entrar" | "criar">("entrar");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -30,14 +36,31 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
     try {
       if (modo === "criar") {
         if (!termo || !aceite) throw new Error("Para criar a conta, leia e aceite o termo.");
-        await cadastrar({ email, senha, nome, consentimento: true, termo_versao: termo.versao });
-      } else {
-        await entrar(email, senha);
+        await cadastrarNaJornada({ email, senha, nome, consentimento_lgpd: { aceito: true, versao_termo: termo.versao } });
       }
-      window.location.assign(sanitizarVolta(volta, window.location.origin));
+      const sessao = await entrarNaJornada({ email, senha });
+      guardarSessao(sessao);
+      const destino = destinoInterno(volta);
+      router.replace(sessao.consentimento_lgpd_pendente
+        ? `/auth/google/retorno?volta=${encodeURIComponent(destino)}`
+        : destino);
     } catch (exc) {
-      setErro(exc instanceof ApiError || exc instanceof Error ? exc.message : "Não foi possível continuar.");
+      setErro(mensagemErro(exc));
     } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function entrarComGoogle() {
+    setErro(null);
+    setEnviando(true);
+    try {
+      const { url_autorizacao } = await iniciarGoogle();
+      guardarVoltaGoogle(volta);
+      if (MODO === "mock") router.push(destinoInterno(url_autorizacao));
+      else window.location.assign(url_autorizacao);
+    } catch (erro) {
+      setErro(mensagemErro(erro));
       setEnviando(false);
     }
   }
@@ -56,7 +79,7 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
       {modo === "criar" ? (
         <label className="campo__etiqueta">
           Como quer ser chamado
-          <input className="entrada" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} />
+          <input className="entrada" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} required />
         </label>
       ) : null}
       <label className="campo__etiqueta">
@@ -70,6 +93,7 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
           type="password"
           autoComplete={modo === "criar" ? "new-password" : "current-password"}
           minLength={modo === "criar" ? 8 : 1}
+          maxLength={128}
           value={senha}
           onChange={(e) => setSenha(e.target.value)}
           required
@@ -100,6 +124,9 @@ export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
       ) : null}
       <button type="submit" className="botao botao--principal" disabled={enviando || (modo === "criar" && !aceite)}>
         {enviando ? "Enviando…" : modo === "criar" ? "Criar conta" : "Entrar"}
+      </button>
+      <button type="button" className="botao botao--secundario" onClick={entrarComGoogle} disabled={enviando}>
+        Entrar com Google
       </button>
     </form>
   );

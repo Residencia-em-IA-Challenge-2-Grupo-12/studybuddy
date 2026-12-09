@@ -32,7 +32,7 @@ export function UploadCard({ onExtraido }: UploadCardProps) {
         setErro(check.erro);
         return;
       }
-      const resultado = await extrairDocumento(file, check.tipo, pedido);
+      const resultado = await extrairDocumento(file, pedido);
       onExtraido(resultado);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao processar o arquivo.");

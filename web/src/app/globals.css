@@ -1,36 +1,272 @@
-/* Tokens, reset e tipografia base da tela do assistente.
-   Direção: tinta sobre papel frio. Um tema escuro futuro troca apenas os valores dos tokens abaixo. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fontes/instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fontes/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fontes/manrope-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fontes/manrope-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 :root {
   color-scheme: light;
 
-  /* superfícies e tinta */
-  --papel: #f6f7f4;
+  --fonte-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --fonte-texto: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* superfícies */
+  --papel: #f2f2f0;
   --superficie: #ffffff;
-  --tinta: #14181a;
-  --tinta-secundaria: #5a6462;
-  --linha: #dce1dc;
-  --acento: #0f5a50;
-  --acento-suave: #e7efec;
+  --superficie-2: #f0f0ee;
+  --superficie-3: #e7e8e6;
+  --tinta: #231b26;
+  --tinta-secundaria: #62646c;
+  --tinta-3: #64666d;
+  --linha: #e3e4e2;
+  --linha-forte: #b6b7b5;
 
-  /* semânticos */
-  --sucesso: #1f6b3a;
+  /* acento */
+  --acento: #f05a1e;
+  --acento-escuro: #b23d0b;
+  --acento-suave: #fdece3;
+  --acento-borda: #f6c3ab;
+
+  /* inverso: pills ativas, botão primário */
+  --inverso: #2b1e2e;
+  --inverso-texto: #ffffff;
+  --inverso-hover: #1d1420;
+  --inverso-controle: #412e45;
+
+  /* cartões de destaque (quase pretos) */
+  --destaque: #2b1e2e;
+  --destaque-texto: #ffffff;
+  --destaque-linha: rgb(255 255 255 / 0.16);
+  --destaque-suave: rgb(255 255 255 / 0.1);
+  --destaque-borda: #412e45;
+  --destaque-acento: #ff7b47;
+
+  /* estados */
+  --sucesso: #2c6e45;
+  --sucesso-fundo: #e8f3ec;
   --atencao: #8a5a00;
-  --erro: #a32b23;
+  --atencao-fundo: #f7efdd;
+  --erro: #a3442f;
+  --erro-fundo: #f8e7e2;
+  --info: #4a548c;
+  --info-fundo: #edeff8;
   --recusa: #4b4e6d;
+  --recusa-fundo: #eef0f7;
+  --recusa-borda: #c9cee6;
 
-  /* escala: três tamanhos de corpo, mais o display do h1 */
+  /* categorias — paleta da referência */
+  --cat-indigo: #525d92;
+  --cat-indigo-fundo: #edeff8;
+  --cat-terracota: #9f5349;
+  --cat-terracota-fundo: #f8e9e4;
+  --cat-salmao: #99603f;
+  --cat-salmao-fundo: #fbf0e8;
+  --cat-rosa: #8a5a58;
+  --cat-rosa-fundo: #f7edec;
+  --cat-ameixa: #755275;
+  --cat-ameixa-fundo: #f4edf4;
+  --cat-verde: #2c6e45;
+  --cat-verde-fundo: #e8f3ec;
+  --cat-mostarda: #7d5f00;
+  --cat-mostarda-fundo: #f7f1dc;
+
+  /* séries de gráfico — passos validados para leitura em claro e escuro */
+  --grafico-energia: #f05a1e;
+  --grafico-estresse: #4a64a8;
+  --grafico-sono: #4a64a8;
+
+  /* painel de autenticação */
+  --grad-1: #f9ddca;
+  --grad-2: #dcd9f4;
+  --grad-3: #cfe4f4;
+  --grad-base: #f6f2ed;
+
+  /* medidas */
+  --texto-display: clamp(2rem, 5vw, 2.75rem);
+  --coluna: 56rem;
+  --prosa: 38rem;
   --texto-corpo: 1rem;
   --texto-menor: 0.875rem;
   --texto-micro: 0.8125rem;
-  --texto-display: clamp(2rem, 5vw, 2.75rem);
 
-  /* medidas */
-  --coluna: 46rem;
-  --prosa: 34rem;
+  --raio-xl: 26px;
+  --raio: 20px;
+  --raio-md: 14px;
+  --raio-sm: 10px;
 
-  --raio: 6px;
+  --barra: 264px;
+  --topo: 88px;
+  --largura: 1280px;
   --movimento: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --sombra: 0 1px 2px rgb(35 27 38 / 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
+
+    --papel: #101114;
+    --superficie: #18191d;
+    --superficie-2: #202126;
+    --superficie-3: #282a30;
+    --tinta: #f1f1ef;
+    --tinta-secundaria: #a6a8ae;
+    --tinta-3: #94969e;
+    --linha: #2b2d33;
+    --linha-forte: #4a4c53;
+
+    --acento: #ff8a52;
+    --acento-escuro: #ffab7d;
+    --acento-suave: #3b2317;
+    --acento-borda: #6a3a22;
+
+    --inverso: #f1f1ef;
+    --inverso-texto: #151619;
+    --inverso-hover: #ffffff;
+    --inverso-controle: var(--inverso);
+
+    --destaque: #23242a;
+    --destaque-texto: #f5f5f3;
+    --destaque-linha: rgb(255 255 255 / 0.14);
+    --destaque-suave: rgb(255 255 255 / 0.08);
+    --destaque-borda: #3f414a;
+
+    --sucesso: #8fd3a8;
+    --sucesso-fundo: #16281d;
+    --atencao: #e7be72;
+    --atencao-fundo: #2b2314;
+    --erro: #f0a090;
+    --erro-fundo: #2c1915;
+    --info: #a6b0e8;
+    --info-fundo: #1e2130;
+    --recusa: #a9aedb;
+    --recusa-fundo: #1e2130;
+    --recusa-borda: #3a3f5e;
+
+    --cat-indigo: #a6b0e8;
+    --cat-indigo-fundo: #1e2130;
+    --cat-terracota: #e0a294;
+    --cat-terracota-fundo: #2c1c18;
+    --cat-salmao: #e6b79a;
+    --cat-salmao-fundo: #2d221a;
+    --cat-rosa: #d9b6b3;
+    --cat-rosa-fundo: #2a2020;
+    --cat-ameixa: #c4a3c4;
+    --cat-ameixa-fundo: #261d26;
+    --cat-verde: #8fd3a8;
+    --cat-verde-fundo: #16281d;
+    --cat-mostarda: #e7be72;
+    --cat-mostarda-fundo: #2b2314;
+
+    --grafico-energia: #e8743f;
+    --grafico-estresse: #6f8ad8;
+    --grafico-sono: #6f8ad8;
+
+    --grad-1: #5a3527;
+    --grad-2: #39355c;
+    --grad-3: #274050;
+    --grad-base: #191a1e;
+
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+}
+
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+
+  --papel: #101114;
+  --superficie: #18191d;
+  --superficie-2: #202126;
+  --superficie-3: #282a30;
+  --tinta: #f1f1ef;
+  --tinta-secundaria: #a6a8ae;
+  --tinta-3: #94969e;
+  --linha: #2b2d33;
+  --linha-forte: #4a4c53;
+
+  --acento: #ff8a52;
+  --acento-escuro: #ffab7d;
+  --acento-suave: #3b2317;
+  --acento-borda: #6a3a22;
+
+  --inverso: #f1f1ef;
+  --inverso-texto: #151619;
+  --inverso-hover: #ffffff;
+  --inverso-controle: var(--inverso);
+
+  --destaque: #23242a;
+  --destaque-texto: #f5f5f3;
+  --destaque-linha: rgb(255 255 255 / 0.14);
+  --destaque-suave: rgb(255 255 255 / 0.08);
+  --destaque-borda: #3f414a;
+
+  --sucesso: #8fd3a8;
+  --sucesso-fundo: #16281d;
+  --atencao: #e7be72;
+  --atencao-fundo: #2b2314;
+  --erro: #f0a090;
+  --erro-fundo: #2c1915;
+  --info: #a6b0e8;
+  --info-fundo: #1e2130;
+  --recusa: #a9aedb;
+  --recusa-fundo: #1e2130;
+  --recusa-borda: #3a3f5e;
+
+  --cat-indigo: #a6b0e8;
+  --cat-indigo-fundo: #1e2130;
+  --cat-terracota: #e0a294;
+  --cat-terracota-fundo: #2c1c18;
+  --cat-salmao: #e6b79a;
+  --cat-salmao-fundo: #2d221a;
+  --cat-rosa: #d9b6b3;
+  --cat-rosa-fundo: #2a2020;
+  --cat-ameixa: #c4a3c4;
+  --cat-ameixa-fundo: #261d26;
+  --cat-verde: #8fd3a8;
+  --cat-verde-fundo: #16281d;
+  --cat-mostarda: #e7be72;
+  --cat-mostarda-fundo: #2b2314;
+
+  --grafico-energia: #e8743f;
+  --grafico-estresse: #6f8ad8;
+  --grafico-sono: #6f8ad8;
+
+  --grad-1: #5a3527;
+  --grad-2: #39355c;
+  --grad-3: #274050;
+  --grad-base: #191a1e;
+
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 *,
@@ -47,7 +283,7 @@ body {
   margin: 0;
   background: var(--papel);
   color: var(--tinta);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--fonte-texto);
   font-size: var(--texto-corpo);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -63,6 +299,8 @@ figure,
 blockquote {
   margin: 0;
 }
+
+h1, h2, h3 { font-family: var(--fonte-display); }
 
 h1 {
   font-size: var(--texto-display);
@@ -90,7 +328,7 @@ ol {
 }
 
 a {
-  color: var(--acento);
+  color: var(--acento-escuro);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
 }
@@ -104,7 +342,7 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--acento);
+  outline: 2px solid var(--acento-escuro);
   outline-offset: 2px;
 }
 
@@ -219,7 +457,7 @@ select {
 
 .segmentado__opcao[aria-checked="true"] {
   background: var(--acento-suave);
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -262,7 +500,7 @@ select {
 }
 
 .pergunta__campo::placeholder {
-  color: #8b9391;
+  color: var(--tinta-secundaria);
 }
 
 .pergunta__acoes {
@@ -344,7 +582,7 @@ select {
 }
 
 .resultado__pipeline {
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -362,7 +600,7 @@ select {
   padding: 0.9rem 1rem;
   border-left: 2px solid var(--recusa);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #f1f1f5;
+  background: var(--recusa-fundo);
 }
 
 .recusa__frase,
@@ -404,7 +642,7 @@ select {
   padding: 0.8rem 0;
   font-size: var(--texto-menor);
   font-weight: 600;
-  color: var(--acento);
+  color: var(--acento-escuro);
   cursor: pointer;
 }
 
@@ -467,7 +705,7 @@ select {
 
 .rastro__agente {
   font-weight: 600;
-  color: var(--acento);
+  color: var(--acento-escuro);
 }
 
 .rastro__detalhe {
@@ -500,7 +738,7 @@ select {
   padding: 1rem 1.1rem;
   border-left: 2px solid var(--erro);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #fbf1f0;
+  background: var(--erro-fundo);
 }
 
 .falha__titulo {
@@ -558,7 +796,7 @@ select {
 }
 
 .fluxo__link[aria-current="step"] {
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -794,7 +1032,7 @@ a.botao {
   padding: 0.9rem 1rem;
   border-left: 2px solid var(--atencao);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #fbf6ea;
+  background: var(--atencao-fundo);
 }
 
 @media (max-width: 900px) {
