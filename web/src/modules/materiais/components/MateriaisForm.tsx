@@ -27,11 +27,10 @@ function novoId(): string {
 }
 
 export function MateriaisForm() {
-  const { materiais, definir } = useFluxo();
+  const { contexto, materiais, definir } = useFluxo();
   const router = useRouter();
 
-  const [itens, setItens] = useState<Material[]>(materiais ?? []);
-  const [removidos, setRemovidos] = useState<string[]>([]);
+  const [itens, setItens] = useState<Material[]>(materiais ?? contexto?.materiais ?? []);
   const [carregando, setCarregando] = useState(MODO === "real");
   const [editando, setEditando] = useState<string | null>(null);
 
@@ -106,7 +105,6 @@ export function MateriaisForm() {
 
   function remover(id: string) {
     setItens((atual) => atual.filter((item) => item.id !== id));
-    setRemovidos((atual) => [...atual, id]);
     if (editando === id) limpar();
   }
 
@@ -116,7 +114,7 @@ export function MateriaisForm() {
     setErro(null);
     setBloqueio(null);
     try {
-      const devolvido = await enviarMateriais(itens, removidos);
+      const devolvido = await enviarMateriais(itens);
       definir({ materiais: devolvido });
       router.push("/plano");
     } catch (exc) {

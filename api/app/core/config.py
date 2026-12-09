@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     # Redução de danos (rota pedida pelo Maestro): só baixa carga, pausas maiores, poucos blocos por dia
     analysis_reducao_pausa_min: int = 15
     analysis_reducao_max_blocos_dia: int = 3
+    # Maestro ([8.6]): loop Analysis <-> Validation, rota de redução de danos e partes com LLM
+    maestro_max_reajustes: int = 3
+    maestro_indice_reducao_danos: float = 0.2  # índice de capacidade abaixo disto: fadiga extrema
+    maestro_llm: bool = True  # false: sem gatekeeper, justificativa e abertura por LLM (só regras)
     # Validation determinístico (agenda, integridade circadiana e sobrecarga pelo check-in)
     validation_carga_max_diaria_min: int = 240       # carga máxima diária em condições normais (4h/dia)
     validation_bloco_continuo_max_min: int = 90      # máximo de foco contínuo sem pausa (1h30)
@@ -78,6 +82,11 @@ class Settings(BaseSettings):
     validation_margem_sono_min: int = 60             # margem de higiene do sono antes de dormir (1h)
     validation_estresse_alto: int = 4                # check-in estresse >= 4 (1..5) reduz limiares
     validation_sono_min_horas: float = 6.0           # check-in horas_sono < 6h (privação de sono) reduz limiares
+
+    # Conta e sessão ([8.2]): rota da jornada sem token responde 401; false só para desenvolvimento local
+    auth_obrigatoria: bool = True
+    sessao_horas: float = 12.0
+    reautenticacao_exclusao_minutos: int = Field(default=15, gt=0)
 
     # Banco SQLite do estudante (Research: perfil, materiais, metas e check-ins)
     estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"

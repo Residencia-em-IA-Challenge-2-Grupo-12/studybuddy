@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS jornada_sessoes (
     estudante_id TEXT NOT NULL REFERENCES jornada_contas(estudante_id) ON DELETE CASCADE,
     criado_em TEXT NOT NULL,
     expira_em TEXT NOT NULL,
-    revogada_em TEXT
+    revogada_em TEXT,
+    autenticado_em TEXT
 );
 CREATE INDEX IF NOT EXISTS jornada_sessoes_estudante ON jornada_sessoes(estudante_id);
 

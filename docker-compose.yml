@@ -66,6 +66,7 @@ services:
       args:
         # Embutida no bundle no build: é o endereço da API visto pelo navegador, não pelo container
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-real}
     container_name: studybuddy-web
     restart: unless-stopped
     ports: ["3000:3000"]

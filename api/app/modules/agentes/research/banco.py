@@ -14,13 +14,11 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timezone
 from pathlib import Path
-from typing import Literal
 
 from pydantic import Field, model_validator
 
 from app.core.config import API_DIR
 from app.modules.agentes.contratos import (
-    CargaCognitiva,
     CheckIn,
     ContextoEstudante,
     Contrato,
@@ -206,6 +204,16 @@ CREATE TABLE IF NOT EXISTS materiais (
     FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
 );
 
+-- De qual upload veio cada material ([17.2]): sem chave estrangeira em `materiais`, porque o salvamento
+-- em lote apaga e regrava a lista inteira. Quando nenhum material do documento sobra, os trechos dele saem do Chroma.
+CREATE TABLE IF NOT EXISTS materiais_documento (
+    estudante_id TEXT NOT NULL,
+    material_id TEXT NOT NULL,
+    documento_id TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, material_id),
+    FOREIGN KEY (estudante_id) REFERENCES estudantes(estudante_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS metas_estudo (
     estudante_id TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -324,6 +332,29 @@ class RepositorioEstudante:
     def _fechar_se_arquivo(self, conn: sqlite3.Connection) -> None:
         if self._memoria_conn is None:
             conn.close()
+
+    TABELAS_DO_ESTUDANTE = (  # filhas antes de `estudantes`, por causa das chaves estrangeiras
+        "materiais", "materiais_documento", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
+        "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "estudantes",
+    )
+
+    def excluir_estudante(self, estudante_id: str) -> int:
+        """Apaga todos os dados do estudante em todas as tabelas ([8.3], RNF08). Devolve as linhas apagadas."""
+        conn = self._conectar()
+        try:
+            with conn:
+                return sum(conn.execute(f"DELETE FROM {t} WHERE estudante_id = ?", (estudante_id,)).rowcount
+                           for t in self.TABELAS_DO_ESTUDANTE)
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def contar_dados_do_estudante(self, estudante_id: str) -> int:
+        conn = self._conectar()
+        try:
+            return sum(conn.execute(f"SELECT count(*) FROM {t} WHERE estudante_id = ?", (estudante_id,)).fetchone()[0]
+                       for t in self.TABELAS_DO_ESTUDANTE)
+        finally:
+            self._fechar_se_arquivo(conn)
 
     def _inicializar_banco(self) -> None:
         conn = self._conectar()
@@ -503,6 +534,50 @@ class RepositorioEstudante:
                     (estudante_id, material_id),
                 )
                 return cur.rowcount > 0
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def vincular_documento(self, estudante_id: str, documento_id: str, material_ids: list[str]) -> None:
+        """Registra que os materiais vieram do upload `documento_id` ([17.2])."""
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.executemany(
+                    """
+                    INSERT INTO materiais_documento (estudante_id, material_id, documento_id) VALUES (?, ?, ?)
+                    ON CONFLICT(estudante_id, material_id) DO UPDATE SET documento_id = excluded.documento_id
+                    """,
+                    [(estudante_id, mid, documento_id) for mid in material_ids],
+                )
+        finally:
+            self._fechar_se_arquivo(conn)
+
+    def documentos_orfaos_sem(self, estudante_id: str, material_ids_restantes: set[str]) -> list[str]:
+        """Documentos cujos materiais vinculados não estão em `material_ids_restantes` (ficariam sem nenhum)."""
+        conn = self._conectar()
+        try:
+            linhas = conn.execute(
+                "SELECT documento_id, material_id FROM materiais_documento WHERE estudante_id = ?",
+                (estudante_id,),
+            ).fetchall()
+        finally:
+            self._fechar_se_arquivo(conn)
+        com_material: set[str] = set()
+        todos: set[str] = set()
+        for doc_id, mat_id in linhas:
+            todos.add(doc_id)
+            if mat_id in material_ids_restantes:
+                com_material.add(doc_id)
+        return sorted(todos - com_material)
+
+    def esquecer_documento(self, estudante_id: str, documento_id: str) -> None:
+        conn = self._conectar()
+        try:
+            with conn:
+                conn.execute(
+                    "DELETE FROM materiais_documento WHERE estudante_id = ? AND documento_id = ?",
+                    (estudante_id, documento_id),
+                )
         finally:
             self._fechar_se_arquivo(conn)
 

@@ -1,7 +1,7 @@
 import { respostaMock } from "./mock";
 import { MODO } from "./modo";
 import type { ErroDetalhe } from "./contrato-jornada";
-import { guardarSessao, sessaoAtual } from "./sessao-jornada";
+import { limparSessao, obterSessao } from "./sessao";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -60,8 +60,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const headers = new Headers(init?.headers);
-  const sessao = ehJornada(path) ? sessaoAtual() : null;
+  const sessao = obterSessao();
   if (sessao && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${sessao.token}`);
+  const tokenEnviado = /^Bearer\s+(\S+)$/i.exec(headers.get("Authorization") ?? "")?.[1];
   const res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init, headers });
 
   // Sempre texto primeiro: o 500 do FastAPI é text/plain e não tem JSON para ler.
@@ -74,8 +75,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    if (res.status === 401 && sessao && !path.startsWith("/api/v1/auth/") && sessaoAtual()?.token === sessao.token) {
-      guardarSessao(null);
+    if (
+      res.status === 401 && tokenEnviado && obterSessao()?.token === tokenEnviado &&
+      !path.startsWith("/conta/") && !path.startsWith("/api/v1/auth/") && typeof window !== "undefined"
+    ) {
+      limparSessao();
+      const volta = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.assign(`/entrar?volta=${volta}`);
     }
     const falha = dados as { erro?: ErroDetalhe; detail?: unknown } | undefined;
     if (typeof falha?.erro?.mensagem === "string") {

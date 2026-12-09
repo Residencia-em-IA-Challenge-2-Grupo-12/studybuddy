@@ -96,17 +96,43 @@ export type EntradaOnboarding = {
   agendaConectada: boolean;
 };
 
-/** Escalas coletadas pela tela e enviadas ao check-in diário. */
+/** As quatro escalas que a issue pede. O contrato `CheckIn` carrega só três campos (energia,
+ *  horas de sono e estresse); humor e qualidade do sono ficam no cliente até o épico 0 decidir
+ *  se entram lá. A conversão está em `modules/checkin/mapeamento.ts`, com a regra explícita. */
 export type EscalasCheckIn = {
-  humor: number;
-  estresse: number;
-  sono: number;
-  fadiga: number;
+  humor: number; // 1..5
+  estresse: number; // 1..5
+  sono: number; // 1..5 (qualidade)
+  fadiga: number; // 1..5
 };
 
-export type ContextoFluxo = Pick<ContextoEstudante, "estudante_id" | "cronotipo" | "semana_inicio"> & {
-  agenda_conectada?: boolean;
-  fuso_horario?: string;
+/** Uma etapa do Maestro (guardrails, Research, Analysis, Validation, Communication) e quanto levou. */
+export type EventoRastro = {
+  agente: string;
+  acao: string;
+  detalhe: string;
+  segundos: number;
+};
+
+/** Resposta de `POST /fluxo/plano` (Maestro, [8.6]). Os campos além de proposta e validação são
+ *  opcionais para o mock e um servidor anterior continuarem válidos. */
+export type PlanoResposta = {
+  proposta: PropostaGrade;
+  validacao: ResultadoValidacao;
+  mensagem?: MensagemFinal;
+  aprovado?: boolean;
+  iteracoes?: number;
+  diretiva?: { intencao: string; rota: string; iteracao: number } | null;
+  rastro?: EventoRastro[];
+};
+
+/** Resposta de `POST /fluxo/plano/recalcular` ([8.7]): uma proposta, nunca gravada. Aceitar é confirmar
+ *  a proposta; recusar é não fazer nada, e o plano confirmado continua o mesmo. */
+export type RecalculoResposta = {
+  plano: PlanoResposta;
+  mudancas: string[];
+  plano_atual: PropostaGrade | null;
+  gravado: false;
 };
 
 /** Retorno da confirmação do plano no produto (`POST /fluxo/confirmar`, ADR-0007). */
@@ -117,4 +143,9 @@ export type ConfirmacaoPlanoResposta = {
   semana_inicio: string;
   blocos_salvos: number;
   confirmado_em: string;
+};
+
+export type ContextoFluxo = Pick<ContextoEstudante, "estudante_id" | "cronotipo" | "semana_inicio"> & {
+  agenda_conectada?: boolean;
+  fuso_horario?: string;
 };

@@ -7,9 +7,10 @@ from datetime import date
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from app.core.config import settings
+from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_estudante_id, get_repositorio
+from app.modules.fluxo.router import get_estudante_id, get_repositorio, get_repositorio_vetorial  # noqa: F401
 
 from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
@@ -20,17 +21,26 @@ from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 router = APIRouter(prefix="/multimodal", tags=["multimodal"])
 
+_BLOCO_LEITURA = 1024 * 1024
+
 _CACHE_PAGINAS = service.CachePaginasPendentes()
-
-
-def get_repositorio_vetorial() -> RepositorioMateriaisChroma:
-    """Dependência injetável do repositório vetorial isolado por estudante (sobrescrevível nos testes)."""
-    return RepositorioMateriaisChroma(persist_directory=settings.chroma_dir)
 
 
 def get_extrator_documentos() -> ExtratorDocumentos | None:
     """Dependência injetável de extrator (None = `ExtratorPDF`/`ExtratorImagem`; testes podem usar `ExtratorFake`)."""
     return None
+
+
+async def _ler_com_limite(arquivo: UploadFile, limite: int) -> bytes:
+    """Lê o upload em blocos e para assim que passa do limite (segunda barreira do [17.1])."""
+    partes: list[bytes] = []
+    total = 0
+    while bloco := await arquivo.read(_BLOCO_LEITURA):
+        total += len(bloco)
+        if total > limite:
+            raise HTTPException(status_code=413, detail=mensagem_limite())
+        partes.append(bloco)
+    return b"".join(partes)
 
 
 def get_cache_paginas() -> service.CachePaginasPendentes:
@@ -49,7 +59,7 @@ async def extrair_documento(
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
 ):
     """Recebe PDF ou imagem, aplica guardrails de arquivo/pedido, extrai dados e registra o tempo no log."""
-    conteudo = await arquivo.read()
+    conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
     try:
         resultado, duracao_s = service.extrair_upload(
             conteudo,

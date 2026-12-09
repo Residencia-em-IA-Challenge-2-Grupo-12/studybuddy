@@ -52,7 +52,11 @@ from .schemas import (
     MaterialCreateIn,
     MaterialUpdateIn,
     PerfilIn,
+    PlanoIn,
+    PlanoOut,
     PrazoItemOut,
+    RecalcularIn,
+    RecalculoOut,
 )
 
 
@@ -222,11 +226,35 @@ def listar_materiais(repo: RepositorioEstudante, estudante_id: str) -> list[Mate
     return repo.listar_materiais(estudante_id)
 
 
+class ErroApagarTrechos(RuntimeError):
+    """O Chroma não apagou os trechos de um upload; nada foi removido do SQLite."""
+
+
+def apagar_trechos_orfaos(repo: RepositorioEstudante, repo_vetorial, estudante_id: str,
+                          material_ids_restantes: set[str]) -> list[str]:
+    """Apaga do Chroma os uploads que ficariam sem nenhum material ([17.2]).
+
+    Roda ANTES de mexer no SQLite: se o Chroma falhar, a exceção sobe e nada é removido,
+    então o material nunca some da lista com os trechos ainda pesquisáveis pelo assistente.
+    """
+    orfaos = repo.documentos_orfaos_sem(estudante_id, material_ids_restantes)
+    for documento_id in orfaos:
+        try:
+            repo_vetorial.apagar_documento(estudante_id, documento_id)
+        except Exception as exc:
+            raise ErroApagarTrechos(documento_id) from exc
+        repo.esquecer_documento(estudante_id, documento_id)
+    return orfaos
+
+
 def substituir_materiais(
     repo: RepositorioEstudante,
     estudante_id: str,
     materiais: list[Material],
+    repo_vetorial=None,
 ) -> list[Material]:
+    if repo_vetorial is not None:
+        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, {m.id for m in materiais})
     return repo.salvar_materiais(estudante_id, materiais, substituir=True)
 
 
@@ -277,7 +305,12 @@ def atualizar_material(
     return atualizado
 
 
-def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str) -> bool:
+def remover_material(repo: RepositorioEstudante, estudante_id: str, material_id: str, repo_vetorial=None) -> bool:
+    if repo_vetorial is not None:
+        restantes = {m.id for m in repo.listar_materiais(estudante_id)}
+        if material_id not in restantes:
+            return False
+        apagar_trechos_orfaos(repo, repo_vetorial, estudante_id, restantes - {material_id})
     return repo.remover_material(estudante_id, material_id)
 
 
@@ -531,3 +564,106 @@ def obter_plano_confirmado(
     semana_inicio: date | None = None,
 ) -> PlanoConfirmado | None:
     return repo.obter_plano_confirmado(estudante_id, semana_inicio=semana_inicio)
+
+
+# ---------------------------------------------------------------- Plano pelo Maestro ([8.6]) e recálculo ([8.7])
+def _research(repo: RepositorioEstudante, estudante_id: str, semana: date,
+              provedor_agenda: ProvedorAgenda | None) -> AgenteResearch:
+    perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
+    agenda = resolver_provedor_agenda(repo, estudante_id, perfil, semana, provedor_agenda=provedor_agenda)
+    return AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+
+
+def _escalas(repo: RepositorioEstudante, estudante_id: str, *, semana: date, hoje: date) -> dict | None:
+    ultimo = repo.obter_ultimo_checkin(estudante_id)
+    if ultimo is None:
+        return None
+    data_ref = ultimo.data_referencia
+    if data_ref != hoje and not semana <= data_ref <= semana + timedelta(days=6):
+        return None
+    return {"humor": ultimo.humor, "qualidade_sono": ultimo.qualidade_sono, "fadiga": ultimo.fadiga}
+
+
+def _plano_out(r) -> PlanoOut:
+    from dataclasses import asdict
+
+    return PlanoOut(
+        veredito=r.veredito, resposta_bloqueio=r.veredito.resposta_bloqueio, aprovado=r.aprovado,
+        diretiva=r.diretiva, proposta=r.proposta, validacao=r.validacao, mensagem=r.mensagem,
+        iteracoes=r.iteracoes, rastro=[asdict(e) for e in r.rastro],
+    )
+
+
+def _executar(repo, estudante_id, semana, maestro, provedor_agenda, *, hoje: date, **kw):
+    if getattr(maestro, "research", None) is None:
+        maestro.research = _research(repo, estudante_id, semana, provedor_agenda)
+    escalas = _escalas(repo, estudante_id, semana=semana, hoje=hoje)
+    return maestro.planejar(estudante_id, semana, escalas=escalas, **kw)
+
+
+def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
+                provedor_agenda: ProvedorAgenda | None = None) -> PlanoOut:
+    """Monta o plano da semana pelo Maestro. Não grava nada: confirmar é `POST /fluxo/confirmar`."""
+    hoje = date.today()
+    semana = dados.semana_inicio or _segunda_da_semana(hoje)
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje, pedido=dados.pedido)
+    return _plano_out(r)
+
+
+def _rotulo(b) -> str:
+    return f"{b.disciplina} em {b.dia:%d/%m} às {b.inicio:%H:%M}"
+
+
+def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -> list[str]:
+    """O que mudou entre o plano confirmado e a proposta, e por quê, em frases curtas."""
+    mudancas = []
+    if diretiva is not None and diretiva.rota == "reducao_danos":
+        mudancas.append("Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa "
+                        "carga, pausas maiores e menos blocos por dia.")
+    elif motivo == "checkin":
+        mudancas.append("O plano foi refeito com o seu check-in mais recente.")
+    if motivo == "sessoes_nao_cumpridas" and n_perdidas:
+        sessoes = "sessão não cumprida" if n_perdidas == 1 else "sessões não cumpridas"
+        mudancas.append(f"Com {n_perdidas} {sessoes}, a proposta reorganiza os dias restantes a partir de hoje.")
+    if nova is None:
+        return mudancas
+    if atual is None:
+        mudancas.append("Você ainda não tinha plano confirmado nesta semana.")
+        return mudancas
+    chave = lambda b: (b.material_id, b.dia, b.inicio)  # noqa: E731
+    antes, depois = {chave(b): b for b in atual.blocos}, {chave(b): b for b in nova.blocos}
+    saiu = [antes[k] for k in antes.keys() - depois.keys()]
+    entrou = [depois[k] for k in depois.keys() - antes.keys()]
+    if saiu:
+        mudancas.append(f"Saíram {len(saiu)} bloco(s): " + "; ".join(_rotulo(b) for b in sorted(saiu, key=chave)[:5])
+                        + ("…" if len(saiu) > 5 else ""))
+    if entrou:
+        mudancas.append(f"Entraram {len(entrou)} bloco(s): "
+                        + "; ".join(_rotulo(b) for b in sorted(entrou, key=chave)[:5]) + ("…" if len(entrou) > 5 else ""))
+    novos_fora = set(nova.fora_da_grade) - set(atual.fora_da_grade)
+    if novos_fora:
+        mudancas.append(f"Ficaram para depois: {', '.join(sorted(novos_fora))}.")
+    if not (saiu or entrou or novos_fora):
+        mudancas.append("Nenhum bloco precisou mudar.")
+    return mudancas
+
+
+def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: RecalcularIn, *, maestro,
+                     provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None) -> RecalculoOut:
+    """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
+    hoje = hoje or date.today()
+    semana = dados.semana_inicio or _segunda_da_semana(hoje)
+    salvo = repo.obter_plano_confirmado(estudante_id, semana_inicio=semana)
+    atual = salvo.proposta if salvo else None
+
+    filtrar = None
+    if dados.motivo == "sessoes_nao_cumpridas":
+        def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
+            return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
+
+    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje,
+                  rota="reajustar", filtrar_contexto=filtrar)
+    plano = _plano_out(r)
+    mudancas = descrever_mudancas(atual, r.proposta, motivo=dados.motivo,
+                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva)
+    return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual)

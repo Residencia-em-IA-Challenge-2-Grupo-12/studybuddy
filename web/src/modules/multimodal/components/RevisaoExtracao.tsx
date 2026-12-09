@@ -162,7 +162,7 @@ export function RevisaoExtracao({
       const confirmados = await confirmarExtracao(
         resultado,
         aceitosMat.map((m) => confirmarParaMaterial(m.dados)),
-        janelas.flatMap((j, indice) => j.status === "aceito" ? [{ indice, dados: j.dados }] : []),
+        janelas.filter((j) => j.status === "aceito").map((j) => j.dados),
       );
       onConfirmarParaAcervo(confirmados.materiais, confirmados.janelas);
     } catch (exc) {

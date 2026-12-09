@@ -312,6 +312,7 @@ def test_apagamento_completo_isola_outro_titular_e_retoma_falha_chroma(tmp_path,
         with repo._transacao() as conn:
             for sql in _PREPARAR_DADOS:
                 conn.execute(sql, (estudante,))
+        legado.vincular_documento(estudante, "upload", ["m"])
     client.create_collection("artigos")
 
     def indisponivel(_):

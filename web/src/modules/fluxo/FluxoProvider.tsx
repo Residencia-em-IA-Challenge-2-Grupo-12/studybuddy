@@ -2,12 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import type { CheckIn, ContextoFluxo, EscalasCheckIn, Material } from "./types";
+import { MODO } from "@/lib/modo";
+import { useSessao } from "@/lib/useSessao";
+
+import type { CheckIn, ContextoEstudante, EscalasCheckIn, Material } from "./types";
 
 const CHAVE = "studybuddy.fluxo.v1";
 
 export type EstadoFluxo = {
-  contexto: ContextoFluxo | null;
+  contexto: ContextoEstudante | null;
   checkin: CheckIn | null;
   /** As quatro escalas da issue. `checkin` carrega os três campos do contrato; estas sobram
    *  e ficam guardadas para não descartar o que o estudante respondeu. */
@@ -31,15 +34,16 @@ const numero = (valor: unknown) => typeof valor === "number" && Number.isFinite(
 
 /** Valida o formato lido do localStorage. Dado de versão antiga ou editado à mão é descartado
  *  (campo a campo), em vez de entrar no estado e quebrar as telas depois. */
-function hidratar(salvo: unknown): EstadoFluxo {
+function hidratar(salvo: unknown, estudanteId?: string): EstadoFluxo {
   if (!ehObjeto(salvo)) return VAZIO;
 
   const contexto =
     ehObjeto(salvo.contexto) &&
     typeof salvo.contexto.cronotipo === "string" &&
     typeof salvo.contexto.semana_inicio === "string" &&
-    typeof salvo.contexto.estudante_id === "string"
-      ? (salvo.contexto as unknown as ContextoFluxo)
+    typeof salvo.contexto.estudante_id === "string" &&
+    (MODO === "mock" || salvo.contexto.estudante_id === estudanteId)
+      ? (salvo.contexto as unknown as ContextoEstudante)
       : null;
   // Sem contexto válido o resto não tem a que se ligar: recomeça do onboarding.
   if (!contexto) return VAZIO;
@@ -63,8 +67,17 @@ function hidratar(salvo: unknown): EstadoFluxo {
 
 const Contexto = createContext<Fluxo | null>(null);
 
-export function FluxoProvider({ children, estudanteId }: { children: React.ReactNode; estudanteId?: string }) {
-  const chave = estudanteId ? `${CHAVE}.${estudanteId}` : CHAVE;
+export function FluxoProvider({ children }: { children: React.ReactNode }) {
+  const estudanteId = useSessao()?.estudante_id;
+  const chave = estudanteId ? `${CHAVE}.${estudanteId}` : MODO === "mock" ? CHAVE : null;
+  return <FluxoDoEstudante key={chave} chave={chave} estudanteId={estudanteId}>{children}</FluxoDoEstudante>;
+}
+
+function FluxoDoEstudante({ chave, estudanteId, children }: {
+  chave: string | null;
+  estudanteId?: string;
+  children: React.ReactNode;
+}) {
   const [estado, setEstado] = useState<EstadoFluxo>(VAZIO);
   const [hidratado, setHidratado] = useState(false);
 
@@ -72,18 +85,18 @@ export function FluxoProvider({ children, estudanteId }: { children: React.React
   // hidratação não diverge e os passos não piscam com dado de outra sessão.
   useEffect(() => {
     try {
-      const bruto = window.localStorage.getItem(chave);
+      const bruto = chave && window.localStorage.getItem(chave);
       if (bruto) {
-        setEstado(hidratar(JSON.parse(bruto)));
+        setEstado(hidratar(JSON.parse(bruto), estudanteId));
       }
     } catch {
       // localStorage bloqueado ou conteúdo inválido: começa do zero
     }
     setHidratado(true);
-  }, [chave]);
+  }, [chave, estudanteId]);
 
   useEffect(() => {
-    if (!hidratado) return;
+    if (!hidratado || !chave) return;
     try {
       window.localStorage.setItem(chave, JSON.stringify(estado));
     } catch {
