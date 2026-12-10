@@ -315,3 +315,19 @@ def confirmar_extracao(
         tempo_processamento_s=duracao_s,
         materiais=dados.materiais,
     )
+
+
+class DocumentoNaoEncontrado(Exception):
+    pass
+
+
+def listar_documentos(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str) -> list[str]:
+    """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
+    return repo_vetorial.listar_documentos(estudante_id)
+
+
+def apagar_documento(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str, documento_id: str) -> None:
+    """Apaga um documento enviado e todos os seus trechos da busca; os materiais do plano continuam."""
+    if documento_id not in repo_vetorial.listar_documentos(estudante_id):
+        raise DocumentoNaoEncontrado(documento_id)
+    repo_vetorial.apagar_documento(estudante_id, documento_id)
