@@ -674,6 +674,8 @@ def papel_rls(pg):
         conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD {}").format(papel, sql.Literal(senha)))
         try:
             for schema in ("app", "auditoria", "rag"):
+                if not conn.execute("SELECT to_regnamespace(%s) IS NOT NULL", (schema,)).fetchone()[0]:
+                    continue
                 identificador = sql.Identifier(schema)
                 conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(identificador, papel))
                 conn.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {} TO {}").format(

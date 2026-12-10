@@ -2,6 +2,7 @@ import pytest
 from fakes_pg import ConexaoMateriaisPgFake
 
 from app.core.config import settings
+from app.modules.jornada import dependencias as jornada_deps
 from app.modules.multimodal import repositorio_materiais as repo_mat_mod
 
 
@@ -9,6 +10,7 @@ from app.modules.multimodal import repositorio_materiais as repo_mat_mod
 def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     """Testes unitários rodam isolados em memória/pasta temporária sem tocar Postgres local."""
     monkeypatch.setattr(settings, "database_url", "")
+    monkeypatch.setattr(jornada_deps, "_servico_padrao", None)
     monkeypatch.setattr(settings, "auditoria_db", tmp_path / "auditoria.db")
     monkeypatch.setattr(settings, "estudantes_db_path", tmp_path / "estudantes.db")
     monkeypatch.setattr(settings, "arquivos_upload_dir", tmp_path / "uploads")
