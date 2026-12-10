@@ -33,6 +33,8 @@ infraestrutura repositorio.py/repository.py, app/infra/   Postgres/pgvector, Oll
 - **Fakes e dublês de teste ficam em `api/tests/`**, nunca em `app/`.
 - **Mover código não deixa reexportação para trás.** Os imports são atualizados no mesmo commit, incluindo `tests/`, `pesquisa/`, os demos e os scripts.
 - Módulo novo segue o formato `router.py`, `service.py`, `repositorio.py` e `schemas.py`, e só cria os arquivos de que precisa.
+- **Portas do domínio** ficam em `app/core/` (`modelos_llm.py`, `busca_cientifica.py`); a implementação fica em `app/infra/` ou no repositório e é registrada por `app/dependencias.py`. Repositório novo tem versão Postgres e em memória, com o mesmo teste de contrato para as duas.
+- **As regras são verificadas** pelo `lint-imports` (contratos em `api/.importlinter`), que roda no CI. Regra nova entra como contrato novo.
 
 ## Commits
 
@@ -106,6 +108,7 @@ Antes de abrir:
 - um assunto por PR, e o tipo do título combina com o prefixo da branch (`feat/...` abre `feat(...)`);
 - a branch parte de `develop` e está atualizada com ela, sem conflito;
 - os testes da parte alterada passam localmente e o CI fica verde antes do merge;
+- mudança no backend passa no `lint-imports` (dentro de `api/`);
 - nenhum segredo, `.env` ou arquivo gerado grande no diff;
 - depois do merge, a branch é apagada.
 

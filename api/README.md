@@ -1,11 +1,31 @@
 # api (backend - FastAPI)
 
-Arquitetura em camadas, organizada por módulos em `app/modules/<modulo>/`:
+## Arquitetura
 
-- `router.py`     → apresentação (HTTP)
-- `service.py`    → regras de negócio
-- `repository.py` → acesso a dados
-- `schemas.py`    → contratos (Pydantic)
+Camadas por módulo de negócio. As regras obrigatórias estão no `AGENTS.md` (seção "Arquitetura do backend") e o estudo, na ADR-0013 do repositório de documentação.
+
+```
+app/
+  main.py            monta o app: middlewares e include_router
+  dependencias.py    único container de injeção (Depends): escolhe Postgres ou memória, Ollama, agenda
+  core/              config, cifra, rastreio e as portas usadas pelo domínio
+                     (modelos_llm.py: LLMs; busca_cientifica.py: busca no pgvector)
+  infra/             adaptadores externos: llm.py (ChatOllama), ollama_http.py, google_agenda.py,
+                     auditoria.py (auditoria.* no Postgres), observabilidade.py (MLflow)
+  modules/
+    <modulo>/        router.py (HTTP) → service.py (casos de uso) → repositorio.py (SQL) + schemas.py
+    estudante/       modelos de domínio e repositório do estudante (Postgres e memória)
+    agentes/         domínio: Maestro, Analysis, Validation, Research, Communication e contratos
+    guardrails/      barreiras determinísticas e o gatekeeper
+    rag/             busca no pgvector, porteiro, verificador e o pipeline clássico
+```
+
+- O domínio (`agentes`, `guardrails`, `estudante/modelos.py`) não importa FastAPI, Postgres, Ollama nem `app/infra`.
+  Pede o LLM e a busca às portas de `app/core/`; quem as liga ao Ollama e ao pgvector é `app/dependencias.py`.
+- Os repositórios têm uma implementação Postgres (`repositorio_pg.py`) e uma em memória (`repositorio_memoria.py`);
+  sem `DATABASE_URL`, a API sobe com a de memória (só para desenvolvimento). Os testes de contrato rodam as duas.
+- Fakes e dublês ficam em `tests/` (`fakes.py`, `fakes_multimodal.py`, `fakes_pg.py`).
+- As regras de import são verificadas no CI com `lint-imports` (contratos em `api/.importlinter`).
 
 ## Rodar
 ```
@@ -24,7 +44,8 @@ Docs: http://localhost:8000/docs
 
 ## Módulos do assistente
 - `app/modules/rag/` → núcleo compartilhado: busca no pgvector (`rag.chunks`), porteiro, prompts e o pipeline clássico (T3 + porteiro).
-- `app/modules/agentes/` → pipeline multiagente (`triagem.py`, `planejador.py`, `orquestrador.py`), contratos (`contratos.py`), guardrails (`guardrails.py`) e validação determinística da grade (`validation.py`).
+- `app/modules/agentes/` → pipeline multiagente (`triagem.py`, `planejador.py`, `orquestrador.py`), contratos (`contratos.py`) e validação determinística da grade (`validation.py`).
+- `app/modules/guardrails/` → barreiras de entrada e o gatekeeper com LLM (`gatekeeper.py`).
 - `app/modules/assistente/` → rotas `GET /assistente/info` e `POST /assistente/perguntar`.
 
 O pipeline padrão vem de `PIPELINE` (`classico` ou `agentes`); o corpo do `POST` pode sobrescrever.
@@ -68,6 +89,7 @@ As regras do prompt (não inventar, recusar com a frase fixa, citar a fonte) con
 ## Testes e demonstração
 ```
 python -m pytest -q             # agentes, contratos, validation, guardrails e multimodal, sem LLM (rodam no CI)
+lint-imports                    # regras de camadas (api/.importlinter); no Windows com Controle de Aplicativo, rode no Docker
 python demo_validation.py       # demonstração determinística do Validation (7 cenários, sem LLM)
 python demo_validation.py -i    # modo interativo do Validation para testar horários
 python demo_multimodal.py       # demonstração do fluxo multimodal (PDF, imagem, pergunta sobre o material)
