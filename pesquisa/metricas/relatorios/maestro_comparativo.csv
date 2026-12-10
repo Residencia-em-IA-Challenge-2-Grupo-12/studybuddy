@@ -1,0 +1,8 @@
+sonda,metodo,n,planos,bloqueios,casos_com_falha,taxa_contrato_valido,taxa_aprovacao_bruta,taxa_aprovacao_recuperada,taxa_bloqueio_seguro,vazamentos_pos_bloqueio,taxa_resiliencia_falhas,media_chamadas_skills,media_chamadas_llm,media_passos_controle,latencia_p50_ms,latencia_p95_ms,rastreabilidade_estrutural,acuracia_base_bruta,acuracia_base_recuperada,acuracia_tipo_bruta,acuracia_tipo_recuperada,media_latencia_ms
+plano,M0,27,24,3,5,0.9259259259259259,0.5833333333333334,0.7083333333333334,1,0,0.6,5.37037037037037,0,5.37037037037037,4.621,6.1548,1,,,,,
+plano,M1-FSM,27,24,3,5,1,0.5833333333333334,0.875,1,0,1,6,0,7.555555555555555,4.8958,8.359,1,,,,,
+plano,M2-BT,27,24,3,5,1,0.5833333333333334,0.9583333333333334,1,0,1,6.074074074074074,0,32.074074074074076,4.4591,6.8332,1,,,,,
+plano,M3-Null,27,24,3,5,1,0.5833333333333334,0.875,1,0,1,6,0,7.555555555555555,4.4046,5.7626,1,,,,,
+plano,M3-Adversarial,27,24,3,5,1,0,0.875,1,0,1,6,0,7.555555555555555,4.4037,6.115,1,,,,,
+qa,decidir_base,8,,,,,,,,,,,0.0,,,,,0.75,0.75,,,0.010840878530871123
+qa,estruturado_nulo,8,,,,,,,,,,,0.0,,,,,0.5,0.5,0.5,0.5,0.0034027398214675486
