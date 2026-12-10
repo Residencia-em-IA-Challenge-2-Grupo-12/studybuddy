@@ -8,7 +8,9 @@ import time
 
 from app.modules.guardrails import envolver_input
 
-from . import llm, repository, verificador
+from app.core import modelos_llm as llm
+
+from . import repository, verificador
 from .fontes import formatar_trechos
 from .prompts import RAG_SYSTEM_PROMPT, RAG_USER_PROMPT
 from .resultado import Cronometro, Evento, Resultado

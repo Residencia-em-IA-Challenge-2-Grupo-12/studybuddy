@@ -105,7 +105,7 @@ Antes de definir as métricas finais, levantamos como a literatura científica e
 - **Fonte:** Minton et al. (1992) (*min-conflicts repair*); contrato `Violacao.excesso_min` (`[0.1]`).
 
 #### M5. Garantia de Determinismo — Zero Chamadas a LLM (`zero_llm_validation`)
-- **O que mede:** comprovação em tempo de execução (com bloqueio das fábricas de `app.modules.rag.llm`) de que o Validation executou 100% dos cenários sem invocar nenhum LLM.
+- **O que mede:** comprovação em tempo de execução (com bloqueio das fábricas de `app.infra.llm`) de que o Validation executou 100% dos cenários sem invocar nenhum LLM.
 - **Fórmula:**
   $$\text{ZeroLLM} = \frac{\text{cenários executados com } 0 \text{ chamadas a LLM}}{N_{\text{validation}}}$$
 - **Faixa:** `0%–100%` | **Meta mínima:** **`100%`** (`0` chamadas totais)

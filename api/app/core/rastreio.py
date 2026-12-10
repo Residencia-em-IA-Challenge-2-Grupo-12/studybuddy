@@ -5,7 +5,7 @@ Três peças, todas sem efeito no resultado da API (uma falha aqui vira aviso no
 1. `request_id`: o middleware de `app/main.py` gera um por requisição (ou aceita o header `X-Request-ID`),
    devolve no header e o deixa num contextvar; toda chamada de LLM e todo log da requisição o carregam.
 2. Tabela `auditoria.chamadas_llm` no Postgres (em memória sem `DATABASE_URL`): uma linha por chamada, gravada pelo callback
-   `RegistradorChamadas`, que as fábricas de `rag/llm.py` plugam em todo modelo. Guarda agente, modelo, hash e
+   `RegistradorChamadas`, que as fábricas de `app/infra/llm.py` plugam em todo modelo. Guarda agente, modelo, hash e
    texto do prompt, resposta bruta, se o JSON validou, latência, tokens e o estudante pseudonimizado.
    LGPD: e-mail, telefone, CPF e tokens são mascarados antes de gravar; o `estudante_id` vira um HMAC com sal;
    linhas mais velhas que `AUDITORIA_RETENCAO_DIAS` (padrão 90) são apagadas.
@@ -157,7 +157,7 @@ def _texto_mensagens(messages: list[list[Any]]) -> str:
 
 
 class RegistradorChamadas(BaseCallbackHandler):
-    """Plugado em cada modelo pelas fábricas de `rag/llm.py`: registra início, fim e erro de cada chamada."""
+    """Plugado em cada modelo pelas fábricas de `app/infra/llm.py`: registra início, fim e erro de cada chamada."""
 
     def __init__(self, agente: str) -> None:
         self.agente = agente

@@ -1,6 +1,6 @@
 """Chamadas HTTP diretas ao Ollama, para os extratores multimodais e o check-in por áudio.
 
-Os agentes de texto usam o `ChatOllama` do LangChain (`app/modules/rag/llm.py`); aqui ficam as chamadas que
+Os agentes de texto usam o `ChatOllama` do LangChain (`app/infra/llm.py`, pela porta `app/core/modelos_llm.py`); aqui ficam as chamadas que
 precisam de imagens, áudio ou `format=schema` sem passar pelo LangChain.
 """
 

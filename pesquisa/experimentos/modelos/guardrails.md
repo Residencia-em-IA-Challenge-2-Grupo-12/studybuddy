@@ -95,7 +95,7 @@ Executado sobre a família `qwen3:4b` (mesmas 48 fixtures) para isolar o efeito 
 | **Modelo principal** | `OLLAMA_GUARDRAILS_MODEL` | **`qwen3:4b-q8_0`** | Único modelo com **48/48 acertos (F1 = 1,000)**: 100% de recall exato nas 4 barreiras, 0% de FP (incluindo limítrofes de ciclo circadiano/bem-estar), 100% JSON válido, 5,94 s média (p95 7,88 s < timeout de 15 s) e 4,70 GB de RAM. |
 | **Alternativa mais leve** | `OLLAMA_GUARDRAILS_FALLBACK_MODEL` | **`phi4-mini`** | Para máquinas com menos RAM (8–16 GB) ou prioridade em latência: **3,89 s média (p95 5,23 s)**, apenas **2,88 GB**, **100% de recall** nas 4 barreiras e 0% de FP em pedidos válidos (apenas 1 FP em caso limítrofe). |
 
-Parâmetros fixos obrigatórios em `api/app/modules/rag/llm.py`:
+Parâmetros fixos obrigatórios em `api/app/infra/llm.py`:
 - `temperature=0.0`
 - `reasoning=False`
 - `format=ESQUEMA_GUARDRAILS`

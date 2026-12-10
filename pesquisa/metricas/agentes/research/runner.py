@@ -82,7 +82,7 @@ def avaliar(e: EntradaResearch, buscador=None) -> tuple[dict, dict]:
 
 
 def curar_com_llm(e: EntradaResearch, modelo: str, juiz, buscador) -> dict:
-    from app.modules.rag import llm
+    from app.infra import llm
 
     relato = e.agente.curar_recomendacao(
         e.ctx_montado,

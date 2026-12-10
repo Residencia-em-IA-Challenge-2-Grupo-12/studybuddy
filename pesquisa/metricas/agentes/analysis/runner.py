@@ -61,7 +61,7 @@ def justificar(e: Entrada, proposta_json: dict, modelo: str, juiz, cache: dict) 
 
     from app.modules.agentes.analysis import justificativa as j
     from app.modules.agentes.contratos import PropostaGrade
-    from app.modules.rag import llm
+    from app.infra import llm
 
     proposta = PropostaGrade.model_validate(proposta_json)
 

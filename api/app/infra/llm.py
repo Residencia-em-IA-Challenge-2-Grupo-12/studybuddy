@@ -1,4 +1,8 @@
-"""Modelos de linguagem locais (Ollama), criados uma vez e reaproveitados."""
+"""Modelos de linguagem locais (Ollama), criados uma vez e reaproveitados.
+
+Implementa a porta `app.core.modelos_llm` e se registra nela ao ser importado. Os esquemas JSON vêm dos
+módulos de domínio (a infraestrutura depende do domínio, nunca o contrário).
+"""
 
 from functools import lru_cache
 
@@ -188,3 +192,11 @@ def multimodal_fallback():
         base_url=settings.ollama_base_url,
         client_kwargs={"timeout": settings.ollama_timeout_multimodal},
     )
+
+
+# Registro na porta: quem importa a infraestrutura liga os agentes ao Ollama
+import sys as _sys  # noqa: E402
+
+from app.core import modelos_llm as _porta  # noqa: E402
+
+_porta.registrar(_sys.modules[__name__])

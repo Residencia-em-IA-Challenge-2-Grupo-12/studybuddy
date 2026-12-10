@@ -107,7 +107,7 @@ def _buscar_padrao(consulta: str) -> list[Document]:
 
 
 def _chat_padrao():
-    from app.modules.rag import llm
+    from app.core import modelos_llm as llm
 
     return llm.analysis()
 

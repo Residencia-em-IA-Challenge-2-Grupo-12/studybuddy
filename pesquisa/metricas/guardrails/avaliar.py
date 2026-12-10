@@ -97,7 +97,7 @@ def avaliar(casos: list[dict], *, usar_llm: bool, modelo: str | None, em_falha: 
             progresso=print) -> tuple[list[dict], dict]:
     from app.core.config import settings
     from app.modules.guardrails import verificar_guardrails
-    from app.modules.rag import llm
+    from app.infra import llm
 
     if modelo:
         settings.ollama_guardrails_model = modelo

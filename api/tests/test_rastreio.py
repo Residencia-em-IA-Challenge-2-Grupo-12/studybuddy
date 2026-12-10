@@ -113,7 +113,7 @@ def test_sem_tracking_uri_o_mlflow_nao_e_ligado():
 
 
 def test_fabricas_de_llm_plugam_o_registrador():
-    from app.modules.rag import llm
+    from app.infra import llm
 
     modelo = llm.triagem()
     assert any(isinstance(c, rastreio.RegistradorChamadas) and c.agente == "triagem" for c in modelo.callbacks)

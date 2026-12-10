@@ -2,7 +2,7 @@
 
 Define o esquema JSON estruturado e o prompt do gatekeeper usados tanto na
 experimentação de modelos locais (`pesquisa/experimentos/modelos/`) quanto na
-fábrica de LLM (`app/modules/rag/llm.py`).
+fábrica de LLM (`app/core/modelos_llm.py`, implementada em `app/infra/llm.py`).
 """
 
 import json
@@ -317,7 +317,7 @@ def verificar_hate_speech(
 
     if classificador is None:
         from app.core.config import settings
-        from app.modules.rag import llm
+        from app.core import modelos_llm as llm
 
         classificador = llm.moderacao()
         if usar_prompt is None:
@@ -428,7 +428,7 @@ def verificar_entrada(
         return hard_stop(CATEGORIA_OUT_OF_SCOPE)
 
     if classificador is None:
-        from app.modules.rag import llm
+        from app.core import modelos_llm as llm
 
         classificador = llm.guardrails_veredito()
 

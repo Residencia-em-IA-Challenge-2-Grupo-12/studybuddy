@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import Depends, Header, HTTPException, Query, status
 
 from app.core.config import settings
+from app.infra import llm as _llm  # noqa: F401  registra o Ollama na porta app.core.modelos_llm
 from app.modules.agentes.contratos import ExtratorDocumentos, ProvedorAgenda
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria

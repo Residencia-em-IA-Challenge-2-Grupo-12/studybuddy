@@ -234,7 +234,7 @@ def _sintese_deterministica(
 
 
 def _chat_padrao():
-    from app.modules.rag import llm
+    from app.core import modelos_llm as llm
 
     return llm.research()
 
