@@ -10,16 +10,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.core import cifra
-from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
-from app.modules.agentes.research.banco import (
-    CompromissoFixo,
-    PerfilEstudante,
-    PlanoConfirmado,
-    RegistroCheckIn,
-    RepositorioEstudante,
-)
+from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
     get_estudante_id,
     get_maestro,

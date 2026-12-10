@@ -8,7 +8,6 @@ from .acervo import (
     inferir_carga_cognitiva,
 )
 from .agenda import (
-    GOOGLE_CALENDAR_SCOPE_READONLY,
     GOOGLE_OAUTH_AUTH_URL,
     GOOGLE_OAUTH_TOKEN_URL,
     AgendaFake,
@@ -21,7 +20,6 @@ from .agenda import (
     parse_evento_google,
     quebrar_evento_em_janelas,
     trocar_codigo_oauth_google,
-    validar_escopo_somente_leitura,
 )
 from .agente import (
     ESQUEMA_RESEARCH,
@@ -31,19 +29,6 @@ from .agente import (
     SaidaResearchLLM,
     consultas_do_contexto,
     montar_prompt_research,
-)
-from .banco import (
-    CompromissoFixo,
-    CredencialAgenda,
-    HorarioSono,
-    HorariosRefeicoes,
-    MetaEstudo,
-    PerfilEstudante,
-    PlanoConfirmado,
-    RegistroCheckIn,
-    RegistroHistoricoEstudo,
-    RepositorioEstudante,
-    expandir_compromissos_em_janelas,
 )
 from .circadiano import (
     EscalasCheckIn,
@@ -60,28 +45,17 @@ __all__ = [
     "AgendaFake",
     "AgenteResearch",
     "TEMA_PARA_BLOCO",
-    "CompromissoFixo",
-    "CredencialAgenda",
     "DataHoraCalendar",
     "ESQUEMA_RESEARCH",
     "ErroAgenda",
     "EscalasCheckIn",
     "EventoGoogleCalendar",
     "EvidenciaRecuperada",
-    "GOOGLE_CALENDAR_SCOPE_READONLY",
     "GOOGLE_OAUTH_AUTH_URL",
     "GOOGLE_OAUTH_TOKEN_URL",
     "GoogleCalendarProvedor",
-    "HorarioSono",
-    "HorariosRefeicoes",
-    "MetaEstudo",
     "PROMPT_RESEARCH",
-    "PerfilEstudante",
-    "PlanoConfirmado",
-    "RegistroCheckIn",
-    "RegistroHistoricoEstudo",
     "RelatoCuradoria",
-    "RepositorioEstudante",
     "SaidaResearchLLM",
     "buscar_evidencias",
     "calcular_indice_capacidade",
@@ -91,7 +65,6 @@ __all__ = [
     "derivar_janelas_livres",
     "derivar_picos_e_vales",
     "dias_da_semana",
-    "expandir_compromissos_em_janelas",
     "expandir_janelas_refeicoes",
     "expandir_janelas_sono",
     "inferir_carga_cognitiva",
@@ -101,5 +74,4 @@ __all__ = [
     "parse_evento_google",
     "quebrar_evento_em_janelas",
     "trocar_codigo_oauth_google",
-    "validar_escopo_somente_leitura",
 ]

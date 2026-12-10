@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from app.core import rastreio
 from app.core.config import settings
 from app.main import app
-from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.conta.repositorio import RepositorioContas
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.dependencias import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
 from app.dependencias import get_repositorio_estudante
@@ -33,7 +33,7 @@ class VetorialFalso:
 @pytest.fixture
 def cliente(monkeypatch):
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
-    repo, contas, vetorial = RepositorioEstudante(":memory:"), RepositorioContas(":memory:"), VetorialFalso()
+    repo, contas, vetorial = RepositorioEstudanteMemoria(), RepositorioContasMemoria(), VetorialFalso()
     app.dependency_overrides.update({get_repositorio_estudante: lambda: repo, get_repositorio_contas: lambda: contas,
                                      get_repositorio_vetorial: lambda: vetorial})
     try:

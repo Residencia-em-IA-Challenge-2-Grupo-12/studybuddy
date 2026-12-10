@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from app.core.config import settings
 from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
     get_cache_paginas,
     get_estudante_id,

@@ -1,7 +1,10 @@
 import pytest
 from fakes_pg import ConexaoMateriaisPgFake
 
+from app import dependencias
 from app.core.config import settings
+from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.multimodal import repositorio_materiais as repo_mat_mod
 
 
@@ -10,7 +13,9 @@ def _auditoria_em_pasta_temporaria(tmp_path, monkeypatch):
     """Testes unitários rodam isolados em memória/pasta temporária sem tocar Postgres local."""
     monkeypatch.setattr(settings, "database_url", "")
     monkeypatch.setattr(settings, "auditoria_db", tmp_path / "auditoria.db")
-    monkeypatch.setattr(settings, "estudantes_db_path", tmp_path / "estudantes.db")
+    # Sem DATABASE_URL, os repositórios padrão são em memória: um novo por teste, para não vazar estado
+    monkeypatch.setattr(dependencias, "_REPOSITORIO_MEMORIA", RepositorioEstudanteMemoria())
+    monkeypatch.setattr(dependencias, "_CONTAS_MEMORIA", RepositorioContasMemoria())
     monkeypatch.setattr(settings, "auditoria_sal", "sal-de-teste")
     monkeypatch.setattr(settings, "credenciais_chave", "chave-de-teste")
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")

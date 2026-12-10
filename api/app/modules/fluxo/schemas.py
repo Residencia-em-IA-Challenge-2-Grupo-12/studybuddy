@@ -17,11 +17,8 @@ from app.modules.agentes.contratos import (
     ResultadoValidacao,
     Veredito,
 )
-from app.modules.agentes.research.agenda import (
-    GOOGLE_CALENDAR_SCOPE_READONLY,
-    validar_escopo_somente_leitura,
-)
-from app.modules.agentes.research.banco import HorarioSono, HorariosRefeicoes
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY, validar_escopo_somente_leitura
+from app.modules.estudante.modelos import HorarioSono, HorariosRefeicoes
 
 
 class RefeicoesIn(BaseModel):

@@ -14,17 +14,17 @@ from langchain_core.documents import Document
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import BlocoEstudo, CheckIn, ContextoEstudante, Janela, Material
 from app.modules.agentes.research import (
-    GOOGLE_CALENDAR_SCOPE_READONLY,
     AgendaFake,
     AgenteResearch,
     ErroAgenda,
     EscalasCheckIn,
     GoogleCalendarProvedor,
-    RepositorioEstudante,
-    SaidaResearchLLM,
     parse_evento_google,
     quebrar_evento_em_janelas,
+    SaidaResearchLLM,
 )
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.validation import AgenteValidation
 
 FIXTURES_CONTEXTO = Path(__file__).resolve().parent / "fixtures" / "contexto"
@@ -177,7 +177,7 @@ def test_agente_research_montar_contexto_reproduz_fixture_matutino():
         (FIXTURES_CONTEXTO / "matutino.json").read_text(encoding="utf-8")
     )
     agenda = AgendaFake(livres=fixture_mat.livres, ocupados=fixture_mat.ocupados)
-    agente = AgenteResearch(repositorio=RepositorioEstudante(":memory:"), provedor_agenda=agenda)
+    agente = AgenteResearch(repositorio=RepositorioEstudanteMemoria(), provedor_agenda=agenda)
 
     ctx = agente.montar_contexto(
         estudante_id="est-matutino",

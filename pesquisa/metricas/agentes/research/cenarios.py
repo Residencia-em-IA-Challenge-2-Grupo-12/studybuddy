@@ -21,11 +21,11 @@ from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material  
 from app.modules.agentes.research import (  # noqa: E402
     AgendaFake,
     AgenteResearch,
+    criar_material,
     EscalasCheckIn,
     GoogleCalendarProvedor,
-    RepositorioEstudante,
-    criar_material,
 )
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria  # noqa: E402
 
 # Horários habituais de sono e refeição correspondentes a cada fixture base da [0.2]
 PERFIL_DA_FIXTURE: dict[str, dict[str, Any]] = {
@@ -115,7 +115,7 @@ def montar(c: dict) -> EntradaResearch:
     else:
         agenda = AgendaFake(livres=base.livres, ocupados=base.ocupados)
 
-    repo = RepositorioEstudante(":memory:")
+    repo = RepositorioEstudanteMemoria()
     agente = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
 
     ctx_montado = agente.montar_contexto(

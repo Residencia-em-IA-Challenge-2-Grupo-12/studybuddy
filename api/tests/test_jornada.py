@@ -22,10 +22,10 @@ from app.core.config import settings
 from app.main import app
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.maestro import GuardrailsReal, Maestro
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.validation import AgenteValidation
 from app.dependencias import get_corte_tau_material, get_gerador_material
-from app.modules.conta.repositorio import RepositorioContas
+from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.dependencias import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
 from app.dependencias import get_maestro, get_repositorio_estudante
@@ -57,7 +57,7 @@ def jornada(monkeypatch):
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     monkeypatch.setattr(settings, "arquivo_pdf_max_paginas", 50)
     vetorial = RepositorioMateriaisPgvector(conexao=ConexaoMateriaisPgFake(), embedding_function=_Embeddings())
-    repo, contas, cache = RepositorioEstudante(":memory:"), RepositorioContas(":memory:"), CachePaginasPendentes()
+    repo, contas, cache = RepositorioEstudanteMemoria(), RepositorioContasMemoria(), CachePaginasPendentes()
     maestro = lambda: Maestro(guardrails=GuardrailsReal(usar_llm=False), research=None,  # noqa: E731
                               analysis=AgenteAnalysis(), validation=AgenteValidation(),
                               communication=CommunicationFake(), justificar=False)

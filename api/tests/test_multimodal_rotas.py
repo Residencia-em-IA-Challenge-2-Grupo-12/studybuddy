@@ -23,7 +23,7 @@ from PIL import Image
 
 from app.core.config import settings
 from app.main import app
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.dependencias import get_repositorio_estudante
 from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
 from app.dependencias import get_cache_paginas, get_extrator_documentos, get_repositorio_vetorial
@@ -84,7 +84,7 @@ def _pdf_com_n_paginas(n: int, prefixo_texto: str = "Ementa de Calculo II - Pagi
 @pytest.fixture
 def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "arquivo_pdf_max_paginas", 50)
-    repo_estudante = RepositorioEstudante(":memory:")
+    repo_estudante = RepositorioEstudanteMemoria()
     repo_vetorial = RepositorioMateriaisPgvector(
         conexao=ConexaoMateriaisPgFake(),
         embedding_function=_EmbeddingsFake(),

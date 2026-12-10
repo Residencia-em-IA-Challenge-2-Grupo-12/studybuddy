@@ -5,7 +5,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 import os
 from pathlib import Path
-import sqlite3
 
 from fastapi.testclient import TestClient
 import pytest
@@ -13,15 +12,12 @@ import pytest
 from app.core import cifra, rastreio
 from app.core.config import API_DIR, settings
 from app.main import app
-from app.modules.agentes.research.agenda import GOOGLE_CALENDAR_SCOPE_READONLY
-from app.modules.agentes.research.banco import (
-    CredencialAgenda,
-    PerfilEstudante,
-    RepositorioEstudante,
-    _traduzir_sql_pg,
-)
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
+from app.modules.estudante.modelos import CredencialAgenda, PerfilEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.estudante.repositorio_pg import RepositorioEstudantePg
 from app.modules.conta.exclusao_pg import TABELAS_OPERACIONAIS_PG, excluir_conta_atomica_pg
-from app.modules.conta.repositorio import RepositorioContas
+from app.modules.conta.repositorio import RepositorioContasPg
 from app.modules.multimodal import PaginaPDFExtraida, RepositorioMateriaisPgvector
 
 
@@ -46,8 +42,7 @@ def test_credencial_agenda_fica_cifrada_no_banco_e_volta_decifrada(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setattr(settings, "credenciais_chave", "chave-teste-18-4")
-    db_path = tmp_path / "estudantes.db"
-    repo = RepositorioEstudante(db_path)
+    repo = RepositorioEstudanteMemoria()
 
     token_real = "ya29.token-secreto-google-calendar-readonly"
     refresh_real = "1//refresh-secreto-google"
@@ -61,15 +56,9 @@ def test_credencial_agenda_fica_cifrada_no_banco_e_volta_decifrada(
         )
     )
 
-    # Verifica que no banco o valor bruto está cifrado e nunca em texto plano
-    raw_conn = sqlite3.connect(str(db_path))
-    try:
-        raw_access, raw_refresh = raw_conn.execute(
-            "SELECT access_token, refresh_token FROM credenciais_agenda WHERE estudante_id = ?",
-            ("est-cifra",),
-        ).fetchone()
-    finally:
-        raw_conn.close()
+    # O valor guardado está cifrado e nunca em texto plano (no Postgres, ver o teste de integração abaixo)
+    guardado = repo._credenciais["est-cifra"]
+    raw_access, raw_refresh = guardado["access_token"], guardado["refresh_token"]
 
     assert raw_access.startswith(cifra.PREFIXO) and token_real not in raw_access
     assert raw_refresh.startswith(cifra.PREFIXO) and refresh_real not in raw_refresh
@@ -85,10 +74,7 @@ def test_credencial_agenda_fica_cifrada_no_banco_e_volta_decifrada(
         cifra.decifrar(raw_access[:-2] + ("AA" if not raw_access.endswith("AA") else "BB"), contexto="agenda:est-cifra")
 
 
-def test_traducao_sql_pg_e_exclusao_atomica_em_uma_transacao():
-    trad = _traduzir_sql_pg("SELECT * FROM materiais WHERE estudante_id = ? AND id = ?")
-    assert trad == "SELECT * FROM app.materiais WHERE estudante_id = %s AND id = %s"
-
+def test_exclusao_atomica_em_uma_transacao():
     eventos: list[str] = []
 
     class _Res:
@@ -163,7 +149,7 @@ def test_exclusao_atomica_nao_engole_falha_e_desfaz_tudo(tabela_que_falha: str):
 
 def test_credencial_que_nao_decifra_vira_agenda_desconectada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "credenciais_chave", "chave-antiga")
-    repo = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo = RepositorioEstudanteMemoria()
     repo.salvar_credencial_agenda(
         CredencialAgenda(
             estudante_id="est-chave",
@@ -222,7 +208,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     h = {"Authorization": f"Bearer {token}"}
 
     # 2) Perfil, check-in, credencial cifrada, material vetorial e auditoria no Postgres
-    repo_est = RepositorioEstudante(url)
+    repo_est = RepositorioEstudantePg(url)
     repo_est.salvar_perfil(PerfilEstudante(estudante_id=estudante_id, nome="Luisa PG"))
     repo_est.salvar_credencial_agenda(
         CredencialAgenda(
@@ -271,7 +257,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     # Zero sobras em todas as tabelas
     assert repo_est.contar_dados_do_estudante(estudante_id) == 0
     assert repo_vet.contar_trechos(estudante_id) == 0
-    assert RepositorioContas(url).existe(estudante_id) is False
+    assert RepositorioContasPg(url).existe(estudante_id) is False
     with psycopg.connect(url, autocommit=True) as conn:
         restantes_aud = conn.execute(
             "SELECT count(*) FROM auditoria.chamadas_llm WHERE estudante_id = %s",
@@ -292,25 +278,3 @@ def test_com_postgres_sem_chave_configurada_nao_cifra_com_chave_temporaria(monke
     monkeypatch.setattr(settings, "credenciais_chave", "chave-estavel")
     assert cifra.decifrar(cifra.cifrar("ya29.token", contexto="agenda:est"), contexto="agenda:est") == "ya29.token"
 
-
-def test_esquema_das_contas_e_garantido_uma_vez_por_processo(monkeypatch: pytest.MonkeyPatch):
-    from app.modules.conta import repositorio as repo_contas_mod
-
-    ddls: list[str] = []
-
-    class _ConnDdl:
-        @contextmanager
-        def transaction(self):
-            yield
-
-        def execute(self, sql, params=()):
-            ddls.append(sql)
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(repo_contas_mod, "_ESQUEMA_PRONTO", set())
-    monkeypatch.setattr(RepositorioContas, "_conectar", lambda self: _ConnDdl())
-    for _ in range(3):  # um repositório por request, como na dependência da rota
-        RepositorioContas("postgresql://fake/studybuddy")
-    assert len(ddls) == 1

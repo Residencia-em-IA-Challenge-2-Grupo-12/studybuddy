@@ -22,7 +22,7 @@ import pytest
 from app import dependencias
 from app.core.config import API_DIR, settings
 from app.main import app
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.multimodal import (
     DocumentoEnviado,
     ExtratorFake,
@@ -141,7 +141,7 @@ def test_citacao_arquivo_pagina_com_repositorio_pgvector():
 def test_excluir_ultimo_material_documento_ou_estudante_apaga_trechos_em_cascata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    repo_estudante = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo_estudante = RepositorioEstudanteMemoria()
     conn_pg = ConexaoMateriaisPgFake()
     repo_pg = RepositorioMateriaisPgvector(conexao=conn_pg, embedding_function=_EmbeddingsSemanticosFake())
     cache = CachePaginasPendentes()
@@ -283,7 +283,7 @@ def test_falha_ao_indexar_nao_grava_nada_e_a_nova_tentativa_ainda_tem_o_pdf(tmp_
     from app.modules.multimodal import service as mm_service
     from app.modules.multimodal.schemas import ConfirmarExtracaoIn
 
-    repo_estudante = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo_estudante = RepositorioEstudanteMemoria()
     cache = CachePaginasPendentes()
     paginas = tuple(PaginaPDFExtraida(numero=n, texto=f"Conteudo da pagina {n}.") for n in (1, 2, 3))
     cache.guardar("est-ana", mm_service.PaginasPendentes(

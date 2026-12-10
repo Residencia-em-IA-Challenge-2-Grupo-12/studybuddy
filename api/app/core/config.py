@@ -89,7 +89,6 @@ class Settings(BaseSettings):
     # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
     credenciais_chave: str = ""
     # Caminhos SQLite usados apenas nos testes unitários (com DATABASE_URL vazia)
-    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""

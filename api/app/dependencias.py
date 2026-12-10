@@ -13,17 +13,27 @@ from fastapi import Depends, Header, HTTPException, Query, status
 
 from app.core.config import settings
 from app.modules.agentes.contratos import ExtratorDocumentos, ProvedorAgenda
-from app.modules.agentes.research.banco import RepositorioEstudante, criar_repositorio_estudante
-from app.modules.conta.repositorio import RepositorioContas, criar_repositorio_contas
+from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.estudante.repositorio_pg import RepositorioEstudantePg
+from app.modules.conta.repositorio import RepositorioContas, RepositorioContasPg
+from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, token_do_header
 from app.modules.multimodal.service import CachePaginasPendentes
 
 # ---------------------------------------------------------------- Repositórios
 
 
+_REPOSITORIO_MEMORIA = RepositorioEstudanteMemoria()
+
+
 def get_repositorio_estudante() -> RepositorioEstudante:
-    """Repositório do estudante (perfil, check-ins, materiais, compromissos, agenda e planos)."""
-    return criar_repositorio_estudante()
+    """Repositório do estudante (perfil, check-ins, materiais, compromissos, agenda e planos).
+
+    Postgres pela `DATABASE_URL`. Sem ela (só em desenvolvimento sem banco), um repositório em memória do processo.
+    """
+    url = settings.database_url.strip()
+    return RepositorioEstudantePg(url) if url else _REPOSITORIO_MEMORIA
 
 
 def get_repositorio_vetorial():
@@ -34,6 +44,15 @@ def get_repositorio_vetorial():
     from app.modules.multimodal import repositorio_materiais
 
     return repositorio_materiais.criar_repositorio_materiais()
+
+
+_CONTAS_MEMORIA = RepositorioContasMemoria()
+
+
+def criar_repositorio_contas() -> RepositorioContas:
+    """Contas no Postgres pela `DATABASE_URL`; sem ela (só em desenvolvimento sem banco), em memória do processo."""
+    url = settings.database_url.strip()
+    return RepositorioContasPg(url) if url else _CONTAS_MEMORIA
 
 
 def get_repositorio_contas() -> RepositorioContas:
@@ -70,6 +89,17 @@ def get_estudante_id(
         raise _nao_autenticado("Entre na sua conta para continuar.")
     valor = (estudante_id or x_estudante_id or ESTUDANTE_PADRAO).strip()
     return valor or ESTUDANTE_PADRAO
+
+
+def estudante_para_auditoria(authorization: str | None, x_estudante_id: str | None) -> str | None:
+    """Melhor esforço para o pseudônimo da auditoria ([0.6]), no middleware, antes das dependências."""
+    token = token_do_header(authorization)
+    if token:
+        try:
+            return criar_repositorio_contas().estudante_da_sessao(token)
+        except Exception:
+            return None
+    return None if settings.auth_obrigatoria else x_estudante_id
 
 
 # ---------------------------------------------------------------- Agentes e integrações

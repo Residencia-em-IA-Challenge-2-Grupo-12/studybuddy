@@ -1,7 +1,7 @@
 """Regras de negócio das rotas de perfil, check-in e materiais.
 
 Nenhuma consulta SQL direta: toda persistência passa exclusivamente por `RepositorioEstudante`
-(`app.modules.agentes.research.banco`) e a montagem do contexto usa `AgenteResearch`.
+(`app.modules.estudante`) e a montagem do contexto usa `AgenteResearch`.
 """
 
 from __future__ import annotations
@@ -16,22 +16,22 @@ from app.core.config import settings
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import (
-    GOOGLE_CALENDAR_SCOPE_READONLY,
     ErroAgenda,
     GoogleCalendarProvedor,
     montar_url_oauth_google,
     renovar_token_google,
     trocar_codigo_oauth_google,
 )
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
 from app.modules.agentes.research.agente import AgenteResearch
-from app.modules.agentes.research.banco import (
+from app.modules.estudante.modelos import (
     CompromissoFixo,
     CredencialAgenda,
     PerfilEstudante,
     PlanoConfirmado,
     RegistroCheckIn,
-    RepositorioEstudante,
 )
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.agentes.research.circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,

@@ -9,13 +9,13 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.modules.agentes.contratos import ContextoEstudante, Material
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.dependencias import get_repositorio_estudante
 
 
 @pytest.fixture
 def cliente():
-    repo = RepositorioEstudante(":memory:")
+    repo = RepositorioEstudanteMemoria()
     app.dependency_overrides[get_repositorio_estudante] = lambda: repo
     try:
         yield TestClient(app), repo

@@ -25,7 +25,8 @@ from app.modules.agentes.contratos import (
     Material,
     ResultadoExtracao,
 )
-from app.modules.agentes.research.banco import CompromissoFixo, MetaEstudo, RepositorioEstudante
+from app.modules.estudante.modelos import CompromissoFixo, MetaEstudo
+from app.modules.estudante.repositorio import RepositorioEstudante
 
 from .extrator_imagem import ExtratorImagem
 from .extrator_pdf import ExtratorPDF

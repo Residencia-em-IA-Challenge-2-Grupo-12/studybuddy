@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from app.core import rastreio
 from app.core.config import settings
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import get_estudante_id, get_repositorio_contas, get_repositorio_estudante, get_repositorio_vetorial
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 
@@ -105,11 +105,11 @@ def excluir(
         contas.usa_postgres
         and repo.usa_postgres
         and isinstance(vetorial, RepositorioMateriaisPgvector)
-        and contas.db_path == repo.db_path
+        and contas.url == repo.url
         and contas.abre_conexao_propria
     ):
         pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
-        linhas, colecao, chamadas = excluir_conta_atomica_pg(contas.db_path, estudante_id, pseudo)
+        linhas, colecao, chamadas = excluir_conta_atomica_pg(contas.url, estudante_id, pseudo)
     else:
         if contas.usa_postgres:
             logger.warning("exclusão de conta fora da transação única do Postgres: repositórios em bancos diferentes")

@@ -27,12 +27,12 @@ from typing import Any
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair, unir
 from app.modules.agentes.contratos import Contrato, Janela, ProvedorAgenda
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY, validar_escopo_somente_leitura
 
 logger = logging.getLogger("studybuddy.research.agenda")
 
 FIM_DIA_MIN = 23 * 60 + 59
 MAX_PAGINAS_EVENTOS = 100
-GOOGLE_CALENDAR_SCOPE_READONLY = "https://www.googleapis.com/auth/calendar.readonly"
 GOOGLE_OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 _METODOS_PERMITIDOS_AGENDA = frozenset({"GET"})
@@ -63,17 +63,6 @@ class EventoGoogleCalendar(Contrato):
     status: str = "confirmed"
     start: DataHoraCalendar
     end: DataHoraCalendar
-
-
-def validar_escopo_somente_leitura(escopo: str) -> str:
-    """Garante que o escopo OAuth seja estritamente `calendar.readonly` (ADR-0007 / RNF09)."""
-    normalizado = escopo.strip()
-    partes = [p for p in normalizado.split() if p]
-    if partes != [GOOGLE_CALENDAR_SCOPE_READONLY]:
-        raise ValueError(
-            f"Escopo inválido ({escopo!r}): apenas {GOOGLE_CALENDAR_SCOPE_READONLY!r} é permitido (ADR-0007)."
-        )
-    return GOOGLE_CALENDAR_SCOPE_READONLY
 
 
 def montar_url_oauth_google(

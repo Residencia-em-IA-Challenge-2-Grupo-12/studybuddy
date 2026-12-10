@@ -23,17 +23,17 @@ from app.main import app
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import Janela, Material, ProvedorAgenda
 from app.modules.agentes.research import (
-    GOOGLE_CALENDAR_SCOPE_READONLY,
     AgendaFake,
     AgenteResearch,
-    CredencialAgenda,
     ErroAgenda,
     GoogleCalendarProvedor,
-    PerfilEstudante,
-    RepositorioEstudante,
     montar_prompt_research,
     montar_url_oauth_google,
 )
+from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
+from app.modules.estudante.modelos import CredencialAgenda, PerfilEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.agentes.validation import AgenteValidation
 from app.modules.fluxo import estado_oauth, service as fluxo_service
 from app.dependencias import get_oauth_token_client, get_provedor_agenda, get_repositorio_estudante
@@ -41,7 +41,7 @@ from app.dependencias import get_oauth_token_client, get_provedor_agenda, get_re
 
 @pytest.fixture
 def repo_memoria() -> RepositorioEstudante:
-    return RepositorioEstudante(":memory:")
+    return RepositorioEstudanteMemoria()
 
 
 @pytest.fixture
