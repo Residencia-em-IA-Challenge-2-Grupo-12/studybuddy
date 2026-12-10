@@ -1,4 +1,4 @@
-# dev (backend - FastAPI)
+# api (backend - FastAPI)
 
 Arquitetura em camadas, organizada por módulos em `app/modules/<modulo>/`:
 

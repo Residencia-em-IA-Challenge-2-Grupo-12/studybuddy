@@ -8,7 +8,6 @@ from app.core.limite_upload import LimiteUploadMiddleware
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
 from app.modules.conta.sessao import estudante_para_auditoria
-from app.modules.example.router import router as example_router
 from app.modules.fluxo.router import router as fluxo_router
 from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
@@ -45,7 +44,6 @@ async def com_request_id(request: Request, call_next):
     resposta.headers["X-Request-ID"] = rid
     return resposta
 
-app.include_router(example_router)
 app.include_router(assistente_router)
 app.include_router(fluxo_router)
 app.include_router(conta_router)
