@@ -159,3 +159,15 @@ def test_exclusao_apaga_tudo_e_conta_as_linhas(repo, est):
     assert repo.contar_dados_do_estudante(est) == 5  # 2 materiais + 1 check-in + 1 credencial + 1 perfil
     assert repo.excluir_estudante(est) == 5
     assert repo.contar_dados_do_estudante(est) == 0 and repo.obter_perfil(est) is None
+
+
+def test_eventos_de_produto_filtram_por_nome_e_saem_na_exclusao(repo, est):
+    repo.registrar_evento(est, "checkin_exibido", {"origem": "web"})
+    repo.registrar_evento(est, "upload_processado", {"segundos": 1.25})
+    repo.registrar_evento(est, "checkin_exibido")
+    assert [e["nome"] for e in repo.listar_eventos(est)] == ["checkin_exibido", "upload_processado", "checkin_exibido"]
+    uploads = repo.listar_eventos(est, "upload_processado")
+    assert len(uploads) == 1 and uploads[0]["dados"] == {"segundos": 1.25} and uploads[0]["criado_em"]
+    assert repo.listar_eventos("outro-estudante") == []
+    assert repo.excluir_estudante(est) == 3  # só os eventos: o perfil não é criado por um evento
+    assert repo.listar_eventos(est) == []

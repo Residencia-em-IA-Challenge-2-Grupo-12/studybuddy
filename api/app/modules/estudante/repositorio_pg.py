@@ -485,6 +485,23 @@ class RepositorioEstudantePg:
                 for r in rows
             ]
 
+    # ---------------------------------------------------------------- Eventos de produto ([11.4])
+    def registrar_evento(self, estudante_id: str, nome: str, dados: dict | None = None) -> None:
+        with self._conectar() as conn, conn.transaction():
+            conn.execute(
+                "INSERT INTO app.eventos_produto (estudante_id, nome, dados, criado_em) VALUES (%s, %s, %s::jsonb, %s)",
+                (estudante_id, nome, json.dumps(dados or {}), datetime.now(timezone.utc).isoformat()),
+            )
+
+    def listar_eventos(self, estudante_id: str, nome: str | None = None) -> list[dict]:
+        with self._conectar() as conn:
+            rows = conn.execute(
+                "SELECT nome, dados, criado_em FROM app.eventos_produto "
+                "WHERE estudante_id = %s AND (%s::text IS NULL OR nome = %s) ORDER BY id",
+                (estudante_id, nome, nome),
+            ).fetchall()
+            return [{"nome": r["nome"], "dados": r["dados"] or {}, "criado_em": r["criado_em"]} for r in rows]
+
     # ---------------------------------------------------------------- Snapshots de ContextoEstudante
     def salvar_contexto(self, contexto: ContextoEstudante) -> ContextoEstudante:
         """Salva um ContextoEstudante completo e sincroniza materiais e check-in no banco."""

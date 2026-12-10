@@ -36,11 +36,13 @@ source_modules =
     app.modules.fluxo.service
     app.modules.multimodal.service
     app.modules.assistente.service
+    app.modules.metricas.service
 forbidden_modules =
     app.modules.conta.router
     app.modules.fluxo.router
     app.modules.multimodal.router
     app.modules.assistente.router
+    app.modules.metricas.router
 
 [importlinter:contract:routers-independentes]
 name = Routers nao importam uns aos outros
@@ -50,6 +52,7 @@ modules =
     app.modules.fluxo.router
     app.modules.multimodal.router
     app.modules.assistente.router
+    app.modules.metricas.router
 
 [importlinter:contract:infra-e-core-sem-apresentacao]
 name = Core e infraestrutura nao importam FastAPI, o container de dependencias nem o app

@@ -22,6 +22,7 @@ TABELAS_OPERACIONAIS_PG = (
     "app.contextos_snapshot",
     "app.credenciais_agenda",
     "app.planos_confirmados",
+    "app.eventos_produto",
     "app.estudantes",
 )
 

@@ -18,6 +18,8 @@ from app.dependencias import (
     get_repositorio_vetorial,
 )
 
+from app.modules.metricas import service as metricas_service
+
 from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
 from .imagem import ImagemInvalidaError
@@ -53,6 +55,7 @@ async def extrair_documento(
     estudante_id: str = Depends(get_estudante_id),
     extrator: ExtratorDocumentos | None = Depends(get_extrator_documentos),
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
+    repo_estudante: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Recebe PDF ou imagem, aplica guardrails de arquivo/pedido, extrai dados e registra o tempo no log."""
     conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
@@ -73,6 +76,8 @@ async def extrair_documento(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    metricas_service.registrar_evento(repo_estudante, estudante_id, "upload_processado",
+                                      {"segundos": round(duracao_s, 4)})  # M-04 ([11.4])
     response.headers["X-Processing-Time-S"] = f"{duracao_s:.4f}"
     return resultado
 

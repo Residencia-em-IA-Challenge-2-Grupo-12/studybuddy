@@ -7,6 +7,7 @@ Serve para demonstrações, métricas de pesquisa e testes que não precisam de 
 from __future__ import annotations
 
 import itertools
+import json
 import logging
 import threading
 from datetime import date, datetime, time, timezone
@@ -52,11 +53,12 @@ class RepositorioEstudanteMemoria:
         self._contextos: dict[str, dict[str, str]] = {}
         self._credenciais: dict[str, dict] = {}
         self._planos: dict[str, dict[str, tuple[str, str]]] = {}
+        self._eventos: dict[str, list[dict]] = {}
         self._ids_checkin = itertools.count(1)
 
     def _por_estudante(self) -> tuple[dict, ...]:
         return (self._materiais, self._metas, self._checkins, self._historico, self._compromissos,
-                self._contextos, self._credenciais, self._planos)
+                self._contextos, self._credenciais, self._planos, self._eventos)
 
     def _garantir_perfil(self, estudante_id: str, **extra) -> None:
         if estudante_id not in self._perfis:
@@ -198,6 +200,18 @@ class RepositorioEstudanteMemoria:
             itens = sorted(self._historico.get(estudante_id, {}).values(), key=lambda s: s.id)
             itens.sort(key=lambda s: s.dia, reverse=True)
             return [s.model_copy(deep=True) for s in itens]
+
+    # ---------------------------------------------------------------- Eventos de produto
+    def registrar_evento(self, estudante_id: str, nome: str, dados: dict | None = None) -> None:
+        with self._trava:
+            self._eventos.setdefault(estudante_id, []).append({
+                "nome": nome, "dados": json.loads(json.dumps(dados or {})),
+                "criado_em": datetime.now(timezone.utc).isoformat()})
+
+    def listar_eventos(self, estudante_id: str, nome: str | None = None) -> list[dict]:
+        with self._trava:
+            return [json.loads(json.dumps(e)) for e in self._eventos.get(estudante_id, [])
+                    if nome is None or e["nome"] == nome]
 
     # ---------------------------------------------------------------- Snapshots de ContextoEstudante
     def salvar_contexto(self, contexto: ContextoEstudante) -> ContextoEstudante:

@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
 
+    # Nível dos logs em JSON de app/core/logs.py ([11.1]): DEBUG, INFO, WARNING, ERROR
+    log_level: str = "INFO"
+
     # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
     auditoria_ativa: bool = True
     auditoria_retencao_dias: int = 90

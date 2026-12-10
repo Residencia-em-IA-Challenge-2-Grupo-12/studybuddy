@@ -32,6 +32,7 @@ from app.modules.estudante.modelos import (
     RegistroCheckIn,
 )
 from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.metricas import service as metricas_service
 from app.modules.agentes.research.circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -268,6 +269,7 @@ def registrar_checkin(
         fadiga=dados.fadiga,
     )
     repo.registrar_checkin(registro)
+    metricas_service.registrar_evento(repo, estudante_id, "checkin_enviado")  # M-P02 ([11.4])
 
     return CheckInOut(
         energia=checkin.energia,
@@ -650,7 +652,21 @@ def _plano_out(r) -> PlanoOut:
 def _executar(repo, estudante_id, semana, maestro, provedor_agenda, **kw):
     if getattr(maestro, "research", None) is None:
         maestro.research = _research(repo, estudante_id, semana, provedor_agenda)
-    return maestro.planejar(estudante_id, semana, escalas=_escalas(repo, estudante_id), **kw)
+    r = maestro.planejar(estudante_id, semana, escalas=_escalas(repo, estudante_id), **kw)
+    _logar_rastro(r)
+    return r
+
+
+def _logar_rastro(r) -> None:
+    """Um log por etapa do Maestro ([11.1]); o `request_id` da requisição entra pelo formato JSON de app/core/logs."""
+    diretiva = getattr(r, "diretiva", None)
+    rota = getattr(diretiva, "rota", None)
+    for e in getattr(r, "rastro", None) or []:
+        logger.info("etapa", extra={"agente": e.agente, "acao": e.acao, "duracao_s": round(e.segundos, 4), "rota": rota})
+    proposta = getattr(r, "proposta", None)
+    logger.info("plano", extra={"rota": rota, "aprovado": bool(getattr(r, "aprovado", False)),
+                                "iteracoes": getattr(r, "iteracoes", 0),
+                                "blocos": len(proposta.blocos) if proposta is not None else 0})
 
 
 def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
