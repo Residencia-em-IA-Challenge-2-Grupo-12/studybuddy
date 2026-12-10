@@ -4,6 +4,7 @@ import hmac
 from collections.abc import Iterator
 from datetime import timedelta
 from http import HTTPStatus
+from pathlib import PurePosixPath
 from typing import Annotated
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
@@ -270,8 +271,11 @@ def extrair(
     estudante: Titular, servico: Servico,
     entrada: Annotated[s.ExtracaoFormulario, Form(media_type="multipart/form-data")],
 ) -> s.ExtracaoOut:
-    nome = entrada.arquivo.filename
-    if not nome or len(nome) > 300:
+    raw = entrada.arquivo.filename
+    if not raw or any(ord(c) < 32 or ord(c) == 127 for c in raw):
+        raise FalhaJornada(422, "ARQUIVO_INVALIDO", "Informe um nome de arquivo válido.")
+    nome = PurePosixPath(raw.replace("\\", "/")).name.strip()
+    if not nome or nome in {".", ".."} or len(nome) > 300:
         raise FalhaJornada(422, "ARQUIVO_INVALIDO", "Informe um nome de arquivo válido.")
     dados = entrada.arquivo.file.read(settings.arquivo_max_bytes + 1)
     return servico.extrair(estudante, nome, dados, entrada.pedido)

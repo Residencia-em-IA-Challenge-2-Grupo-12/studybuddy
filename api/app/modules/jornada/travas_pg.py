@@ -34,4 +34,7 @@ def travar_agenda(database_url: str, estudante_id: str):
         finally:
             # Fechar a conexão também libera a trava se o servidor tiver desconectado.
             if not conn.closed:
-                conn.execute("SELECT pg_advisory_unlock" + comando, (chave,))
+                try:
+                    conn.execute("SELECT pg_advisory_unlock" + comando, (chave,))
+                except psycopg.Error:
+                    pass

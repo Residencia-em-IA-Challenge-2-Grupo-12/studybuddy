@@ -90,6 +90,8 @@ def _revogar_pendentes(
             """SELECT tipo, alvo_id, segredo_enc FROM app.jornada_exclusoes_pendentes
                WHERE estudante_id = %s ORDER BY tipo, alvo_id""", (estudante_id,),
         ).fetchall()
+    revogados = []
+    try:
         for row in pendencias:
             tipo, alvo_id = row["tipo"], row["alvo_id"]
             try:
@@ -100,10 +102,13 @@ def _revogar_pendentes(
                 logger.warning("Segredo de uma revogação pendente indisponível.")
                 continue
             if revogar(token):
-                conn.execute(
+                revogados.append((estudante_id, tipo, alvo_id))
+    finally:
+        if revogados:
+            with repo.conexao() as conn, conn.transaction(), conn.cursor() as cur:
+                cur.executemany(
                     """DELETE FROM app.jornada_exclusoes_pendentes
-                       WHERE estudante_id = %s AND tipo = %s AND alvo_id = %s""",
-                    (estudante_id, tipo, alvo_id),
+                       WHERE estudante_id = %s AND tipo = %s AND alvo_id = %s""", revogados,
                 )
 
 

@@ -6,6 +6,7 @@ from json import dumps, loads
 from psycopg import sql
 from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.modules.agenda_escrita.contratos import ApprovalClaim
@@ -43,7 +44,7 @@ _TABELAS = (
 )
 
 _LEITURAS = {
-    "arquivos": "arquivo_id, nome, sha256, tamanho_bytes, criado_em ORDER BY arquivo_id",
+    "arquivos": "arquivo_id, nome, sha256, tamanho_bytes, criado_em::text ORDER BY arquivo_id",
     "extracoes": "extracao_id, arquivo_id, extracao_json::text, confirmacao_json::text ORDER BY extracao_id",
     "janelas_extraidas": "janela_id, extracao_id, janela_json::text ORDER BY length(janela_id), janela_id",
     "checkins_diarios": "data_referencia::text, checkin_json::text ORDER BY data_referencia",
@@ -61,14 +62,17 @@ _LEITURAS = {
 def _perfil(row) -> s.PerfilIn | None:
     if not row or not row["perfil_preenchido"]:
         return None
-    return s.PerfilIn(
-        cronotipo=row["cronotipo"],
-        sono=s.HorarioSono(inicio=row["sono_inicio"], fim=row["sono_fim"]),
-        refeicoes=s.HorariosRefeicoes(
-            cafe=row["refeicao_cafe"], almoco=row["refeicao_almoco"], jantar=row["refeicao_jantar"],
-        ),
-        fuso_horario=row["fuso_horario"],
-    )
+    try:
+        return s.PerfilIn(
+            cronotipo=row["cronotipo"],
+            sono=s.HorarioSono(inicio=row["sono_inicio"], fim=row["sono_fim"]),
+            refeicoes=s.HorariosRefeicoes(
+                cafe=row["refeicao_cafe"] or "07:00", almoco=row["refeicao_almoco"], jantar=row["refeicao_jantar"],
+            ),
+            fuso_horario=row["fuso_horario"],
+        )
+    except ValidationError:
+        return None
 
 
 def carregar_estado_pg(repo: RepositorioJornadaPostgres, estudante_id: str, *, token: str | None = None) -> Estudante:
@@ -245,11 +249,13 @@ def _salvar_perfil(conn, aluno: Estudante, novos: dict[str, list[tuple]], agora:
 def salvar_estado_pg(
     repo: RepositorioJornadaPostgres, aluno: Estudante, *, materiais_removidos: tuple[str, ...] = (),
     upload: tuple[str, bytes] | None = None, claim: tuple[ApprovalClaim, int] | None = None,
+    encerrar_claims_abandonados: bool = False,
 ) -> None:
     if aluno.apagado:
         return
     novos = _linhas(aluno)
-    if novos == aluno.base and aluno.revisao == aluno.revisao_base and not (materiais_removidos or upload or claim):
+    mudou = novos != aluno.base or aluno.revisao != aluno.revisao_base or bool(materiais_removidos or upload or claim)
+    if not (mudou or encerrar_claims_abandonados):
         return
     ordem_materiais = aluno.ordem_materiais.copy()
     proxima_ordem = max(ordem_materiais.values(), default=-1) + 1
@@ -259,6 +265,10 @@ def salvar_estado_pg(
     with repo.escrita(aluno.id, exigir_lgpd=True, token=aluno.token_sessao) as (conn, conta):
         if conta.versao_estado != aluno.versao_estado:
             raise EstadoConcorrenteError
+        if encerrar_claims_abandonados:
+            encerrados = repo.encerrar_claims_abandonados_na_conexao(conn, aluno.id)
+            if not (mudou or encerrados):
+                return
         agora = repo.agora().isoformat()
         if any(novos[tabela] != aluno.base[tabela] for tabela in ("materiais", "perfil", "compromissos")):
             repo.garantir_estudante(conn, aluno.id, conta.nome, agora)

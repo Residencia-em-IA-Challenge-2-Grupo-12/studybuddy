@@ -29,6 +29,18 @@ from .repositorio import (
 from .travas_pg import definir_titular, travar_agenda, travar_conta
 
 _SESSAO_VALIDA = "expira_em::timestamptz > %s AND revogada_em IS NULL"
+_ENCERRAR_CLAIMS_ATIVOS = """
+    UPDATE app.jornada_claims_escrita
+    SET status = CASE
+            WHEN EXISTS (
+                SELECT 1 FROM jsonb_array_elements(passos_json) p
+                WHERE p ->> 'status' = 'sincronizado'
+            ) THEN 'falha_parcial'
+            ELSE 'erro'
+        END,
+        atualizado_em = %s
+    WHERE estudante_id = %s AND status IN ('pendente', 'enviado')
+"""
 
 
 def conflito_email(erro: UniqueViolation) -> bool:
@@ -513,6 +525,20 @@ class RepositorioJornadaPostgres:
                 (estudante_id, arquivo_id),
             ).fetchone()
             return row["conteudo"] if row is not None else None
+
+    def encerrar_claims_abandonados_na_conexao(self, conn, estudante_id: str) -> int:
+        return conn.execute(_ENCERRAR_CLAIMS_ATIVOS, (self.agora(), estudante_id)).rowcount
+
+    def encerrar_claim_ativo(self, estudante_id: str, claim_id: str) -> StatusClaim | None:
+        with self.escrita(estudante_id) as (conn, _):
+            row = conn.execute(
+                _ENCERRAR_CLAIMS_ATIVOS + "AND claim_id = %s RETURNING status",
+                (self.agora(), estudante_id, claim_id),
+            ).fetchone()
+            if row is None:
+                return None
+            self.avancar_estado(conn, estudante_id)
+            return row["status"]
 
     def inserir_claim(self, conn, claim: ApprovalClaim, versao_plano: int) -> None:
         if claim.status not in _TRANSICOES_CLAIM:

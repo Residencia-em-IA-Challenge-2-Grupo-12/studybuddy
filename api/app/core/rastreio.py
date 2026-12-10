@@ -127,6 +127,8 @@ def pseudonimo_para_exclusao_pg(conn, estudante_id: str) -> str | None:
         if settings.auditoria_sal:
             sal = settings.auditoria_sal.encode()
         else:
+            if not cur.execute("SELECT to_regclass('auditoria.parametros') IS NOT NULL").fetchone()[0]:
+                return None
             linha = cur.execute(
                 "SELECT valor FROM auditoria.parametros WHERE chave = %s", (_CHAVE_SAL,),
             ).fetchone()

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
 from app.core import rastreio
+from app.core.cifra import ChaveAusente
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
 from app.modules.assistente.router import router as assistente_router
@@ -32,6 +33,8 @@ def _retomar_exclusoes(app: FastAPI) -> None:
     try:
         servico = resolver_servico(app)
         servico.retomar_exclusoes_pendentes(resolver_recursos_exclusao(app))
+    except ChaveAusente:
+        raise
     except Exception:
         logging.getLogger(__name__).warning("Há exclusões LGPD pendentes de nova tentativa.")
 

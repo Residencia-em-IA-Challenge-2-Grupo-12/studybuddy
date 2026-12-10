@@ -116,8 +116,12 @@ def excluir(
             dados_excluidos = servico.apagar_conta(
                 estudante_id, recursos=recursos_exclusao(request), token_sessao=token_sessao, senha_validada=achada[1],
             )
-    except (ReautenticacaoNecessaria, ContaIndisponivelError):
+    except ReautenticacaoNecessaria:
         raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.") from None
+    except ContaIndisponivelError:
+        raise HTTPException(
+            401, detail="Sessão inválida ou expirada.", headers={"WWW-Authenticate": "Bearer"},
+        ) from None
     logger.info("conta excluída", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return ExclusaoOut(
         linhas_apagadas=dados_excluidos.linhas, colecao_de_materiais_apagada=dados_excluidos.colecao,

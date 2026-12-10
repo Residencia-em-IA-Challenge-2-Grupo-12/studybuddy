@@ -208,11 +208,13 @@ class ServicoJornada:
     def persistir(
         self, estudante: Estudante, *, materiais_pendentes: tuple[str, ...] = (),
         upload: tuple[str, bytes] | None = None, claim: tuple[ApprovalClaim, int] | None = None,
+        encerrar_claims_abandonados: bool = False,
     ):
         try:
             if self.usa_postgres:
                 salvar_estado_pg(
                     self.repositorio, estudante, materiais_removidos=materiais_pendentes, upload=upload, claim=claim,
+                    encerrar_claims_abandonados=encerrar_claims_abandonados,
                 )
             else:
                 salvar_estado(
@@ -865,7 +867,7 @@ class ServicoJornada:
 
         def persistir_claim(intencao: ApprovalClaim):
             nonlocal persistido
-            self.persistir(estudante, claim=(intencao, plano.versao_plano))
+            self.persistir(estudante, claim=(intencao, plano.versao_plano), encerrar_claims_abandonados=True)
             persistido = True
 
         with self.repositorio.trava_agenda(estudante.id):
@@ -877,11 +879,17 @@ class ServicoJornada:
                         previa.saida.digest_agenda, persistir_claim=persistir_claim,
                     )
             except (ErroAgendaEscrita, ContaIndisponivelError, ValueError):
-                claim.status = "erro"
+                fechado = None
+                if persistido:
+                    try:
+                        fechado = self.repositorio.encerrar_claim_ativo(estudante.id, claim.claim_id)
+                    except ContaIndisponivelError:
+                        pass
+                claim.status = fechado or "erro"
             if persistido:
                 sincronizar_base(estudante)
             else:
-                self.persistir(estudante)
+                self.persistir(estudante, encerrar_claims_abandonados=True)
 
     def sincronizar(
         self, estudante: Estudante, plano: s.PlanoConfirmadoOut, claim: s.ReivindicacaoEscrita, previa: Previa,
