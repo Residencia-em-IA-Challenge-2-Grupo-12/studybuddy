@@ -25,7 +25,9 @@ from app.core.config import settings
 from app.main import app
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.dependencias import get_repositorio_estudante
-from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
+from fakes_multimodal import ExtratorFake
+
+from app.modules.multimodal import RepositorioMateriaisPgvector
 from app.dependencias import get_cache_paginas, get_extrator_documentos, get_repositorio_vetorial
 from app.modules.multimodal.service import CachePaginasPendentes
 

@@ -23,9 +23,10 @@ from app import dependencias
 from app.core.config import API_DIR, settings
 from app.main import app
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from fakes_multimodal import ExtratorFake
+
 from app.modules.multimodal import (
     DocumentoEnviado,
-    ExtratorFake,
     PaginaPDFExtraida,
     RepositorioMateriaisPgvector,
     criar_repositorio_materiais,

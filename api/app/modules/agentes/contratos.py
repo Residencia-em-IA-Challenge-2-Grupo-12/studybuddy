@@ -359,7 +359,7 @@ class CheckInExtraido(Contrato):
 
 
 class ExtratorDocumentos(Protocol):
-    """Multimodal -> Research, web: extrator real (Ollama/PDF) ou ExtratorFake nos testes."""
+    """Multimodal -> Research, web: extrator real (Ollama/PDF) ou o ExtratorFake de tests/fakes_multimodal.py."""
 
     def extrair(self, documento: DocumentoEnviado) -> ResultadoExtracao:
         """Extrai materiais, janelas e avisos a partir de um documento enviado."""

@@ -40,7 +40,8 @@ from app.modules.agentes.contratos import (  # noqa: E402
 from app.modules.agentes.validation import formatar_relatorio, validar  # noqa: E402
 from app.modules.multimodal.extrator_imagem import ExtratorImagem  # noqa: E402
 from app.modules.multimodal.extrator_pdf import ExtratorPDF  # noqa: E402
-from app.modules.multimodal.fake import ExtratorFake  # noqa: E402
+sys.path.insert(0, str(API_DIR / "tests"))  # o ExtratorFake mora nos testes
+from fakes_multimodal import ExtratorFake  # noqa: E402
 from app.modules.multimodal.guardrails_arquivo import validar_arquivo  # noqa: E402
 
 FIXTURES_DIR = API_DIR / "tests" / "fixtures"

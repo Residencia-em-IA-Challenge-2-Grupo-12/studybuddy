@@ -29,7 +29,9 @@ from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.dependencias import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
 from app.dependencias import get_maestro, get_repositorio_estudante
-from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
+from fakes_multimodal import ExtratorFake
+
+from app.modules.multimodal import RepositorioMateriaisPgvector
 from app.dependencias import get_cache_paginas, get_extrator_documentos, get_repositorio_vetorial
 from app.modules.multimodal.service import CachePaginasPendentes
 
