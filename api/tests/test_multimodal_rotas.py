@@ -13,6 +13,7 @@ import hashlib
 import io
 import logging
 import time
+from urllib.error import URLError
 from datetime import date
 from pathlib import Path
 
@@ -110,6 +111,29 @@ def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
 # ==============================================================================
 # 1. Upload de PDF e imagem com ExtratorFake + log de tempo (RNF06 / M-04)
 # ==============================================================================
+def test_extracao_com_modelo_indisponivel(ambiente_multimodal, monkeypatch):
+    cliente, _, _, _ = ambiente_multimodal
+
+    class ExtratorIndisponivel:
+        def extrair(self, documento):
+            raise URLError("mensagem interna do provedor")
+
+    monkeypatch.setitem(app.dependency_overrides, get_extrator_documentos, ExtratorIndisponivel)
+    resposta = cliente.post(
+        "/multimodal/extrair",
+        files={"arquivo": ("imagem.png", _png_bytes(), "image/png")},
+        headers={"X-Request-ID": "teste-extracao-indisponivel"},
+    )
+    assert resposta.status_code == 503
+    assert resposta.headers["X-Request-ID"] == "teste-extracao-indisponivel"
+    assert resposta.json() == {
+        "codigo": "servico_indisponivel",
+        "mensagem": "O serviço de extração está indisponível.",
+        "detail": "O serviço de extração está indisponível.",
+        "request_id": "teste-extracao-indisponivel",
+    }
+
+
 def test_extrair_pdf_e_imagem_com_extrator_fake_e_log_tempo(
     ambiente_multimodal,
     caplog: pytest.LogCaptureFixture,

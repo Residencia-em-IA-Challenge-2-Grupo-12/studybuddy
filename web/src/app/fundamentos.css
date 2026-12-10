@@ -1,0 +1,133 @@
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fontes/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fontes/instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/fontes/manrope-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/fontes/manrope-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Tokens do protótipo StudyBuddy adaptados ao esquema de cores ativo. */
+:root {
+  color-scheme: light dark;
+
+  --fonte-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --fonte-texto: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* superfícies */
+  --papel: light-dark(#f2f2f0, #101114);
+  --superficie: light-dark(#ffffff, #18191d);
+  --superficie-2: light-dark(#f0f0ee, #202126);
+  --superficie-3: light-dark(#e7e8e6, #282a30);
+  --tinta: light-dark(#231b26, #f1f1ef);
+  --tinta-secundaria: light-dark(#62646c, #a6a8ae);
+  --tinta-3: light-dark(#64666d, #94969e);
+  --linha: light-dark(#e3e4e2, #2b2d33);
+  --linha-forte: light-dark(#b6b7b5, #4a4c53);
+
+  /* acento */
+  --acento: light-dark(#f05a1e, #ff8a52);
+  --acento-escuro: light-dark(#b23d0b, #ffab7d);
+  --acento-suave: light-dark(#fdece3, #3b2317);
+  --acento-borda: light-dark(#f6c3ab, #6a3a22);
+
+  /* inverso: pills ativas, botão primário */
+  --inverso: light-dark(#2b1e2e, #f1f1ef);
+  --inverso-texto: light-dark(#ffffff, #151619);
+  --inverso-hover: light-dark(#1d1420, #ffffff);
+  --inverso-controle: light-dark(#412e45, #f1f1ef);
+
+  /* cartões de destaque (quase pretos) */
+  --destaque: light-dark(#2b1e2e, #23242a);
+  --destaque-texto: light-dark(#ffffff, #f5f5f3);
+  --destaque-linha: light-dark(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.14));
+  --destaque-suave: light-dark(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.08));
+  --destaque-borda: light-dark(#412e45, #3f414a);
+  --destaque-acento: #ff7b47;
+
+  /* estados */
+  --sucesso: light-dark(#2c6e45, #8fd3a8);
+  --sucesso-fundo: light-dark(#e8f3ec, #16281d);
+  --atencao: light-dark(#8a5a00, #e7be72);
+  --atencao-fundo: light-dark(#f7efdd, #2b2314);
+  --erro: light-dark(#a3442f, #f0a090);
+  --erro-fundo: light-dark(#f8e7e2, #2c1915);
+  --info: light-dark(#4a548c, #a6b0e8);
+  --info-fundo: light-dark(#edeff8, #1e2130);
+  --recusa: light-dark(#4b4e6d, #a9aedb);
+  --recusa-fundo: light-dark(#eef0f7, #1e2130);
+  --recusa-borda: light-dark(#c9cee6, #3a3f5e);
+
+  /* categorias — paleta da referência */
+  --cat-indigo: light-dark(#525d92, #a6b0e8);
+  --cat-indigo-fundo: light-dark(#edeff8, #1e2130);
+  --cat-terracota: light-dark(#9f5349, #e0a294);
+  --cat-terracota-fundo: light-dark(#f8e9e4, #2c1c18);
+  --cat-salmao: light-dark(#99603f, #e6b79a);
+  --cat-salmao-fundo: light-dark(#fbf0e8, #2d221a);
+  --cat-rosa: light-dark(#8a5a58, #d9b6b3);
+  --cat-rosa-fundo: light-dark(#f7edec, #2a2020);
+  --cat-ameixa: light-dark(#755275, #c4a3c4);
+  --cat-ameixa-fundo: light-dark(#f4edf4, #261d26);
+  --cat-verde: light-dark(#2c6e45, #8fd3a8);
+  --cat-verde-fundo: light-dark(#e8f3ec, #16281d);
+  --cat-mostarda: light-dark(#7d5f00, #e7be72);
+  --cat-mostarda-fundo: light-dark(#f7f1dc, #2b2314);
+
+  /* séries de gráfico — passos validados para leitura em claro e escuro */
+  --grafico-energia: light-dark(#f05a1e, #e8743f);
+  --grafico-estresse: light-dark(#4a64a8, #6f8ad8);
+  --grafico-sono: light-dark(#4a64a8, #6f8ad8);
+
+  /* painel de autenticação */
+  --grad-1: light-dark(#f9ddca, #5a3527);
+  --grad-2: light-dark(#dcd9f4, #39355c);
+  --grad-3: light-dark(#cfe4f4, #274050);
+  --grad-base: light-dark(#f6f2ed, #191a1e);
+
+  /* medidas */
+  --texto-corpo: 1rem;
+  --texto-menor: 0.875rem;
+  --texto-micro: 0.8125rem;
+
+  --raio-xl: 26px;
+  --raio: 20px;
+  --raio-md: 14px;
+  --raio-sm: 10px;
+
+  --barra: 264px;
+  --topo: 88px;
+  --largura: 1280px;
+  --movimento: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --sombra: 0 1px 2px light-dark(rgb(35 27 38 / 0.04), rgb(0 0 0 / 0.3));
+}
+
+:root[data-tema="claro"] { color-scheme: light; }
+:root[data-tema="escuro"] { color-scheme: dark; }

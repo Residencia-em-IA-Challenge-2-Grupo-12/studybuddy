@@ -280,10 +280,7 @@ class RepositorioMateriaisPgvector:
 
         paginas_com_texto = len({d.metadata["pagina"] for d in docs})
         logger.info(
-            "Indexado %s em %s para %s (%d páginas, %d trechos)",
-            arquivo_limpo,
-            self.TABELA_COLECAO,
-            est_id,
+            "Documento indexado (%d páginas, %d trechos)",
             paginas_com_texto,
             len(docs),
         )

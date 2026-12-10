@@ -94,7 +94,14 @@ export function FluxoProvider({ children }: { children: React.ReactNode }) {
     setEstado((atual) => ({ ...atual, ...parcial }));
   }, []);
 
-  const limpar = useCallback(() => setEstado(VAZIO), []);
+  const limpar = useCallback(() => {
+    try {
+      window.localStorage.removeItem(CHAVE);
+    } catch {
+      // O estado em memória também é descartado quando o armazenamento está bloqueado.
+    }
+    setEstado(VAZIO);
+  }, []);
 
   const valor = useMemo<Fluxo>(
     () => ({ ...estado, hidratado, definir, limpar }),

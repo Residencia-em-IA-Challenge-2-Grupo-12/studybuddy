@@ -5,7 +5,7 @@ import cronogramaPdfFixture from "./mocks/cronograma_pdf.json";
 import ementaPdfFixture from "./mocks/ementa_pdf.json";
 import fotoDegradadaFixture from "./mocks/foto_degradada.json";
 import quadroHorariosFixture from "./mocks/quadro_horarios.json";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { MODO } from "@/lib/modo";
 import type {
   ConfirmacaoExtracaoResposta,
@@ -104,10 +104,43 @@ export async function extrairPorFixtureMock(fixtureId: string): Promise<Resultad
   return clonarResultado(encontrada.resultado);
 }
 
+function ehRegistro(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+function resultadoExtracaoValido(valor: unknown): valor is ResultadoExtracao {
+  if (!ehRegistro(valor)) return false;
+  const { documento, materiais, janelas, avisos } = valor;
+  if (!ehRegistro(documento) || typeof documento.id !== "string" || typeof documento.nome_arquivo !== "string") {
+    return false;
+  }
+  if (!Array.isArray(materiais) || !Array.isArray(janelas) || !Array.isArray(avisos)) return false;
+  return (
+    materiais.every(
+      (m) =>
+        ehRegistro(m) &&
+        typeof m.id === "string" &&
+        typeof m.disciplina === "string" &&
+        typeof m.titulo === "string" &&
+        typeof m.confianca === "number" &&
+        ehRegistro(m.evidencias),
+    ) &&
+    janelas.every(
+      (j) =>
+        ehRegistro(j) &&
+        ehRegistro(j.janela) &&
+        typeof j.descricao === "string" &&
+        ehRegistro(j.evidencia) &&
+        typeof j.confianca === "number",
+    )
+  );
+}
+
 export async function extrairDocumento(
   file: File,
   tipoDetectado: "pdf" | "imagem",
-  pedido?: string
+  pedido?: string,
+  signal?: AbortSignal,
 ): Promise<ResultadoExtracao> {
   if (modoApiAtual() === "mock") {
     await new Promise((r) => setTimeout(r, 250));
@@ -120,8 +153,15 @@ export async function extrairDocumento(
     form.append("pedido", pedido.trim());
   }
 
-  // `api()` já normaliza o erro do FastAPI (422 com lista de {loc, msg}, 503/504 com string).
-  return api<ResultadoExtracao>("/multimodal/extrair", { method: "POST", body: form });
+  const resposta = await api<unknown>("/multimodal/extrair", { method: "POST", body: form, signal });
+  if (!resultadoExtracaoValido(resposta)) {
+    throw new ApiError(200, "A API retornou uma resposta inválida ou incompleta na extração. Tente novamente.", {
+      codigo: "RESPOSTA_INVALIDA",
+      categoria: "resposta_invalida",
+      recuperavel: true,
+    });
+  }
+  return resposta;
 }
 
 export async function confirmarExtracao(

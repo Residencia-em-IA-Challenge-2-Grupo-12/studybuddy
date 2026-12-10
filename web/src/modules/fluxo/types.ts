@@ -18,6 +18,16 @@ export type CheckIn = {
   estresse: number; // 1..5
 };
 
+export type CheckInRegistrado = CheckIn & {
+  indice_capacidade: number;
+  data_referencia: string;
+  humor: number | null;
+  qualidade_sono: number | null;
+  fadiga: number | null;
+};
+
+export type UltimoCheckIn = Omit<CheckInRegistrado, keyof CheckIn> & { checkin: CheckIn };
+
 export type Material = {
   id: string;
   disciplina: string;
@@ -92,13 +102,13 @@ export type MensagemFinal = {
 export type EntradaOnboarding = {
   cronotipo: Cronotipo;
   sono: { inicio: string; fim: string };
-  refeicoes: { cafe: string; almoco: string; jantar: string };
+  refeicoes: { cafe: string | null; almoco: string; jantar: string; duracao_min?: number; incluir_cafe?: boolean };
   agendaConectada: boolean;
+  expediente_inicio?: string;
+  expediente_fim?: string;
 };
 
-/** As quatro escalas que a issue pede. O contrato `CheckIn` carrega só três campos (energia,
- *  horas de sono e estresse); humor e qualidade do sono ficam no cliente até o épico 0 decidir
- *  se entram lá. A conversão está em `modules/checkin/mapeamento.ts`, com a regra explícita. */
+/** Escalas da jornada. A API registra humor, qualidade do sono e fadiga quando informados. */
 export type EscalasCheckIn = {
   humor: number; // 1..5
   estresse: number; // 1..5
@@ -117,9 +127,9 @@ export type EventoRastro = {
 /** Resposta de `POST /fluxo/plano` (Maestro, [8.6]). Os campos além de proposta e validação são
  *  opcionais para o mock e um servidor anterior continuarem válidos. */
 export type PlanoResposta = {
-  proposta: PropostaGrade;
-  validacao: ResultadoValidacao;
-  mensagem?: MensagemFinal;
+  proposta: PropostaGrade | null;
+  validacao: ResultadoValidacao | null;
+  mensagem?: MensagemFinal | null;
   aprovado?: boolean;
   iteracoes?: number;
   diretiva?: { intencao: string; rota: string; iteracao: number } | null;

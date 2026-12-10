@@ -1,6 +1,5 @@
-import "@/modules/multimodal/multimodal.css";
-import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
+import { redirect } from "next/navigation";
 
 export default function UploadPage() {
-  return <FluxoUploadConfirmacao />;
+  redirect("/materiais#enviar");
 }

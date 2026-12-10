@@ -1,0 +1,110 @@
+.compromissos {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.agenda-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.agenda-prazos, .agenda-cartao, .agenda-editor {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.agenda-cartao, .agenda-dialogo {
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--tinta);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agenda-cartao h2, .agenda-dialogo h2 {
+  font: 700 1.125rem/1.4 var(--fonte-display);
+}
+
+.agenda-cabecalho, .agenda-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.agenda-cabecalho, .compromissos .acoes, .agenda-dialogo .acoes {
+  flex-wrap: wrap;
+}
+
+.agenda-lista {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.agenda-item {
+  padding: 0.75rem;
+  border-radius: var(--raio-md);
+  background: var(--superficie-2);
+}
+
+.agenda-data {
+  flex: none;
+  min-width: 4.5rem;
+  padding: 0.375rem;
+  border-radius: var(--raio-sm);
+  text-align: center;
+  font-size: var(--texto-micro);
+  font-weight: 650;
+}
+
+.agenda-data time { display: block; }
+
+.agenda-data[data-proximo="true"] {
+  color: var(--acento-escuro);
+  background: var(--acento-suave);
+}
+
+.agenda-dialogo {
+  width: min(31rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+}
+
+.agenda-dialogo::backdrop { background: rgb(0 0 0 / 0.55); }
+
+.agenda-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  min-inline-size: 0;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-md);
+}
+
+.agenda-dias label {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.agenda-dias input { accent-color: var(--acento-escuro); }
+
+.agenda-horarios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.agenda-editor .entrada { min-width: 0; width: 100%; }
+
+@media (max-width: 850px) {
+  .agenda-grade { grid-template-columns: minmax(0, 1fr); }
+  .agenda-item:has(.acoes) { flex-wrap: wrap; }
+}

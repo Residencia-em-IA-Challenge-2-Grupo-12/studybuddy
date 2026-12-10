@@ -86,6 +86,11 @@ export function RevisaoExtracao({
 
   const totalAceitos = aceitosMat.length + aceitasJan.length;
   const semItens = materiais.length === 0 && janelas.length === 0;
+  const camposInvalidos = aceitosMat.some(({ dados: m }) =>
+    !m.disciplina.trim() || !m.titulo.trim() || !Number.isFinite(m.horas_estimadas) || m.horas_estimadas <= 0
+      || !Number.isInteger(m.dificuldade) || m.dificuldade < 1 || m.dificuldade > 5)
+    || aceitasJan.some(({ dados: j }) => !j.janela.dia || !j.janela.inicio || !j.janela.fim
+      || j.janela.inicio.padEnd(8, ":00") >= j.janela.fim.padEnd(8, ":00"));
 
   function atualizarStatusMaterial(idx: number, status: ItemRevisaoMaterial["status"]) {
     setMateriais((prev) => prev.map((it, i) => (i === idx ? { ...it, status } : it)));
@@ -172,7 +177,7 @@ export function RevisaoExtracao({
           </div>
           <div className="sb-actions-left">
             <button type="button" className="sb-btn sb-btn-sm" onClick={onVoltarUpload}>
-              Trocar arquivo
+              Descartar extração
             </button>
             {!semItens && (
               <button type="button" className="sb-btn sb-btn-sm sb-btn-success" onClick={aceitarTodos}>
@@ -630,11 +635,12 @@ export function RevisaoExtracao({
             <div className="sb-subtitle">
               {descartados} descartado(s) · Somente os itens aceitos entram no acervo.
             </div>
+            {camposInvalidos && <p className="sb-alert sb-alert-danger" role="alert">Corrija os campos inválidos dos itens aceitos antes de confirmar.</p>}
           </div>
           <button
             type="button"
             className="sb-btn sb-btn-primary"
-            disabled={totalAceitos === 0}
+            disabled={totalAceitos === 0 || camposInvalidos || editandoIdx !== null || editandoJanelaIdx !== null}
             onClick={confirmarEnvio}
           >
             Enviar {totalAceitos} aceito(s) para o acervo

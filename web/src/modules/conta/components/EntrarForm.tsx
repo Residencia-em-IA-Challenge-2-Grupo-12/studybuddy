@@ -1,106 +1,216 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ApiError } from "@/lib/api";
+import { ApiError, consultarSaude, ehCancelamento } from "@/lib/api";
 import { destinoInterno } from "@/lib/destino";
+import { MODO } from "@/lib/modo";
+import { consumirAvisoSessaoExpirada } from "@/lib/sessao";
+import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { cadastrar, entrar, obterTermo } from "../service";
 import type { Termo } from "../types";
 
-/** Entrar ou criar conta ([8.2]). Criar conta exige aceitar o termo, que vem da API ([8.3]). */
-export function EntrarForm({ volta = "/onboarding" }: { volta?: string }) {
-  const [modo, setModo] = useState<"entrar" | "criar">("entrar");
-  const [email, setEmail] = useState("");
-  const [senha, setSenha] = useState("");
-  const [nome, setNome] = useState("");
+import "./conta.css";
+
+function Senha({ confirmar = false, cadastro }: { confirmar?: boolean; cadastro: boolean }) {
+  const [visivel, setVisivel] = useState(false);
+  const nome = confirmar ? "confirmar" : "senha";
+  const rotulo = confirmar ? "Confirmar senha" : "Senha";
+  return (
+    <div className="conta-campo">
+      <label htmlFor={nome}>{rotulo}</label>
+      <div className="conta-senha">
+        <input id={nome} name={nome} className="entrada" type={visivel ? "text" : "password"}
+          autoComplete={cadastro ? "new-password" : "current-password"}
+          minLength={cadastro ? 8 : 1} maxLength={200} required
+          aria-describedby={cadastro && !confirmar ? "requisito-senha" : undefined} />
+        <button type="button" className="conta-senha__alternar" aria-controls={nome}
+          aria-label={confirmar ? "Visibilidade da confirmação da senha" : "Visibilidade da senha"} aria-pressed={visivel}
+          onClick={() => setVisivel(!visivel)}>{visivel ? "Ocultar" : "Mostrar"}</button>
+      </div>
+      {cadastro && !confirmar && <p id="requisito-senha" className="texto-menor secundario">Use pelo menos 8 caracteres.</p>}
+    </div>
+  );
+}
+
+export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: string | null }) {
+  const [termo, setTermo] = useState<Termo>();
+  const [erroTermo, setErroTermo] = useState<unknown>();
+  const [erroConexao, setErroConexao] = useState<unknown>();
+  const [verificandoConexao, setVerificandoConexao] = useState(false);
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
   const [aceite, setAceite] = useState(false);
-  const [termo, setTermo] = useState<Termo | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<unknown>();
   const [enviando, setEnviando] = useState(false);
+  const detalhes = useRef<HTMLDetailsElement>(null);
+  const destino = destinoInterno(volta);
+  const alternar = new URLSearchParams({ volta: destino });
+  if (!cadastro) alternar.set("modo", "cadastro");
 
   useEffect(() => {
-    if (modo === "criar" && !termo) obterTermo().then(setTermo).catch(() => setErro("Não consegui carregar o termo."));
-  }, [modo, termo]);
+    if (consumirAvisoSessaoExpirada()) setSessaoExpirada(true);
+  }, []);
 
-  async function enviar(evento: React.FormEvent) {
+  async function carregarTermo() {
+    setErroTermo(undefined);
+    try {
+      setTermo(await obterTermo());
+    } catch (falha) {
+      if (!ehCancelamento(falha)) setErroTermo(falha);
+    }
+  }
+
+  async function verificarConexao(signal?: AbortSignal) {
+    if (MODO !== "real") return;
+    setVerificandoConexao(true);
+    try {
+      await consultarSaude(signal);
+      if (!signal?.aborted) setErroConexao(undefined);
+    } catch (falha) {
+      if (!signal?.aborted && !ehCancelamento(falha)) setErroConexao(falha);
+    } finally {
+      if (!signal?.aborted) setVerificandoConexao(false);
+    }
+  }
+
+  useEffect(() => {
+    if (cadastro) {
+      void carregarTermo();
+      return;
+    }
+    const controle = new AbortController();
+    void verificarConexao(controle.signal);
+    return () => controle.abort();
+  }, [cadastro]);
+
+  async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    setErro(null);
+    if (enviando) return;
+    setErro(undefined);
+    const dados = new FormData(evento.currentTarget);
+    const email = String(dados.get("email")).trim();
+    const senha = String(dados.get("senha"));
+    const nome = String(dados.get("nome") ?? "").trim();
+
+    if (cadastro && !nome) {
+      setErro("Informe seu nome.");
+      (evento.currentTarget.elements.namedItem("nome") as HTMLInputElement).focus();
+      return;
+    }
+    if (cadastro && senha !== dados.get("confirmar")) {
+      setErro("As duas senhas precisam ser iguais.");
+      (evento.currentTarget.elements.namedItem("confirmar") as HTMLInputElement).focus();
+      return;
+    }
+
     setEnviando(true);
     try {
-      if (modo === "criar") {
-        if (!termo || !aceite) throw new Error("Para criar a conta, leia e aceite o termo.");
-        await cadastrar({ email, senha, nome, consentimento: true, termo_versao: termo.versao });
+      if (cadastro) {
+        if (!termo || !aceite) {
+          setErro("Leia e aceite o termo de uso para criar a conta.");
+          return;
+        }
+        await cadastrar({ nome, email, senha, consentimento: true, termo_versao: termo.versao });
       } else {
         await entrar(email, senha);
       }
-      window.location.assign(destinoInterno(volta));
-    } catch (exc) {
-      setErro(exc instanceof ApiError || exc instanceof Error ? exc.message : "Não foi possível continuar.");
+      setErroConexao(undefined);
+      window.location.assign(destino);
+    } catch (falha) {
+      setErro(falha);
+      if (falha instanceof ApiError && falha.status > 0) setErroConexao(undefined);
+      if (cadastro && termo && falha instanceof ApiError && falha.status === 409) {
+        try {
+          const atual = await obterTermo();
+          if (atual.versao !== termo.versao) {
+            setTermo(atual);
+            setAceite(false);
+            if (detalhes.current) detalhes.current.open = true;
+          }
+        } catch (falhaTermo) {
+          setTermo(undefined);
+          setAceite(false);
+          setErroTermo(falhaTermo);
+        }
+      }
     } finally {
       setEnviando(false);
     }
   }
 
   return (
-    <form className="formulario" onSubmit={enviar}>
-      <div className="acoes">
-        <button type="button" className={modo === "entrar" ? "botao botao--principal" : "botao"} onClick={() => setModo("entrar")}>
-          Já tenho conta
-        </button>
-        <button type="button" className={modo === "criar" ? "botao botao--principal" : "botao"} onClick={() => setModo("criar")}>
-          Criar conta
-        </button>
-      </div>
-
-      {modo === "criar" ? (
-        <label className="campo__etiqueta">
-          Como quer ser chamado
-          <input className="entrada" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} />
-        </label>
-      ) : null}
-      <label className="campo__etiqueta">
-        E-mail
-        <input className="entrada" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      </label>
-      <label className="campo__etiqueta">
-        Senha
-        <input
-          className="entrada"
-          type="password"
-          autoComplete={modo === "criar" ? "new-password" : "current-password"}
-          minLength={modo === "criar" ? 8 : 1}
-          value={senha}
-          onChange={(e) => setSenha(e.target.value)}
-          required
+    <form className="acesso__form" onSubmit={enviar} aria-busy={enviando}>
+      <header>
+        <h1>{cadastro ? "Criar conta" : "Entrar"}</h1>
+        <p className="secundario">{cadastro ? "Você ajusta sua rotina depois do cadastro." : "Continue de onde parou."}</p>
+      </header>
+      {sessaoExpirada && (
+        <div className="aviso-servico" role="status">
+          <strong>Sessão expirada</strong>
+          <p className="texto-menor">Sua sessão anterior expirou ou foi encerrada. Entre novamente para continuar.</p>
+        </div>
+      )}
+      {!cadastro && Boolean(erroConexao) && !erro && (
+        <AvisoErro
+          titulo="API indisponível"
+          erro={erroConexao}
+          mensagem="Não foi possível conectar ao servidor do StudyBuddy."
+          tentarNovamente={() => { void verificarConexao(); }}
+          rotuloTentativa={verificandoConexao ? "Verificando…" : "Verificar conexão"}
+          desabilitarTentativa={verificandoConexao}
         />
-      </label>
-
-      {modo === "criar" ? (
-        <section aria-labelledby="titulo-termo">
-          <h2 id="titulo-termo" className="plano__subtitulo">
-            O que guardamos e por quê
-          </h2>
-          <div className="prosa texto-menor" style={{ whiteSpace: "pre-wrap" }}>
-            {termo ? termo.texto : "Carregando o termo."}
-          </div>
-          <label className="campo__etiqueta">
-            <span>
-              <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} required /> Li e
-              aceito o termo{termo ? ` (versão ${termo.versao})` : ""}.
-            </span>
-          </label>
-        </section>
-      ) : null}
-
-      {erro ? (
-        <p className="falha" role="alert">
-          {erro}
-        </p>
-      ) : null}
-      <button type="submit" className="botao botao--principal" disabled={enviando || (modo === "criar" && !aceite)}>
-        {enviando ? "Enviando…" : modo === "criar" ? "Criar conta" : "Entrar"}
+      )}
+      {cadastro && (
+        <div className="conta-campo">
+          <label htmlFor="nome">Nome</label>
+          <input id="nome" name="nome" className="entrada" autoComplete="name" maxLength={120} required />
+        </div>
+      )}
+      <div className="conta-campo">
+        <label htmlFor="email">E-mail</label>
+        <input id="email" name="email" className="entrada" type="email" autoComplete="email" maxLength={254} required />
+      </div>
+      <Senha cadastro={cadastro} />
+      {cadastro && (
+        <>
+          <Senha cadastro confirmar />
+          {termo ? (
+            <div className="conta-termo">
+              <label className="conta-termo__aceite">
+                <input type="checkbox" checked={aceite} onChange={(evento) => setAceite(evento.target.checked)} required />
+                <span>Li e aceito o termo de uso (versão {termo.versao}).</span>
+              </label>
+              <details ref={detalhes}>
+                <summary>Ler o termo de uso</summary>
+                <p className="conta-termo__texto">{termo.texto}</p>
+              </details>
+            </div>
+          ) : erroTermo !== undefined ? (
+            <AvisoErro
+              titulo="Não foi possível carregar o termo de uso"
+              erro={erroTermo}
+              mensagem="Não foi possível carregar o termo de uso."
+              tentarNovamente={() => { void carregarTermo(); }}
+              rotuloTentativa="Tentar carregar o termo"
+            />
+          ) : <p role="status">Carregando o termo de uso…</p>}
+        </>
+      )}
+      {erro !== undefined && (
+        <AvisoErro
+          erro={erro}
+          mensagem="Não foi possível concluir a solicitação. Tente novamente."
+        />
+      )}
+      <button className="botao botao--principal" type="submit" disabled={enviando || (cadastro && !termo)}>
+        {enviando ? (cadastro ? "Criando conta…" : "Entrando…") : (cadastro ? "Criar conta" : "Entrar")}
       </button>
+      <p className="acesso__alternar">
+        {cadastro ? "Já tem conta? " : "Ainda não tem conta? "}
+        <Link href={`/entrar?${alternar}`}>{cadastro ? "Entrar" : "Criar uma conta"}</Link>
+      </p>
     </form>
   );
 }

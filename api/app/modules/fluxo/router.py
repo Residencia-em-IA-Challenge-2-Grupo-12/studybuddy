@@ -6,10 +6,13 @@ import logging
 from collections.abc import Callable
 from datetime import date
 from typing import Any
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 
 from app.core import cifra
+from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
 from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
@@ -282,6 +285,7 @@ def obter_url_oauth_agenda(
 
 @router.get("/agenda/callback", response_model=AgendaStatusOut)
 def callback_oauth_agenda(
+    request: Request,
     code: str | None = Query(default=None, min_length=1),
     error: str | None = Query(default=None, max_length=200),
     state: str | None = Query(default=None, max_length=500),
@@ -293,19 +297,49 @@ def callback_oauth_agenda(
     O Google redireciona o navegador sem o token de sessão: o estudante vem do `state` assinado
     emitido por `/agenda/oauth-url` (validade curta e uso único, o que também barra CSRF).
     """
+    origem = settings.google_calendar_web_origin.strip().rstrip("/")
+    destino = urlsplit(origem)
+    navegador = (
+        "text/html" in request.headers.get("accept", "")
+        and origem in settings.cors_origins
+        and destino.scheme in ("http", "https")
+        and bool(destino.hostname)
+        and not (destino.username or destino.password or destino.path or destino.query or destino.fragment)
+    )
+
+    def voltar(resultado: str) -> RedirectResponse:
+        return RedirectResponse(
+            f"{origem}/onboarding?agenda={resultado}",
+            status_code=303,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+
+    if error and navegador:
+        try:
+            estado_oauth.consumir(state)
+        except ValueError:
+            return voltar("falha")
+        return voltar("negada" if error == "access_denied" else "falha")
     if error:
         raise HTTPException(status_code=400, detail=f"Autorização Google OAuth cancelada ou negada ({error}).")
     if not code:
+        if navegador:
+            return voltar("falha")
         raise HTTPException(status_code=400, detail="Parâmetro 'code' ausente no callback OAuth.")
     try:
         estudante_id = estado_oauth.consumir(state)
-        return service.finalizar_oauth_agenda(repo, estudante_id, code, token_client=token_client)
+        resultado = service.finalizar_oauth_agenda(repo, estudante_id, code, token_client=token_client)
     except ValueError as exc:
+        if navegador:
+            return voltar("falha")
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
+        if navegador:
+            return voltar("indisponivel")
         if isinstance(exc, ErroAgenda):
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return voltar("conectada") if navegador else resultado
 
 
 @router.get("/agenda/status", response_model=AgendaStatusOut)

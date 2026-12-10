@@ -463,6 +463,43 @@ def test_oauth_callback_troca_code_salva_somente_leitura_e_nao_vaza_token(
     assert cred.escopo == GOOGLE_CALENDAR_SCOPE_READONLY
 
 
+def test_oauth_callback_retorna_ao_onboarding_sem_dados_oauth(
+    cliente: TestClient, monkeypatch: pytest.MonkeyPatch,
+):
+    origem = "http://localhost:3000"
+    monkeypatch.setattr(settings, "google_calendar_web_origin", origem)
+    monkeypatch.setattr(settings, "cors_origins", [origem])
+    monkeypatch.setattr(settings, "google_calendar_client_id", "cid-teste")
+    monkeypatch.setattr(settings, "google_calendar_client_secret", "sec-teste")
+    app.dependency_overrides[get_oauth_token_client] = lambda: (
+        lambda url, form: {"access_token": "ya29.teste", "scope": GOOGLE_CALENDAR_SCOPE_READONLY}
+    )
+    alvo = "/fluxo/agenda/callback"
+    opcoes = {"headers": {"Accept": "text/html"}, "follow_redirects": False}
+    state = estado_oauth.emitir("estudante_padrao")
+    resp = cliente.get(alvo, params={"code": "codigo-teste", "state": state}, **opcoes)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == f"{origem}/onboarding?agenda=conectada"
+    assert resp.headers["referrer-policy"] == "no-referrer"
+    assert resp.headers["cache-control"] == "no-store"
+    assert cliente.get(alvo, params={"code": "codigo-teste", "state": state}, **opcoes).headers[
+        "location"
+    ] == f"{origem}/onboarding?agenda=falha"
+
+    state = estado_oauth.emitir("estudante_padrao")
+    resp = cliente.get(alvo, params={"error": "access_denied", "state": state}, **opcoes)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == f"{origem}/onboarding?agenda=negada"
+    monkeypatch.setattr(settings, "google_calendar_client_secret", "")
+    resp = cliente.get(alvo, params={"code": "codigo-teste", "state": estado_oauth.emitir("estudante_padrao")}, **opcoes)
+    assert resp.headers["location"] == f"{origem}/onboarding?agenda=indisponivel"
+
+    monkeypatch.setattr(settings, "google_calendar_web_origin", "https://fora.example")
+    resp = cliente.get(alvo, params={"error": "access_denied"}, **opcoes)
+    assert resp.status_code == 400
+    assert "location" not in resp.headers
+
+
 def test_oauth_callback_recusa_escopo_escrita_e_trata_erros(
     cliente: TestClient,
     repo_memoria: RepositorioEstudante,

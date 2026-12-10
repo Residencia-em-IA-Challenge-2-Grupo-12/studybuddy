@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from datetime import date
+from urllib.error import URLError
 
+import httpx
+from ollama import ResponseError as ErroOllama
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from psycopg import Error as ErroPostgres
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.limite_upload import mensagem_limite
-from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
+from app.modules.agentes.contratos import CheckInExtraido, ExtratorDocumentos, ResultadoExtracao
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
     get_cache_paginas,
@@ -21,6 +26,7 @@ from app.dependencias import (
 from app.modules.metricas import service as metricas_service
 
 from . import service
+from .checkin_audio_http import extrair_checkin_audio
 from .guardrails_arquivo import ArquivoBloqueadoError
 from .imagem import ImagemInvalidaError
 from .leitor_pdf import PDFInvalidoError
@@ -28,6 +34,7 @@ from .repositorio_materiais import RepositorioMateriaisPgvector
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
 router = APIRouter(prefix="/multimodal", tags=["multimodal"])
+router.add_api_route("/checkin-audio/extrair", extrair_checkin_audio, methods=["POST"], response_model=CheckInExtraido)
 
 _BLOCO_LEITURA = 1024 * 1024
 
@@ -60,7 +67,8 @@ async def extrair_documento(
     """Recebe PDF ou imagem, aplica guardrails de arquivo/pedido, extrai dados e registra o tempo no log."""
     conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
     try:
-        resultado, duracao_s = service.extrair_upload(
+        resultado, duracao_s = await run_in_threadpool(
+            service.extrair_upload,
             conteudo,
             nome_arquivo=arquivo.filename,
             estudante_id=estudante_id,
@@ -73,8 +81,8 @@ async def extrair_documento(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (RuntimeError, URLError, ConnectionError, TimeoutError, httpx.HTTPError, ErroOllama):
+        raise HTTPException(status_code=503, detail="O serviço de extração está indisponível.") from None
 
     metricas_service.registrar_evento(repo_estudante, estudante_id, "upload_processado",
                                       {"segundos": round(duracao_s, 4)})  # M-04 ([11.4])
@@ -102,8 +110,8 @@ def confirmar_extracao(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (RuntimeError, ErroPostgres, URLError, ConnectionError, TimeoutError, httpx.HTTPError, ErroOllama):
+        raise HTTPException(status_code=503, detail="A confirmação ou indexação do documento está indisponível.") from None
 
     response.headers["X-Processing-Time-S"] = f"{saida.tempo_processamento_s:.4f}"
     return saida
