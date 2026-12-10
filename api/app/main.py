@@ -6,6 +6,7 @@ from app.core import rastreio
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
 from app.dependencias import estudante_para_auditoria
+from app.infra import observabilidade
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
 from app.modules.fluxo.router import router as fluxo_router
@@ -24,7 +25,7 @@ app.add_middleware(
     expose_headers=["X-Request-ID"],
 )
 
-rastreio.iniciar_mlflow()
+observabilidade.iniciar_mlflow()
 
 
 @app.middleware("http")

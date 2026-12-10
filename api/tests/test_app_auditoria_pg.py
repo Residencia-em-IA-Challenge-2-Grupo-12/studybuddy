@@ -186,7 +186,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     monkeypatch.setattr(settings, "auditoria_ativa", True)
     monkeypatch.setattr(settings, "credenciais_chave", "chave-ci-18-4")
-    rastreio._preparado_pg.clear()
+    rastreio._expurgado.clear()
 
     client = TestClient(app)
 

@@ -1,6 +1,5 @@
 """Rastreamento e auditoria das chamadas de LLM ([0.6]). Sem Ollama: o modelo é um chat falso do LangChain."""
 
-import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -13,6 +12,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 
 from app.core import rastreio
 from app.core.config import settings
+from app.infra import auditoria, observabilidade
 from app.main import app
 
 # Token falso montado em tempo de execução: um literal no formato do Databricks dispara o secret scanning
@@ -22,12 +22,7 @@ SENSIVEL = ("Sou a ana.souza@gmail.com, CPF 123.456.789-09, tel (11) 98765-4321,
 
 
 def _linhas() -> list[dict]:
-    conn = sqlite3.connect(settings.auditoria_db)
-    conn.row_factory = sqlite3.Row
-    try:
-        return [dict(r) for r in conn.execute("SELECT * FROM chamada_llm ORDER BY id")]
-    finally:
-        conn.close()
+    return auditoria.armazem().linhas
 
 
 def _modelo(respostas, agente="analysis"):
@@ -87,22 +82,23 @@ def test_erro_do_modelo_tambem_e_registrado():
 def test_expurgo_apaga_o_que_passou_da_retencao(monkeypatch):
     rastreio.registrar(agente="a", modelo="m", prompt="p", resposta="r", json_valido=None, latencia_s=0.1)
     velho = (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias + 1)).isoformat()
-    conn = sqlite3.connect(settings.auditoria_db)
-    conn.execute("UPDATE chamada_llm SET momento = ?", (velho,))
-    conn.commit()
-    conn.close()
+    for linha in _linhas():
+        linha["momento"] = velho
     assert rastreio.expurgar() == 1 and _linhas() == []
 
 
-def test_falha_ao_gravar_nao_derruba_a_chamada(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, "auditoria_db", tmp_path / "nao_existe" / "auditoria.db")
+def test_falha_ao_gravar_nao_derruba_a_chamada(monkeypatch):
+    def _falhar(linha):
+        raise OSError("banco fora do ar")
+
+    monkeypatch.setattr(auditoria.armazem(), "gravar", _falhar)
     assert _modelo(["ok"]).invoke("oi").content == "ok"
 
 
 def test_auditoria_desligada_nao_grava(monkeypatch):
     monkeypatch.setattr(settings, "auditoria_ativa", False)
     _modelo(["ok"]).invoke("oi")
-    assert not settings.auditoria_db.exists()
+    assert _linhas() == []
 
 
 def test_request_id_volta_no_header_e_aceita_o_do_cliente():
@@ -113,7 +109,7 @@ def test_request_id_volta_no_header_e_aceita_o_do_cliente():
 
 
 def test_sem_tracking_uri_o_mlflow_nao_e_ligado():
-    assert rastreio.iniciar_mlflow() is False
+    assert observabilidade.iniciar_mlflow() is False
 
 
 def test_fabricas_de_llm_plugam_o_registrador():
@@ -141,7 +137,7 @@ def test_span_do_mlflow_sai_mascarado_e_com_request_id():
     span = _SpanFalso({"messages": [[HumanMessage(SENSIVEL)]]}, {"texto": "ok, ana.souza@gmail.com"})
     token = rastreio.request_id.set("req-9")
     try:
-        rastreio.mascarar_span(span)
+        observabilidade.mascarar_span(span)
     finally:
         rastreio.request_id.reset(token)
     assert "ana.souza" not in str(span.inputs) + str(span.outputs) and "[cpf]" in str(span.inputs)
@@ -168,7 +164,10 @@ class _ParametrosPgFalso:
             resultado = SimpleNamespace(fetchone=lambda: (valor,) if valor is not None else None)
         return resultado
 
-    def close(self):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
         self.fechada = True
 
 
@@ -176,13 +175,13 @@ def test_sal_sem_env_fica_no_postgres_e_o_pseudonimo_sobrevive_a_reinicio(monkey
     tabela: dict[str, str] = {}
     monkeypatch.setattr(settings, "auditoria_sal", "")
     monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
-    monkeypatch.setattr(rastreio, "_conectar_pg", lambda: _ParametrosPgFalso(tabela))
-    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+    monkeypatch.setattr(auditoria.AuditoriaPg, "_conectar", lambda self: _ParametrosPgFalso(tabela))
+    monkeypatch.setattr(rastreio, "_SAL_GUARDADO", None)
     monkeypatch.setattr(rastreio, "_SAL_EFEMERO", None)
 
     antes = rastreio.pseudonimo("est-1")
     # "Reinício": some o cache em memória, fica só o que está no banco
-    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+    monkeypatch.setattr(rastreio, "_SAL_GUARDADO", None)
     monkeypatch.setattr(rastreio, "_SAL_EFEMERO", None)
     depois = rastreio.pseudonimo("est-1")
 
@@ -196,8 +195,8 @@ def test_sal_com_postgres_fora_do_ar_nao_derruba_o_pseudonimo(monkeypatch):
 
     monkeypatch.setattr(settings, "auditoria_sal", "")
     monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
-    monkeypatch.setattr(rastreio, "_conectar_pg", _falhar)
-    monkeypatch.setattr(rastreio, "_SAL_PG", None)
+    monkeypatch.setattr(auditoria.AuditoriaPg, "_conectar", lambda self: _falhar())
+    monkeypatch.setattr(rastreio, "_SAL_GUARDADO", None)
 
     assert rastreio.pseudonimo("est-1")
-    assert rastreio._SAL_PG is None  # tenta o banco de novo na próxima chamada
+    assert rastreio._SAL_GUARDADO is None  # tenta o banco de novo na próxima chamada

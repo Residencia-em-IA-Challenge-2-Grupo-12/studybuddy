@@ -4,14 +4,14 @@ Três peças, todas sem efeito no resultado da API (uma falha aqui vira aviso no
 
 1. `request_id`: o middleware de `app/main.py` gera um por requisição (ou aceita o header `X-Request-ID`),
    devolve no header e o deixa num contextvar; toda chamada de LLM e todo log da requisição o carregam.
-2. Tabela `auditoria.chamadas_llm` no Postgres (SQLite só nos testes): uma linha por chamada, gravada pelo callback
+2. Tabela `auditoria.chamadas_llm` no Postgres (em memória sem `DATABASE_URL`): uma linha por chamada, gravada pelo callback
    `RegistradorChamadas`, que as fábricas de `rag/llm.py` plugam em todo modelo. Guarda agente, modelo, hash e
    texto do prompt, resposta bruta, se o JSON validou, latência, tokens e o estudante pseudonimizado.
    LGPD: e-mail, telefone, CPF e tokens são mascarados antes de gravar; o `estudante_id` vira um HMAC com sal;
    linhas mais velhas que `AUDITORIA_RETENCAO_DIAS` (padrão 90) são apagadas.
-3. MLflow do Databricks: com `MLFLOW_TRACKING_URI=databricks`, o autolog do LangChain manda os traces para o
-   experimento `MLFLOW_EXPERIMENTO` do workspace, com a mesma máscara de dados sensíveis e o `request_id`
-   em cada span. Precisa do pacote `mlflow-tracing`; sem a variável, nada é enviado.
+3. MLflow do Databricks: em `app/infra/observabilidade.py`, com a mesma máscara de dados sensíveis.
+
+O armazenamento (Postgres ou memória) fica em `app/infra/auditoria.py`; aqui se monta a linha e se mascara.
 """
 
 from __future__ import annotations
@@ -23,17 +23,15 @@ import json
 import logging
 import re
 import secrets
-import sqlite3
-import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
 
 from app.core.config import settings
+from app.infra import auditoria
 
 logger = logging.getLogger("studybuddy.llm")
 
@@ -62,7 +60,7 @@ def mascarar(texto: str | None) -> str:
 
 
 _SAL_EFEMERO: bytes | None = None
-_SAL_PG: tuple[str, bytes] | None = None  # (database_url, sal) lido de auditoria.parametros
+_SAL_GUARDADO: tuple[str, bytes] | None = None  # (database_url, sal) lido de auditoria.parametros
 _CHAVE_SAL = "sal_pseudonimo"
 
 
@@ -73,37 +71,23 @@ def _sal_efemero() -> bytes:
     return _SAL_EFEMERO
 
 
-def _sal_do_postgres() -> bytes:
-    """Lê o sal de `auditoria.parametros`, criando-o na primeira vez (o mesmo para todas as réplicas da API)."""
-    conn = _conectar_pg()
-    try:
-        with conn.transaction():
-            conn.execute(
-                "INSERT INTO auditoria.parametros (chave, valor) VALUES (%s, %s) ON CONFLICT (chave) DO NOTHING",
-                (_CHAVE_SAL, secrets.token_hex(32)),
-            )
-            linha = conn.execute("SELECT valor FROM auditoria.parametros WHERE chave = %s", (_CHAVE_SAL,)).fetchone()
-        return str(linha[0]).encode()
-    finally:
-        conn.close()
-
-
 def _sal() -> bytes:
-    """Sal do pseudônimo: AUDITORIA_SAL do .env; senão o guardado no Postgres; em memória só nos testes (SQLite)."""
-    global _SAL_PG
+    """Sal do pseudônimo: AUDITORIA_SAL do .env; senão o guardado em `auditoria.parametros` (o mesmo em todas
+    as réplicas); sem banco, um temporário do processo."""
+    global _SAL_GUARDADO
     if settings.auditoria_sal:
         return settings.auditoria_sal.encode()
-    if not _usar_pg():
-        return _sal_efemero()
     url = settings.database_url.strip()
-    if _SAL_PG is None or _SAL_PG[0] != url:
+    if not url:
+        return _sal_efemero()
+    if _SAL_GUARDADO is None or _SAL_GUARDADO[0] != url:
         try:
-            _SAL_PG = (url, _sal_do_postgres())
+            _SAL_GUARDADO = (url, auditoria.armazem().sal(_CHAVE_SAL, secrets.token_hex(32)).encode())
         except Exception as erro:
             # Sem banco não há auditoria a gravar; o sal temporário só evita derrubar quem pede o pseudônimo
             logger.warning("sal da auditoria indisponível no Postgres (%s); usando um temporário", type(erro).__name__)
             return _sal_efemero()
-    return _SAL_PG[1]
+    return _SAL_GUARDADO[1]
 
 
 def pseudonimo(estudante_id: str | None) -> str | None:
@@ -117,134 +101,24 @@ def novo_request_id() -> str:
     return uuid.uuid4().hex[:16]
 
 
-# ---------------------------------------------------------------- tabela chamada_llm
-_ESQUEMA = """
-CREATE TABLE IF NOT EXISTS chamada_llm (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    momento TEXT NOT NULL,
-    request_id TEXT,
-    agente TEXT NOT NULL,
-    modelo TEXT,
-    prompt_hash TEXT NOT NULL,
-    prompt TEXT,
-    resposta_bruta TEXT,
-    json_valido INTEGER,
-    latencia_s REAL,
-    tokens_entrada INTEGER,
-    tokens_saida INTEGER,
-    estudante_id TEXT,
-    erro TEXT
-);
-CREATE INDEX IF NOT EXISTS chamada_llm_momento ON chamada_llm (momento);
-CREATE INDEX IF NOT EXISTS chamada_llm_request ON chamada_llm (request_id);
-"""
-_ESQUEMA_PG = """
-CREATE SCHEMA IF NOT EXISTS auditoria;
-CREATE TABLE IF NOT EXISTS auditoria.chamadas_llm (
-    id             BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    momento        TEXT NOT NULL,
-    request_id     TEXT,
-    agente         TEXT NOT NULL,
-    modelo         TEXT,
-    prompt_hash    TEXT NOT NULL,
-    prompt         TEXT,
-    resposta_bruta TEXT,
-    json_valido    INTEGER,
-    latencia_s     DOUBLE PRECISION,
-    tokens_entrada INTEGER,
-    tokens_saida   INTEGER,
-    estudante_id   TEXT,
-    erro           TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_momento ON auditoria.chamadas_llm (momento);
-CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_request ON auditoria.chamadas_llm (request_id);
-CREATE INDEX IF NOT EXISTS ix_auditoria_chamadas_llm_estudante ON auditoria.chamadas_llm (estudante_id);
-CREATE TABLE IF NOT EXISTS auditoria.parametros (
-    chave     TEXT PRIMARY KEY,
-    valor     TEXT NOT NULL,
-    criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-"""
-_trava = threading.Lock()
-_preparado: set[str] = set()
-_preparado_pg: set[str] = set()
+# ---------------------------------------------------------------- gravação
+_expurgado: set[str] = set()  # retenção aplicada uma vez por processo e banco
 
 
-def _usar_pg() -> bool:
-    url = settings.database_url.strip().lower()
-    return url.startswith("postgresql://") or url.startswith("postgres://")
+def _limite_retencao() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias)).isoformat()
 
 
-def _conectar_pg():
-    import psycopg
-
-    url = settings.database_url.strip()
-    conn = psycopg.connect(url, autocommit=False)
-    if url not in _preparado_pg:
-        with conn.transaction():
-            conn.execute(_ESQUEMA_PG)
-            limite = (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias)).isoformat()
-            conn.execute("DELETE FROM auditoria.chamadas_llm WHERE momento < %s", (limite,))
-        _preparado_pg.add(url)
-    return conn
-
-
-def _conectar() -> sqlite3.Connection:
-    caminho = Path(settings.auditoria_db)
-    conn = sqlite3.connect(caminho, timeout=5)
-    if str(caminho) not in _preparado:
-        conn.executescript(_ESQUEMA)
-        expurgar(conn)
-        _preparado.add(str(caminho))
-    return conn
-
-
-def expurgar(conn: Any | None = None) -> int:
-    """Apaga as chamadas mais velhas que a retenção. Roda ao abrir o banco pela primeira vez no processo."""
-    limite = (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias)).isoformat()
-    if conn is None and _usar_pg():
-        pg_conn = _conectar_pg()
-        try:
-            with pg_conn.transaction():
-                apagadas = pg_conn.execute(
-                    "DELETE FROM auditoria.chamadas_llm WHERE momento < %s", (limite,)
-                ).rowcount
-            return int(apagadas or 0)
-        finally:
-            pg_conn.close()
-    propria = conn is None
-    conn = conn or _conectar()
-    try:
-        apagadas = conn.execute("DELETE FROM chamada_llm WHERE momento < ?", (limite,)).rowcount
-        conn.commit()
-        return apagadas
-    finally:
-        if propria:
-            conn.close()
+def expurgar() -> int:
+    """Apaga as chamadas mais velhas que a retenção. Roda também na primeira gravação do processo."""
+    return auditoria.armazem().expurgar_antes_de(_limite_retencao())
 
 
 def expurgar_estudante(estudante_id: str) -> int:
     """Apaga as chamadas de LLM de um estudante (pelo pseudônimo), na exclusão da conta ([8.3])."""
     if not settings.auditoria_ativa:
         return 0
-    pseudo = pseudonimo(estudante_id)
-    if _usar_pg():
-        pg_conn = _conectar_pg()
-        try:
-            with pg_conn.transaction():
-                return int(
-                    pg_conn.execute(
-                        "DELETE FROM auditoria.chamadas_llm WHERE estudante_id = %s", (pseudo,)
-                    ).rowcount or 0
-                )
-        finally:
-            pg_conn.close()
-    conn = _conectar()
-    try:
-        with conn:
-            return conn.execute("DELETE FROM chamada_llm WHERE estudante_id = ?", (pseudo,)).rowcount
-    finally:
-        conn.close()
+    return auditoria.armazem().expurgar_estudante(pseudonimo(estudante_id))
 
 
 def registrar(*, agente: str, modelo: str | None, prompt: str, resposta: str | None, json_valido: bool | None,
@@ -267,30 +141,14 @@ def registrar(*, agente: str, modelo: str | None, prompt: str, resposta: str | N
     if not settings.auditoria_ativa:
         return
     try:
-        with _trava:
-            if _usar_pg():
-                pg_conn = _conectar_pg()
-                try:
-                    cols = ", ".join(linha)
-                    placeholders = ", ".join(["%s"] * len(linha))
-                    with pg_conn.transaction():
-                        pg_conn.execute(
-                            f"INSERT INTO auditoria.chamadas_llm ({cols}) VALUES ({placeholders})",
-                            tuple(linha.values()),
-                        )
-                finally:
-                    pg_conn.close()
-            else:
-                conn = _conectar()
-                try:
-                    conn.execute(f"INSERT INTO chamada_llm ({', '.join(linha)}) VALUES ({', '.join('?' * len(linha))})",
-                                 tuple(linha.values()))
-                    conn.commit()
-                finally:
-                    conn.close()
+        armazem = auditoria.armazem()
+        chave = settings.database_url.strip()
+        if chave not in _expurgado:
+            armazem.expurgar_antes_de(_limite_retencao())
+            _expurgado.add(chave)
+        armazem.gravar(linha)
     except Exception as exc:  # auditoria nunca derruba a resposta
-        destino = "auditoria.chamadas_llm" if _usar_pg() else settings.auditoria_db
-        logger.warning("não consegui gravar a chamada de LLM em %s: %s", destino, exc)
+        logger.warning("não consegui gravar a chamada de LLM em auditoria.chamadas_llm: %s", exc)
 
 
 # ---------------------------------------------------------------- callback do LangChain
@@ -352,51 +210,3 @@ def rastreado(agente: str):
         construir.__name__, construir.__doc__, construir.__wrapped__ = fabrica.__name__, fabrica.__doc__, fabrica
         return construir
     return decorar
-
-
-# ---------------------------------------------------------------- MLflow do Databricks
-def _mascarar_valor(valor: Any) -> Any:
-    if isinstance(valor, str):
-        return mascarar(valor)
-    if isinstance(valor, dict):
-        return {k: _mascarar_valor(v) for k, v in valor.items()}
-    if isinstance(valor, (list, tuple)):
-        return [_mascarar_valor(v) for v in valor]
-    if hasattr(valor, "content") and isinstance(getattr(valor, "content"), str):  # mensagens do LangChain
-        return f"{getattr(valor, 'type', 'msg')}: {mascarar(valor.content)}"
-    return valor
-
-
-def mascarar_span(span) -> None:
-    """Processador de spans do MLflow: aplica a mesma máscara da tabela e anota o `request_id` da requisição.
-
-    Sem ele, o prompt iria para o Databricks com e-mail, CPF ou telefone que o estudante digitou.
-    """
-    try:
-        if span.inputs is not None:
-            span.set_inputs(_mascarar_valor(span.inputs))
-        if span.outputs is not None:
-            span.set_outputs(_mascarar_valor(span.outputs))
-        if request_id.get():
-            span.set_attribute("studybuddy.request_id", request_id.get())
-    except Exception as exc:
-        logger.warning("não consegui mascarar o span do MLflow: %s", exc)
-
-
-def iniciar_mlflow() -> bool:
-    """Liga o autolog do LangChain no MLflow quando `MLFLOW_TRACKING_URI` está definido. Devolve se ligou."""
-    if not settings.mlflow_tracking_uri:
-        return False
-    try:
-        import mlflow
-
-        mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
-        mlflow.set_experiment(settings.mlflow_experimento)
-        mlflow.tracing.configure(span_processors=[mascarar_span])
-        mlflow.langchain.autolog()
-        logger.info("traces do LangChain indo para o MLflow (%s, experimento %s)",
-                    settings.mlflow_tracking_uri, settings.mlflow_experimento)
-        return True
-    except Exception as exc:
-        logger.warning("MLflow não ligado (%s): a API segue sem traces", exc)
-        return False

@@ -102,7 +102,6 @@ class Settings(BaseSettings):
 
     # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
     auditoria_ativa: bool = True
-    auditoria_db: Path = API_DIR / "data" / "auditoria.db"  # SQLite só nos testes (DATABASE_URL vazia)
     auditoria_retencao_dias: int = 90
     auditoria_sal: str = ""  # vazio: sal aleatório guardado em auditoria.parametros no Postgres na primeira vez
     # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga
