@@ -2,189 +2,275 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { API_URL, ApiError } from "@/lib/api";
+import { ApiError, consultarSaude, ehCancelamento, type EstadoSaude } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import { PerguntaForm } from "@/modules/assistente/components/PerguntaForm";
 import { PipelineToggle } from "@/modules/assistente/components/PipelineToggle";
 import { RespostaCard } from "@/modules/assistente/components/RespostaCard";
 import { obterInfo, perguntar } from "@/modules/assistente/service";
 import type { Pipeline, Resposta } from "@/modules/assistente/types";
+import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
+import "@/modules/assistente/assistente.css";
 
-// O mesmo comando de api/README.md:15.
-const COMANDO_DO_BACKEND = "cd api && uvicorn app.main:app --reload";
+const exemplos = [
+  "Como organizar minhas sessões de estudo nesta semana?",
+  "Quais tópicos aparecem nos materiais que enviei?",
+  "Como revisar um conteúdo sem apenas reler as anotações?",
+];
 
-/** Um estado por causa (§5 do plano): 503, 504, 422, 500 e API fora do ar não são o mesmo erro. */
-type Falha = {
-  titulo: string;
-  mensagem: string;
-  detalhe?: string;
-  comando?: string;
-  tentarDeNovo: boolean;
-};
+type Turno = {
+  id: number;
+  pergunta: string;
+  pipeline: Pipeline;
+} & (
+  | { estado: "esperando" | "cancelado" }
+  | { estado: "pronto"; resposta: Resposta }
+  | { estado: "erro"; erro: unknown; mensagemPadrao: string; podeRepetir: boolean }
+);
 
-function descreverErro(erro: unknown): Falha {
+function mensagemPadraoAssistente(erro: unknown) {
   if (erro instanceof ApiError) {
-    switch (erro.status) {
-      case 503:
-        return {
-          titulo: "O servidor está sem índice ou o Ollama não está respondendo.",
-          mensagem: "A busca nos artigos depende do índice vetorial e dos modelos locais.",
-          detalhe: erro.detail,
-          tentarDeNovo: true,
-        };
-      case 504:
-        return {
-          titulo: "O modelo local demorou demais.",
-          mensagem: "A resposta passou do tempo limite configurado no servidor.",
-          detalhe: erro.detail,
-          tentarDeNovo: true,
-        };
-      case 422:
-        return {
-          titulo: "A pergunta não passou na validação.",
-          mensagem: erro.detail,
-          tentarDeNovo: false,
-        };
-      default:
-        return {
-          titulo: "O servidor respondeu com um erro inesperado.",
-          mensagem: `A API respondeu ${erro.status}.`,
-          detalhe: erro.body || erro.detail,
-          tentarDeNovo: true,
-        };
-    }
+    if (erro.status === 503) return "O modelo ou a busca de materiais está indisponível. Tente novamente em instantes.";
+    if (erro.status === 504) return "O modelo demorou mais do que o esperado. Tente novamente.";
+    if (erro.status === 422) return "Revise a pergunta. Use entre 3 e 1.000 caracteres.";
   }
-
-  // API fora do ar não é 503: é o fetch que não chega, e o navegador lança TypeError.
-  if (erro instanceof TypeError) {
-    return {
-      titulo: `Não foi possível falar com a API em ${API_URL}.`,
-      mensagem: "O assistente responde a partir do backend FastAPI, e ele não respondeu nesse endereço.",
-      comando: COMANDO_DO_BACKEND,
-      tentarDeNovo: true,
-    };
-  }
-
-  return {
-    titulo: "Algo deu errado.",
-    mensagem: erro instanceof Error ? erro.message : "Falha inesperada.",
-    tentarDeNovo: true,
-  };
+  return "Não foi possível obter uma resposta válida do assistente. Tente novamente.";
 }
-
-type Estado = { tipo: "parado" } | { tipo: "esperando" } | { tipo: "erro"; falha: Falha };
 
 export default function Home() {
   const [pipeline, setPipeline] = useState<Pipeline>("classico");
-  const [estado, setEstado] = useState<Estado>({ tipo: "parado" });
-  const [resposta, setResposta] = useState<Resposta | null>(null);
-
-  // Se o estudante já escolheu o modo, o /info que chega depois não sobrescreve a escolha.
+  const [turnos, setTurnos] = useState<Turno[]>([]);
+  const [rascunho, setRascunho] = useState("");
+  const [saude, setSaude] = useState<EstadoSaude>();
+  const [erroConexao, setErroConexao] = useState<unknown>();
+  const [verificandoConexao, setVerificandoConexao] = useState(false);
   const escolheuModo = useRef(false);
-  const emAndamento = useRef<AbortController | null>(null);
-  const ultimaPergunta = useRef("");
+  const ativo = useRef<{ controle: AbortController; id: number; pergunta: string } | undefined>(undefined);
+  const proximoId = useRef(0);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const ultimo = useRef<HTMLLIElement>(null);
+  const atual = turnos.at(-1);
+  const carregando = atual?.estado === "esperando";
 
-  // O /info só define o padrão: nunca bloqueia o formulário.
-  useEffect(() => {
-    const controle = new AbortController();
-    obterInfo(controle.signal)
-      .then((info) => {
-        if (!escolheuModo.current) setPipeline(info.pipeline);
-      })
-      .catch(() => {
-        /* sem /info, o formulário segue no padrão clássico */
-      });
-    return () => controle.abort();
-  }, []);
-
-  useEffect(() => () => emAndamento.current?.abort(), []);
-
-  function escolherModo(novo: Pipeline) {
-    escolheuModo.current = true;
-    setPipeline(novo);
-  }
-
-  async function enviar(pergunta: string) {
-    ultimaPergunta.current = pergunta;
-    emAndamento.current?.abort();
-    const controle = new AbortController();
-    emAndamento.current = controle;
-
-    setResposta(null);
-    setEstado({ tipo: "esperando" });
-
+  async function verificarAssistente(signal?: AbortSignal) {
+    setVerificandoConexao(true);
     try {
-      const dados = await perguntar(pergunta, pipeline, controle.signal);
-      if (controle.signal.aborted) return;
-      setResposta(dados);
-      setEstado({ tipo: "parado" });
-    } catch (erro) {
-      if (controle.signal.aborted) {
-        setEstado({ tipo: "parado" });
-        return;
+      const [infoResultado, saudeResultado] = await Promise.allSettled([
+        obterInfo(signal),
+        MODO === "real" ? consultarSaude(signal) : Promise.resolve<EstadoSaude>({ status: "mock", ollama: "mock", indice: { existe: true } }),
+      ]);
+      if (signal?.aborted) return;
+
+      if (infoResultado.status === "fulfilled") {
+        const info = infoResultado.value;
+        if (!escolheuModo.current && (info?.pipeline === "classico" || info?.pipeline === "agentes")) {
+          setPipeline(info.pipeline);
+        }
+        setErroConexao(undefined);
+      } else if (!ehCancelamento(infoResultado.reason)) {
+        setErroConexao(infoResultado.reason);
       }
-      setEstado({ tipo: "erro", falha: descreverErro(erro) });
+
+      if (saudeResultado.status === "fulfilled") {
+        setSaude(saudeResultado.value);
+        if (infoResultado.status === "fulfilled") setErroConexao(undefined);
+      } else if (!ehCancelamento(saudeResultado.reason) && infoResultado.status !== "fulfilled") {
+        setSaude(undefined);
+        setErroConexao(saudeResultado.reason);
+      }
+    } finally {
+      if (!signal?.aborted) setVerificandoConexao(false);
     }
   }
 
-  function repetir() {
-    if (ultimaPergunta.current) void enviar(ultimaPergunta.current);
+  useEffect(() => {
+    const controle = new AbortController();
+    void verificarAssistente(controle.signal);
+    return () => {
+      controle.abort();
+      ativo.current?.controle.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (atual?.estado === "esperando") ultimo.current?.scrollIntoView({ block: "nearest" });
+  }, [atual]);
+
+  function atualizar(turno: Turno) {
+    setTurnos((lista) => lista.map((item) => item.id === turno.id ? turno : item));
+  }
+
+  function restaurarNoCampo(texto: string) {
+    setRascunho(texto);
+    campo.current?.focus();
+  }
+
+  async function enviar(pergunta: string, modo: Pipeline, repeticao?: number) {
+    if (ativo.current) return;
+    const id = repeticao ?? ++proximoId.current;
+    const controle = new AbortController();
+    ativo.current = { controle, id, pergunta };
+    const entrada = { id, pergunta, pipeline: modo };
+    const pendente: Turno = { ...entrada, estado: "esperando" };
+    if (repeticao !== undefined) atualizar(pendente);
+    else {
+      setTurnos((lista) => [...lista, pendente]);
+      setRascunho("");
+    }
+    try {
+      const resposta = await perguntar(pergunta, modo, controle.signal);
+      if (!controle.signal.aborted) {
+        setErroConexao(undefined);
+        atualizar({ ...entrada, estado: "pronto", resposta });
+      }
+    } catch (erro) {
+      if (controle.signal.aborted || ehCancelamento(erro)) return;
+      atualizar({
+        ...entrada,
+        estado: "erro",
+        erro,
+        mensagemPadrao: mensagemPadraoAssistente(erro),
+        podeRepetir: !(erro instanceof ApiError && erro.status === 422),
+      });
+    } finally {
+      if (ativo.current?.controle === controle) ativo.current = undefined;
+    }
   }
 
   function cancelar() {
-    emAndamento.current?.abort();
-    setEstado({ tipo: "parado" });
+    if (!atual || atual.id !== ativo.current?.id) return;
+    const textoPergunta = ativo.current.pergunta;
+    ativo.current.controle.abort();
+    ativo.current = undefined;
+    atualizar({ ...atual, estado: "cancelado" });
+    setRascunho((atualTexto) => atualTexto.trim() ? atualTexto : textoPergunta);
+    campo.current?.focus();
   }
 
-  return (
-    <main className="pagina">
-      {/* Região viva: anuncia o começo e o fim da espera sem repetir o resultado inteiro. */}
-      <p className="sr-only" aria-live="polite">
-        {estado.tipo === "esperando" ? "Consultando os artigos." : resposta ? "Resposta pronta." : ""}
-      </p>
+  const modeloIndisponivel = MODO === "real" && erroConexao === undefined && saude && saude.ollama !== "ok" && saude.ollama !== "mock";
+  const indiceIndisponivel = MODO === "real" && erroConexao === undefined && saude && saude.ollama === "ok" && !saude.indice?.existe;
 
-      <header className="cabecalho">
-        <h1>Pergunte o que travou no seu estudo</h1>
-        <p className="cabecalho__linha secundario">
-          As respostas saem dos 20 artigos da base e citam a fonte no próprio texto.
-        </p>
+  return (
+    <main className="pagina conversa">
+      <header className="conversa__cabecalho">
+        <h1>Assistente de estudos</h1>
       </header>
 
-      <div className="assistente">
-        <PipelineToggle valor={pipeline} aoMudar={escolherModo} />
-        <PerguntaForm carregando={estado.tipo === "esperando"} aoEnviar={enviar} aoCancelar={cancelar} />
-      </div>
+      {erroConexao !== undefined && (
+        <AvisoErro
+          titulo="Assistente indisponível no momento"
+          erro={erroConexao}
+          mensagem="Não foi possível conectar ao assistente. Confira se a API está em execução e tente novamente."
+          tentarNovamente={() => { void verificarAssistente(); }}
+          rotuloTentativa={verificandoConexao ? "Verificando…" : "Verificar conexão"}
+          desabilitarTentativa={verificandoConexao || carregando}
+        />
+      )}
 
-      {estado.tipo === "erro" && (
-        <section className="falha" role="alert" aria-labelledby="titulo-falha">
-          <h2 className="falha__titulo" id="titulo-falha">
-            {estado.falha.titulo}
-          </h2>
-          <p className="falha__mensagem">{estado.falha.mensagem}</p>
-
-          {estado.falha.comando ? (
-            <pre className="falha__comando">
-              <code>{estado.falha.comando}</code>
-            </pre>
-          ) : null}
-
-          <div className="falha__acoes">
-            {estado.falha.tentarDeNovo ? (
-              <button type="button" className="botao botao--secundario" onClick={repetir}>
-                Tentar de novo
-              </button>
-            ) : null}
-
-            {estado.falha.detalhe ? (
-              <details className="detalhes detalhes--falha">
-                <summary className="detalhes__resumo">Detalhes do erro</summary>
-                <p className="falha__detalhe texto-menor">{estado.falha.detalhe}</p>
-              </details>
-            ) : null}
+      {modeloIndisponivel && (
+        <div className="aviso-servico" role="status">
+          <strong>Serviço de modelos (Ollama) indisponível</strong>
+          <p className="texto-menor">
+            A API está ativa, mas o modelo de linguagem local não está respondendo. Perguntas que exigem geração ou embeddings podem falhar até o serviço voltar.
+          </p>
+          <div className="acoes">
+            <button
+              type="button"
+              className="botao"
+              disabled={verificandoConexao || carregando}
+              onClick={() => { void verificarAssistente(); }}
+            >
+              {verificandoConexao ? "Verificando…" : "Verificar novamente"}
+            </button>
           </div>
+        </div>
+      )}
+
+      {indiceIndisponivel && (
+        <div className="aviso-servico" role="status">
+          <strong>Base científica ainda não indexada</strong>
+          <p className="texto-menor">
+            O índice vetorial de artigos científicos ainda não foi publicado neste banco. Consultas à literatura podem ficar indisponíveis até a indexação.
+          </p>
+          <div className="acoes">
+            <button
+              type="button"
+              className="botao"
+              disabled={verificandoConexao || carregando}
+              onClick={() => { void verificarAssistente(); }}
+            >
+              {verificandoConexao ? "Verificando…" : "Verificar novamente"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!atual && (
+        <section className="conversa__inicio" aria-labelledby="conversa-inicio">
+          <h2 id="conversa-inicio">O que você quer estudar?</h2>
+          <ul>
+            {exemplos.map((exemplo) => (
+              <li key={exemplo}><button type="button" className="botao" onClick={() => {
+                setRascunho(exemplo);
+                campo.current?.focus();
+              }}>{exemplo}</button></li>
+            ))}
+          </ul>
         </section>
       )}
 
-      {resposta && <RespostaCard resposta={resposta} />}
+      {!!atual && (
+        <ol className="conversa__mensagens" aria-label="Conversa desta página">
+          {turnos.map((turno) => {
+            const recente = turno.id === atual.id;
+            return (
+              <li key={turno.id} ref={recente ? ultimo : undefined}>
+                <div className="conversa__pergunta">
+                  <strong>Você</strong>
+                  <p>{turno.pergunta}</p>
+                </div>
+                {turno.estado === "pronto" && <RespostaCard resposta={turno.resposta} focar={recente} />}
+                {turno.estado === "esperando" && <p className="conversa__retorno" role="status">Buscando uma resposta…</p>}
+                {turno.estado === "erro" && (
+                  <div className="conversa__retorno">
+                    <AvisoErro
+                      erro={turno.erro}
+                      mensagem={turno.mensagemPadrao}
+                      tentarNovamente={recente && turno.podeRepetir && !carregando
+                        ? () => { void enviar(turno.pergunta, turno.pipeline, turno.id); }
+                        : undefined}
+                      acoes={!carregando ? (
+                        <button type="button" className="botao" onClick={() => restaurarNoCampo(turno.pergunta)}>
+                          Editar pergunta
+                        </button>
+                      ) : undefined}
+                    />
+                  </div>
+                )}
+                {turno.estado === "cancelado" && (
+                  <div className="conversa__retorno acoes">
+                    <p className="secundario" role="status">Envio cancelado.</p>
+                    {!carregando && rascunho !== turno.pergunta && (
+                      <button type="button" className="botao" onClick={() => restaurarNoCampo(turno.pergunta)}>
+                        Restaurar pergunta
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <div className="conversa__compor">
+        <PipelineToggle valor={pipeline} aoMudar={(novo) => {
+          escolheuModo.current = true;
+          setPipeline(novo);
+        }} />
+        <PerguntaForm campo={campo} texto={rascunho} aoEditar={setRascunho} carregando={carregando}
+          aoEnviar={(pergunta) => { void enviar(pergunta, pipeline); }} aoCancelar={cancelar} />
+      </div>
     </main>
   );
 }

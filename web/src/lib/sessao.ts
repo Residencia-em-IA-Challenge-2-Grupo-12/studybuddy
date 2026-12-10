@@ -2,8 +2,29 @@
  *  Fica no localStorage do navegador; a API guarda só o hash dele e ele expira (SESSAO_HORAS). */
 
 const CHAVE = "studybuddy.sessao";
+const CHAVE_EXPIRADA = "studybuddy.sessao.expirada";
 
 export type Sessao = { estudante_id: string; token: string; expira_em: string };
+
+export function registrarSessaoExpirada(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(CHAVE_EXPIRADA, "1");
+  } catch {
+    // sessionStorage indisponível: o redirecionamento continua funcionando
+  }
+}
+
+export function consumirAvisoSessaoExpirada(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const expirou = window.sessionStorage.getItem(CHAVE_EXPIRADA) === "1";
+    if (expirou) window.sessionStorage.removeItem(CHAVE_EXPIRADA);
+    return expirou;
+  } catch {
+    return false;
+  }
+}
 
 export function obterSessao(): Sessao | null {
   if (typeof window === "undefined") return null;
@@ -11,8 +32,11 @@ export function obterSessao(): Sessao | null {
     const bruto = window.localStorage.getItem(CHAVE);
     if (!bruto) return null;
     const sessao = JSON.parse(bruto) as Sessao;
-    if (!sessao.token || new Date(sessao.expira_em).getTime() < Date.now()) {
+    const tokenValido = typeof sessao?.token === "string" && sessao.token.length > 0;
+    const prazoValido = Date.parse(sessao?.expira_em) > Date.now();
+    if (!tokenValido || !prazoValido) {
       window.localStorage.removeItem(CHAVE);
+      if (tokenValido && !prazoValido) registrarSessaoExpirada();
       return null;
     }
     return sessao;
@@ -21,10 +45,63 @@ export function obterSessao(): Sessao | null {
   }
 }
 
+export function temSessao(): boolean {
+  return obterSessao() !== null;
+}
+
+export function assinarSessao(atualizar: () => void): () => void {
+  let temporizador: number | undefined;
+
+  function verificar() {
+    window.clearTimeout(temporizador);
+    const sessao = obterSessao();
+    if (sessao) {
+      const restante = Date.parse(sessao.expira_em) - Date.now();
+      temporizador = window.setTimeout(verificar, Math.min(Math.max(restante, 0), 2_147_483_647));
+    }
+    atualizar();
+  }
+
+  function aoMudarArmazenamento(evento: StorageEvent) {
+    if (evento.key === CHAVE || evento.key === null) verificar();
+  }
+
+  verificar();
+  window.addEventListener("storage", aoMudarArmazenamento);
+  window.addEventListener("pageshow", verificar);
+  document.addEventListener("visibilitychange", verificar);
+
+  return () => {
+    window.clearTimeout(temporizador);
+    window.removeEventListener("storage", aoMudarArmazenamento);
+    window.removeEventListener("pageshow", verificar);
+    document.removeEventListener("visibilitychange", verificar);
+  };
+}
+
 export function salvarSessao(sessao: Sessao): void {
+  try {
+    window.sessionStorage.removeItem(CHAVE_EXPIRADA);
+  } catch {
+    // opcional
+  }
   window.localStorage.setItem(CHAVE, JSON.stringify(sessao));
 }
 
-export function limparSessao(): void {
-  if (typeof window !== "undefined") window.localStorage.removeItem(CHAVE);
+export function limparSessao(opcoes?: { expirada?: boolean }): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(CHAVE);
+  } catch {
+    // localStorage bloqueado
+  }
+  if (opcoes?.expirada) {
+    registrarSessaoExpirada();
+  } else {
+    try {
+      window.sessionStorage.removeItem(CHAVE_EXPIRADA);
+    } catch {
+      // opcional
+    }
+  }
 }

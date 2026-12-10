@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +16,20 @@ from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
 
 app = FastAPI(title=settings.app_name, debug=settings.debug)
+
+
+class _OcultarConsultaCallbackOAuth(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        # No formato de acesso do Uvicorn o terceiro argumento é o caminho com a query.
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            caminho = args[2].partition("?")[0]
+            if caminho.rstrip("/").endswith("/fluxo/agenda/callback"):
+                record.args = (*args[:2], caminho, *args[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_OcultarConsultaCallbackOAuth())
 
 # Antes do CORS, para o 413 sair com os headers de CORS e o navegador conseguir ler a mensagem ([17.1])
 app.add_middleware(LimiteUploadMiddleware)

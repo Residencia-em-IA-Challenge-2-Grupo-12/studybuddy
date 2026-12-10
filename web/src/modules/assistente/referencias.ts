@@ -21,3 +21,24 @@ export function linkDaReferencia(ref: Referencia): string | null {
   if (ref.doi) return `https://doi.org/${ref.doi}`;
   return ref.url && /^https?:\/\//.test(ref.url) ? ref.url : null;
 }
+
+/** Numera apenas citações que passaram pelo verificador e correspondem a fontes devolvidas. */
+export function citacoesDaResposta(citadas: string[], fontes: string[]) {
+  return [...new Set(citadas)].filter((id) => fontes.some((fonte) => {
+    const nome = fonte.toLowerCase();
+    const alvo = id.toLowerCase();
+    return nome === alvo || (alvo.startsWith("artigo_") && nome.startsWith(`${alvo}_`))
+      || alvo.replace(/, p\. \d+$/, "") === nome;
+  }));
+}
+
+export function numerarCitacoes(texto: string, citacoes: string[]) {
+  const padroes = citacoes.map((id) => {
+    const escapado = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const sufixo = id.startsWith("artigo_") ? "(?:_[^,;]+)?" : "";
+    return new RegExp(`(?:^|[,;]\\s*)${escapado}${sufixo}(?=$|\\s*[,;])`, "i");
+  });
+  return texto.replace(/\[Fonte\s*:\s*([^\[\]]+)\]/gi, (_, rotulo: string) =>
+    padroes.map((padrao, i) => padrao.test(rotulo.trim()) ? `[${i + 1}]` : "").filter(Boolean).join(" "),
+  );
+}

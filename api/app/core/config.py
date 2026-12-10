@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     google_calendar_client_id: str = ""
     google_calendar_client_secret: str = ""
     google_calendar_redirect_uri: str = "http://localhost:8000/fluxo/agenda/callback"
+    google_calendar_web_origin: str = ""
     google_calendar_access_token: str = ""
     google_calendar_id: str = "primary"
 

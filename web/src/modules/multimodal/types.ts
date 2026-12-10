@@ -78,12 +78,6 @@ export interface ItemRevisaoJanela {
   dados: JanelaExtraida;
 }
 
-export interface AcervoConfirmado {
-  materiais: Material[];
-  janelas: JanelaExtraida[];
-  documentos: DocumentoEnviado[];
-}
-
 export interface ConfirmacaoExtracaoResposta {
   documento_id: string;
   materiais_salvos: number;
