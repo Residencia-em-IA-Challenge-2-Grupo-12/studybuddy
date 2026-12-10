@@ -11,6 +11,8 @@ import { carregarPlano, confirmarPlano, obterPlanoConfirmado, podeConfirmarPlano
 import type { Material, PlanoResposta, PropostaGrade } from "@/modules/fluxo/types";
 import { listarMateriais } from "@/modules/materiais/service";
 
+import { numerarCitacoes } from "@/modules/assistente/referencias";
+
 import { Markdown } from "../Markdown";
 import { descreverProcessamentoPlano } from "../processamento";
 import { deslocar, segundaDaSemana } from "../semana";
@@ -25,6 +27,15 @@ function hojeLocal() {
 
 function rotulo(data: string) {
   return dataDia.format(new Date(data + "T00:00:00Z"));
+}
+
+/** Fontes dos blocos que a mensagem do mentor cita, na ordem em que aparecem no texto. */
+function fontesCitadas(plano?: PlanoResposta): string[] {
+  const texto = plano?.mensagem?.markdown.toLowerCase() ?? "";
+  const fontes = new Set(plano?.proposta?.blocos.flatMap((bloco) => bloco.fontes ?? []));
+  return [...fontes]
+    .filter((fonte) => texto.includes(fonte.toLowerCase()))
+    .sort((a, b) => texto.indexOf(a.toLowerCase()) - texto.indexOf(b.toLowerCase()));
 }
 
 function Grade({ grade, materiais }: { grade: PropostaGrade; materiais: Material[] }) {
@@ -48,8 +59,8 @@ function Grade({ grade, materiais }: { grade: PropostaGrade; materiais: Material
                     {bloco.justificativa && (
                       <details className="semana-sem-impressao">
                         <summary>Justificativa</summary>
-                        <p>{bloco.justificativa}</p>
-                        {!!bloco.fontes?.length && <ul aria-label="Fontes">{bloco.fontes.map((fonte, indice) => <li key={indice}>{fonte}</li>)}</ul>}
+                        <p>{numerarCitacoes(bloco.justificativa, bloco.fontes ?? [])}</p>
+                        {!!bloco.fontes?.length && <ol aria-label="Fontes">{bloco.fontes.map((fonte, indice) => <li key={indice}>{fonte}</li>)}</ol>}
                       </details>
                     )}
                   </li>
@@ -171,6 +182,9 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
   const grade = proposta?.proposta ?? salvo;
   const sessoesAnteriores = salvo?.blocos.filter((bloco) => bloco.dia < hojeLocal()) ?? [];
   const titulos = new Map(materiais.map((material) => [material.id, material.titulo]));
+  const citadas = fontesCitadas(proposta);
+  const semanaPassada = MODO === "real" && inicio < atual;
+  const semSessoes = !!proposta?.proposta && proposta.aprovado !== false && proposta.proposta.blocos.length === 0;
   const minutos = grade?.blocos.reduce((soma, bloco) => soma + bloco.foco_min, 0) ?? 0;
   const estado = proposta?.proposta ? (mudancas ? "Proposta de ajuste" : "Proposta de plano") : "Plano confirmado";
   const processamento = descreverProcessamentoPlano(proposta, MODO);
@@ -217,8 +231,8 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
         )}
         {!salvo && !proposta && (
           <>
-            <p>Nenhum plano confirmado para esta semana.</p>
-            <div className="acoes">
+            <p>{semanaPassada ? "Esta semana já passou e não teve plano confirmado." : "Nenhum plano confirmado para esta semana."}</p>
+            {!semanaPassada && <div className="acoes">
               <button className="botao botao--principal" disabled={ocupada} onClick={() => executar(
                 "Gerando proposta…",
                 async (signal) => {
@@ -230,7 +244,7 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
               {ocupada && controleAcao.current && (
                 <button className="botao" type="button" onClick={cancelarAcao}>Cancelar</button>
               )}
-            </div>
+            </div>}
           </>
         )}
         {mudancas && (
@@ -240,7 +254,18 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
             <ul>{mudancas.map((mudanca, indice) => <li key={indice}>{mudanca}</li>)}</ul>
           </section>
         )}
-        {proposta?.mensagem && <section><h2>Mensagem do mentor</h2><Markdown texto={proposta.mensagem.markdown} /></section>}
+        {proposta?.mensagem && (
+          <section>
+            <h2>Mensagem do mentor</h2>
+            <Markdown texto={numerarCitacoes(proposta.mensagem.markdown, citadas)} />
+            {citadas.length > 0 && (
+              <>
+                <h3>Fontes</h3>
+                <ol className="mensagem__lista">{citadas.map((fonte) => <li key={fonte}>{fonte}</li>)}</ol>
+              </>
+            )}
+          </section>
+        )}
         {!!grade?.fora_da_grade.length && (
           <section><h2>Ficaram fora da grade</h2>
             <ul>{grade.fora_da_grade.map((id) => <li key={id}>{titulos.get(id) ?? "Material indisponível"}</li>)}</ul>
@@ -263,13 +288,17 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
                   setBloqueio(undefined);
                   if (salvo) setAviso("Seu plano confirmado foi mantido.");
                 }}>{salvo ? "Manter plano atual" : "Descartar proposta"}</button>
-                <button className="botao botao--principal" disabled={ocupada || !podeConfirmarPlano(proposta)} onClick={() => executar(
+                <button className="botao botao--principal" disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)} onClick={() => executar(
                   "Confirmando plano…",
                   async () => {
                     if (!proposta.proposta) return;
                     const resultado = await confirmarPlano(proposta.proposta);
                     if (!resultado.confirmado) throw new Error();
-                    setSalvo(proposta.proposta);
+                    // O servidor mantém as sessões dos dias que já passaram: relê o plano como ficou gravado
+                    const gravado = MODO === "real"
+                      ? await obterPlanoConfirmado(inicio).then((dados) => dados.proposta).catch(() => undefined)
+                      : undefined;
+                    setSalvo(gravado ?? proposta.proposta);
                     setProposta(undefined);
                     setMudancas(undefined);
                     setAviso("Plano confirmado e salvo no StudyBuddy.");
@@ -277,7 +306,7 @@ function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
                   "Não foi possível confirmar o plano. A proposta continua disponível para tentar novamente.",
                 )}>Confirmar plano</button>
               </>
-            ) : inicio === atual && MODO === "real" && (
+            ) : !semanaPassada && MODO === "real" && (
               <>
                 <button className="botao" disabled={ocupada} onClick={() => solicitarRecalculo("checkin")}>
                   Recalcular com o último check-in
