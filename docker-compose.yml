@@ -27,6 +27,8 @@ x-api: &api
     - path: .env
       required: false
   environment: &env
+    # "Hoje" e a semana corrente são os do estudante: em UTC, depois das 21h o dia já teria virado
+    TZ: ${TZ:-America/Sao_Paulo}
     DATABASE_URL: ${DATABASE_URL:-postgresql://studybuddy_app:studybuddy_app@db:5432/studybuddy}
     # Padrão público de desenvolvimento. Em produção, configure uma chave própria.
     CREDENCIAIS_CHAVE: ${CREDENCIAIS_CHAVE:-studybuddy-dev-only-chave-de-credenciais}
