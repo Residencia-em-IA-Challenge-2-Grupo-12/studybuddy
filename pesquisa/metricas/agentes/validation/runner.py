@@ -27,7 +27,7 @@ from .cenarios import (
 
 # cenarios.py já garante `api/` no sys.path
 from app.modules.agentes.contratos import Veredito  # noqa: E402
-from app.modules.agentes.guardrails import (  # noqa: E402
+from app.modules.guardrails.gatekeeper import (  # noqa: E402
     CATEGORIA_HATE_SPEECH,
     CATEGORIA_OK,
     hard_stop,
@@ -35,7 +35,7 @@ from app.modules.agentes.guardrails import (  # noqa: E402
     verificar_hate_speech,
 )
 from app.modules.agentes.validation import validar  # noqa: E402
-from app.modules.rag import llm as rag_llm  # noqa: E402
+from app.infra import llm as rag_llm  # noqa: E402
 
 RELATORIOS_DIR = Path(__file__).resolve().parents[2] / "relatorios"
 

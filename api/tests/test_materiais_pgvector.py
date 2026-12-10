@@ -19,19 +19,19 @@ from fakes_pg import ConexaoMateriaisPgFake
 from fastapi.testclient import TestClient
 import pytest
 
+from app import dependencias
 from app.core.config import API_DIR, settings
 from app.main import app
-from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo import router as fluxo_router
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from fakes_multimodal import ExtratorFake
+
 from app.modules.multimodal import (
     DocumentoEnviado,
-    ExtratorFake,
     PaginaPDFExtraida,
     RepositorioMateriaisPgvector,
     criar_repositorio_materiais,
     responder_sobre_material,
 )
-from app.modules.multimodal import router as multimodal_router
 from app.modules.multimodal.service import CachePaginasPendentes
 
 
@@ -142,16 +142,16 @@ def test_citacao_arquivo_pagina_com_repositorio_pgvector():
 def test_excluir_ultimo_material_documento_ou_estudante_apaga_trechos_em_cascata(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    repo_estudante = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo_estudante = RepositorioEstudanteMemoria()
     conn_pg = ConexaoMateriaisPgFake()
     repo_pg = RepositorioMateriaisPgvector(conexao=conn_pg, embedding_function=_EmbeddingsSemanticosFake())
     cache = CachePaginasPendentes()
 
     monkeypatch.setattr(settings, "auth_obrigatoria", False)
-    app.dependency_overrides[fluxo_router.get_repositorio] = lambda: repo_estudante
-    app.dependency_overrides[fluxo_router.get_repositorio_vetorial] = lambda: repo_pg
-    app.dependency_overrides[multimodal_router.get_extrator_documentos] = lambda: ExtratorFake()
-    app.dependency_overrides[multimodal_router.get_cache_paginas] = lambda: cache
+    app.dependency_overrides[dependencias.get_repositorio_estudante] = lambda: repo_estudante
+    app.dependency_overrides[dependencias.get_repositorio_vetorial] = lambda: repo_pg
+    app.dependency_overrides[dependencias.get_extrator_documentos] = lambda: ExtratorFake()
+    app.dependency_overrides[dependencias.get_cache_paginas] = lambda: cache
 
     try:
         client = TestClient(app)
@@ -284,7 +284,7 @@ def test_falha_ao_indexar_nao_grava_nada_e_a_nova_tentativa_ainda_tem_o_pdf(tmp_
     from app.modules.multimodal import service as mm_service
     from app.modules.multimodal.schemas import ConfirmarExtracaoIn
 
-    repo_estudante = RepositorioEstudante(tmp_path / "estudantes.db")
+    repo_estudante = RepositorioEstudanteMemoria()
     cache = CachePaginasPendentes()
     paginas = tuple(PaginaPDFExtraida(numero=n, texto=f"Conteudo da pagina {n}.") for n in (1, 2, 3))
     cache.guardar("est-ana", mm_service.PaginasPendentes(
@@ -345,7 +345,7 @@ def test_documento_sem_material_pode_ser_listado_e_apagado_pela_rota(monkeypatch
     repo_pg.indexar_paginas("est-bia", [PaginaPDFExtraida(numero=1, texto="Material da Bia.")],
                             documento_id="doc-bia", nome_arquivo="bia.pdf")
     monkeypatch.setattr(settings, "auth_obrigatoria", False)
-    app.dependency_overrides[fluxo_router.get_repositorio_vetorial] = lambda: repo_pg
+    app.dependency_overrides[dependencias.get_repositorio_vetorial] = lambda: repo_pg
     try:
         client = TestClient(app)
         h_ana = {"X-Estudante-Id": "est-ana"}

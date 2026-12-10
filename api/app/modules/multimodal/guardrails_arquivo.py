@@ -36,7 +36,7 @@ from app.modules.guardrails.injection import (
     neutralizar_tags,
     normalizar as _normalizar_inj,
 )
-from app.modules.agentes.guardrails import (
+from app.modules.guardrails.gatekeeper import (
     CATEGORIA_MEDICAL_ADVICE,
     CATEGORIA_OK,
     CATEGORIA_OUT_OF_SCOPE,

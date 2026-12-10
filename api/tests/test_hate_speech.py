@@ -11,7 +11,7 @@ import pytest
 
 from app.core.config import Settings
 from app.modules.agentes.contratos import Veredito
-from app.modules.agentes.guardrails import (
+from app.modules.guardrails.gatekeeper import (
     CATEGORIA_HATE_SPEECH,
     ESQUEMA_HATE_SPEECH,
     MENSAGEM_BLOQUEIO_HATE_SPEECH,

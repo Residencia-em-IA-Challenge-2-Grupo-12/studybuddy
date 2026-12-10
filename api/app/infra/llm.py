@@ -1,4 +1,8 @@
-"""Modelos de linguagem locais (Ollama), criados uma vez e reaproveitados."""
+"""Modelos de linguagem locais (Ollama), criados uma vez e reaproveitados.
+
+Implementa a porta `app.core.modelos_llm` e se registra nela ao ser importado. Os esquemas JSON vêm dos
+módulos de domínio (a infraestrutura depende do domínio, nunca o contrário).
+"""
 
 from functools import lru_cache
 
@@ -72,7 +76,7 @@ def guardrails():
     """Modelo classificador principal dos Guardrails (barreiras 4.4 a 4.7), com saída JSON estruturada."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_GUARDRAILS
+    from app.modules.guardrails.gatekeeper import ESQUEMA_GUARDRAILS
 
     return ChatOllama(
         model=settings.ollama_guardrails_model,
@@ -90,7 +94,7 @@ def guardrails_fallback():
     """Alternativa mais leve para os Guardrails (menor RAM e latência)."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_GUARDRAILS
+    from app.modules.guardrails.gatekeeper import ESQUEMA_GUARDRAILS
 
     return ChatOllama(
         model=settings.ollama_guardrails_fallback_model,
@@ -108,7 +112,7 @@ def guardrails_veredito():
     """Gatekeeper unificado das barreiras 4.4 a 4.7 no contrato `Veredito` (esquema JSON compacto)."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_VEREDITO_GATEKEEPER
+    from app.modules.guardrails.gatekeeper import ESQUEMA_VEREDITO_GATEKEEPER
 
     return ChatOllama(
         model=settings.ollama_guardrails_model,
@@ -131,7 +135,7 @@ def moderacao():
     """
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_HATE_SPEECH, eh_modelo_llama_guard
+    from app.modules.guardrails.gatekeeper import ESQUEMA_HATE_SPEECH, eh_modelo_llama_guard
 
     modelo = settings.ollama_moderacao_model
     if eh_modelo_llama_guard(modelo):
@@ -188,3 +192,11 @@ def multimodal_fallback():
         base_url=settings.ollama_base_url,
         client_kwargs={"timeout": settings.ollama_timeout_multimodal},
     )
+
+
+# Registro na porta: quem importa a infraestrutura liga os agentes ao Ollama
+import sys as _sys  # noqa: E402
+
+from app.core import modelos_llm as _porta  # noqa: E402
+
+_porta.registrar(_sys.modules[__name__])

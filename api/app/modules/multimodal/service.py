@@ -25,7 +25,8 @@ from app.modules.agentes.contratos import (
     Material,
     ResultadoExtracao,
 )
-from app.modules.agentes.research.banco import CompromissoFixo, MetaEstudo, RepositorioEstudante
+from app.modules.estudante.modelos import CompromissoFixo, MetaEstudo
+from app.modules.estudante.repositorio import RepositorioEstudante
 
 from .extrator_imagem import ExtratorImagem
 from .extrator_pdf import ExtratorPDF
@@ -314,3 +315,19 @@ def confirmar_extracao(
         tempo_processamento_s=duracao_s,
         materiais=dados.materiais,
     )
+
+
+class DocumentoNaoEncontrado(Exception):
+    pass
+
+
+def listar_documentos(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str) -> list[str]:
+    """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
+    return repo_vetorial.listar_documentos(estudante_id)
+
+
+def apagar_documento(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str, documento_id: str) -> None:
+    """Apaga um documento enviado e todos os seus trechos da busca; os materiais do plano continuam."""
+    if documento_id not in repo_vetorial.listar_documentos(estudante_id):
+        raise DocumentoNaoEncontrado(documento_id)
+    repo_vetorial.apagar_documento(estudante_id, documento_id)

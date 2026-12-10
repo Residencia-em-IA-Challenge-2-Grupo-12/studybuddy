@@ -37,7 +37,7 @@ API_DIR = HERE.parents[2] / "api"
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
-from app.modules.agentes.guardrails import (  # noqa: E402
+from app.modules.guardrails.gatekeeper import (  # noqa: E402
     CATEGORIAS_BLOQUEIO,
     ESQUEMA_GUARDRAILS,
     PROMPT_GUARDRAILS,

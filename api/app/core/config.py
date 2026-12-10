@@ -89,7 +89,6 @@ class Settings(BaseSettings):
     # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
     credenciais_chave: str = ""
     # Caminhos SQLite usados apenas nos testes unitários (com DATABASE_URL vazia)
-    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""
@@ -101,9 +100,11 @@ class Settings(BaseSettings):
     # Porteiro: vazio = corte calibrado do embedding ativo; número = corte manual; "desligado" = sem porteiro
     porteiro_tau: str = ""
 
+    # Nível dos logs em JSON de app/core/logs.py ([11.1]): DEBUG, INFO, WARNING, ERROR
+    log_level: str = "INFO"
+
     # Rastreamento e auditoria das chamadas de LLM ([0.6]); ver app/core/rastreio.py
     auditoria_ativa: bool = True
-    auditoria_db: Path = API_DIR / "data" / "auditoria.db"  # SQLite só nos testes (DATABASE_URL vazia)
     auditoria_retencao_dias: int = 90
     auditoria_sal: str = ""  # vazio: sal aleatório guardado em auditoria.parametros no Postgres na primeira vez
     # "databricks" manda os traces ao MLflow do workspace (DATABRICKS_HOST e DATABRICKS_TOKEN do .env); vazio desliga

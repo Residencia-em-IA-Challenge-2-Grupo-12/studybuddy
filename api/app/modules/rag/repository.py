@@ -288,3 +288,11 @@ def corte_porteiro() -> float | None:
 def barrada(d1: float) -> bool:
     tau = corte_porteiro()
     return tau is not None and d1 > tau
+
+
+# Registro na porta usada pelos agentes
+import sys as _sys  # noqa: E402
+
+from app.core import busca_cientifica as _porta  # noqa: E402
+
+_porta.registrar(_sys.modules[__name__])

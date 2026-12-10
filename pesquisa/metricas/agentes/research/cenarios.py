@@ -18,14 +18,9 @@ if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material  # noqa: E402
-from app.modules.agentes.research import (  # noqa: E402
-    AgendaFake,
-    AgenteResearch,
-    EscalasCheckIn,
-    GoogleCalendarProvedor,
-    RepositorioEstudante,
-    criar_material,
-)
+from app.modules.agentes.research import AgendaLocal, AgenteResearch, criar_material, EscalasCheckIn
+from app.infra.google_agenda import GoogleCalendarProvedor
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria  # noqa: E402
 
 # Horários habituais de sono e refeição correspondentes a cada fixture base da [0.2]
 PERFIL_DA_FIXTURE: dict[str, dict[str, Any]] = {
@@ -96,7 +91,7 @@ def montar(c: dict) -> EntradaResearch:
             )
         )
 
-    # 3. Provedor de Agenda (GoogleCalendarProvedor com eventos mockados ou AgendaFake da fixture)
+    # 3. Provedor de Agenda (GoogleCalendarProvedor com eventos mockados ou AgendaLocal da fixture)
     if "eventos_calendar" in ajustes:
         eventos_mock = ajustes["eventos_calendar"]
 
@@ -113,9 +108,9 @@ def montar(c: dict) -> EntradaResearch:
             http_client=_http_fake,
         )
     else:
-        agenda = AgendaFake(livres=base.livres, ocupados=base.ocupados)
+        agenda = AgendaLocal(livres=base.livres, ocupados=base.ocupados)
 
-    repo = RepositorioEstudante(":memory:")
+    repo = RepositorioEstudanteMemoria()
     agente = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
 
     ctx_montado = agente.montar_contexto(

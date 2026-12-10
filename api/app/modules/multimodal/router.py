@@ -9,8 +9,16 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from app.core.config import settings
 from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
-from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_estudante_id, get_repositorio, get_repositorio_vetorial  # noqa: F401
+from app.modules.estudante.repositorio import RepositorioEstudante
+from app.dependencias import (
+    get_cache_paginas,
+    get_estudante_id,
+    get_extrator_documentos,
+    get_repositorio_estudante,
+    get_repositorio_vetorial,
+)
+
+from app.modules.metricas import service as metricas_service
 
 from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
@@ -23,12 +31,6 @@ router = APIRouter(prefix="/multimodal", tags=["multimodal"])
 
 _BLOCO_LEITURA = 1024 * 1024
 
-_CACHE_PAGINAS = service.CachePaginasPendentes()
-
-
-def get_extrator_documentos() -> ExtratorDocumentos | None:
-    """Dependência injetável de extrator (None = `ExtratorPDF`/`ExtratorImagem`; testes podem usar `ExtratorFake`)."""
-    return None
 
 
 async def _ler_com_limite(arquivo: UploadFile, limite: int) -> bytes:
@@ -43,10 +45,6 @@ async def _ler_com_limite(arquivo: UploadFile, limite: int) -> bytes:
     return b"".join(partes)
 
 
-def get_cache_paginas() -> service.CachePaginasPendentes:
-    """Cache temporário de páginas de PDF entre `/extrair` e `/confirmar`."""
-    return _CACHE_PAGINAS
-
 
 @router.post("/extrair", response_model=ResultadoExtracao)
 async def extrair_documento(
@@ -57,6 +55,7 @@ async def extrair_documento(
     estudante_id: str = Depends(get_estudante_id),
     extrator: ExtratorDocumentos | None = Depends(get_extrator_documentos),
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
+    repo_estudante: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Recebe PDF ou imagem, aplica guardrails de arquivo/pedido, extrai dados e registra o tempo no log."""
     conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
@@ -77,6 +76,8 @@ async def extrair_documento(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    metricas_service.registrar_evento(repo_estudante, estudante_id, "upload_processado",
+                                      {"segundos": round(duracao_s, 4)})  # M-04 ([11.4])
     response.headers["X-Processing-Time-S"] = f"{duracao_s:.4f}"
     return resultado
 
@@ -86,7 +87,7 @@ def confirmar_extracao(
     dados: ConfirmarExtracaoIn,
     response: Response,
     estudante_id: str = Depends(get_estudante_id),
-    repo_estudante: RepositorioEstudante = Depends(get_repositorio),
+    repo_estudante: RepositorioEstudante = Depends(get_repositorio_estudante),
     repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
 ):
@@ -114,7 +115,7 @@ def listar_documentos(
     repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
 ):
     """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
-    return repo_vetorial.listar_documentos(estudante_id)
+    return service.listar_documentos(repo_vetorial, estudante_id)
 
 
 @router.delete("/documentos/{documento_id}", status_code=204)
@@ -124,7 +125,8 @@ def apagar_documento(
     repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
 ):
     """Apaga um documento enviado e todos os seus trechos da busca (os materiais do plano continuam)."""
-    if documento_id not in repo_vetorial.listar_documentos(estudante_id):
-        raise HTTPException(status_code=404, detail="Documento não encontrado.")
-    repo_vetorial.apagar_documento(estudante_id, documento_id)
+    try:
+        service.apagar_documento(repo_vetorial, estudante_id, documento_id)
+    except service.DocumentoNaoEncontrado:
+        raise HTTPException(status_code=404, detail="Documento não encontrado.") from None
     return Response(status_code=204)

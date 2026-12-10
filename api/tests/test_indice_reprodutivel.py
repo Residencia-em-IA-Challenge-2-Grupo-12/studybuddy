@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.core.config import API_DIR, settings
+from app.infra import saude
 from app.main import app
 from app.modules.rag import indice, repository
 
@@ -94,6 +95,9 @@ def test_health_avisa_quando_indice_nao_existe_e_fica_ok_apos_gerar(
     monkeypatch.setattr(settings, "rag_versao_padrao", "residencia_ia_semana2")
     monkeypatch.setattr(repository, "_conectar_pg", lambda _url=None: fake)
     repository.limpar_cache_vectorstore()
+    # O teste é sobre o índice: Postgres e Ollama de verdade ficam fora ([11.2] checa os dois no /health)
+    monkeypatch.setattr(saude, "postgres", lambda: "ok")
+    monkeypatch.setattr(saude, "ollama", lambda: "ok")
 
     with TestClient(app) as client:
         resp_sem = client.get("/health")

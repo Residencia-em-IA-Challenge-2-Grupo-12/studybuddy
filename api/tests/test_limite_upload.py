@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
 from app.main import app
-from app.modules.multimodal.router import get_extrator_documentos
+from app.dependencias import get_extrator_documentos
 
 HEADERS = {"X-Estudante-Id": "est-limite"}
 

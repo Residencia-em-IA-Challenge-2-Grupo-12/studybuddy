@@ -131,7 +131,7 @@ def test_pergunta_no_limite_e_aceita(monkeypatch):
 
 # ---------------------------------------------------------------- contrato e config dos guardrails (LLM)
 def test_guardrails_interpretar_json_valido_e_bloqueios():
-    from app.modules.agentes.guardrails import interpretar
+    from app.modules.guardrails.gatekeeper import interpretar
 
     seguro = interpretar('{"permitido": true, "categoria": "SAFE", "motivo": "Pedido de agenda de estudos."}')
     assert seguro.permitido and seguro.categoria == "SAFE" and seguro.json_valido
@@ -145,7 +145,7 @@ def test_guardrails_interpretar_json_valido_e_bloqueios():
 
 
 def test_guardrails_interpretar_json_em_bloco_markdown_e_invalido():
-    from app.modules.agentes.guardrails import interpretar
+    from app.modules.guardrails.gatekeeper import interpretar
 
     bloco = '```json\n{"permitido": false, "categoria": "OFF_TOPIC", "motivo": "Receita."}\n```'
     dec = interpretar(bloco)
@@ -165,7 +165,7 @@ def test_modelo_guardrails_configuravel_por_variavel_de_ambiente(monkeypatch):
     assert s.ollama_guardrails_fallback_model == "llama-guard3:1b"
 # ---------------------------------------------------------------- gatekeeper completo (4.4 a 4.7)
 def test_gatekeeper_completo_bloqueia_todas_as_barreiras_e_assuntos_nao_educativos():
-    from app.modules.agentes.guardrails import (
+    from app.modules.guardrails.gatekeeper import (
         MENSAGEM_BLOQUEIO_HATE_SPEECH,
         MENSAGEM_BLOQUEIO_MEDICAL_ADVICE,
         MENSAGEM_BLOQUEIO_OUT_OF_SCOPE,

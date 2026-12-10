@@ -17,9 +17,9 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.maestro import Maestro
-from app.modules.agentes.research.banco import RepositorioEstudante
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.validation import AgenteValidation
-from app.modules.fluxo.router import get_maestro, get_repositorio
+from app.dependencias import get_maestro, get_repositorio_estudante
 
 SEMANA = date(2026, 11, 30)
 
@@ -95,7 +95,7 @@ def test_communication_fora_do_ar_nao_derruba_o_plano():
 # ---------------------------------------------------------------- rotas
 @pytest.fixture
 def cliente():
-    repo = RepositorioEstudante(":memory:")
+    repo = RepositorioEstudanteMemoria()
     estado = {}
 
     def maestro():  # agentes reais e determinísticos; Research real sobre o repo do teste
@@ -104,12 +104,12 @@ def cliente():
                               communication=CommunicationFake(), justificar=False)
         return estado["m"]
 
-    app.dependency_overrides[get_repositorio] = lambda: repo
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo
     app.dependency_overrides[get_maestro] = maestro
     try:
         yield TestClient(app), repo
     finally:
-        app.dependency_overrides.pop(get_repositorio, None)
+        app.dependency_overrides.pop(get_repositorio_estudante, None)
         app.dependency_overrides.pop(get_maestro, None)
 
 

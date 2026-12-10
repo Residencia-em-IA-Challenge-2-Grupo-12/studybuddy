@@ -162,7 +162,7 @@ Os modelos são 100% configuráveis via variáveis de ambiente em `api/.env` (do
 | **16 GB RAM + GPU 6 GB** *(padrão)* | `qwen3.5:4b` | `1200` | `120` | `5m` | Roda 100% na VRAM (`3,14 GB`), `100%` de acerto em ~`9,5 s`/página. |
 | **≥ 24 GB RAM / GPU ≥ 12 GB** | `qwen3.5:4b` ou `qwen3.5:9b` | `1200` | `120` | `10m` | Permite rodar `qwen3.5:9b` (ou testar `gemma4:12b`) sem *offload*, ou `gemma4:e4b` para máxima velocidade e áudio nativo. |
 
-Parâmetros fixos obrigatórios em [`api/app/modules/rag/llm.py`](../../../api/app/modules/rag/llm.py) (`llm.multimodal()` e `llm.multimodal_fallback()`):
+Parâmetros fixos obrigatórios em [`api/app/infra/llm.py`](../../../api/app/infra/llm.py) (`llm.multimodal()` e `llm.multimodal_fallback()`):
 - `temperature=0.0`
 - `reasoning=False`
 - `format=ExtracaoDocumento.model_json_schema()`

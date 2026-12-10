@@ -20,7 +20,7 @@ from app.modules.agentes.contratos import (
     ResultadoExtracao,
     esquema,
 )
-from app.modules.multimodal.fake import ExtratorFake
+from fakes_multimodal import ExtratorFake
 
 FIXTURES_EXTRACAO = Path(__file__).parent / "fixtures" / "extracao"
 FIXTURES_OBRIGATORIAS = ("ementa_pdf", "cronograma_pdf", "quadro_horarios", "calendario_provas")

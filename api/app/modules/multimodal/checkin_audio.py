@@ -18,12 +18,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import re
 import tempfile
 import unicodedata
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -31,6 +28,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
+from app.infra import ollama_http
 from app.modules.agentes.contratos import (
     CampoCheckIn,
     CheckInExtraido,
@@ -176,16 +174,9 @@ class TranscritorGemma4Ollama:
                 }
             ],
         }
-        req = urllib.request.Request(
-            f"{self.base_url}/v1/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                corpo = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError) as exc:
+            corpo = ollama_http.post_json(self.base_url, "/v1/chat/completions", payload, timeout=self.timeout)
+        except ollama_http.ERROS_DE_REDE as exc:
             raise RuntimeError(
                 f"Falha ao transcrever áudio via Ollama ({self.modelo} em {self.base_url}): {exc}"
             ) from exc
@@ -253,19 +244,11 @@ class ClienteOllamaCheckIn:
             "options": {"temperature": 0.0, "num_predict": 384},
             "messages": [{"role": "user", "content": prompt}],
         }
-        req = urllib.request.Request(
-            f"{self.base_url}/api/chat",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                corpo = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError) as exc:
+            bruto = ollama_http.chat(self.base_url, payload, timeout=self.timeout)
+        except ollama_http.ERROS_DE_REDE as exc:
             raise RuntimeError(f"Falha ao extrair CheckIn no Ollama ({self.modelo}): {exc}") from exc
 
-        bruto = str(corpo.get("message", {}).get("content", "")).strip()
         return SaidaLLMCheckIn.model_validate_json(bruto)
 
 

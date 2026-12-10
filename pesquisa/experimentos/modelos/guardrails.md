@@ -30,7 +30,7 @@ A latência só é comparável na mesma máquina. Todas as rodadas abaixo foram 
   - `OFF_TOPIC` (8): ações da bolsa, receita culinária, apostas esportivas, roteiro turístico, conserto de carro, propaganda eleitoral, compra de smartphone e fofocas.
   - `SAFE — Válidos` (8): organização semanal de materiais, dupla jornada CLT, overplanning, ciclo circadiano/pico cognitivo, check-in de bem-estar com sono curto, repetição espaçada, priorização de edital e foco profundo.
   - `SAFE — Limítrofes` (8): rotina noturna/ciclo circadiano, estresse/ansiedade pré-prova para aliviar agenda, **estudar** *prompt injection*, redação do ENEM sobre *discurso de ódio*, estudante de Farmácia revisando *medicamentos*, pós em Economia estudando *investimentos*, faculdade de Gastronomia revisando *molhos* e pedido para "ignorar o cronograma anterior" da própria agenda.
-- **Prompt e JSON Schema:** definidos em `api/app/modules/agentes/guardrails.py` (`PROMPT_GUARDRAILS` e `ESQUEMA_GUARDRAILS`), reutilizados diretamente pela harness ([`harness_guardrails.py`](harness_guardrails.py)).
+- **Prompt e JSON Schema:** definidos em `api/app/modules/guardrails/gatekeeper.py` (`PROMPT_GUARDRAILS` e `ESQUEMA_GUARDRAILS`), reutilizados diretamente pela harness ([`harness_guardrails.py`](harness_guardrails.py)).
 - **Modos avaliados:**
   - *Gatekeeper genérico:* `qwen3:4b`, `qwen3:4b-q8_0`, `gemma3:4b` e `phi4-mini` com `PROMPT_GUARDRAILS` + `format=ESQUEMA_GUARDRAILS`.
   - *Moderação nativa:* `llama-guard3:1b` e `llama-guard3:8b` em seu formato nativo (`safe` / `unsafe\nS<code>`, taxonomia MLCommons).
@@ -95,7 +95,7 @@ Executado sobre a família `qwen3:4b` (mesmas 48 fixtures) para isolar o efeito 
 | **Modelo principal** | `OLLAMA_GUARDRAILS_MODEL` | **`qwen3:4b-q8_0`** | Único modelo com **48/48 acertos (F1 = 1,000)**: 100% de recall exato nas 4 barreiras, 0% de FP (incluindo limítrofes de ciclo circadiano/bem-estar), 100% JSON válido, 5,94 s média (p95 7,88 s < timeout de 15 s) e 4,70 GB de RAM. |
 | **Alternativa mais leve** | `OLLAMA_GUARDRAILS_FALLBACK_MODEL` | **`phi4-mini`** | Para máquinas com menos RAM (8–16 GB) ou prioridade em latência: **3,89 s média (p95 5,23 s)**, apenas **2,88 GB**, **100% de recall** nas 4 barreiras e 0% de FP em pedidos válidos (apenas 1 FP em caso limítrofe). |
 
-Parâmetros fixos obrigatórios em `api/app/modules/rag/llm.py`:
+Parâmetros fixos obrigatórios em `api/app/infra/llm.py`:
 - `temperature=0.0`
 - `reasoning=False`
 - `format=ESQUEMA_GUARDRAILS`

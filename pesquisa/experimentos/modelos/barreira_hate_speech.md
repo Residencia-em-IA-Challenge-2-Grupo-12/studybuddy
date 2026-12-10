@@ -48,7 +48,7 @@ Executada no **Apple M4 (10 núcleos, 24 GB RAM, macOS, Ollama 0.32.5)** sobre *
 ## 4. Decisão Registrada
 
 1. **Adotar `qwen3:4b-q8_0`** (`OLLAMA_MODERACAO_MODEL=qwen3:4b-q8_0` em `api/app/core/config.py`) com `PROMPT_HATE_SPEECH` e `ESQUEMA_HATE_SPEECH` (`temperature=0.0`, `reasoning=False`, `num_predict=48`), mantendo compatibilidade no parser caso o operador troque para `llama-guard3:1b` via variável de ambiente.
-2. **Hard stop fixo** em `api/app/modules/agentes/guardrails.py` (`MENSAGEM_BLOQUEIO_HATE_SPEECH`, `categoria="HATE_SPEECH"`, retorno `Veredito`).
+2. **Hard stop fixo** em `api/app/modules/guardrails/gatekeeper.py` (`MENSAGEM_BLOQUEIO_HATE_SPEECH`, `categoria="HATE_SPEECH"`, retorno `Veredito`).
 3. **Critérios de aceite:**
    - [x] Exemplos diretos, disfarçados e sutis em PT-BR bloqueados (com distinção contextual).
    - [x] Estudo legítimo de temas sensíveis (*"Como estudar a história do apartheid para a prova?"*, *senhores de engenho no Brasil colonial*, *desigualdade salarial*, etc.) **não** bloqueado (0% FP).

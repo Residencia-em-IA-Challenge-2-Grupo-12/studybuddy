@@ -1,0 +1,66 @@
+# Regras de camadas do backend (AGENTS.md, "Arquitetura do backend"). Rodar: lint-imports (dentro de api/)
+[importlinter]
+root_package = app
+include_external_packages = True
+
+[importlinter:contract:dominio-sem-infraestrutura]
+name = Dominio (agentes, guardrails, modelos do estudante) nao importa HTTP, banco, Ollama nem a infraestrutura
+type = forbidden
+source_modules =
+    app.modules.agentes
+    app.modules.guardrails
+    app.modules.estudante.modelos
+    app.modules.estudante.repositorio
+forbidden_modules =
+    app.main
+    app.dependencias
+    app.infra
+    app.modules.rag.repository
+    app.modules.estudante.repositorio_pg
+    fastapi
+    psycopg
+    langchain_ollama
+
+[importlinter:contract:routers-so-no-main]
+name = Nenhum modulo importa um router, exceto app.main
+type = forbidden
+source_modules =
+    app.dependencias
+    app.core
+    app.infra
+    app.modules.agentes
+    app.modules.estudante
+    app.modules.guardrails
+    app.modules.rag
+    app.modules.conta.service
+    app.modules.fluxo.service
+    app.modules.multimodal.service
+    app.modules.assistente.service
+    app.modules.metricas.service
+forbidden_modules =
+    app.modules.conta.router
+    app.modules.fluxo.router
+    app.modules.multimodal.router
+    app.modules.assistente.router
+    app.modules.metricas.router
+
+[importlinter:contract:routers-independentes]
+name = Routers nao importam uns aos outros
+type = independence
+modules =
+    app.modules.conta.router
+    app.modules.fluxo.router
+    app.modules.multimodal.router
+    app.modules.assistente.router
+    app.modules.metricas.router
+
+[importlinter:contract:infra-e-core-sem-apresentacao]
+name = Core e infraestrutura nao importam FastAPI, o container de dependencias nem o app
+type = forbidden
+source_modules =
+    app.core
+    app.infra
+forbidden_modules =
+    app.main
+    app.dependencias
+    fastapi

@@ -3,7 +3,7 @@
 O StudyBuddy só trata de: estudos e técnicas de aprendizagem, materiais, agenda e calendário de estudos, sono e
 ciclo circadiano, e relatos de cansaço ou humor para ajustar a rotina. Esta barreira pega o fora de escopo
 óbvio (receitas, apostas, finanças pessoais, fofoca, código sem relação com uma matéria...) antes de gastar o
-LLM; o caso ambíguo segue para o gatekeeper (`agentes/guardrails.py`), que decide com o mesmo critério.
+LLM; o caso ambíguo segue para o gatekeeper (`guardrails/gatekeeper.py`), que decide com o mesmo critério.
 
 Um assunto proibido vira permitido quando a pessoa o trata como matéria de estudo ("estudar economia para a
 prova", "lista de exercícios de Python da disciplina").

@@ -130,7 +130,7 @@ def test_fechamento_orfao_descarta_o_raciocinio_anterior(monkeypatch):
 
 def test_modelo_do_communication_vem_da_configuracao(monkeypatch):
     from app.core.config import settings
-    from app.modules.rag import llm
+    from app.infra import llm
 
     monkeypatch.setattr(settings, "ollama_communication_model", "gemma3:12b")
     llm.communication.cache_clear()

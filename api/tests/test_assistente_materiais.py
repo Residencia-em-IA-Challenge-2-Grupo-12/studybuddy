@@ -16,10 +16,10 @@ from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 
 from app.main import app
-from app.modules.assistente.router import get_corte_tau_material, get_gerador_material
+from app.dependencias import get_corte_tau_material, get_gerador_material
 from app.modules.multimodal.leitor_pdf import PaginaPDFExtraida
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
-from app.modules.multimodal.router import get_repositorio_vetorial
+from app.dependencias import get_repositorio_vetorial
 from app.modules.rag import classico, repository
 
 

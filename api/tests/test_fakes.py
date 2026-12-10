@@ -5,7 +5,7 @@ import inspect
 from app.modules.agentes import communication
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.contratos import ContextoEstudante, MensagemFinal, PropostaGrade
-from app.modules.agentes.guardrails import AgenteGuardrails
+from app.modules.guardrails.gatekeeper import AgenteGuardrails
 from app.modules.agentes.research.agente import AgenteResearch
 from app.modules.agentes.validation import AgenteValidation
 

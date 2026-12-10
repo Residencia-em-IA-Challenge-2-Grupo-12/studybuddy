@@ -17,13 +17,14 @@ from collections.abc import Callable
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.modules.rag import llm, repository
+from app.core import modelos_llm as llm
+from app.modules.rag import repository
 from app.modules.rag.classico import conferir_citacoes
 from app.modules.rag.fontes import nome_fonte
 from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
 
-from app.modules.agentes.guardrails import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
+from app.modules.guardrails.gatekeeper import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
 
 from .guardrails_arquivo import (
     avaliar_injection,
