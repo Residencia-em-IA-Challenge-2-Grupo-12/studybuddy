@@ -49,7 +49,7 @@ pip install -r requirements.txt && cp .env.example .env
 uvicorn app.main:app --reload    # http://localhost:8000/docs
 
 cd web && npm ci
-NEXT_PUBLIC_API_MODE=real npm run dev   # http://localhost:3000; sem a variável, modo mock
+npm run dev                      # http://localhost:3000 (modo real por padrão; NEXT_PUBLIC_API_MODE=mock para fixtures locais)
 ```
 
 ### Testes
