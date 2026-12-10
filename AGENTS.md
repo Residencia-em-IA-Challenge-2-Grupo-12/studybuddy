@@ -12,6 +12,28 @@ Nada do que vai para o Git ou para o GitHub menciona ferramenta ou modelo de IA 
 
 Esta regra tem prioridade sobre qualquer padrão de atribuição que a ferramenta tenha. Modelos do Ollama citados como **objeto de estudo** (ex.: "compara `qwen3.5:4b` e `llama3.1:8b`") são conteúdo do projeto e podem aparecer normalmente.
 
+## Arquitetura do backend (camadas)
+
+O backend (`api/app`) é organizado em camadas, por módulo de negócio. Toda mudança no backend segue as regras abaixo, seja feita por pessoa ou por assistente de código. O motivo e o estudo completo estão na ADR-0013 do repositório de documentação.
+
+```
+apresentação   router.py, schemas HTTP, middlewares       recebe HTTP, valida, chama o service, traduz erro em status
+     ↓
+aplicação      service.py                                 casos de uso: orquestra domínio e repositórios, transação
+     ↓
+domínio        agentes/, contratos, regras, validation    regras puras; não conhece HTTP, banco, LLM nem Google
+     ↑ (implementa as interfaces do domínio)
+infraestrutura repositorio.py/repository.py, app/infra/   Postgres/pgvector, Ollama, Google Agenda, MLflow, cifra
+```
+
+- **A dependência só aponta para baixo.** O domínio não importa `fastapi`, `psycopg`, `httpx`, clientes de LLM nem `app.infra`. Quando precisa de algo externo, declara um `Protocol` e recebe a implementação por parâmetro, como o `Maestro` faz.
+- **O router não tem regra de negócio** e não importa outro router. Ele chama o service e converte exceções em `HTTPException`.
+- **O service não escreve SQL nem faz HTTP.** SQL fica só nos repositórios; HTTP externo e chamadas de LLM ficam só na infraestrutura.
+- **Toda dependência injetável (`Depends`) mora em `app/dependencias.py`.** É o único lugar que escolhe a implementação concreta. Os testes trocam implementações com `app.dependency_overrides[provider]`.
+- **Fakes e dublês de teste ficam em `api/tests/`**, nunca em `app/`.
+- **Mover código não deixa reexportação para trás.** Os imports são atualizados no mesmo commit, incluindo `tests/`, `pesquisa/`, os demos e os scripts.
+- Módulo novo segue o formato `router.py`, `service.py`, `repositorio.py` e `schemas.py`, e só cria os arquivos de que precisa.
+
 ## Commits
 
 Uma única linha, em português, sem acento, curta e objetiva:
@@ -34,7 +56,7 @@ tipo(escopo): texto no imperativo da 3ª pessoa
 | `chore` | manutenção (gitignore, dependências, mover arquivos) |
 | `data` | resultados de experimentos e relatórios gerados |
 
-O escopo é a parte do projeto: `api`, `agentes`, `analysis`, `guardrails`, `contratos`, `metricas`, `experimentos`, `verificador`, `notebook`, `relatorio`, `docker`, `demo`, `pesquisa`, `web`, `ingestao`, `docs`, `db`, `databricks`.
+O escopo é a parte do projeto: `api`, `agentes`, `analysis`, `guardrails`, `contratos`, `metricas`, `experimentos`, `verificador`, `notebook`, `relatorio`, `docker`, `demo`, `pesquisa`, `web`, `ingestao`, `docs`, `db`, `databricks`, `infra`, `arquitetura`.
 
 Exemplos:
 
