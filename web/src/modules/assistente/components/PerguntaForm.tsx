@@ -92,12 +92,13 @@ export function PerguntaForm({ campo, texto, aoEditar, carregando, aoEnviar, aoC
               {segundos.toFixed(1).replace(".", ",")} s
             </span>
           )}
+          {/* As `key` impedem o React de reaproveitar o botão: virando submit no meio do clique, "Cancelar" reenviava. */}
           {carregando ? (
-            <button type="button" className="botao botao--secundario" onClick={aoCancelar}>
+            <button key="cancelar" type="button" className="botao botao--secundario" onClick={aoCancelar}>
               Cancelar
             </button>
           ) : (
-            <button type="submit" className="botao botao--principal" disabled={!texto.trim()}>
+            <button key="perguntar" type="submit" className="botao botao--principal" disabled={!texto.trim()}>
               Perguntar
             </button>
           )}
