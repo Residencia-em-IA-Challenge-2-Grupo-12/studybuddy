@@ -363,7 +363,12 @@ def registrar_erros(app: FastAPI):
         return _responder_erro(429, "LIMITE_OAUTH", "Aguarde antes de iniciar outra autorização.")
 
     @app.exception_handler(ContaIndisponivelError)
-    async def conta_indisponivel(_request: Request, _exc: ContaIndisponivelError):
+    async def conta_indisponivel(request: Request, _exc: ContaIndisponivelError):
+        if not _jornada(request):
+            return await erro_http(
+                request,
+                HTTPException(401, detail="Sessão inválida ou expirada.", headers={"WWW-Authenticate": "Bearer"}),
+            )
         return _responder_erro(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
 
     @app.exception_handler(WriteGateError)

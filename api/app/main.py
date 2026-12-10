@@ -80,7 +80,7 @@ async def com_request_id(request: Request, call_next):
                 sessao = await run_in_threadpool(resolver_sessao, bearer)
                 if serializar and sessao is not None and not servico.usa_postgres:
                     operacao = servico.operacao(sessao.conta.estudante_id)
-            elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta")):
+            elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta", "/metricas")):
                 if not settings.auth_obrigatoria:
                     titular = (request.query_params.get("estudante_id") or request.headers.get("X-Estudante-Id")
                                or ESTUDANTE_PADRAO).strip() or ESTUDANTE_PADRAO
