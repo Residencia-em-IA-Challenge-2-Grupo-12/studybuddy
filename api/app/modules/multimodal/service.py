@@ -184,9 +184,7 @@ def extrair_upload(
 
     duracao_s = round(time.perf_counter() - inicio, 4)
     logger.info(
-        "multimodal.extrair concluido estudante=%s doc=%s tipo=%s paginas=%s tempo_s=%.4f limite_s=%.1f",
-        estudante_id,
-        resultado.documento.id,
+        "multimodal.extrair concluido tipo=%s paginas=%s tempo_s=%.4f limite_s=%.1f",
         resultado.documento.tipo,
         resultado.documento.paginas,
         duracao_s,
@@ -194,10 +192,9 @@ def extrair_upload(
     )
     if duracao_s > LIMITE_PROCESSAMENTO_RNF06_S:
         logger.warning(
-            "multimodal.extrair excedeu o limite de %.1fs (RNF06): %.2fs para doc=%s",
+            "multimodal.extrair excedeu o limite de %.1fs (RNF06): %.2fs",
             LIMITE_PROCESSAMENTO_RNF06_S,
             duracao_s,
-            resultado.documento.id,
         )
     return resultado, duracao_s
 
@@ -307,14 +304,11 @@ def confirmar_extracao(
     duracao_s = round(time.perf_counter() - inicio, 4)
     colecao = registro_vetorial.colecao
     logger.info(
-        "multimodal.confirmar concluido estudante=%s doc=%s materiais=%d prazos=%d "
-        "compromissos=%d colecao=%s trechos=%d tempo_s=%.4f",
-        estudante_id,
-        dados.documento.id,
+        "multimodal.confirmar concluido materiais=%d prazos=%d "
+        "compromissos=%d trechos=%d tempo_s=%.4f",
         len(dados.materiais),
         prazos_salvos,
         compromissos_salvos,
-        colecao,
         registro_vetorial.trechos_indexados,
         duracao_s,
     )

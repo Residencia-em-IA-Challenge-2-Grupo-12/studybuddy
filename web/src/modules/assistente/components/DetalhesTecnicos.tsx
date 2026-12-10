@@ -24,7 +24,7 @@ function restricoesDitas(restricoes: Record<string, string> | undefined): [strin
 
 const numero = (valor: number, casas: number) => valor.toFixed(casas).replace(".", ",");
 
-export function DetalhesTecnicos({ resposta }: { resposta: Resposta }) {
+export function DetalhesTecnicos({ resposta, citadas }: { resposta: Resposta; citadas: string[] }) {
   const { diagnostico, verificacao, rastro, veredito } = resposta;
   const recusada =
     resposta.barrada_pelo_porteiro || verificacao?.recusa === true || bloqueou(veredito);
@@ -120,11 +120,11 @@ export function DetalhesTecnicos({ resposta }: { resposta: Resposta }) {
             <dl className="detalhes__lista">
               <div>
                 <dt>Citadas</dt>
-                <dd>{verificacao.citadas?.length ? verificacao.citadas.join(", ") : "nenhuma"}</dd>
+                <dd>{citadas.length}</dd>
               </div>
               <div>
                 <dt>Removidas</dt>
-                <dd>{verificacao.fora_do_contexto?.length ? verificacao.fora_do_contexto.join(", ") : "nenhuma"}</dd>
+                <dd>{verificacao.fora_do_contexto?.length ?? 0}</dd>
               </div>
               <div>
                 <dt>Sem citação</dt>
@@ -144,7 +144,6 @@ export function DetalhesTecnicos({ resposta }: { resposta: Resposta }) {
                     <span className="rastro__agente">{evento.agente}</span> · {evento.acao} ·{" "}
                     {numero(evento.segundos, 2)} s
                   </p>
-                  {evento.detalhe ? <p className="rastro__detalhe texto-menor secundario">{evento.detalhe}</p> : null}
                 </li>
               ))}
             </ol>

@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 
 const MAXIMO = 1000;
 const MINIMO = 3; // o mesmo mínimo de PerguntaIn (schemas.py:12)
 
 type Props = {
+  campo: Ref<HTMLTextAreaElement>;
+  texto: string;
+  aoEditar: (texto: string) => void;
   carregando: boolean;
   aoEnviar: (pergunta: string) => void;
   aoCancelar: () => void;
 };
 
-export function PerguntaForm({ carregando, aoEnviar, aoCancelar }: Props) {
-  const [texto, setTexto] = useState("");
+export function PerguntaForm({ campo, texto, aoEditar, carregando, aoEnviar, aoCancelar }: Props) {
+  const [invalida, setInvalida] = useState(false);
   const [segundos, setSegundos] = useState(0);
 
   // Cronômetro só enquanto espera: a latência local pode chegar a minutos.
@@ -26,11 +29,16 @@ export function PerguntaForm({ carregando, aoEnviar, aoCancelar }: Props) {
     return () => window.clearInterval(id);
   }, [carregando]);
 
-  const pronto = texto.trim().length >= MINIMO;
+  const mostrarErro = invalida && texto.trim().length < MINIMO;
 
   function enviar() {
     const pergunta = texto.trim();
-    if (carregando || pergunta.length < MINIMO) return;
+    if (carregando) return;
+    if (pergunta.length < MINIMO) {
+      setInvalida(true);
+      return;
+    }
+    setInvalida(false);
     aoEnviar(pergunta);
   }
 
@@ -63,13 +71,16 @@ export function PerguntaForm({ carregando, aoEnviar, aoCancelar }: Props) {
         id="pergunta"
         className="pergunta__campo"
         value={texto}
-        onChange={(evento) => setTexto(evento.target.value)}
+        ref={campo}
+        onChange={(evento) => aoEditar(evento.target.value)}
         onKeyDown={aoTeclar}
         maxLength={MAXIMO}
-        rows={4}
-        aria-describedby="contador-pergunta dica-pergunta"
+        rows={2}
+        aria-invalid={mostrarErro || undefined}
+        aria-describedby={mostrarErro ? "contador-pergunta dica-pergunta erro-pergunta" : "contador-pergunta dica-pergunta"}
         placeholder="Ex.: trabalho 8 horas por dia e tenho 2 horas livres à noite. Como encaixo o estudo?"
       />
+      {mostrarErro && <p className="falha" id="erro-pergunta" role="alert">Digite pelo menos 3 caracteres.</p>}
 
       <div className="pergunta__acoes">
         <p className="pergunta__dica texto-menor secundario" id="dica-pergunta">
@@ -86,7 +97,7 @@ export function PerguntaForm({ carregando, aoEnviar, aoCancelar }: Props) {
               Cancelar
             </button>
           ) : (
-            <button type="submit" className="botao botao--principal" disabled={!pronto}>
+            <button type="submit" className="botao botao--principal" disabled={!texto.trim()}>
               Perguntar
             </button>
           )}

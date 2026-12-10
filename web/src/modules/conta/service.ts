@@ -30,13 +30,8 @@ export async function entrar(email: string, senha: string): Promise<Sessao> {
 }
 
 export async function sair(): Promise<void> {
-  try {
-    await api<unknown>("/conta/sair", json("POST"));
-  } catch {
-    // 204 sem corpo cai aqui; a sessão local sai de qualquer jeito
-  } finally {
-    limparSessao();
-  }
+  await api<void>("/conta/sair", json("POST"));
+  limparSessao();
 }
 
 export const minhaConta = () => api<Conta>("/conta/eu");

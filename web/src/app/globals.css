@@ -1,36 +1,8 @@
-/* Tokens, reset e tipografia base da tela do assistente.
-   Direção: tinta sobre papel frio. Um tema escuro futuro troca apenas os valores dos tokens abaixo. */
-
+/* Composição das telas e componentes existentes. */
 :root {
-  color-scheme: light;
-
-  /* superfícies e tinta */
-  --papel: #f6f7f4;
-  --superficie: #ffffff;
-  --tinta: #14181a;
-  --tinta-secundaria: #5a6462;
-  --linha: #dce1dc;
-  --acento: #0f5a50;
-  --acento-suave: #e7efec;
-
-  /* semânticos */
-  --sucesso: #1f6b3a;
-  --atencao: #8a5a00;
-  --erro: #a32b23;
-  --recusa: #4b4e6d;
-
-  /* escala: três tamanhos de corpo, mais o display do h1 */
-  --texto-corpo: 1rem;
-  --texto-menor: 0.875rem;
-  --texto-micro: 0.8125rem;
   --texto-display: clamp(2rem, 5vw, 2.75rem);
-
-  /* medidas */
   --coluna: 46rem;
   --prosa: 34rem;
-
-  --raio: 6px;
-  --movimento: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -47,7 +19,7 @@ body {
   margin: 0;
   background: var(--papel);
   color: var(--tinta);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--fonte-texto);
   font-size: var(--texto-corpo);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -65,6 +37,7 @@ blockquote {
 }
 
 h1 {
+  font-family: var(--fonte-display);
   font-size: var(--texto-display);
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -90,7 +63,7 @@ ol {
 }
 
 a {
-  color: var(--acento);
+  color: var(--acento-escuro);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.15em;
 }
@@ -104,7 +77,7 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--acento);
+  outline: 2px solid var(--acento-escuro);
   outline-offset: 2px;
 }
 
@@ -219,7 +192,7 @@ select {
 
 .segmentado__opcao[aria-checked="true"] {
   background: var(--acento-suave);
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -262,7 +235,7 @@ select {
 }
 
 .pergunta__campo::placeholder {
-  color: #8b9391;
+  color: var(--tinta-secundaria);
 }
 
 .pergunta__acoes {
@@ -304,17 +277,17 @@ select {
 }
 
 .botao--principal {
-  background: var(--acento);
-  color: #ffffff;
+  background: var(--inverso);
+  color: var(--inverso-texto);
 }
 
 .botao--principal:hover:not(:disabled) {
-  background: #0c4a42;
+  background: var(--inverso-hover);
 }
 
 .botao--principal:disabled {
-  background: #c9d2cf;
-  color: #6b7472;
+  background: var(--superficie-3);
+  color: var(--tinta-secundaria);
   cursor: not-allowed;
 }
 
@@ -344,7 +317,7 @@ select {
 }
 
 .resultado__pipeline {
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -362,7 +335,7 @@ select {
   padding: 0.9rem 1rem;
   border-left: 2px solid var(--recusa);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #f1f1f5;
+  background: var(--recusa-fundo);
 }
 
 .recusa__frase,
@@ -404,7 +377,7 @@ select {
   padding: 0.8rem 0;
   font-size: var(--texto-menor);
   font-weight: 600;
-  color: var(--acento);
+  color: var(--acento-escuro);
   cursor: pointer;
 }
 
@@ -467,7 +440,7 @@ select {
 
 .rastro__agente {
   font-weight: 600;
-  color: var(--acento);
+  color: var(--acento-escuro);
 }
 
 .rastro__detalhe {
@@ -500,7 +473,7 @@ select {
   padding: 1rem 1.1rem;
   border-left: 2px solid var(--erro);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #fbf1f0;
+  background: var(--erro-fundo);
 }
 
 .falha__titulo {
@@ -535,6 +508,38 @@ select {
   overflow-wrap: anywhere;
 }
 
+.falha--bloco {
+  margin-top: 0;
+  width: 100%;
+}
+
+.aviso-servico {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border-left: 2px solid var(--atencao);
+  border-radius: 0 var(--raio) var(--raio) 0;
+  background: var(--atencao-fundo);
+  width: 100%;
+}
+
+.aviso-servico p {
+  margin: 0;
+}
+
+.nota-processamento {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border-left: 2px solid var(--info);
+  border-radius: 0 var(--raio-md) var(--raio-md) 0;
+  background: var(--info-fundo);
+}
+
+.nota-processamento p {
+  margin: 0;
+}
+
 /* --- fluxo de estudo: casca dos passos --- */
 
 .fluxo__nav {
@@ -558,7 +563,7 @@ select {
 }
 
 .fluxo__link[aria-current="step"] {
-  color: var(--acento);
+  color: var(--acento-escuro);
   font-weight: 600;
 }
 
@@ -794,7 +799,7 @@ a.botao {
   padding: 0.9rem 1rem;
   border-left: 2px solid var(--atencao);
   border-radius: 0 var(--raio) var(--raio) 0;
-  background: #fbf6ea;
+  background: var(--atencao-fundo);
 }
 
 @media (max-width: 900px) {

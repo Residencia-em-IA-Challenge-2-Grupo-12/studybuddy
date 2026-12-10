@@ -1,301 +1,354 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { BloqueioError } from "@/lib/veredito";
-import { useFluxo } from "@/modules/fluxo/FluxoProvider";
-import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { carregarPlano, confirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
-import type { BlocoEstudo, PlanoResposta } from "@/modules/fluxo/types";
-
+import { ApiError, ehCancelamento } from "@/lib/api";
 import { MODO } from "@/lib/modo";
+import { BloqueioError } from "@/lib/veredito";
+import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
+import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
+import { carregarPlano, confirmarPlano, obterPlanoConfirmado, podeConfirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
+import type { Material, PlanoResposta, PropostaGrade } from "@/modules/fluxo/types";
+import { listarMateriais } from "@/modules/materiais/service";
 
 import { Markdown } from "../Markdown";
+import { descreverProcessamentoPlano } from "../processamento";
+import { deslocar, segundaDaSemana } from "../semana";
+import "./plano-semanal.css";
 
-/** "08:00:00" (pydantic) vira "08:00". */
-function formatarHora(hora: string): string {
-  return hora.length >= 5 ? hora.slice(0, 5) : hora;
+const dataDia = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" });
+
+function hojeLocal() {
+  const agora = new Date();
+  return new Date(Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate())).toISOString().slice(0, 10);
 }
 
-const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-/** Sete dias a partir de `semana_inicio`, em UTC para não depender do fuso de quem renderiza. */
-function diasDaSemana(inicio: string): string[] {
-  const base = new Date(`${inicio}T00:00:00Z`).getTime();
-  if (Number.isNaN(base)) return [];
-  return Array.from({ length: 7 }, (_, i) => new Date(base + i * 86_400_000).toISOString().slice(0, 10));
+function rotulo(data: string) {
+  return dataDia.format(new Date(data + "T00:00:00Z"));
 }
 
-function rotuloDoDia(dia: string): string {
-  const data = new Date(`${dia}T00:00:00Z`);
-  const curto = DIAS_CURTOS[data.getUTCDay()] ?? "";
-  const dd = String(data.getUTCDate()).padStart(2, "0");
-  const mm = String(data.getUTCMonth() + 1).padStart(2, "0");
-  return `${curto} ${dd}/${mm}`;
+function Grade({ grade, materiais }: { grade: PropostaGrade; materiais: Material[] }) {
+  const dias = Array.from({ length: 7 }, (_, i) => deslocar(grade.semana_inicio, i));
+  const titulos = new Map(materiais.map((material) => [material.id, material.titulo]));
+  return (
+    <div className="semana-grade" data-densa={dias.some((dia) => grade.blocos.filter((bloco) => bloco.dia === dia).length > 9)}>
+      {dias.map((dia) => {
+        const blocos = grade.blocos.filter((bloco) => bloco.dia === dia).sort((a, b) => a.inicio.localeCompare(b.inicio));
+        return (
+          <section className="semana-dia" key={dia}>
+            <h3><time dateTime={dia}>{rotulo(dia)}</time></h3>
+            {blocos.length === 0 ? <p className="secundario">Sem atividades</p> : (
+              <ul>
+                {blocos.map((bloco) => (
+                  <li key={bloco.id} data-carga={bloco.carga}>
+                    <span>{bloco.inicio.slice(0, 5)}–{bloco.fim.slice(0, 5)}</span>
+                    <strong>{bloco.disciplina}</strong>
+                    {titulos.get(bloco.material_id) && <span>{titulos.get(bloco.material_id)}</span>}
+                    <span>{bloco.tecnica} · Carga {bloco.carga}</span>
+                    {bloco.justificativa && (
+                      <details className="semana-sem-impressao">
+                        <summary>Justificativa</summary>
+                        <p>{bloco.justificativa}</p>
+                        {!!bloco.fontes?.length && <ul aria-label="Fontes">{bloco.fontes.map((fonte, indice) => <li key={indice}>{fonte}</li>)}</ul>}
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
-type Estado =
-  | { tipo: "carregando" }
-  | { tipo: "erro"; mensagem: string }
-  | { tipo: "bloqueado"; bloqueio: BloqueioError }
-  | { tipo: "pronto"; dados: PlanoResposta };
-
-export function PlanoSemana() {
-  const { materiais } = useFluxo();
-  const [estado, setEstado] = useState<Estado>({ tipo: "carregando" });
-  const [confirmado, setConfirmado] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [erroConfirmacao, setErroConfirmacao] = useState<string | null>(null);
-  const [bloqueioConfirmacao, setBloqueioConfirmacao] = useState<BloqueioError | null>(null);
-  // Recálculo ([8.7]): a proposta nova só substitui a atual se o estudante confirmar.
-  const [recalculo, setRecalculo] = useState<{ mudancas: string[]; anterior: PlanoResposta } | null>(null);
-  const [recalculando, setRecalculando] = useState(false);
+function Semana({ inicio, atual, materiais, ocupada, setOcupada }: {
+  inicio: string; atual: string; materiais: Material[]; ocupada: boolean; setOcupada: (valor: boolean) => void;
+}) {
+  const [salvo, setSalvo] = useState<PropostaGrade>();
+  const [proposta, setProposta] = useState<PlanoResposta>();
+  const [mudancas, setMudancas] = useState<string[]>();
+  const [consulta, setConsulta] = useState<"carregando" | "pronta" | "erro">("carregando");
+  const [erroConsulta, setErroConsulta] = useState<unknown>();
+  const [tentativa, setTentativa] = useState(0);
+  const [acao, setAcao] = useState("");
+  const [erro, setErro] = useState<unknown>();
+  const [mensagemPadraoErro, setMensagemPadraoErro] = useState("");
+  const [bloqueio, setBloqueio] = useState<BloqueioError>();
+  const [aviso, setAviso] = useState("");
+  const [perdidas, setPerdidas] = useState<string[]>([]);
+  const executando = useRef(false);
+  const controleAcao = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let ativo = true;
-    carregarPlano()
-      .then((dados) => {
-        if (ativo) setEstado({ tipo: "pronto", dados });
-      })
-      .catch((exc) => {
-        if (!ativo) return;
-        if (exc instanceof BloqueioError) setEstado({ tipo: "bloqueado", bloqueio: exc });
-        else
-          setEstado({
-            tipo: "erro",
-            mensagem: exc instanceof Error ? exc.message : "Falha ao montar o plano.",
-          });
+    const controle = new AbortController();
+    const busca = MODO === "mock"
+      ? carregarPlano(undefined, controle.signal).then((dados) => { if (!controle.signal.aborted) setProposta(dados); })
+      : obterPlanoConfirmado(inicio, controle.signal).then((dados) => {
+        if (!controle.signal.aborted) setSalvo(dados.proposta);
       });
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
-  if (estado.tipo === "carregando") {
-    return (
-      <p className="secundario" role="status">
-        Montando a sua semana.
-      </p>
-    );
-  }
-
-  if (estado.tipo === "erro") {
-    return (
-      <p className="falha" role="alert">
-        {estado.mensagem}
-      </p>
-    );
-  }
-
-  if (estado.tipo === "bloqueado") {
-    return (
-      <EstadoBloqueio
-        frase={estado.bloqueio.mensagem}
-        causa={causaDoBloqueio(estado.bloqueio.categoria, "pedido")}
-      />
-    );
-  }
-
-  const { proposta, validacao, mensagem } = estado.dados;
-  const reprovado = validacao.status === "REPROVADO";
-  const dias = diasDaSemana(proposta.semana_inicio);
-  const porDia = new Map<string, BlocoEstudo[]>();
-  for (const bloco of proposta.blocos) {
-    porDia.set(bloco.dia, [...(porDia.get(bloco.dia) ?? []), bloco]);
-  }
-
-  // Id que não está nos materiais do estudante (ex.: fixture do mock) não aparece cru na tela.
-  const tituloDoMaterial = (id: string) =>
-    materiais?.find((material) => material.id === id)?.titulo ?? "Material que não está na sua lista";
-
-  async function confirmar() {
-    if (reprovado || confirmando) return;
-    setConfirmando(true);
-    setErroConfirmacao(null);
-    setBloqueioConfirmacao(null);
-    try {
-      const resultado = await confirmarPlano(proposta);
-      if (resultado.confirmado) {
-        setConfirmado(true);
-        setRecalculo(null);
+    busca.then(() => {
+      if (!controle.signal.aborted) {
+        setErroConsulta(undefined);
+        setConsulta("pronta");
       }
-      else setErroConfirmacao("O plano não foi confirmado. Tente confirmar de novo.");
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível confirmar o plano.");
-    } finally {
-      setConfirmando(false);
-    }
-  }
+    }).catch((falha: unknown) => {
+      if (controle.signal.aborted || ehCancelamento(falha)) return;
+      if (falha instanceof ApiError && falha.status === 404) {
+        setErroConsulta(undefined);
+        setConsulta("pronta");
+      } else {
+        setErroConsulta(falha);
+        setConsulta("erro");
+      }
+    });
+    return () => {
+      controle.abort();
+      controleAcao.current?.abort();
+    };
+  }, [inicio, tentativa]);
 
-  async function recalcular() {
-    if (estado.tipo !== "pronto" || recalculando) return;
-    setRecalculando(true);
-    setErroConfirmacao(null);
+  async function executar(
+    rotuloAcao: string,
+    trabalho: (signal: AbortSignal) => Promise<void>,
+    falhaPadrao: string,
+    permiteCancelar = false,
+  ) {
+    if (executando.current) return;
+    const controle = new AbortController();
+    if (permiteCancelar) controleAcao.current = controle;
+    executando.current = true;
+    setOcupada(true);
+    setAcao(rotuloAcao);
+    setErro(undefined);
+    setMensagemPadraoErro(falhaPadrao);
+    setBloqueio(undefined);
+    setAviso("");
     try {
-      const r = await recalcularPlano("checkin");
-      setRecalculo({ mudancas: r.mudancas, anterior: estado.dados });
-      setEstado({ tipo: "pronto", dados: r.plano });
-      setConfirmado(false);
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueioConfirmacao(exc);
-      else setErroConfirmacao(exc instanceof Error ? exc.message : "Não foi possível refazer o plano.");
+      await trabalho(controle.signal);
+    } catch (falha) {
+      if (controle.signal.aborted || ehCancelamento(falha)) {
+        setAviso("Operação cancelada.");
+        return;
+      }
+      if (falha instanceof BloqueioError) setBloqueio(falha);
+      else setErro(falha);
     } finally {
-      setRecalculando(false);
+      if (controleAcao.current === controle) controleAcao.current = null;
+      executando.current = false;
+      setOcupada(false);
+      setAcao("");
     }
   }
 
-  function manterAtual() {
-    if (!recalculo) return;
-    setEstado({ tipo: "pronto", dados: recalculo.anterior });
-    setRecalculo(null);
-    setConfirmado(true);
+  function cancelarAcao() {
+    if (!controleAcao.current) return;
+    controleAcao.current.abort();
+    controleAcao.current = null;
+    executando.current = false;
+    setOcupada(false);
+    setAcao("");
+    setAviso("Operação cancelada.");
   }
+
+  function solicitarRecalculo(motivo: "checkin" | "sessoes_nao_cumpridas") {
+    return executar(
+      "Recalculando…",
+      async (signal) => {
+        const revisao = await recalcularPlano(motivo, motivo === "checkin" ? [] : perdidas, inicio, signal);
+        if (!revisao.plano_atual) throw new Error();
+        setSalvo(revisao.plano_atual);
+        setProposta(revisao.plano);
+        setMudancas(revisao.mudancas);
+        setPerdidas([]);
+      },
+      "Não foi possível recalcular. O plano confirmado continua valendo.",
+      true,
+    );
+  }
+
+  const grade = proposta?.proposta ?? salvo;
+  const sessoesAnteriores = salvo?.blocos.filter((bloco) => bloco.dia < hojeLocal()) ?? [];
+  const titulos = new Map(materiais.map((material) => [material.id, material.titulo]));
+  const minutos = grade?.blocos.reduce((soma, bloco) => soma + bloco.foco_min, 0) ?? 0;
+  const estado = proposta?.proposta ? (mudancas ? "Proposta de ajuste" : "Proposta de plano") : "Plano confirmado";
+  const processamento = descreverProcessamentoPlano(proposta, MODO);
+
+  if (consulta === "carregando") return <p role="status">Consultando planejamento…</p>;
+  if (consulta === "erro" && !grade) return (
+    <AvisoErro
+      titulo="Não foi possível consultar o planejamento"
+      erro={erroConsulta}
+      mensagem="Não foi possível consultar o planejamento."
+      tentarNovamente={() => { setConsulta("carregando"); setTentativa((n) => n + 1); }}
+    />
+  );
 
   return (
-    <div className="plano">
-      {recalculo ? (
-        <section className="plano__mensagem" aria-labelledby="titulo-mudancas">
-          <h2 id="titulo-mudancas" className="plano__subtitulo">
-            O que mudou nesta proposta
-          </h2>
-          <ul className="lista-simples">
-            {recalculo.mudancas.map((mudanca, indice) => (
-              <li key={indice}>{mudanca}</li>
-            ))}
-          </ul>
-          <p className="texto-menor secundario">
-            Seu plano confirmado continua valendo até você escolher usar este.
-          </p>
-        </section>
-      ) : null}
-      {MODO === "mock" ? (
-        <p className="texto-menor secundario" role="note">
-          Plano de exemplo (modo mock): a grade não é calculada a partir do que você informou.
-        </p>
-      ) : null}
-      {mensagem ? (
-        <section className="plano__mensagem" aria-labelledby="titulo-mensagem">
-          <h2 id="titulo-mensagem" className="plano__subtitulo">
-            Mensagem do mentor
-          </h2>
-          <div className="prosa mensagem">
-            <Markdown texto={mensagem.markdown} />
-          </div>
-          <p className="texto-menor secundario">tom: {mensagem.tom}</p>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="titulo-grade">
-        <h2 id="titulo-grade" className="plano__subtitulo">
-          Semana de {rotuloDoDia(proposta.semana_inicio)}
-        </h2>
-        <p className="texto-menor secundario">
-          {proposta.blocos.length} blocos
-          {proposta.modo === "reducao_danos" ? " · modo redução de danos" : ""}
-        </p>
-
-        <div className="grade">
-          {dias.map((dia) => {
-            const blocos = porDia.get(dia) ?? [];
-            return (
-              <section key={dia} className="grade__dia">
-                <h3 className="grade__rotulo">{rotuloDoDia(dia)}</h3>
-                {blocos.length === 0 ? (
-                  <p className="texto-menor secundario grade__vazio">—</p>
-                ) : (
-                  <ul className="grade__blocos">
-                    {blocos.map((bloco) => (
-                      <li key={bloco.id} className="bloco">
-                        <p className="bloco__hora">
-                          {formatarHora(bloco.inicio)}–{formatarHora(bloco.fim)}
-                        </p>
-                        <p className="bloco__disciplina">{bloco.disciplina}</p>
-                        <p className="bloco__tecnica texto-menor secundario">{bloco.tecnica}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      </section>
-
-      {proposta.fora_da_grade.length > 0 ? (
-        <section aria-labelledby="titulo-fora">
-          <h2 id="titulo-fora" className="plano__subtitulo">
-            Ficaram fora da grade
-          </h2>
-          <ul className="lista-simples">
-            {proposta.fora_da_grade.map((id) => (
-              <li key={id}>{tituloDoMaterial(id)}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {reprovado ? (
-        <section className="violacoes" aria-labelledby="titulo-violacoes">
-          <h2 id="titulo-violacoes" className="plano__subtitulo">
-            O plano precisa de ajuste
-          </h2>
-          <ul className="lista-simples">
-            {validacao.violacoes.map((violacao, indice) => (
-              <li key={indice}>
-                {violacao.mensagem}
-                {typeof violacao.excesso_min === "number" && violacao.excesso_min > 0
-                  ? ` Cortar ${violacao.excesso_min} min.`
-                  : ""}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {bloqueioConfirmacao ? (
-        <EstadoBloqueio
-          frase={bloqueioConfirmacao.mensagem}
-          causa={causaDoBloqueio(bloqueioConfirmacao.categoria, "pedido")}
+    <>
+      {consulta === "erro" && (
+        <AvisoErro
+          titulo="Não foi possível atualizar o planejamento — exibindo dados já carregados"
+          erro={erroConsulta}
+          mensagem="Não foi possível consultar o planejamento."
+          tentarNovamente={() => { setConsulta("carregando"); setTentativa((n) => n + 1); }}
         />
-      ) : null}
-
-      {erroConfirmacao ? (
-        <p className="falha" role="alert">
-          {erroConfirmacao}
-        </p>
-      ) : null}
-
-      <div className="acoes">
-        {confirmado ? (
+      )}
+      {grade && (
+        <section className="semana-cartao" aria-label="Grade semanal">
+          <div className="semana-resumo">
+            <div>
+              <h2>{estado}</h2>
+              <p>{rotulo(grade.semana_inicio)} a {rotulo(deslocar(grade.semana_inicio, 6))} · {grade.blocos.length} blocos · {minutos} min de foco</p>
+              {grade.modo === "reducao_danos" && <p>Semana com carga reduzida</p>}
+            </div>
+            <button className="botao semana-sem-impressao" onClick={() => window.print()}>Imprimir semana</button>
+          </div>
+          <Grade grade={grade} materiais={materiais} />
+        </section>
+      )}
+      <div className="semana-sem-impressao semana-feedback">
+        {processamento && (
+          <div className="nota-processamento" role="status">
+            <strong>{processamento.rotulo}</strong>
+            <p className="texto-menor secundario">{processamento.detalhe}</p>
+          </div>
+        )}
+        {!salvo && !proposta && (
           <>
-            <p className="texto-menor" role="status">
-              {MODO === "mock"
-                ? "Plano confirmado e salvo no StudyBuddy (modo mock). Nada é escrito no Google Calendar."
-                : "Plano confirmado e salvo no StudyBuddy. Nada foi escrito no Google Calendar."}
-            </p>
-            <button type="button" className="botao" disabled={recalculando} onClick={recalcular}>
-              {recalculando ? "Refazendo…" : "Refazer com meu check-in de hoje"}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="botao botao--principal"
-              disabled={reprovado || confirmando}
-              onClick={confirmar}
-            >
-              {confirmando ? "Confirmando…" : recalculo ? "Usar este plano" : "Confirmar plano"}
-            </button>
-            {recalculo ? (
-              <button type="button" className="botao" onClick={manterAtual}>
-                Manter o plano atual
-              </button>
-            ) : null}
+            <p>Nenhum plano confirmado para esta semana.</p>
+            <div className="acoes">
+              <button className="botao botao--principal" disabled={ocupada} onClick={() => executar(
+                "Gerando proposta…",
+                async (signal) => {
+                  setProposta(await carregarPlano(inicio, signal));
+                },
+                "Não foi possível gerar o plano. Confira sua conexão e a disponibilidade dos serviços e tente novamente.",
+                true,
+              )}>Gerar plano</button>
+              {ocupada && controleAcao.current && (
+                <button className="botao" type="button" onClick={cancelarAcao}>Cancelar</button>
+              )}
+            </div>
           </>
         )}
+        {mudancas && (
+          <section>
+            <h2>O que mudou</h2>
+            <p>Seu plano confirmado continua valendo até você aceitar esta proposta.</p>
+            <ul>{mudancas.map((mudanca, indice) => <li key={indice}>{mudanca}</li>)}</ul>
+          </section>
+        )}
+        {proposta?.mensagem && <section><h2>Mensagem do mentor</h2><Markdown texto={proposta.mensagem.markdown} /></section>}
+        {!!grade?.fora_da_grade.length && (
+          <section><h2>Ficaram fora da grade</h2>
+            <ul>{grade.fora_da_grade.map((id) => <li key={id}>{titulos.get(id) ?? "Material indisponível"}</li>)}</ul>
+          </section>
+        )}
+        {proposta && !podeConfirmarPlano(proposta) && (
+          <section className="falha falha--bloco" role="alert">
+            <p className="falha__mensagem">A proposta não passou pela validação ou o serviço não retornou uma grade viável.</p>
+            {proposta.validacao?.violacoes.map((violacao, indice) => <p key={indice} className="falha__mensagem">{violacao.mensagem}</p>)}
+          </section>
+        )}
+        {(salvo || proposta) && (
+          <div className="acoes">
+            {proposta ? (
+              <>
+                <button className="botao" disabled={ocupada} onClick={() => {
+                  setProposta(undefined);
+                  setMudancas(undefined);
+                  setErro(undefined);
+                  setBloqueio(undefined);
+                  if (salvo) setAviso("Seu plano confirmado foi mantido.");
+                }}>{salvo ? "Manter plano atual" : "Descartar proposta"}</button>
+                <button className="botao botao--principal" disabled={ocupada || !podeConfirmarPlano(proposta)} onClick={() => executar(
+                  "Confirmando plano…",
+                  async () => {
+                    if (!proposta.proposta) return;
+                    const resultado = await confirmarPlano(proposta.proposta);
+                    if (!resultado.confirmado) throw new Error();
+                    setSalvo(proposta.proposta);
+                    setProposta(undefined);
+                    setMudancas(undefined);
+                    setAviso("Plano confirmado e salvo no StudyBuddy.");
+                  },
+                  "Não foi possível confirmar o plano. A proposta continua disponível para tentar novamente.",
+                )}>Confirmar plano</button>
+              </>
+            ) : inicio === atual && MODO === "real" && (
+              <>
+                <button className="botao" disabled={ocupada} onClick={() => solicitarRecalculo("checkin")}>
+                  Recalcular com o último check-in
+                </button>
+                {ocupada && controleAcao.current && (
+                  <button className="botao" type="button" onClick={cancelarAcao}>Cancelar</button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {MODO === "real" && inicio === atual && !proposta && sessoesAnteriores.length > 0 && (
+          <details>
+            <summary>Redistribuir sessões não cumpridas</summary>
+            <fieldset disabled={ocupada}>
+              <legend>Selecione as sessões não cumpridas</legend>
+              <ul className="lista-simples">
+                {sessoesAnteriores.map((bloco) => (
+                  <li key={bloco.id}>
+                    <label>
+                      <input type="checkbox" checked={perdidas.includes(bloco.id)} onChange={(evento) => {
+                        const marcada = evento.currentTarget.checked;
+                        setPerdidas((lista) => marcada ? [...lista, bloco.id] : lista.filter((id) => id !== bloco.id));
+                      }} /> {rotulo(bloco.dia)} · {bloco.inicio.slice(0, 5)} · {bloco.disciplina}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <button className="botao" disabled={perdidas.length === 0} onClick={() => solicitarRecalculo("sessoes_nao_cumpridas")}>Propor redistribuição</button>
+            </fieldset>
+          </details>
+        )}
+        {acao && <p role="status">{acao}</p>}
+        {aviso && <p role="status">{aviso}</p>}
+        {erro !== undefined && (
+          <AvisoErro
+            erro={erro}
+            mensagem={mensagemPadraoErro || "Não foi possível concluir a operação no planejamento."}
+          />
+        )}
+        {bloqueio && <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />}
       </div>
-    </div>
+    </>
+  );
+}
+
+export function PlanoSemana() {
+  const [atual] = useState(() => segundaDaSemana(hojeLocal()));
+  const [inicio, setInicio] = useState(atual);
+  const [ocupada, setOcupada] = useState(false);
+  const [materiais, setMateriais] = useState<Material[]>([]);
+
+  useEffect(() => {
+    if (MODO !== "real") return;
+    const controle = new AbortController();
+    listarMateriais(controle.signal).then((lista) => {
+      if (!controle.signal.aborted) setMateriais(lista);
+    }).catch(() => {});
+    return () => controle.abort();
+  }, []);
+
+  return (
+    <>
+      {MODO === "real" && (
+        <div className="semana-nav semana-sem-impressao">
+          <button className="botao" disabled={ocupada} onClick={() => setInicio(deslocar(inicio, -7))}>Semana anterior</button>
+          <p role="status">{rotulo(inicio)} a {rotulo(deslocar(inicio, 6))}</p>
+          <button className="botao" disabled={ocupada} onClick={() => setInicio(deslocar(inicio, 7))}>Próxima semana</button>
+        </div>
+      )}
+      <Semana key={inicio} inicio={inicio} atual={atual} materiais={materiais} ocupada={ocupada} setOcupada={setOcupada} />
+    </>
   );
 }

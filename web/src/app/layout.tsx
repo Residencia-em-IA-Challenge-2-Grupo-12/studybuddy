@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import type { ReactNode } from "react";
 
+import { AppShell } from "@/modules/fluxo/components/AppShell";
 import { FluxoProvider } from "@/modules/fluxo/FluxoProvider";
 
+import "./fundamentos.css";
 import "./globals.css";
+
+const inicializarTema = `try {
+  const tema = localStorage.getItem("studybuddy.tema");
+  if (tema === "claro" || tema === "escuro") document.documentElement.dataset.tema = tema;
+} catch {}`;
 
 export const metadata: Metadata = {
   title: "StudyBuddy",
@@ -13,13 +21,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <body>
-        <FluxoProvider>{children}</FluxoProvider>
+        <Script id="studybuddy-tema" strategy="beforeInteractive">{inicializarTema}</Script>
+        <FluxoProvider><AppShell>{children}</AppShell></FluxoProvider>
       </body>
     </html>
   );

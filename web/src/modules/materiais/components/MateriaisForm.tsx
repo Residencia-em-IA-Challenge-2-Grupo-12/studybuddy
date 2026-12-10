@@ -1,238 +1,242 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { BloqueioError } from "@/lib/veredito";
+import { ehCancelamento } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
-import { EscolhaUnica } from "@/modules/fluxo/components/EscolhaUnica";
-import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { enviarMateriais } from "@/modules/fluxo/service";
-import type { CargaCognitiva, Material } from "@/modules/fluxo/types";
+import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
+import type { Material } from "@/modules/fluxo/types";
+import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
 
-import { montarMaterial, prazoCurto, type CamposMaterial } from "../montagem";
+import { prazoCurto } from "../montagem";
+import { excluirMaterial, listarMateriais, salvarMaterial } from "../service";
+import "./materiais.css";
 
-const CARGAS: { valor: CargaCognitiva; rotulo: string }[] = [
-  { valor: "alta", rotulo: "Alta" },
-  { valor: "baixa", rotulo: "Baixa" },
-];
-
-const DIFICULDADES = [1, 2, 3, 4, 5].map((nota) => ({ valor: nota, rotulo: String(nota) }));
-
-/** `crypto.randomUUID` só existe em contexto seguro (https/localhost); em http://IP-da-LAN cai no fallback. */
-function novoId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+const vazio = { disciplina: "", titulo: "", carga: "baixa" as Material["carga"], horas: "", dificuldade: "3", prazo: "" };
 
 export function MateriaisForm() {
-  const { contexto, materiais, definir } = useFluxo();
-  const router = useRouter();
+  const { contexto, checkin, materiais, definir } = useFluxo();
+  const real = MODO === "real";
+  const [itens, setItens] = useState<Material[]>(() => real ? [] : materiais ?? contexto?.materiais ?? []);
+  const [carregando, setCarregando] = useState(real);
+  const [erroLista, setErroLista] = useState<unknown>();
+  const [tentativa, setTentativa] = useState(0);
+  const [campos, setCampos] = useState(vazio);
+  const [editor, setEditor] = useState<"novo" | Material | null>(null);
+  const [exclusao, setExclusao] = useState<Material | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<unknown>();
+  const [aviso, setAviso] = useState("");
+  const operacao = useRef(false);
+  const tituloEditor = useRef<HTMLHeadingElement>(null);
 
-  const [itens, setItens] = useState<Material[]>(materiais ?? contexto?.materiais ?? []);
-  const [editando, setEditando] = useState<string | null>(null);
+  useEffect(() => {
+    if (!real) return;
+    const controle = new AbortController();
+    listarMateriais(controle.signal)
+      .then((lista) => {
+        if (controle.signal.aborted) return;
+        setItens(lista);
+        definir({ materiais: lista });
+        setErroLista(undefined);
+      })
+      .catch((falha: unknown) => {
+        if (!controle.signal.aborted && !ehCancelamento(falha)) setErroLista(falha);
+      })
+      .finally(() => {
+        if (!controle.signal.aborted) setCarregando(false);
+      });
+    return () => controle.abort();
+  }, [real, tentativa, definir]);
 
-  const [disciplina, setDisciplina] = useState("");
-  const [titulo, setTitulo] = useState("");
-  const [carga, setCarga] = useState<CargaCognitiva | null>(null);
-  const [horas, setHoras] = useState("");
-  const [dificuldade, setDificuldade] = useState<number | null>(null);
-  const [prazo, setPrazo] = useState("");
+  useEffect(() => { if (editor) tituloEditor.current?.focus(); }, [editor]);
 
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [bloqueio, setBloqueio] = useState<BloqueioError | null>(null);
-
-  const horasNumero = Number(horas);
-  const horasOk = horas !== "" && Number.isFinite(horasNumero) && horasNumero > 0 && horasNumero <= 100;
-  const podeSalvar =
-    disciplina.trim() !== "" && titulo.trim() !== "" && carga !== null && horasOk && dificuldade !== null;
-
-  function limpar() {
-    setEditando(null);
-    setDisciplina("");
-    setTitulo("");
-    setCarga(null);
-    setHoras("");
-    setDificuldade(null);
-    setPrazo("");
+  function recarregar() {
+    setCarregando(true);
+    setErroLista(undefined);
+    setTentativa((valor) => valor + 1);
   }
 
-  function salvar(evento: React.FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    if (!podeSalvar || carga === null || dificuldade === null) return;
-
-    const campos: CamposMaterial = {
-      disciplina,
-      titulo,
-      carga,
-      horas: horasNumero,
-      dificuldade,
-      prazo,
-    };
-
-    if (editando) {
-      setItens((atual) => atual.map((item) => (item.id === editando ? montarMaterial(campos, editando) : item)));
-    } else {
-      setItens((atual) => [...atual, montarMaterial(campos, novoId())]);
-    }
-    limpar();
+  function abrir(item?: Material) {
+    setErro(undefined);
+    setExclusao(null);
+    setCampos(item ? {
+      disciplina: item.disciplina, titulo: item.titulo, carga: item.carga,
+      horas: String(item.horas_estimadas), dificuldade: String(item.dificuldade), prazo: item.prazo ?? "",
+    } : vazio);
+    setEditor(item ?? "novo");
   }
 
-  function editar(item: Material) {
-    setEditando(item.id);
-    setDisciplina(item.disciplina);
-    setTitulo(item.titulo);
-    setCarga(item.carga);
-    setHoras(String(item.horas_estimadas));
-    setDificuldade(item.dificuldade);
-    setPrazo(item.prazo ?? "");
-  }
-
-  function remover(id: string) {
-    setItens((atual) => atual.filter((item) => item.id !== id));
-    if (editando === id) limpar();
-  }
-
-  async function continuar() {
-    if (itens.length === 0 || enviando) return;
-    setEnviando(true);
-    setErro(null);
-    setBloqueio(null);
+  async function executar(acao: () => Promise<void>) {
+    if (operacao.current) return;
+    operacao.current = true;
+    setOcupado(true);
+    setErro(undefined);
+    setAviso("");
     try {
-      const devolvido = await enviarMateriais(itens);
-      definir({ materiais: devolvido });
-      router.push("/plano");
-    } catch (exc) {
-      if (exc instanceof BloqueioError) setBloqueio(exc);
-      else setErro(exc instanceof Error ? exc.message : "Não foi possível salvar os materiais.");
-      setEnviando(false);
+      await acao();
+    } catch (falha) {
+      setErro(falha);
+    } finally {
+      operacao.current = false;
+      setOcupado(false);
     }
+  }
+
+  function atualizar(lista: Material[]) {
+    setItens(lista);
+    definir({ materiais: lista });
+  }
+
+  function salvar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (!editor) return;
+    const disciplina = campos.disciplina.trim();
+    const titulo = campos.titulo.trim();
+    const horas = Number(campos.horas);
+    if (!disciplina || !titulo || !Number.isFinite(horas) || horas <= 0 || horas > 200) {
+      setErro("Informe disciplina, título e uma estimativa maior que zero e de até 200 horas.");
+      return;
+    }
+    const id = editor === "novo" ? undefined : editor.id;
+    const dados = {
+      disciplina, titulo, carga: campos.carga, horas_estimadas: horas,
+      dificuldade: Number(campos.dificuldade), prazo: campos.prazo || null,
+    };
+    void executar(async () => {
+      const salvo = real ? await salvarMaterial(dados, id) : { ...dados, id: id ?? `m-${Date.now()}` };
+      atualizar(id === undefined ? [...itens, salvo] : itens.map((item) => item.id === id ? salvo : item));
+      setEditor(null);
+      setAviso(id === undefined ? "Material adicionado." : "Material atualizado.");
+      if (real) recarregar();
+    });
+  }
+
+  function remover() {
+    if (!exclusao) return;
+    const id = exclusao.id;
+    void executar(async () => {
+      if (real) await excluirMaterial(id);
+      atualizar(itens.filter((item) => item.id !== id));
+      setExclusao(null);
+      setAviso("Material removido.");
+      if (real) recarregar();
+    });
   }
 
   return (
-    <div className="materiais">
-      <form className="formulario" onSubmit={salvar}>
-        <div className="campo__linha">
-          <label className="campo__etiqueta">
-            Disciplina
-            <input
-              className="entrada"
-              value={disciplina}
-              onChange={(evento) => setDisciplina(evento.target.value)}
-              required
-            />
-          </label>
-          <label className="campo__etiqueta campo__etiqueta--larga">
-            Título do material
-            <input
-              className="entrada"
-              value={titulo}
-              onChange={(evento) => setTitulo(evento.target.value)}
-              required
-            />
-          </label>
-        </div>
-
-        <EscolhaUnica rotulo="Carga cognitiva" valor={carga} opcoes={CARGAS} aoMudar={setCarga} />
-        <EscolhaUnica
-          rotulo="Dificuldade"
-          valor={dificuldade}
-          opcoes={DIFICULDADES}
-          aoMudar={setDificuldade}
-          ajuda="1 = tranquilo, 5 = muito difícil"
-        />
-
-        <div className="campo__linha">
-          <label className="campo__etiqueta">
-            Horas estimadas
-            <input
-              type="number"
-              className="entrada entrada--horas"
-              min={0.5}
-              max={100}
-              step={0.5}
-              value={horas}
-              onChange={(evento) => setHoras(evento.target.value)}
-              required
-            />
-          </label>
-          <label className="campo__etiqueta">
-            Prazo (opcional)
-            <input
-              type="date"
-              className="entrada"
-              value={prazo}
-              onChange={(evento) => setPrazo(evento.target.value)}
-            />
-          </label>
-        </div>
-
-        <div className="acoes">
-          <button type="submit" className="botao botao--secundario" disabled={!podeSalvar}>
-            {editando ? "Salvar alteração" : "Adicionar material"}
-          </button>
-          {editando ? (
-            <button type="button" className="botao botao--secundario" onClick={limpar}>
-              Cancelar edição
+    <div className="acervo">
+      <section className="acervo__cartao" aria-labelledby="titulo-lista">
+        <div className="acervo__cabecalho">
+          <h2 id="titulo-lista">Seus materiais</h2>
+          <div className="acoes">
+            <a className="botao" href="#enviar">Enviar documento</a>
+            <button className="botao botao--principal" type="button" disabled={ocupado || carregando} onClick={() => abrir()}>
+              Cadastrar manualmente
             </button>
-          ) : null}
+          </div>
         </div>
-      </form>
+        {carregando && itens.length === 0 && <p role="status">Carregando materiais…</p>}
+        {erroLista !== undefined && (
+          <AvisoErro
+            titulo={itens.length > 0 ? "Não foi possível atualizar a lista — exibindo materiais já carregados" : "Não foi possível carregar seus materiais"}
+            erro={erroLista}
+            mensagem="O serviço de materiais está indisponível. Tente novamente."
+            tentarNovamente={recarregar}
+            rotuloTentativa="Tentar carregar novamente"
+            desabilitarTentativa={carregando}
+          />
+        )}
+        {aviso && <p role="status">{aviso}</p>}
+        {erro !== undefined && (
+          <AvisoErro
+            erro={erro}
+            mensagem="O serviço de materiais está indisponível. Tente novamente."
+          />
+        )}
 
-      <section className="materiais__lista-area" aria-labelledby="titulo-lista">
-        <h2 id="titulo-lista">Materiais cadastrados</h2>
-        {itens.length === 0 ? (
-          <p className="texto-menor secundario">Adicione ao menos um material para montar o plano.</p>
-        ) : (
-          <ul className="materiais__lista">
+        {editor && (
+          <form className="acervo__editor" onSubmit={salvar} aria-busy={ocupado}>
+            <h3 ref={tituloEditor} tabIndex={-1}>{editor === "novo" ? "Cadastrar material" : "Editar material"}</h3>
+            <div className="acervo__campos">
+              <label className="campo__etiqueta">Disciplina
+                <input required maxLength={120} className="entrada" value={campos.disciplina} onChange={(e) => setCampos({ ...campos, disciplina: e.target.value })} />
+              </label>
+              <label className="campo__etiqueta">Título do material
+                <input required maxLength={200} className="entrada" value={campos.titulo} onChange={(e) => setCampos({ ...campos, titulo: e.target.value })} />
+              </label>
+              <label className="campo__etiqueta">Carga cognitiva
+                <select className="entrada" value={campos.carga} onChange={(e) => setCampos({ ...campos, carga: e.target.value as Material["carga"] })}>
+                  <option value="baixa">Baixa</option><option value="alta">Alta</option>
+                </select>
+              </label>
+              <label className="campo__etiqueta">Horas estimadas
+                <input type="number" inputMode="decimal" step="any" max={200} required className="entrada"
+                  value={campos.horas} onChange={(e) => setCampos({ ...campos, horas: e.target.value })} />
+              </label>
+              <label className="campo__etiqueta">Dificuldade
+                <select className="entrada" value={campos.dificuldade} onChange={(e) => setCampos({ ...campos, dificuldade: e.target.value })}>
+                  {[1, 2, 3, 4, 5].map((nota) => <option key={nota} value={nota}>{nota}</option>)}
+                </select>
+              </label>
+              <label className="campo__etiqueta">Prazo (opcional)
+                <input type="date" className="entrada" value={campos.prazo} onChange={(e) => setCampos({ ...campos, prazo: e.target.value })} />
+              </label>
+            </div>
+            <div className="acoes">
+              <button className="botao" type="button" disabled={ocupado} onClick={() => { setEditor(null); setErro(undefined); }}>Cancelar</button>
+              <button className="botao botao--principal" type="submit" disabled={ocupado}>
+                {ocupado ? "Salvando…" : editor === "novo" ? "Adicionar material" : "Salvar alteração"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {!carregando && erroLista === undefined && itens.length === 0 && (
+          <p className="secundario">Seu acervo está vazio. Cadastre um material ou envie um documento.</p>
+        )}
+        {itens.length > 0 && (
+          <ul className="acervo__lista">
             {itens.map((item) => (
-              <li key={item.id} className="material">
-                <p className="material__titulo">{item.titulo}</p>
-                <p className="material__meta texto-menor secundario">
-                  {item.disciplina} · carga {item.carga} · {item.horas_estimadas} h · dificuldade{" "}
-                  {item.dificuldade}/5
-                  {item.prazo ? ` · prazo ${prazoCurto(item.prazo)}` : ""}
+              <li key={item.id} className="acervo__item">
+                <h3>{item.titulo}</h3>
+                <p className="secundario">{item.disciplina}</p>
+                <p className="texto-menor">Carga {item.carga} · {item.horas_estimadas.toLocaleString("pt-BR")} h · dificuldade {item.dificuldade}/5
+                  {item.prazo && <> · prazo <time dateTime={item.prazo}>{prazoCurto(item.prazo)}</time></>}
                 </p>
-                <div className="material__acoes">
-                  <button type="button" className="botao botao--secundario" onClick={() => editar(item)}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="botao botao--secundario"
-                    data-acao="remover"
-                    onClick={() => remover(item.id)}
-                  >
-                    Remover
-                  </button>
-                </div>
+                {exclusao?.id === item.id ? (
+                  <>
+                    <p>Remover este material do acervo?</p>
+                    <div className="acoes">
+                      <button className="botao" type="button" disabled={ocupado} onClick={() => { setExclusao(null); setErro(undefined); }}>Cancelar remoção</button>
+                      <button className="botao" type="button" disabled={ocupado} onClick={remover}>{ocupado ? "Removendo…" : "Confirmar remoção"}</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="acoes">
+                    <button className="botao" type="button" disabled={ocupado || carregando} onClick={() => abrir(item)}>Editar<span className="sr-only"> {item.titulo}</span></button>
+                    <button className="botao" type="button" disabled={ocupado || carregando} onClick={() => {
+                      setEditor(null); setErro(undefined); setExclusao(item);
+                    }}>Remover<span className="sr-only"> {item.titulo}</span></button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
+        {itens.length > 0 && contexto && checkin && !carregando && erroLista === undefined && (
+          <Link className="botao botao--principal" href="/plano" onClick={() => definir({ materiais: itens })}>Continuar para o plano</Link>
+        )}
       </section>
-
-      {bloqueio ? (
-        <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />
-      ) : null}
-
-      {erro ? (
-        <p className="falha" role="alert">
-          {erro}
-        </p>
-      ) : null}
-
-      <div className="acoes">
-        <button
-          type="button"
-          className="botao botao--principal"
-          disabled={itens.length === 0 || enviando}
-          onClick={continuar}
-        >
-          {enviando ? "Salvando…" : "Continuar para o plano"}
-        </button>
-      </div>
+      <FluxoUploadConfirmacao
+        aoAbrirManual={() => abrir()}
+        aoSalvar={(novos) => {
+          if (real) recarregar();
+          else atualizar([...new Map([...itens, ...novos].map((item) => [item.id, item])).values()]);
+        }}
+      />
     </div>
   );
 }

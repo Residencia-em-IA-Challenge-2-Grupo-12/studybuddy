@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef } from "react";
 
 import { bloqueou } from "@/lib/veredito";
+import { Markdown } from "@/modules/plano/Markdown";
 
-import { rotulo } from "../referencias";
+import { citacoesDaResposta, numerarCitacoes, rotulo } from "../referencias";
 import type { Resposta } from "../types";
 import { DetalhesTecnicos } from "./DetalhesTecnicos";
 import { EstadoRecusa } from "./EstadoRecusa";
@@ -14,34 +15,39 @@ import { MetadadoResposta } from "./MetadadoResposta";
 
 type Props = {
   resposta: Resposta;
+  focar: boolean;
 };
 
-export function RespostaCard({ resposta }: Props) {
+export function RespostaCard({ resposta, focar }: Props) {
   const idTitulo = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
 
   // Cada resposta nova leva o foco ao título: quem usa leitor de tela ou teclado sabe onde o resultado começa.
   useEffect(() => {
-    titulo.current?.focus();
-  }, [resposta]);
+    if (focar) titulo.current?.focus();
+  }, [resposta, focar]);
 
   const peloPorteiro = resposta.barrada_pelo_porteiro;
   const peloModelo = resposta.verificacao?.recusa === true;
   const peloGuardrail = bloqueou(resposta.veredito);
   const recusada = peloPorteiro || peloModelo || peloGuardrail;
   const verificacao = resposta.verificacao;
-  const removidas = verificacao?.fora_do_contexto ?? [];
+  const semEvidencia = resposta.sem_evidencia || resposta.origem_fonte === "nenhuma"
+    || (resposta.origem_fonte === "material_estudante" && !resposta.fontes.length);
+  const fontes = semEvidencia || recusada ? [] : resposta.fontes;
+  const citadas = citacoesDaResposta(verificacao?.citadas ?? [], fontes);
+  const origem = fontes.length ? resposta.origem_fonte : undefined;
 
   return (
     <article className="resultado" aria-labelledby={idTitulo}>
       <h2 className="resultado__titulo" id={idTitulo} ref={titulo} tabIndex={-1}>
-        {peloGuardrail ? "Pedido bloqueado" : recusada ? "Sem base para responder" : "Resposta"}
+        {peloGuardrail ? "Não consigo ajudar com isso" : recusada ? "Sem base para responder" : "Resposta do assistente"}
       </h2>
 
       <MetadadoResposta
         pipeline={resposta.pipeline}
         latencia_s={resposta.latencia_s}
-        origem_fonte={resposta.origem_fonte}
+        origem_fonte={origem}
       />
 
       {recusada ? (
@@ -52,38 +58,34 @@ export function RespostaCard({ resposta }: Props) {
         />
       ) : (
         <>
-          {/* Texto puro: as citações [Fonte: ...] ficam onde o modelo as colocou. */}
-          <p className="prosa resultado__texto">{resposta.resposta}</p>
+          {semEvidencia && <p className="aviso">Sem evidência documental para esta resposta.</p>}
+          <div className="prosa resultado__texto">
+            <Markdown texto={numerarCitacoes(resposta.resposta, citadas)} links={false} />
+          </div>
 
-          {verificacao?.citadas?.length ? (
+          {citadas.length > 0 ? (
             <section className="citadas" aria-labelledby={`${idTitulo}-citadas`}>
               <h3 id={`${idTitulo}-citadas`}>Citações verificadas</h3>
-              <ul className="citadas__lista">
-                {verificacao.citadas.map((id) => (
-                  <li key={id}>{rotulo(id, resposta.referencias ?? [], resposta.fontes)}</li>
+              <ol className="conversa__citacoes">
+                {citadas.map((id) => (
+                  <li key={id}>{rotulo(id, resposta.referencias ?? [], fontes)}</li>
                 ))}
-              </ul>
+              </ol>
             </section>
           ) : null}
 
-          {verificacao?.sem_citacao ? (
+          {verificacao?.sem_citacao && fontes.length > 0 ? (
             <p className="texto-menor aviso">
               O modelo não citou a fonte. Os trechos consultados estão listados abaixo.
             </p>
           ) : null}
 
-          {removidas.length > 0 ? (
-            <p className="texto-menor aviso">
-              Citação removida por não estar entre os trechos consultados: {removidas.join(", ")}.
-            </p>
-          ) : null}
         </>
       )}
 
-      {/* Recusa também mostra o que foi consultado, e sempre o metadado. */}
-      <FontesList fontes={resposta.fontes} referencias={resposta.referencias} origem_fonte={resposta.origem_fonte} />
+      {fontes.length > 0 && <FontesList fontes={fontes} referencias={resposta.referencias} origem_fonte={origem} />}
 
-      <DetalhesTecnicos resposta={resposta} />
+      <DetalhesTecnicos resposta={resposta} citadas={citadas} />
     </article>
   );
 }

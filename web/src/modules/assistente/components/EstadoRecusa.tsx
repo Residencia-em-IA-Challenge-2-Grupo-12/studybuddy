@@ -10,7 +10,7 @@ type Props = {
 };
 
 const CAUSA_PORTEIRO =
-  "A pergunta ficou fora dos temas dos 20 artigos: a busca parou antes de qualquer chamada ao modelo.";
+  "A busca não encontrou trechos suficientemente próximos da pergunta para gerar uma resposta.";
 const CAUSA_MODELO =
   "A busca encontrou trechos, mas o modelo não achou neles base suficiente para responder.";
 

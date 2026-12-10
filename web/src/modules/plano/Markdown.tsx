@@ -15,7 +15,7 @@ function hrefSeguro(url: string): string | null {
   }
 }
 
-function emLinha(texto: string): ReactNode[] {
+function emLinha(texto: string, links: boolean): ReactNode[] {
   const nos: ReactNode[] = [];
   let ultimo = 0;
 
@@ -26,7 +26,7 @@ function emLinha(texto: string): ReactNode[] {
     if (achado[2]) {
       nos.push(<strong key={inicio}>{achado[2]}</strong>);
     } else if (achado[4]) {
-      const href = hrefSeguro(achado[5]);
+      const href = links ? hrefSeguro(achado[5]) : null;
       nos.push(
         href ? (
           <a key={inicio} href={href} target="_blank" rel="noreferrer">
@@ -44,7 +44,7 @@ function emLinha(texto: string): ReactNode[] {
   return nos;
 }
 
-export function Markdown({ texto }: { texto: string }) {
+export function Markdown({ texto, links = true }: { texto: string; links?: boolean }) {
   const blocos = texto.split(/\n{2,}/).filter((bloco) => bloco.trim() !== "");
 
   return (
@@ -57,13 +57,13 @@ export function Markdown({ texto }: { texto: string }) {
           return (
             <ul key={indice} className="mensagem__lista">
               {linhas.map((linha, posicao) => (
-                <li key={posicao}>{emLinha(linha.slice(2))}</li>
+                <li key={posicao}>{emLinha(linha.slice(2), links)}</li>
               ))}
             </ul>
           );
         }
 
-        return <p key={indice}>{emLinha(linhas.join(" "))}</p>;
+        return <p key={indice}>{emLinha(linhas.join(" "), links)}</p>;
       })}
     </>
   );

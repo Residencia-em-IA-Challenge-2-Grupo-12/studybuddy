@@ -103,7 +103,7 @@ O que vale saber antes de mexer:
 - **Bloqueio de guardrail não é erro de sistema.** `EstadoBloqueio` é a marcação única — tom de recusa, sem
   `role="alert"` — e a decisão é default-deny: qualquer categoria diferente de `OK` bloqueia, inclusive
   uma que a tela ainda não conheça.
-- **O mock responde os passos do fluxo.** Com `NEXT_PUBLIC_API_MODE=mock` (o padrão), `web/src/mocks` serve as
+- **O mock responde os passos do fluxo sob configuração explícita.** Com `NEXT_PUBLIC_API_MODE=mock`, `web/src/mocks` serve as
   fixtures da [0.2]; `localStorage["studybuddy.cenario"]` escolhe o plano (`valida`, `reprovado`,
   `reducao_danos`, `sobrecarga`) e os bloqueios (`bloqueio`, `bloqueio_clinico`).
 
@@ -112,9 +112,9 @@ O que vale saber antes de mexer:
 - Stack completo com Docker: `make up && make migrate && make indice` (sobe API, frontend em modo real e
   Postgres + pgvector; para a base científica completa do Databricks, use `python -m ingestao publicar`).
 - Frontend: `cd web && npm ci && npm run dev`.
-- Modo mock (padrão): `NEXT_PUBLIC_API_MODE` ausente ou `mock`. O fluxo responde com as fixtures da
+- Modo real (padrão): `NEXT_PUBLIC_API_MODE` ausente ou `real`, com `NEXT_PUBLIC_API_URL` apontando para a API (`http://localhost:8000` por padrão).
+- Modo mock (desenvolvimento e testes): `NEXT_PUBLIC_API_MODE=mock`. O fluxo responde com as fixtures da
   [0.2], copiadas por `web/scripts/sincronizar-mocks.mjs` e validadas por `web/scripts/validar-mocks.py`.
-- Modo real: `NEXT_PUBLIC_API_MODE=real` e `NEXT_PUBLIC_API_URL` apontando para a API.
 - Backend: `make db && make migrate`, depois `cd api && uvicorn app.main:app --reload --no-proxy-headers`, com `DATABASE_URL`
   apontando para o Postgres e Ollama (`bge-m3`, `qwen3:8b`) rodando no host. Passo a passo completo no
   `README.md` da raiz.

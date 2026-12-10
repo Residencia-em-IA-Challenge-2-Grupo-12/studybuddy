@@ -1,48 +1,129 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
+import { ApiError, consultarSaude, ehCancelamento, type EstadoSaude } from "@/lib/api";
+import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 import { FIXTURES_MOCK, extrairDocumento, extrairPorFixtureMock, modoApiAtual } from "../service";
 import type { ResultadoExtracao } from "../types";
 import { LIMITES_ARQUIVO, validarArquivoUpload } from "../validacao";
 
 interface UploadCardProps {
   onExtraido: (resultado: ResultadoExtracao) => void;
+  aoAbrirManual?: () => void;
 }
 
-export function UploadCard({ onExtraido }: UploadCardProps) {
+export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
   const inputCameraRef = useRef<HTMLInputElement | null>(null);
+  const requisicao = useRef<AbortController | null>(null);
+  const arquivoPendente = useRef<{ file: File; tipo: "pdf" | "imagem" } | null>(null);
 
   const [arrastando, setArrastando] = useState(false);
   const [pedido, setPedido] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<unknown>();
+  const [erroArquivoLocal, setErroArquivoLocal] = useState(false);
+  const [temArquivoPendente, setTemArquivoPendente] = useState(false);
+  const [avisoCancelamento, setAvisoCancelamento] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [nomeSelecionado, setNomeSelecionado] = useState<string | null>(null);
+  const [saude, setSaude] = useState<EstadoSaude>();
+  const [erroSaude, setErroSaude] = useState<unknown>();
+  const [verificandoSaude, setVerificandoSaude] = useState(false);
 
   const modo = modoApiAtual();
 
-  async function processarArquivo(file: File) {
-    setErro(null);
-    setNomeSelecionado(file.name);
-    setCarregando(true);
+  async function verificarServico(signal?: AbortSignal) {
+    if (modo !== "real") return;
+    setVerificandoSaude(true);
     try {
-      const check = await validarArquivoUpload(file);
-      if (!check.valido) {
-        setErro(check.erro);
-        return;
+      const estado = await consultarSaude(signal);
+      if (!signal?.aborted) {
+        setSaude(estado);
+        setErroSaude(undefined);
       }
-      const resultado = await extrairDocumento(file, check.tipo, pedido);
-      onExtraido(resultado);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao processar o arquivo.");
+    } catch (falha) {
+      if (!signal?.aborted && !ehCancelamento(falha)) {
+        setSaude(undefined);
+        setErroSaude(falha);
+      }
     } finally {
-      setCarregando(false);
+      if (!signal?.aborted) setVerificandoSaude(false);
     }
   }
 
+  useEffect(() => {
+    const controle = new AbortController();
+    void verificarServico(controle.signal);
+    return () => {
+      controle.abort();
+      requisicao.current?.abort();
+      arquivoPendente.current = null;
+    };
+  }, [modo]);
+
+  async function enviarExtracao(file: File, tipo: "pdf" | "imagem") {
+    if (requisicao.current) return;
+    const controle = new AbortController();
+    requisicao.current = controle;
+    setErro(undefined);
+    setErroArquivoLocal(false);
+    setAvisoCancelamento("");
+    setNomeSelecionado(file.name);
+    setCarregando(true);
+    try {
+      const resultado = await extrairDocumento(file, tipo, pedido, controle.signal);
+      if (!controle.signal.aborted) {
+        arquivoPendente.current = null;
+        setTemArquivoPendente(false);
+        onExtraido(resultado);
+      }
+    } catch (e) {
+      if (controle.signal.aborted || ehCancelamento(e)) {
+        setAvisoCancelamento("Processamento cancelado.");
+        return;
+      }
+      const recuperavel = e instanceof ApiError ? e.recuperavel : true;
+      if (recuperavel) {
+        arquivoPendente.current = { file, tipo };
+        setTemArquivoPendente(true);
+      } else {
+        arquivoPendente.current = null;
+        setTemArquivoPendente(false);
+      }
+      setErro(e);
+    } finally {
+      if (requisicao.current === controle) {
+        requisicao.current = null;
+        if (!controle.signal.aborted) setCarregando(false);
+      }
+    }
+  }
+
+  async function processarArquivo(file: File) {
+    if (requisicao.current) return;
+    setErro(undefined);
+    setErroArquivoLocal(false);
+    setAvisoCancelamento("");
+    arquivoPendente.current = null;
+    setTemArquivoPendente(false);
+    setNomeSelecionado(file.name);
+    setCarregando(true);
+    const check = await validarArquivoUpload(file);
+    if (!check.valido) {
+      setCarregando(false);
+      setErroArquivoLocal(true);
+      setErro(check.erro);
+      return;
+    }
+    setCarregando(false);
+    await enviarExtracao(file, check.tipo);
+  }
+
   async function testarFixture(fixtureId: string) {
-    setErro(null);
+    setErro(undefined);
+    setErroArquivoLocal(false);
+    setAvisoCancelamento("");
     setCarregando(true);
     try {
       const resultado = await extrairPorFixtureMock(fixtureId);
@@ -71,8 +152,52 @@ export function UploadCard({ onExtraido }: UploadCardProps) {
     }
   }
 
+  const validacaoRecusou =
+    erroArquivoLocal || (erro instanceof ApiError && erro.categoria === "validacao");
+  const modeloIndisponivel = modo === "real" && saude && saude.ollama !== "ok" && saude.ollama !== "mock";
+
   return (
     <section className="sb-card sb-stack" aria-label="Upload de PDF ou imagem">
+      {erroSaude !== undefined && erro === undefined && (
+        <AvisoErro
+          titulo="API indisponível para envio de documentos"
+          erro={erroSaude}
+          mensagem="Não foi possível conectar ao servidor para enviar documentos."
+          tentarNovamente={() => { void verificarServico(); }}
+          rotuloTentativa={verificandoSaude ? "Verificando…" : "Verificar conexão"}
+          desabilitarTentativa={verificandoSaude || carregando}
+          acoes={aoAbrirManual ? (
+            <button type="button" className="botao" onClick={aoAbrirManual}>
+              Cadastrar manualmente
+            </button>
+          ) : undefined}
+        />
+      )}
+
+      {modeloIndisponivel && erro === undefined && (
+        <div className="aviso-servico" role="status">
+          <strong>Serviço de modelos (Ollama) indisponível</strong>
+          <p className="texto-menor">
+            A leitura de imagens/PDFs escaneados e a indexação vetorial na confirmação exigem o Ollama ativo no servidor. Você pode cadastrar materiais manualmente enquanto o modelo estiver fora do ar.
+          </p>
+          <div className="acoes">
+            <button
+              type="button"
+              className="botao"
+              disabled={verificandoSaude || carregando}
+              onClick={() => { void verificarServico(); }}
+            >
+              {verificandoSaude ? "Verificando…" : "Verificar novamente"}
+            </button>
+            {aoAbrirManual && (
+              <button type="button" className="botao" onClick={aoAbrirManual}>
+                Cadastrar manualmente
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div
         className="sb-dropzone"
         data-dragging={arrastando}
@@ -83,7 +208,7 @@ export function UploadCard({ onExtraido }: UploadCardProps) {
         onDragLeave={() => setArrastando(false)}
         onDrop={aoSoltar}
       >
-        <p className="sb-dropzone-title">
+        <p className="sb-dropzone-title" role={carregando ? "status" : undefined}>
           {carregando
             ? `Analisando ${nomeSelecionado ?? "documento"}...`
             : "Arraste um PDF ou foto do quadro/calendário aqui"}
@@ -119,6 +244,15 @@ export function UploadCard({ onExtraido }: UploadCardProps) {
           >
             Selecionar PDF ou imagem
           </button>
+          {carregando && requisicao.current && (
+            <button type="button" className="sb-btn" onClick={() => {
+              requisicao.current?.abort();
+              requisicao.current = null;
+              setCarregando(false);
+              setNomeSelecionado(null);
+              setAvisoCancelamento("Processamento cancelado.");
+            }}>Cancelar processamento</button>
+          )}
           <button
             type="button"
             className="sb-btn"
@@ -145,10 +279,29 @@ export function UploadCard({ onExtraido }: UploadCardProps) {
         />
       </div>
 
-      {erro && (
-        <div className="sb-alert sb-alert-danger" role="alert">
-          <strong>Arquivo recusado:</strong> {erro}
-        </div>
+      {avisoCancelamento && <p className="secundario" role="status">{avisoCancelamento}</p>}
+
+      {erro !== undefined && (
+        <AvisoErro
+          titulo={validacaoRecusou ? "Arquivo recusado" : "Extração indisponível"}
+          erro={erro}
+          mensagem="A extração está indisponível agora. Você pode cadastrar o material manualmente."
+          tentarNovamente={
+            temArquivoPendente && !carregando
+              ? () => {
+                  if (arquivoPendente.current) {
+                    void enviarExtracao(arquivoPendente.current.file, arquivoPendente.current.tipo);
+                  }
+                }
+              : undefined
+          }
+          rotuloTentativa="Tentar extrair novamente"
+          acoes={aoAbrirManual ? (
+            <button type="button" className="botao" onClick={aoAbrirManual}>
+              Cadastrar manualmente
+            </button>
+          ) : undefined}
+        />
       )}
 
       <div className="sb-alert sb-alert-info">

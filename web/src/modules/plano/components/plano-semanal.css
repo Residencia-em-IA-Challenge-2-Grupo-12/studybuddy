@@ -1,0 +1,118 @@
+﻿.semana-nav, .semana-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block: .8rem;
+}
+
+.semana-cartao {
+  border: 1px solid var(--linha);
+  border-radius: 1rem;
+  background: var(--superficie);
+  padding: 1rem;
+}
+
+.semana-grade {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: .6rem;
+}
+
+.semana-dia {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.semana-dia h3 {
+  margin-block: .35rem;
+  font-size: .9rem;
+  text-transform: capitalize;
+}
+
+.semana-dia ul {
+  display: grid;
+  gap: .45rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.semana-dia li {
+  display: grid;
+  gap: .15rem;
+  padding: .45rem;
+  border: 1px solid var(--linha);
+  border-inline-start: .25rem solid var(--semana-baixa, #17805f);
+  border-radius: .4rem;
+  font-size: .8rem;
+}
+
+.semana-dia li[data-carga="alta"] {
+  border-inline-start-color: var(--semana-alta, #ac65cc);
+}
+
+.semana-dia summary { cursor: pointer; }
+.semana-feedback { display: grid; gap: 1rem; margin-block: 1rem; }
+
+@media screen and (max-width: 980px) {
+  .semana-grade { grid-template-columns: 1fr; }
+  .semana-dia + .semana-dia { border-top: 1px solid var(--linha); padding-top: .45rem; }
+  .semana-nav p { flex-basis: 100%; order: -1; }
+}
+
+@page { size: A4 landscape; margin: 9mm; }
+
+@media print {
+  body:has(.planejamento) {
+    background: white !important;
+    color: black !important;
+  }
+
+  body:has(.planejamento) .shell__barra,
+  body:has(.planejamento) .shell__pular,
+  .semana-sem-impressao { display: none !important; }
+
+  body:has(.planejamento) .shell,
+  body:has(.planejamento) .shell__conteudo,
+  .planejamento {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+
+  .planejamento h1 { font: bold 15pt sans-serif; margin: 0; color: black; }
+  .semana-cartao {
+    color: black;
+    background: white;
+    padding: 0;
+    border: 0;
+    break-inside: avoid;
+    font: 9pt/1.15 sans-serif;
+  }
+  .semana-resumo { margin: 2mm 0; }
+  .semana-resumo h2 { font-size: 12pt; margin: 0; }
+  .semana-resumo p { margin: 0; }
+  .semana-grade { gap: 1.6mm; }
+  .semana-dia h3, .semana-dia .secundario { color: black; }
+  .semana-dia ul { gap: .9mm; }
+  .semana-dia li {
+    color: black;
+    border-color: #777;
+    border-inline-start-color: #555;
+    padding: .7mm;
+    gap: 0;
+    font-size: 8pt;
+    break-inside: avoid;
+  }
+  .semana-dia li[data-carga="alta"] { border-inline-start-color: black; }
+  .semana-grade[data-densa="true"] li {
+    display: block;
+    padding: .35mm;
+    font-size: 7.5pt;
+  }
+  .semana-grade[data-densa="true"] li > * + *::before { content: " · "; }
+}
