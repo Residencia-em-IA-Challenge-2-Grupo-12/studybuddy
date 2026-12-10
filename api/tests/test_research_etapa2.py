@@ -14,15 +14,14 @@ from langchain_core.documents import Document
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import BlocoEstudo, CheckIn, ContextoEstudante, Janela, Material
 from app.modules.agentes.research import (
-    AgendaFake,
     AgenteResearch,
     ErroAgenda,
     EscalasCheckIn,
-    GoogleCalendarProvedor,
-    parse_evento_google,
     quebrar_evento_em_janelas,
     SaidaResearchLLM,
 )
+from app.infra.google_agenda import GoogleCalendarProvedor, parse_evento_google
+from fakes import AgendaFake
 from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.validation import AgenteValidation

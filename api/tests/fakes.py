@@ -9,7 +9,7 @@ Têm a mesma interface do agente real, então o Maestro pode ser testado sem LLM
 | `AnalysisFake`      | `agentes.analysis.AgenteAnalysis`             | `propor(ctx)`, `reajustar(...)`         |
 | `ValidationFake`    | `agentes.validation.AgenteValidation`         | `validar(proposta, contexto)`           |
 | `CommunicationFake` | `agentes.communication.montar_mensagem`       | `montar_mensagem(grade, checkin, ...)`  |
-| `AgendaFake`        | `research.agenda.GoogleCalendarProvedor`      | `ler_janelas`, `gravar_blocos`          |
+| `AgendaFake`        | `infra.google_agenda.GoogleCalendarProvedor`  | `ler_janelas`                           |
 
 Todos guardam as chamadas em `self.chamadas`, para o teste conferir a ordem do loop.
 """
@@ -27,7 +27,8 @@ from app.modules.agentes.contratos import (
     Veredito,
     Violacao,
 )
-from app.modules.agentes.research.agenda import AgendaFake
+from app.infra.google_agenda import parse_evento_google
+from app.modules.agentes.research.agenda import AgendaLocal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -112,3 +113,14 @@ class CommunicationFake:
     def montar_mensagem(self, grade: PropostaGrade, checkin=None, evidencias=None) -> MensagemFinal:
         self.chamadas.append("montar_mensagem")
         return fixture("mensagem_final", self.mensagem, MensagemFinal)
+
+
+class AgendaFake(AgendaLocal):
+    """`AgendaLocal` que também aceita eventos crus no formato da API do Google (`eventos_google`)."""
+
+    def __init__(self, *, eventos_google: list[dict] | None = None, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._eventos_google = list(eventos_google or [])
+
+    def _ocupados_extras(self, inicio, fim):
+        return [j for ev in self._eventos_google for j in parse_evento_google(ev, dia_min=inicio, dia_max=fim)]

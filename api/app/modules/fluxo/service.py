@@ -15,8 +15,8 @@ from uuid import uuid4
 from app.core.config import settings
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
-from app.modules.agentes.research.agenda import (
-    ErroAgenda,
+from app.modules.agentes.research.agenda import ErroAgenda
+from app.infra.google_agenda import (
     GoogleCalendarProvedor,
     montar_url_oauth_google,
     renovar_token_google,

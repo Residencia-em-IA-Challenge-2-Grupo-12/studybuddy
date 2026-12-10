@@ -1,4 +1,4 @@
-"""Research Agent: camada de dados do estudante, motor circadiano, acervo científico, Google Calendar somente leitura e agente bibliotecário."""
+"""Research Agent: camada de dados do estudante, motor circadiano, acervo científico, agenda local e agente bibliotecário."""
 
 from .acervo import (
     TEMA_PARA_BLOCO,
@@ -8,18 +8,10 @@ from .acervo import (
     inferir_carga_cognitiva,
 )
 from .agenda import (
-    GOOGLE_OAUTH_AUTH_URL,
-    GOOGLE_OAUTH_TOKEN_URL,
-    AgendaFake,
-    DataHoraCalendar,
+    AgendaLocal,
     ErroAgenda,
-    EventoGoogleCalendar,
-    GoogleCalendarProvedor,
     derivar_janelas_livres,
-    montar_url_oauth_google,
-    parse_evento_google,
     quebrar_evento_em_janelas,
-    trocar_codigo_oauth_google,
 )
 from .agente import (
     ESQUEMA_RESEARCH,
@@ -42,18 +34,13 @@ from .circadiano import (
 )
 
 __all__ = [
-    "AgendaFake",
+    "AgendaLocal",
     "AgenteResearch",
     "TEMA_PARA_BLOCO",
-    "DataHoraCalendar",
     "ESQUEMA_RESEARCH",
     "ErroAgenda",
     "EscalasCheckIn",
-    "EventoGoogleCalendar",
     "EvidenciaRecuperada",
-    "GOOGLE_OAUTH_AUTH_URL",
-    "GOOGLE_OAUTH_TOKEN_URL",
-    "GoogleCalendarProvedor",
     "PROMPT_RESEARCH",
     "RelatoCuradoria",
     "SaidaResearchLLM",
@@ -70,8 +57,5 @@ __all__ = [
     "inferir_carga_cognitiva",
     "mapear_escalas_para_checkin",
     "montar_prompt_research",
-    "montar_url_oauth_google",
-    "parse_evento_google",
     "quebrar_evento_em_janelas",
-    "trocar_codigo_oauth_google",
 ]

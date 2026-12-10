@@ -173,7 +173,7 @@ class MensagemFinal(Contrato):
 
 
 class ProvedorAgenda(Protocol):
-    """Research -> Maestro: Google Calendar somente leitura (ADR-0007) ou AgendaFake nos testes."""
+    """Research -> Maestro: Google Calendar somente leitura (ADR-0007) ou AgendaLocal sem agenda conectada."""
 
     def ler_janelas(self, inicio: date, fim: date) -> tuple[list[Janela], list[Janela]]:
         """Devolve (livres, ocupados) entre as duas datas. Somente leitura (nenhuma escrita externa)."""

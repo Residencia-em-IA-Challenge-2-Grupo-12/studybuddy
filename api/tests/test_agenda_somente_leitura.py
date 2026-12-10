@@ -22,14 +22,9 @@ from app.core.config import settings
 from app.main import app
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import Janela, Material, ProvedorAgenda
-from app.modules.agentes.research import (
-    AgendaFake,
-    AgenteResearch,
-    ErroAgenda,
-    GoogleCalendarProvedor,
-    montar_prompt_research,
-    montar_url_oauth_google,
-)
+from app.modules.agentes.research import AgenteResearch, ErroAgenda, montar_prompt_research
+from app.infra.google_agenda import GoogleCalendarProvedor, montar_url_oauth_google
+from fakes import AgendaFake
 from app.modules.estudante.modelos import GOOGLE_CALENDAR_SCOPE_READONLY
 from app.modules.estudante.modelos import CredencialAgenda, PerfilEstudante
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria

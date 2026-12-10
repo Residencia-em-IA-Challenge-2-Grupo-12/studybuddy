@@ -43,7 +43,7 @@ from app.modules.rag.verificador import verificar
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
 from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
-from .agenda import AgendaFake, ErroAgenda
+from .agenda import AgendaLocal, ErroAgenda
 from app.modules.estudante.modelos import (
     expandir_compromissos_em_janelas,
     HorarioSono,
@@ -382,7 +382,7 @@ class AgenteResearch:
                     if ini < fim
                 ]
         else:
-            agenda_padrao = AgendaFake(
+            agenda_padrao = AgendaLocal(
                 ocupados=ocupados_base,
                 sono=janelas_sono,
                 refeicoes=janelas_refeicoes,
