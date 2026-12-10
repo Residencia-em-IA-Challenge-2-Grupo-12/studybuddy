@@ -30,7 +30,7 @@ observabilidade.iniciar_mlflow()
 
 @app.middleware("http")
 async def com_request_id(request: Request, call_next):
-    """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela chamada_llm."""
+    """Um `request_id` por requisição ([0.6]): vai para o header, para os logs e para a tabela auditoria.chamadas_llm."""
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
     # A consulta da sessão vai ao Postgres: numa thread, para não travar o loop de eventos de todos os requests

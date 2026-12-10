@@ -102,7 +102,7 @@ def avaliar(casos: list[dict], *, usar_llm: bool, modelo: str | None, em_falha: 
     if modelo:
         settings.ollama_guardrails_model = modelo
         llm.guardrails_veredito.cache_clear()
-    settings.auditoria_ativa = False  # a avaliação não enche a tabela chamada_llm da API
+    settings.auditoria_ativa = False  # a avaliação não enche a tabela auditoria.chamadas_llm da API
     execucao = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     try:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
