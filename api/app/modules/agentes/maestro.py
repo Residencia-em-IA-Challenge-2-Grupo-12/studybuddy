@@ -126,7 +126,14 @@ def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None
     e = escalas or {}
     c = contexto.checkin
     sono = e.get("qualidade_sono") or (5 if c.horas_sono >= 8 else 4 if c.horas_sono >= 7 else 3 if c.horas_sono >= 6 else 2)
-    return cs.CheckIn(humor=e.get("humor") or contexto.humor or 3, estresse=c.estresse, sono=sono, fadiga=e.get("fadiga") or contexto.fadiga or 6 - c.energia)
+    return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse, sono=sono,
+                      fadiga=e.get("fadiga") or contexto.fadiga or 6 - c.energia)
+
+
+SEM_BLOCOS = (
+    "Não há sessão para marcar nesta semana: ou não sobrou horário livre daqui até o fim dela, ou não há material "
+    "pendente. Você pode gerar o plano da próxima semana ou cadastrar um material."
+)
 
 
 def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
@@ -137,6 +144,8 @@ def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> M
         linhas += [f"- {v.mensagem}" for v in validacao.violacoes]
         linhas.append("Tente tirar um material ou estender um prazo, e eu monto de novo.")
         return MensagemFinal(markdown="\n".join(linhas), tom="acolhedor")
+    if not proposta.blocos:
+        return MensagemFinal(markdown=SEM_BLOCOS, tom="equilibrado")
     linhas = ["## Seu plano da semana"]
     for b in proposta.blocos:
         linhas.append(f"- {DIAS[b.dia.weekday()]} {b.dia:%d/%m}, {b.inicio:%H:%M}-{b.fim:%H:%M}: "
@@ -203,7 +212,7 @@ class Maestro:
 
     def _comunicar(self, r: ResultadoPlano, escalas: dict | None) -> None:
         with Cronometro() as c:
-            if not r.aprovado or self.communication is None:
+            if not r.aprovado or not r.proposta.blocos or self.communication is None:
                 r.mensagem = mensagem_padrao(r.proposta, r.validacao)
                 acao = "explicou por que não coube" if not r.aprovado else "escreveu a mensagem (sem LLM)"
             else:

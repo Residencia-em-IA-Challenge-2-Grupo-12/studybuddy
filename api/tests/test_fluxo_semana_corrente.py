@@ -1,0 +1,135 @@
+"""Plano pedido no meio da semana, recálculo, onboarding sem check-in inventado e mensagem sem sessões."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pytest
+from fakes import GuardrailsFake
+from pydantic import ValidationError
+
+from app.modules.agentes.analysis.agente import AgenteAnalysis
+from app.modules.agentes.communication import escolher_tom, formatar_checkin
+from app.modules.agentes.contratos import CheckIn, Material
+from app.modules.agentes.maestro import SEM_BLOCOS, Maestro, escalas_para_communication
+from app.modules.agentes.validation import AgenteValidation
+from app.modules.estudante.modelos import HorarioSono, RegistroCheckIn
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.fluxo import service
+from app.modules.fluxo.schemas import ConfirmarPlanoIn, EntradaOnboardingIn, PlanoIn, RecalcularIn, RefeicoesIn
+from app.modules.multimodal.estimativa import horas_do_trecho
+
+SEGUNDA = date(2026, 11, 30)
+QUINTA = SEGUNDA + timedelta(days=3)
+EST = "est-semana"
+
+
+def _maestro() -> Maestro:
+    return Maestro(guardrails=GuardrailsFake(), research=None, analysis=AgenteAnalysis(),
+                   validation=AgenteValidation(), communication=None, justificar=False)
+
+
+def _repo(horas: float = 6) -> RepositorioEstudanteMemoria:
+    repo = RepositorioEstudanteMemoria()
+    service.salvar_onboarding(repo, EST, EntradaOnboardingIn(
+        cronotipo="vespertino", sono=HorarioSono(inicio=time(23), fim=time(7)), semana_inicio=SEGUNDA))
+    repo.registrar_checkin(RegistroCheckIn(estudante_id=EST, data_referencia=SEGUNDA,
+                                           checkin=CheckIn(energia=4, horas_sono=8, estresse=2), indice_capacidade=0.8))
+    repo.salvar_materiais(EST, [Material(id="m1", disciplina="Cálculo", titulo="Integrais", carga="alta",
+                                         horas_estimadas=horas, dificuldade=3)])
+    return repo
+
+
+def test_onboarding_nao_cria_checkin_que_o_estudante_nao_fez():
+    repo = RepositorioEstudanteMemoria()
+    service.salvar_onboarding(repo, EST, EntradaOnboardingIn(
+        cronotipo="matutino", sono=HorarioSono(), semana_inicio=SEGUNDA))
+    assert repo.listar_checkins(EST) == []
+
+
+def test_refazer_o_onboarding_preserva_o_checkin_da_segunda():
+    repo = _repo()
+    service.salvar_onboarding(repo, EST, EntradaOnboardingIn(
+        cronotipo="noturno", sono=HorarioSono(), semana_inicio=SEGUNDA))
+    assert [c.checkin.energia for c in repo.listar_checkins(EST)] == [4]
+
+
+def test_plano_pedido_na_quinta_nao_marca_dia_nem_hora_que_ja_passou():
+    agora = datetime.combine(QUINTA, time(15, 10))
+    plano = service.gerar_plano(_repo(), EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=agora)
+    blocos = plano.proposta.blocos
+    assert plano.aprovado and blocos
+    assert all((b.dia, b.inicio) >= (QUINTA, time(15, 30)) for b in blocos)
+
+
+def test_plano_da_semana_seguinte_usa_a_semana_inteira():
+    agora = datetime.combine(SEGUNDA - timedelta(days=4), time(15))
+    plano = service.gerar_plano(_repo(), EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=agora)
+    assert min(b.dia for b in plano.proposta.blocos) == SEGUNDA
+
+
+def test_semana_sem_horario_restante_explica_em_vez_de_mostrar_lista_vazia():
+    agora = datetime.combine(SEGUNDA + timedelta(days=6), time(23, 50))
+    plano = service.gerar_plano(_repo(), EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=agora)
+    assert plano.proposta.blocos == [] and plano.mensagem.markdown == SEM_BLOCOS
+
+
+def _plano_confirmado(repo):
+    inicio = datetime.combine(SEGUNDA, time(0))
+    proposta = service.gerar_plano(repo, EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=inicio).proposta
+    service.confirmar_plano(repo, EST, ConfirmarPlanoIn(proposta=proposta))
+    return proposta
+
+
+def test_recalculo_por_checkin_desconta_o_que_ja_foi_estudado():
+    repo = _repo(horas=12)
+    atual = _plano_confirmado(repo)
+    out = service.recalcular_plano(repo, EST, RecalcularIn(motivo="checkin", semana_inicio=SEGUNDA),
+                                   maestro=_maestro(), hoje=QUINTA)
+    blocos = out.plano.proposta.blocos
+    feito = sum(b.foco_min for b in atual.blocos if b.dia < QUINTA)
+    assert feito > 0 and all(b.dia >= QUINTA for b in blocos)
+    inteiro = service.gerar_plano(repo, EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(),
+                                  agora=datetime.combine(QUINTA, time(0))).proposta
+    assert sum(b.foco_min for b in blocos) + out.plano.proposta.deficit_min <= (
+        sum(b.foco_min for b in inteiro.blocos) + inteiro.deficit_min)
+
+
+def test_trocar_o_plano_no_meio_da_semana_mantem_as_sessoes_passadas():
+    repo = _repo(horas=12)
+    atual = _plano_confirmado(repo)
+    nova = service.recalcular_plano(repo, EST, RecalcularIn(motivo="checkin", semana_inicio=SEGUNDA),
+                                    maestro=_maestro(), hoje=QUINTA).plano.proposta
+    juntas = service._manter_sessoes_passadas(repo, EST, nova, QUINTA)
+    passadas = [(b.dia, b.inicio) for b in atual.blocos if b.dia < QUINTA]
+    assert [(b.dia, b.inicio) for b in juntas.blocos if b.dia < QUINTA] == passadas
+    assert len({b.id for b in juntas.blocos}) == len(juntas.blocos)
+
+
+def test_refeicao_dentro_do_sono_e_recusada():
+    with pytest.raises(ValidationError, match="almoço"):
+        EntradaOnboardingIn(cronotipo="matutino", sono=HorarioSono(), refeicoes=RefeicoesIn(almoco=time(3)))
+    # O café só conta quando o estudante pediu para reservá-lo
+    EntradaOnboardingIn(cronotipo="noturno", sono=HorarioSono(inicio=time(2), fim=time(10)))
+
+
+def test_humor_nao_informado_nao_chega_ao_mentor():
+    from fakes import ResearchFake
+
+    ctx = ResearchFake("matutino").montar_contexto("est-1", SEGUNDA)
+    checkin = escalas_para_communication(ctx.model_copy(update={"humor": None}), {"fadiga": 2})
+    assert checkin.humor is None and "humor" not in formatar_checkin(checkin)
+    assert escolher_tom(checkin) in {"acolhedor", "equilibrado"}
+
+
+@pytest.mark.parametrize(("trecho", "horas"), [
+    ("Estimativa: 6h de estudo", 6.0),
+    ("Tempo estimado de dedicação: 4,5 horas", 4.5),
+    ("Estudo estimado em 4.5h", 4.5),
+    ("Prova dia 10/12 das 14h às 16h", None),
+    ("Carga horária 60h", None),
+    ("Estudar 2h por dia", None),
+    ("Estudo: 3h de teoria e 5h de exercícios", None),
+])
+def test_horas_escritas_no_trecho(trecho, horas):
+    assert horas_do_trecho(trecho) == horas
