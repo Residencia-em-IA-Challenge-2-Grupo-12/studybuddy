@@ -10,9 +10,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_repositorio
+from app.dependencias import get_estudante_id, get_repositorio_contas, get_repositorio_estudante, get_repositorio_vetorial
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
-from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import seguranca
 from .exclusao_pg import excluir_conta_atomica_pg
@@ -26,7 +25,7 @@ from .schemas import (
     SessaoOut,
     TermoOut,
 )
-from .sessao import get_estudante_id, get_repositorio_contas, token_do_header
+from .sessao import token_do_header
 from .termo import TERMO_TEXTO, TERMO_VERSAO
 
 logger = logging.getLogger("studybuddy.conta")
@@ -94,7 +93,7 @@ def excluir(
     dados: ExclusaoIn,
     estudante_id: str = Depends(get_estudante_id),
     contas: RepositorioContas = Depends(get_repositorio_contas),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
 ):
     """Exclui a conta e todos os dados do estudante ([8.3], RNF08): perfil, check-ins, materiais, compromissos,

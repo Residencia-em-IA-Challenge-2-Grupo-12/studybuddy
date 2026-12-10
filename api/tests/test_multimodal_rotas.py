@@ -24,13 +24,9 @@ from PIL import Image
 from app.core.config import settings
 from app.main import app
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_repositorio
+from app.dependencias import get_repositorio_estudante
 from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
-from app.modules.multimodal.router import (
-    get_cache_paginas,
-    get_extrator_documentos,
-    get_repositorio_vetorial,
-)
+from app.dependencias import get_cache_paginas, get_extrator_documentos, get_repositorio_vetorial
 from app.modules.multimodal.service import CachePaginasPendentes
 
 FIXTURES_ATAQUE = Path(__file__).parent / "fixtures" / "guardrails_arquivo"
@@ -96,7 +92,7 @@ def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
     cache = CachePaginasPendentes()
     extrator_fake = ExtratorFake(fallback_por_tipo=True)
 
-    app.dependency_overrides[get_repositorio] = lambda: repo_estudante
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo_estudante
     app.dependency_overrides[get_repositorio_vetorial] = lambda: repo_vetorial
     app.dependency_overrides[get_extrator_documentos] = lambda: extrator_fake
     app.dependency_overrides[get_cache_paginas] = lambda: cache
@@ -105,7 +101,7 @@ def ambiente_multimodal(monkeypatch: pytest.MonkeyPatch):
         with TestClient(app) as client:
             yield client, repo_estudante, repo_vetorial, cache
     finally:
-        for dep in (get_repositorio, get_repositorio_vetorial, get_extrator_documentos, get_cache_paginas):
+        for dep in (get_repositorio_estudante, get_repositorio_vetorial, get_extrator_documentos, get_cache_paginas):
             app.dependency_overrides.pop(dep, None)
 
 

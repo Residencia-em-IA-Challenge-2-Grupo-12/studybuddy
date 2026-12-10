@@ -19,7 +19,7 @@ from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.maestro import Maestro
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.agentes.validation import AgenteValidation
-from app.modules.fluxo.router import get_maestro, get_repositorio
+from app.dependencias import get_maestro, get_repositorio_estudante
 
 SEMANA = date(2026, 11, 30)
 
@@ -104,12 +104,12 @@ def cliente():
                               communication=CommunicationFake(), justificar=False)
         return estado["m"]
 
-    app.dependency_overrides[get_repositorio] = lambda: repo
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo
     app.dependency_overrides[get_maestro] = maestro
     try:
         yield TestClient(app), repo
     finally:
-        app.dependency_overrides.pop(get_repositorio, None)
+        app.dependency_overrides.pop(get_repositorio_estudante, None)
         app.dependency_overrides.pop(get_maestro, None)
 
 

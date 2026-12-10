@@ -10,17 +10,17 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.agentes.contratos import ContextoEstudante, Material
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_repositorio
+from app.dependencias import get_repositorio_estudante
 
 
 @pytest.fixture
 def cliente():
     repo = RepositorioEstudante(":memory:")
-    app.dependency_overrides[get_repositorio] = lambda: repo
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo
     try:
         yield TestClient(app), repo
     finally:
-        app.dependency_overrides.pop(get_repositorio, None)
+        app.dependency_overrides.pop(get_repositorio_estudante, None)
 
 
 # ---------------------------------------------------------------- Perfil e Onboarding

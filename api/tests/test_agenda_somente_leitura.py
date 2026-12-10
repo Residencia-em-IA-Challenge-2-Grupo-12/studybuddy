@@ -36,7 +36,7 @@ from app.modules.agentes.research import (
 )
 from app.modules.agentes.validation import AgenteValidation
 from app.modules.fluxo import estado_oauth, service as fluxo_service
-from app.modules.fluxo.router import get_oauth_token_client, get_provedor_agenda, get_repositorio
+from app.dependencias import get_oauth_token_client, get_provedor_agenda, get_repositorio_estudante
 
 
 @pytest.fixture
@@ -46,12 +46,12 @@ def repo_memoria() -> RepositorioEstudante:
 
 @pytest.fixture
 def cliente(repo_memoria: RepositorioEstudante):
-    app.dependency_overrides[get_repositorio] = lambda: repo_memoria
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo_memoria
     try:
         with TestClient(app) as client:
             yield client
     finally:
-        app.dependency_overrides.pop(get_repositorio, None)
+        app.dependency_overrides.pop(get_repositorio_estudante, None)
         app.dependency_overrides.pop(get_provedor_agenda, None)
         app.dependency_overrides.pop(get_oauth_token_client, None)
 

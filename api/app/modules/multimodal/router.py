@@ -10,7 +10,13 @@ from app.core.config import settings
 from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
 from app.modules.agentes.research.banco import RepositorioEstudante
-from app.modules.fluxo.router import get_estudante_id, get_repositorio, get_repositorio_vetorial  # noqa: F401
+from app.dependencias import (
+    get_cache_paginas,
+    get_estudante_id,
+    get_extrator_documentos,
+    get_repositorio_estudante,
+    get_repositorio_vetorial,
+)
 
 from . import service
 from .guardrails_arquivo import ArquivoBloqueadoError
@@ -23,12 +29,6 @@ router = APIRouter(prefix="/multimodal", tags=["multimodal"])
 
 _BLOCO_LEITURA = 1024 * 1024
 
-_CACHE_PAGINAS = service.CachePaginasPendentes()
-
-
-def get_extrator_documentos() -> ExtratorDocumentos | None:
-    """Dependência injetável de extrator (None = `ExtratorPDF`/`ExtratorImagem`; testes podem usar `ExtratorFake`)."""
-    return None
 
 
 async def _ler_com_limite(arquivo: UploadFile, limite: int) -> bytes:
@@ -42,10 +42,6 @@ async def _ler_com_limite(arquivo: UploadFile, limite: int) -> bytes:
         partes.append(bloco)
     return b"".join(partes)
 
-
-def get_cache_paginas() -> service.CachePaginasPendentes:
-    """Cache temporário de páginas de PDF entre `/extrair` e `/confirmar`."""
-    return _CACHE_PAGINAS
 
 
 @router.post("/extrair", response_model=ResultadoExtracao)
@@ -86,7 +82,7 @@ def confirmar_extracao(
     dados: ConfirmarExtracaoIn,
     response: Response,
     estudante_id: str = Depends(get_estudante_id),
-    repo_estudante: RepositorioEstudante = Depends(get_repositorio),
+    repo_estudante: RepositorioEstudante = Depends(get_repositorio_estudante),
     repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
     cache_paginas: service.CachePaginasPendentes = Depends(get_cache_paginas),
 ):

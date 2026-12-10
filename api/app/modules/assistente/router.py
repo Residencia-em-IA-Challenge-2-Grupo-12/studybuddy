@@ -8,24 +8,14 @@ import ollama
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
-from app.modules.fluxo.router import get_estudante_id
+from app.dependencias import get_corte_tau_material, get_estudante_id, get_gerador_material, get_repositorio_vetorial
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
-from app.modules.multimodal.router import get_repositorio_vetorial
 
 from . import service
 from .schemas import InfoOut, PerguntaIn, RespostaOut
 
 router = APIRouter(prefix="/assistente", tags=["assistente"])
 
-
-def get_gerador_material() -> Callable[[str, str], str] | None:
-    """Dependência injetável do gerador de respostas sobre materiais (sobrescrevível nos testes)."""
-    return None
-
-
-def get_corte_tau_material() -> float | None:
-    """Dependência injetável do corte do porteiro de materiais (sobrescrevível nos testes)."""
-    return None
 
 
 @router.get("/info", response_model=InfoOut)

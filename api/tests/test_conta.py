@@ -12,10 +12,10 @@ from app.core.config import settings
 from app.main import app
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.conta.repositorio import RepositorioContas
-from app.modules.conta.sessao import get_repositorio_contas
+from app.dependencias import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
-from app.modules.fluxo.router import get_repositorio
-from app.modules.multimodal.router import get_repositorio_vetorial
+from app.dependencias import get_repositorio_estudante
+from app.dependencias import get_repositorio_vetorial
 
 SENHA = "senha-bem-longa-1"
 
@@ -34,12 +34,12 @@ class VetorialFalso:
 def cliente(monkeypatch):
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     repo, contas, vetorial = RepositorioEstudante(":memory:"), RepositorioContas(":memory:"), VetorialFalso()
-    app.dependency_overrides.update({get_repositorio: lambda: repo, get_repositorio_contas: lambda: contas,
+    app.dependency_overrides.update({get_repositorio_estudante: lambda: repo, get_repositorio_contas: lambda: contas,
                                      get_repositorio_vetorial: lambda: vetorial})
     try:
         yield TestClient(app), repo, contas, vetorial
     finally:
-        for dep in (get_repositorio, get_repositorio_contas, get_repositorio_vetorial):
+        for dep in (get_repositorio_estudante, get_repositorio_contas, get_repositorio_vetorial):
             app.dependency_overrides.pop(dep, None)
 
 

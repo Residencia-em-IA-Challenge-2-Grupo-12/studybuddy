@@ -24,17 +24,13 @@ from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.maestro import GuardrailsReal, Maestro
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.agentes.validation import AgenteValidation
-from app.modules.assistente.router import get_corte_tau_material, get_gerador_material
+from app.dependencias import get_corte_tau_material, get_gerador_material
 from app.modules.conta.repositorio import RepositorioContas
-from app.modules.conta.sessao import get_repositorio_contas
+from app.dependencias import get_repositorio_contas
 from app.modules.conta.termo import TERMO_VERSAO
-from app.modules.fluxo.router import get_maestro, get_repositorio
+from app.dependencias import get_maestro, get_repositorio_estudante
 from app.modules.multimodal import ExtratorFake, RepositorioMateriaisPgvector
-from app.modules.multimodal.router import (
-    get_cache_paginas,
-    get_extrator_documentos,
-    get_repositorio_vetorial,
-)
+from app.dependencias import get_cache_paginas, get_extrator_documentos, get_repositorio_vetorial
 from app.modules.multimodal.service import CachePaginasPendentes
 
 SEMANA = date(2026, 11, 30)
@@ -65,7 +61,7 @@ def jornada(monkeypatch):
     maestro = lambda: Maestro(guardrails=GuardrailsReal(usar_llm=False), research=None,  # noqa: E731
                               analysis=AgenteAnalysis(), validation=AgenteValidation(),
                               communication=CommunicationFake(), justificar=False)
-    deps = {get_repositorio: lambda: repo, get_repositorio_contas: lambda: contas,
+    deps = {get_repositorio_estudante: lambda: repo, get_repositorio_contas: lambda: contas,
             get_repositorio_vetorial: lambda: vetorial, get_extrator_documentos: lambda: ExtratorFake(fallback_por_tipo=True),
             get_cache_paginas: lambda: cache, get_maestro: maestro, get_gerador_material: lambda: _gerador,
             get_corte_tau_material: lambda: 10.0}
