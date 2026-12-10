@@ -15,7 +15,7 @@ from fakes_pg import ConexaoMateriaisPgFake
 from PIL import Image
 
 from app.core.config import Settings
-from app.modules.agentes.guardrails import (
+from app.modules.guardrails.gatekeeper import (
     CATEGORIA_MEDICAL_ADVICE,
     CATEGORIA_OK,
     CATEGORIA_OUT_OF_SCOPE,

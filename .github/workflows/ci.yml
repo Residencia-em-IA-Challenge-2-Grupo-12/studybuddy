@@ -42,7 +42,7 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements.txt
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest import-linter
       - name: Apply rag, app and auditoria migrations
         working-directory: .
         run: |
@@ -55,6 +55,8 @@ jobs:
         run: python -m compileall -q app
       - name: Check app imports
         run: python -c "from app.main import app; print('ok:', app.title)"
+      - name: Check layer rules (import-linter)
+        run: lint-imports
       - name: Unit and Postgres integration tests (sem LLM)
         run: python -m pytest -q
 

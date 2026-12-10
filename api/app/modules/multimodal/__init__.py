@@ -1,4 +1,4 @@
-"""Módulo multimodal ([6.0]/[6.1]/[6.2]/[6.3]): contratos, PDFs, imagens, prompt e ExtratorFake."""
+"""Módulo multimodal ([6.0]/[6.1]/[6.2]/[6.3]): contratos, PDFs, imagens e prompt."""
 
 from app.modules.agentes.contratos import (
     CampoCheckIn,
@@ -48,7 +48,6 @@ from .extrator_pdf import (
     MaterialBrutoLLM,
     SaidaLLMPDF,
 )
-from .fake import ExtratorFake
 from .guardrails_arquivo import (
     ArquivoBloqueadoError,
     RelatorioInspecaoArquivo,
@@ -93,7 +92,6 @@ __all__ = [
     "ExtracaoDocumento",
     "ExtratorCheckInAudio",
     "ExtratorDocumentos",
-    "ExtratorFake",
     "ExtratorImagem",
     "ExtratorPDF",
     "ImagemInvalidaError",

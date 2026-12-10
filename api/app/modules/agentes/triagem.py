@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 from app.modules.guardrails import envolver_input
-from app.modules.rag import llm
+from app.core import modelos_llm as llm
 
 logger = logging.getLogger("studybuddy.agentes")
 

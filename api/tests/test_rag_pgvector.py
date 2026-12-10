@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.core.config import settings
+from app.infra import saude
 from app.main import app
 from app.modules.rag import indice, repository
 
@@ -186,6 +187,9 @@ def test_indice_pg_idempotente_remove_orfaos_e_atualiza_health(
     monkeypatch.setattr(settings, "database_url", "postgresql://fake/studybuddy")
     monkeypatch.setattr(settings, "rag_versao_padrao", "residencia_ia_semana2")
     monkeypatch.setattr(repository, "_conectar_pg", lambda _url=None: fake)
+    # O teste é sobre o índice: o Postgres e o Ollama de verdade ficam fora da checagem do /health
+    monkeypatch.setattr(saude, "postgres", lambda: "ok")
+    monkeypatch.setattr(saude, "ollama", lambda: "ok")
 
     # Antes de indexar: /health avisa degraded
     resp_sem = TestClient(app).get("/health")

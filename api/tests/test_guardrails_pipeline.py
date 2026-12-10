@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from app.modules.agentes.guardrails import (
+from app.modules.guardrails.gatekeeper import (
     MENSAGEM_BLOQUEIO_HATE_SPEECH,
     MENSAGEM_BLOQUEIO_OUT_OF_SCOPE,
     MENSAGEM_BLOQUEIO_PROMPT_INJECTION,

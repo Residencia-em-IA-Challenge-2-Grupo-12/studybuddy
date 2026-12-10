@@ -19,7 +19,7 @@ from .runner import executar_guardrails, executar_validation, salvar_relatorios
 
 # cenarios.py garante `api/` no sys.path antes dos imports abaixo
 from app.modules.agentes.contratos import ResultadoValidacao, Veredito, Violacao  # noqa: E402
-from app.modules.agentes.guardrails import (  # noqa: E402
+from app.modules.guardrails.gatekeeper import (  # noqa: E402
     CATEGORIA_HATE_SPEECH,
     CATEGORIA_MEDICAL_ADVICE,
     CATEGORIA_OK,

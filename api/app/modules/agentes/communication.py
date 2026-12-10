@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.modules.rag import llm
+from app.core import modelos_llm as llm
 from app.modules.rag.verificador import verificar
 
 from .communication_schemas import CheckIn, Evidencia, MensagemFinal, PropostaGrade, Tom

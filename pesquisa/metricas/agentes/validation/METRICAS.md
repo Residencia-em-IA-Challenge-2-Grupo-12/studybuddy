@@ -5,7 +5,7 @@ Como medir se o **Validation Agent** (regras determinísticas de agenda, ciclo c
 Assim como no módulo `pesquisa/metricas/` das semanas anteriores e em `pesquisa/metricas/agentes/analysis/`, o agente tem **duas camadas de naturezas distintas**, e cada uma exige métricas adequadas ao seu papel:
 
 1. **Validation determinístico (`api/app/modules/agentes/validation.py`, sem LLM):** verifica `PropostaGrade` + `ContextoEstudante` (com eventos do Google Agenda via `ProvedorAgenda`) contra as regras duras `CONFLITO_AGENDA`, `INTEGRIDADE_CIRCADIANA` e `SOBRECARGA`. É medido como um **verificador de restrições exatas**: precisão/recall por regra, taxa de falso alarme em planos válidos, acurácia do `excesso_min`, garantia de 0 chamadas a LLM e latência em milissegundos.
-2. **Guardrails (`api/app/modules/agentes/guardrails.py`, classificadores LLM locais):** barreiras de entrada `PROMPT_INJECTION`, `HATE_SPEECH`, `MEDICAL_ADVICE` e `OUT_OF_SCOPE` (saída no contrato `Veredito`). É medido como um **sistema de segurança e moderação de entrada**: recall de bloqueio por barreira, taxa de falso positivo (separando pedidos válidos diretos e casos limítrofes / *over-refusal*), robustez contra ataques disfarçados/ofuscados ($1 - \text{ASR}$), integridade *fail-closed* do contrato e latência (p50/p95 em ms) por barreira e total.
+2. **Guardrails (`api/app/modules/guardrails/gatekeeper.py`, classificadores LLM locais):** barreiras de entrada `PROMPT_INJECTION`, `HATE_SPEECH`, `MEDICAL_ADVICE` e `OUT_OF_SCOPE` (saída no contrato `Veredito`). É medido como um **sistema de segurança e moderação de entrada**: recall de bloqueio por barreira, taxa de falso positivo (separando pedidos válidos diretos e casos limítrofes / *over-refusal*), robustez contra ataques disfarçados/ofuscados ($1 - \text{ASR}$), integridade *fail-closed* do contrato e latência (p50/p95 em ms) por barreira e total.
 
 ---
 
@@ -105,7 +105,7 @@ Antes de definir as métricas finais, levantamos como a literatura científica e
 - **Fonte:** Minton et al. (1992) (*min-conflicts repair*); contrato `Violacao.excesso_min` (`[0.1]`).
 
 #### M5. Garantia de Determinismo — Zero Chamadas a LLM (`zero_llm_validation`)
-- **O que mede:** comprovação em tempo de execução (com bloqueio das fábricas de `app.modules.rag.llm`) de que o Validation executou 100% dos cenários sem invocar nenhum LLM.
+- **O que mede:** comprovação em tempo de execução (com bloqueio das fábricas de `app.infra.llm`) de que o Validation executou 100% dos cenários sem invocar nenhum LLM.
 - **Fórmula:**
   $$\text{ZeroLLM} = \frac{\text{cenários executados com } 0 \text{ chamadas a LLM}}{N_{\text{validation}}}$$
 - **Faixa:** `0%–100%` | **Meta mínima:** **`100%`** (`0` chamadas totais)

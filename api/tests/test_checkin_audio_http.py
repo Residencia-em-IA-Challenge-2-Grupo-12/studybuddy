@@ -8,9 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.dependencias import get_repositorio_contas
 from app.main import app
-from app.modules.conta.repositorio import RepositorioContas
-from app.modules.conta.sessao import get_repositorio_contas
+from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.modules.multimodal import checkin_audio_http as audio
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError
 
@@ -28,7 +28,7 @@ def wav(quadros=8, taxa=8000):
 @pytest.fixture
 def acesso(monkeypatch):
     monkeypatch.setattr(settings, "auth_obrigatoria", False)
-    contas = RepositorioContas(":memory:")
+    contas = RepositorioContasMemoria()
     contas.criar(estudante_id="est_teste", email="teste@example.test", senha="senha-de-teste", nome="Teste", termo_versao="1")
     token, _ = contas.abrir_sessao("est_teste", 1)
     monkeypatch.setitem(app.dependency_overrides, get_repositorio_contas, lambda: contas)
@@ -84,6 +84,10 @@ def test_falhas_sem_expor_texto(acesso, monkeypatch, falha, status):
     monkeypatch.setitem(app.dependency_overrides, audio._extrator, lambda: SimpleNamespace(extrair_audio=extrair))
     resposta = enviar(*acesso, wav())
     assert resposta.status_code == status
+    corpo = resposta.json()
+    assert corpo["request_id"] == resposta.headers["X-Request-ID"]
+    assert corpo["codigo"] == ("servico_indisponivel" if status == 503 else "entrada_invalida")
+    assert corpo["mensagem"] == corpo["detail"]
     assert "texto privado" not in resposta.text
 
 

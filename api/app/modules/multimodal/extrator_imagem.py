@@ -16,11 +16,8 @@ Fluxo completo:
 from __future__ import annotations
 
 import base64
-import json
 import re
 import unicodedata
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from datetime import date, time
 from pathlib import Path
@@ -29,6 +26,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
+from app.infra import ollama_http
 from app.modules.agentes.contratos import (
     CampoMaterial,
     CargaCognitiva,
@@ -176,30 +174,7 @@ class ClienteOllamaImagem:
             "keep_alive": self.keep_alive,
             "options": {"temperature": 0.0, "num_predict": 2048},
         }
-        req = urllib.request.Request(
-            f"{self.base_url}/api/chat",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                dados = json.loads(resp.read())
-        except urllib.error.HTTPError as exc:
-            if exc.code == 400 and "think" in payload:
-                payload.pop("think", None)
-                req2 = urllib.request.Request(
-                    f"{self.base_url}/api/chat",
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req2, timeout=self.timeout) as resp:
-                    dados = json.loads(resp.read())
-            else:
-                raise
-
-        conteudo = (dados.get("message") or {}).get("content", "").strip()
+        conteudo = ollama_http.chat(self.base_url, payload, timeout=self.timeout)
         return SaidaLLMImagem.model_validate_json(conteudo)
 
 

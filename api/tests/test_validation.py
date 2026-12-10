@@ -32,7 +32,7 @@ from app.modules.agentes.validation import (
     verificar_integridade_circadiana,
     verificar_sobrecarga,
 )
-from app.modules.rag import llm
+from app.core import modelos_llm as llm
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -558,7 +558,7 @@ def test_validation_faz_zero_chamadas_a_llm(monkeypatch):
 
     # Garante também que o módulo não importa nem referencia factories/bibliotecas de LLM
     fonte = inspect.getsource(validation)
-    for proibido in ("langchain_ollama", "ChatOllama", "ollama", "modules.rag.llm"):
+    for proibido in ("langchain_ollama", "ChatOllama", "ollama", "modules.rag.llm", "infra.llm", "modelos_llm"):
         assert proibido not in fonte
 
     ctx_mat = carregar_contexto("matutino")

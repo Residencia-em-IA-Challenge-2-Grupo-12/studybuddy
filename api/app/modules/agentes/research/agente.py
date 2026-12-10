@@ -37,21 +37,21 @@ from app.modules.agentes.contratos import (
     ProvedorAgenda,
     esquema,
 )
-from app.modules.rag import repository as rag_repo
+from app.core import busca_cientifica as rag_repo
 from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 
 from app.modules.agentes.analysis.janelas import hora, minutos, por_dia, subtrair
 from .acervo import EvidenciaRecuperada, buscar_evidencias, metadados_do_artigo
-from .agenda import AgendaFake, ErroAgenda
-from .banco import (
+from .agenda import AgendaLocal, ErroAgenda
+from app.modules.estudante.modelos import (
+    expandir_compromissos_em_janelas,
     HorarioSono,
     HorariosRefeicoes,
     PerfilEstudante,
-    RegistroCheckIn,
-    RepositorioEstudante,
-    expandir_compromissos_em_janelas,
 )
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.estudante.repositorio import RepositorioEstudante
 from .circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -234,7 +234,7 @@ def _sintese_deterministica(
 
 
 def _chat_padrao():
-    from app.modules.rag import llm
+    from app.core import modelos_llm as llm
 
     return llm.research()
 
@@ -254,7 +254,7 @@ class AgenteResearch:
         repositorio: RepositorioEstudante | None = None,
         provedor_agenda: ProvedorAgenda | None = None,
     ) -> None:
-        self.repositorio = repositorio or RepositorioEstudante(":memory:")
+        self.repositorio = repositorio or RepositorioEstudanteMemoria()
         self.provedor_agenda = provedor_agenda
 
     def montar_contexto(
@@ -382,7 +382,7 @@ class AgenteResearch:
                     if ini < fim
                 ]
         else:
-            agenda_padrao = AgendaFake(
+            agenda_padrao = AgendaLocal(
                 ocupados=ocupados_base,
                 sono=janelas_sono,
                 refeicoes=janelas_refeicoes,

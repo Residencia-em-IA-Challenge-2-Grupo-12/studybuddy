@@ -1,6 +1,6 @@
 """ExtratorFake ([6.1]): devolve as fixtures de extração sem chamar modelo local.
 
-Permite que o frontend (`web`) e o Research Agent desenvolvam e testem o fluxo
+Fica em `tests/` (fakes não vão para a produção). Permite testar e demonstrar o fluxo
 multimodal sobre contratos `ResultadoExtracao` reais sem depender do Ollama.
 """
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from app.modules.agentes.contratos import DocumentoEnviado, ResultadoExtracao
 
-FIXTURES_EXTRACAO_DIR = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "extracao"
+FIXTURES_EXTRACAO_DIR = Path(__file__).resolve().parent / "fixtures" / "extracao"
 
 
 class ExtratorFake:

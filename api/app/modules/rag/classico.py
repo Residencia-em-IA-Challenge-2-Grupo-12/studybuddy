@@ -6,9 +6,11 @@ resposta -> verificador confere as citações.
 
 import time
 
+from app.core import busca_cientifica as repository
+from app.core import modelos_llm as llm
 from app.modules.guardrails import envolver_input
 
-from . import llm, repository, verificador
+from . import verificador
 from .fontes import formatar_trechos
 from .prompts import RAG_SYSTEM_PROMPT, RAG_USER_PROMPT
 from .resultado import Cronometro, Evento, Resultado

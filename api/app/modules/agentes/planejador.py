@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from langchain_core.documents import Document
 
-from app.modules.rag import repository
+from app.core import busca_cientifica as repository
 from app.modules.rag.classico import gerar
 from app.modules.rag.fontes import formatar_trechos
 

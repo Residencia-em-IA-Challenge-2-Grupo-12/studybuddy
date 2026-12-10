@@ -10,24 +10,21 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import ContextoEstudante
-from app.modules.agentes.research.banco import (
-    MetaEstudo,
-    RepositorioEstudante,
-    expandir_compromissos_em_janelas,
-)
+from app.modules.estudante.modelos import expandir_compromissos_em_janelas, MetaEstudo
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.research.circadiano import dias_da_semana
 from app.modules.agentes.validation import validar
-from app.modules.fluxo.router import get_repositorio
+from app.dependencias import get_repositorio_estudante
 
 
 @pytest.fixture
 def cliente():
-    repo = RepositorioEstudante(":memory:")
-    app.dependency_overrides[get_repositorio] = lambda: repo
+    repo = RepositorioEstudanteMemoria()
+    app.dependency_overrides[get_repositorio_estudante] = lambda: repo
     try:
         yield TestClient(app), repo
     finally:
-        app.dependency_overrides.pop(get_repositorio, None)
+        app.dependency_overrides.pop(get_repositorio_estudante, None)
 
 
 # ---------------------------------------------------------------- CRUD de compromissos fixos

@@ -16,15 +16,15 @@ from app.modules.agentes.research.acervo import (
     criar_material,
     inferir_carga_cognitiva,
 )
-from app.modules.agentes.research.banco import (
+from app.modules.estudante.modelos import (
     HorarioSono,
     HorariosRefeicoes,
     MetaEstudo,
     PerfilEstudante,
     RegistroCheckIn,
     RegistroHistoricoEstudo,
-    RepositorioEstudante,
 )
+from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.agentes.research.circadiano import (
     EscalasCheckIn,
     calcular_indice_capacidade,
@@ -43,8 +43,7 @@ FIXTURES_CONTEXTO = Path(__file__).resolve().parent / "fixtures" / "contexto"
 # [2.1] Testes do Banco do Estudante (Issue #40)
 # ==============================================================================
 def test_banco_crud_perfil_materiais_metas_e_checkins(tmp_path: Path):
-    db_file = tmp_path / "estudantes_test.db"
-    repo = RepositorioEstudante(db_file)
+    repo = RepositorioEstudanteMemoria()
 
     perfil = PerfilEstudante(
         estudante_id="est-01",
@@ -133,7 +132,7 @@ def test_banco_crud_perfil_materiais_metas_e_checkins(tmp_path: Path):
 
 
 def test_banco_salvar_e_recuperar_snapshot_contexto():
-    repo = RepositorioEstudante(":memory:")
+    repo = RepositorioEstudanteMemoria()
     ctx_json = (FIXTURES_CONTEXTO / "matutino.json").read_text(encoding="utf-8")
     ctx = ContextoEstudante.model_validate_json(ctx_json)
 

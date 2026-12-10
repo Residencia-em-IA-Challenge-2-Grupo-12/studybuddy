@@ -9,8 +9,9 @@ from threading import BoundedSemaphore
 from fastapi import Depends, Header, HTTPException, Response, UploadFile
 
 from app.core.config import settings
+from app.dependencias import get_estudante_id
 from app.modules.agentes.contratos import CheckInExtraido
-from app.modules.conta.sessao import get_estudante_id, token_do_header
+from app.modules.conta.sessao import token_do_header
 
 from .checkin_audio import ExtratorCheckInAudio
 from .guardrails_arquivo import ArquivoBloqueadoError

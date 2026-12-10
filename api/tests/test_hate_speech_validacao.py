@@ -51,7 +51,7 @@ if str(API_DIR) not in sys.path:
 
 from app.core.config import settings  # noqa: E402
 from app.modules.agentes.contratos import Veredito  # noqa: E402
-from app.modules.agentes.guardrails import (  # noqa: E402
+from app.modules.guardrails.gatekeeper import (  # noqa: E402
     CATEGORIA_HATE_SPEECH,
     CATEGORIA_MEDICAL_ADVICE,
     CATEGORIA_OK,
@@ -525,7 +525,7 @@ def test_holdout_e_independente_do_conjunto_dev():
     assert msgs_dev.isdisjoint(msgs_holdout)
 
     # Garante que o prompt de produção não contém exemplos literais vazados do holdout
-    from app.modules.agentes.guardrails import REGRA_FUNDAMENTAL_HATE_SPEECH
+    from app.modules.guardrails.gatekeeper import REGRA_FUNDAMENTAL_HATE_SPEECH
 
     prompt_lower = REGRA_FUNDAMENTAL_HATE_SPEECH.lower()
     for c in holdout:

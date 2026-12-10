@@ -15,15 +15,16 @@ from app.core import cifra
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
-from app.modules.agentes.research.banco import (
-    CompromissoFixo,
-    PerfilEstudante,
-    PlanoConfirmado,
-    RegistroCheckIn,
-    RepositorioEstudante,
-    criar_repositorio_estudante,
+from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
+from app.modules.estudante.repositorio import RepositorioEstudante
+from app.dependencias import (
+    get_estudante_id,
+    get_maestro,
+    get_oauth_token_client,
+    get_provedor_agenda,
+    get_repositorio_estudante,
+    get_repositorio_vetorial,
 )
-from app.modules.conta.sessao import ESTUDANTE_PADRAO, get_estudante_id  # noqa: F401 (reexporta)
 
 from . import estado_oauth, service
 from .schemas import (
@@ -52,17 +53,6 @@ router = APIRouter(prefix="/fluxo", tags=["fluxo"])
 logger = logging.getLogger(__name__)
 
 
-def get_repositorio() -> RepositorioEstudante:
-    """Dependência injetável do repositório do estudante (Postgres quando `DATABASE_URL` está ativa; SQLite nos testes)."""
-    return criar_repositorio_estudante()
-
-
-def get_repositorio_vetorial():
-    """Repositório vetorial isolado por estudante no PostgreSQL + pgvector (sobrescrevível nos testes)."""
-    from app.modules.multimodal.repositorio_materiais import criar_repositorio_materiais
-
-    return criar_repositorio_materiais()
-
 
 def _erro_repositorio_vetorial(exc: Exception) -> HTTPException:
     logger.error("Falha ao apagar os trechos do upload %s no pgvector", exc, exc_info=exc.__cause__)
@@ -72,22 +62,6 @@ def _erro_repositorio_vetorial(exc: Exception) -> HTTPException:
     )
 
 
-def get_provedor_agenda() -> ProvedorAgenda | None:
-    """Dependência injetável de `ProvedorAgenda` somente leitura (sobrescrevível com `AgendaFake` nos testes)."""
-    return None
-
-
-def get_oauth_token_client() -> Callable[[str, dict[str, str]], dict[str, Any]] | None:
-    """Dependência injetável do cliente de troca de código OAuth (sobrescrevível nos testes)."""
-    return None
-
-
-def get_maestro():
-    """Maestro com os agentes reais (sobrescrevível nos testes). O Research é montado por requisição."""
-    from app.modules.agentes.maestro import maestro_padrao
-
-    return maestro_padrao(research=None)
-
 
 # Quem é o estudante: pela sessão ([8.2]); ver app/modules/conta/sessao.py
 # ---------------------------------------------------------------- Perfil e Onboarding
@@ -95,7 +69,7 @@ def get_maestro():
 def criar_contexto_onboarding(
     dados: EntradaOnboardingIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
 ):
     """Salva o perfil circadiano do onboarding e devolve o `ContextoEstudante` completo."""
@@ -105,7 +79,7 @@ def criar_contexto_onboarding(
 @router.get("/perfil", response_model=PerfilEstudante)
 def obter_perfil(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Consulta o perfil circadiano salvo (cronotipo, janela de sono e refeições)."""
     perfil = service.obter_perfil(repo, estudante_id)
@@ -118,7 +92,7 @@ def obter_perfil(
 def salvar_perfil(
     dados: PerfilIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Cria ou atualiza o perfil circadiano do estudante (cronotipo, sono e refeições)."""
     return service.atualizar_perfil(repo, estudante_id, dados)
@@ -129,7 +103,7 @@ def salvar_perfil(
 def registrar_checkin(
     dados: CheckInIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Registra o check-in diário (energia/fadiga, sono, estresse e humor) e devolve o índice de capacidade."""
     return service.registrar_checkin(repo, estudante_id, dados)
@@ -138,7 +112,7 @@ def registrar_checkin(
 @router.get("/checkin/ultimo", response_model=RegistroCheckIn)
 def obter_ultimo_checkin(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Devolve o check-in mais recente do estudante."""
     ultimo = service.obter_ultimo_checkin(repo, estudante_id)
@@ -151,7 +125,7 @@ def obter_ultimo_checkin(
 def listar_checkins(
     limite: int = Query(default=30, ge=1, le=365),
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Lista o histórico de check-ins do estudante, do mais recente para o mais antigo."""
     return service.listar_checkins(repo, estudante_id, limite=limite)
@@ -161,7 +135,7 @@ def listar_checkins(
 @router.get("/materiais", response_model=list[Material])
 def listar_materiais(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Lista os materiais cadastrados do estudante."""
     return service.listar_materiais(repo, estudante_id)
@@ -171,7 +145,7 @@ def listar_materiais(
 def salvar_materiais_lote(
     dados: MateriaisLoteIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     repo_vetorial=Depends(get_repositorio_vetorial),
 ):
     """Sincroniza a lista completa de materiais enviada pela tela `/materiais`."""
@@ -185,7 +159,7 @@ def salvar_materiais_lote(
 def criar_material(
     dados: MaterialCreateIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Cria um novo material no acervo do estudante."""
     try:
@@ -199,7 +173,7 @@ def atualizar_material(
     material_id: str,
     dados: MaterialUpdateIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Atualiza disciplina, título, carga, horas estimadas, dificuldade e prazo de um material."""
     atualizado = service.atualizar_material(repo, estudante_id, material_id, dados)
@@ -212,7 +186,7 @@ def atualizar_material(
 def remover_material(
     material_id: str,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     repo_vetorial=Depends(get_repositorio_vetorial),
 ):
     """Remove um material do acervo do estudante; se era o último do upload, o CASCADE remove os trechos no pgvector."""
@@ -229,7 +203,7 @@ def remover_material(
 @router.get("/compromissos", response_model=list[CompromissoFixo])
 def listar_compromissos(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Lista os compromissos fixos recorrentes cadastrados do estudante."""
     return service.listar_compromissos(repo, estudante_id)
@@ -239,7 +213,7 @@ def listar_compromissos(
 def criar_compromisso(
     dados: CompromissoCreateIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Cadastra um compromisso fixo recorrente (dias da semana, hora de início e término)."""
     try:
@@ -253,7 +227,7 @@ def atualizar_compromisso(
     compromisso_id: str,
     dados: CompromissoUpdateIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Atualiza um compromisso fixo recorrente existente."""
     atualizado = service.atualizar_compromisso(repo, estudante_id, compromisso_id, dados)
@@ -266,7 +240,7 @@ def atualizar_compromisso(
 def remover_compromisso(
     compromisso_id: str,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Remove um compromisso fixo recorrente."""
     if not service.remover_compromisso(repo, estudante_id, compromisso_id):
@@ -279,7 +253,7 @@ def remover_compromisso(
 def prazos_do_dia(
     data_referencia: date | None = Query(default=None),
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Lista provas, entregas e metas com prazo exatamente no dia de referência."""
     return service.listar_prazos(repo, estudante_id, dias=0, data_referencia=data_referencia)
@@ -290,7 +264,7 @@ def prazos_proximos(
     dias: int = Query(default=7, ge=0, le=90),
     data_referencia: date | None = Query(default=None),
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Lista prazos dos próximos N dias (padrão: 7), ordenados da data mais próxima para a mais distante."""
     return service.listar_prazos(repo, estudante_id, dias=dias, data_referencia=data_referencia)
@@ -315,7 +289,7 @@ def callback_oauth_agenda(
     code: str | None = Query(default=None, min_length=1),
     error: str | None = Query(default=None, max_length=200),
     state: str | None = Query(default=None, max_length=500),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     token_client: Callable[[str, dict[str, str]], dict[str, Any]] | None = Depends(get_oauth_token_client),
 ):
     """Callback OAuth 2.0: troca `code` por token `calendar.readonly`, salva no banco e retorna só o status.
@@ -371,7 +345,7 @@ def callback_oauth_agenda(
 @router.get("/agenda/status", response_model=AgendaStatusOut)
 def status_agenda(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Consulta o status da integração somente leitura com o Google Calendar (sem expor tokens)."""
     return service.obter_status_agenda(repo, estudante_id)
@@ -381,7 +355,7 @@ def status_agenda(
 def conectar_agenda(
     dados: AgendaConectarIn,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Salva a credencial OAuth `calendar.readonly` no banco local do estudante (nunca em log/prompt)."""
     try:
@@ -393,7 +367,7 @@ def conectar_agenda(
 @router.delete("/agenda", status_code=status.HTTP_204_NO_CONTENT)
 def desconectar_agenda(
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Remove a credencial OAuth armazenada e desconecta a agenda do perfil."""
     service.desconectar_agenda(repo, estudante_id)
@@ -405,7 +379,7 @@ def desconectar_agenda(
 def gerar_plano(
     dados: PlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
@@ -417,7 +391,7 @@ def gerar_plano(
 def recalcular_plano(
     dados: RecalcularIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
@@ -431,7 +405,7 @@ def recalcular_plano(
 def confirmar_plano(
     dados: ConfirmarPlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
 ):
     """Confirma e salva o plano semanal apenas no produto; nenhuma escrita é enviada ao Google Calendar."""
@@ -443,7 +417,7 @@ def confirmar_plano(
 def obter_plano_confirmado(
     semana_inicio: date | None = Query(default=None),
     estudante_id: str = Depends(get_estudante_id),
-    repo: RepositorioEstudante = Depends(get_repositorio),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
     """Consulta o plano semanal confirmado e salvo no banco do produto."""
     salvo = service.obter_plano_confirmado(repo, estudante_id, semana_inicio=semana_inicio)

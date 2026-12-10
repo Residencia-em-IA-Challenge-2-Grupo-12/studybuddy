@@ -6,7 +6,7 @@ Responsabilidades:
      `python -m ingestao publicar` ([7.1]). A base legada de 20 resumos foi aposentada e está em
      `pesquisa/dados/base_legada/`.
   2. Recuperação semântica na base científica no pgvector com filtro por metadados e validação pelo
-     porteiro de distância L2 (`api/app/modules/rag/repository.py`).
+     porteiro de distância L2 (`app/core/busca_cientifica.py`, implementada em `app/modules/rag/repository.py`).
   3. Classificação e normalização de materiais acadêmicos do estudante (`Material`), inferindo
      `carga` cognitiva (`"alta"` vs. `"baixa"`) e consultas científicas associadas.
 """
@@ -24,7 +24,7 @@ from langchain_core.documents import Document
 
 from app.core.config import settings
 from app.modules.agentes.contratos import CargaCognitiva, Contrato, Material
-from app.modules.rag import repository as rag_repo
+from app.core import busca_cientifica as rag_repo
 from app.modules.rag.fontes import nome_fonte
 
 logger = logging.getLogger("studybuddy.research.acervo")
@@ -154,7 +154,7 @@ def buscar_evidencias(
 ) -> list[EvidenciaRecuperada]:
     """Recupera evidências científicas do pgvector com enriquecimento de metadados e filtragem opcional.
 
-    Respeita o porteiro de distância L2 de `api/app/modules/rag/repository.py` quando `aplicar_porteiro=True`.
+    Respeita o porteiro de distância L2 de `app/core/busca_cientifica.py` quando `aplicar_porteiro=True`.
     Aceita um `buscador` injetável para testes unitários sem depender de servidor Ollama/Postgres ativo.
     """
     fn_busca = buscador or (lambda q, top_k: rag_repo.buscar(q, k=top_k))
