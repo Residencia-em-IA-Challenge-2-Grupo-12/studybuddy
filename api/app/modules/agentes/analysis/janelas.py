@@ -3,11 +3,12 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, time
-from typing import Iterable, Literal
+from typing import Iterable
 
 from app.modules.agentes.contratos import ContextoEstudante, Janela
 
-Tipo = Literal["pico", "vale", "neutro"]
+from app.modules.agentes.limiares import janelas_higiene_sono
+
 Intervalo = tuple[int, int]
 
 
@@ -62,37 +63,32 @@ def sobrepoe(intervalo: Intervalo, outros: list[Intervalo]) -> bool:
 
 
 def disponivel(ctx: ContextoEstudante) -> dict[date, list[Intervalo]]:
-    """Livres menos ocupados, sono e refeições: onde de fato dá para estudar."""
-    livres, bloqueios = por_dia(ctx.livres), por_dia([*ctx.ocupados, *ctx.sono, *ctx.refeicoes])
-    return {d: v for d, iv in sorted(livres.items()) if (v := subtrair(iv, bloqueios.get(d, [])))}
+    """Arredonda as bordas para dentro da disponibilidade, preservando bloqueios com segundos."""
+    livres: dict[date, list[Intervalo]] = defaultdict(list)
+    bloqueios: dict[date, list[Intervalo]] = defaultdict(list)
+    for j in ctx.livres:
+        inicio = minutos(j.inicio) + bool(j.inicio.second or j.inicio.microsecond)
+        if inicio < minutos(j.fim):
+            livres[j.dia].append((inicio, minutos(j.fim)))
+    for j in [*ctx.ocupados, *ctx.sono, *ctx.refeicoes]:
+        fim = minutos(j.fim) + bool(j.fim.second or j.fim.microsecond)
+        bloqueios[j.dia].append((minutos(j.inicio), fim))
+    for dia, intervalos in janelas_higiene_sono(ctx.sono).items():
+        bloqueios[dia].extend((inicio // 60, (fim + 59) // 60) for inicio, fim in intervalos)
+    return {d: v for d, iv in sorted(livres.items()) if (v := subtrair(iv, bloqueios[d]))}
 
 
-@dataclass
-class Fatia:
+@dataclass(frozen=True)
+class TrechoLivre:
     dia: date
     ini: int
     fim: int
-    tipo: Tipo
-
-    @property
-    def livre_min(self) -> int:
-        return self.fim - self.ini
 
 
-def fatias(ctx: ContextoEstudante) -> list[Fatia]:
-    """Tempo disponível recortado nas bordas de pico e vale. Onde pico e vale se cruzam, vale prevalece
-    (o conservador: alta carga nunca cai num vale)."""
-    picos, vales = por_dia(ctx.picos), por_dia(ctx.vales)
-    out: list[Fatia] = []
-    for dia, livre in disponivel(ctx).items():
-        v = intersecao(livre, vales.get(dia, []))
-        p = subtrair(intersecao(livre, picos.get(dia, [])), v)
-        n = subtrair(subtrair(livre, v), p)
-        out += [Fatia(dia, a, b, t) for t, ivs in (("vale", v), ("pico", p), ("neutro", n)) for a, b in ivs]
-    return sorted(out, key=lambda f: (f.dia, f.ini))
+def trechos_livres(ctx: ContextoEstudante) -> list[TrechoLivre]:
+    """Disponibilidade contígua após remover os bloqueios rígidos."""
+    return [TrechoLivre(dia, ini, fim) for dia, intervalos in disponivel(ctx).items() for ini, fim in intervalos]
 
 
-def recortar(base: list[Fatia], cortes: dict[date, list[Intervalo]]) -> list[Fatia]:
-    """Fatias menos os intervalos já usados ou proibidos de cada dia, mantendo o tipo de cada pedaço."""
-    out = [Fatia(f.dia, a, b, f.tipo) for f in base for a, b in subtrair([(f.ini, f.fim)], cortes.get(f.dia, []))]
-    return sorted(out, key=lambda f: (f.dia, f.ini))
+def recortar(base: list[TrechoLivre], cortes: dict[date, list[Intervalo]]) -> list[TrechoLivre]:
+    return [TrechoLivre(f.dia, a, b) for f in base for a, b in subtrair([(f.ini, f.fim)], cortes.get(f.dia, []))]

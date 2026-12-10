@@ -231,7 +231,7 @@ O fluxo onboarding, check-in, plano e confirmar funciona só com mocks. O layout
 - [ ] `pesquisa/experimentos/modelos/communication.md`
 - [ ] `pesquisa/experimentos/modelos/communication.csv`
 - [ ] `api/app/core/config.py` (nova variável `ollama_communication_model`)
-- [ ] `api/app/modules/rag/llm.py` (novo cliente em cache)
+- [ ] `api/app/infra/llm.py` (novo cliente em cache)
 
 **A mudança**
 

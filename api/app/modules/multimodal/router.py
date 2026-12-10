@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Form, HTTPException, Response, UploadFile
 
 from app.core.config import settings
+from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.conta.sessao import token_do_header
 from app.core.limite_upload import mensagem_limite
 from app.modules.agentes.contratos import ExtratorDocumentos, ResultadoExtracao
 from app.modules.estudante.repositorio import RepositorioEstudante
@@ -86,6 +88,7 @@ async def extrair_documento(
 def confirmar_extracao(
     dados: ConfirmarExtracaoIn,
     response: Response,
+    authorization: str | None = Header(default=None),
     estudante_id: str = Depends(get_estudante_id),
     repo_estudante: RepositorioEstudante = Depends(get_repositorio_estudante),
     repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
@@ -99,7 +102,10 @@ def confirmar_extracao(
             repo_estudante=repo_estudante,
             repo_vetorial=repo_vetorial,
             cache_paginas=cache_paginas,
+            exigir_conta=bool(settings.database_url.strip() and (settings.auth_obrigatoria or token_do_header(authorization))),
         )
+    except ContaIndisponivelError as exc:
+        raise HTTPException(401, detail="Sessão inválida ou expirada.", headers={"WWW-Authenticate": "Bearer"}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:

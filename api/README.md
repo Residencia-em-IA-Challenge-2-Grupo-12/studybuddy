@@ -33,12 +33,15 @@ python -m venv .venv
 source .venv/bin/activate      # Linux/macOS
 .venv\Scripts\activate         # Windows
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --no-proxy-headers
 ```
 Docs: http://localhost:8000/docs
 
 ## Banco e índice vetorial
-- Toda a persistência operacional (base científica `rag.*`, dados e materiais do estudante `app.*` e trilha `auditoria.*`) fica no **PostgreSQL + pgvector** (`DATABASE_URL`), com migrações em `scripts/sql/`.
+- Com `DATABASE_URL`, as contas e os dados do fluxo legado (`app.*`), a base científica (`rag.*`) e a trilha de auditoria (`auditoria.*`) usam **PostgreSQL + pgvector**, com migrações em `scripts/sql/`.
+- Aplique `make migrate` com o papel mantenedor `studybuddy` antes de subir a API. Use o papel `studybuddy_app` no `DATABASE_URL` da API para que o PostgreSQL aplique o RLS. O papel local tem leitura de `rag` e acesso operacional a `app` e `auditoria`. A ingestão usa o papel mantenedor.
+- Configure `CREDENCIAIS_CHAVE` com pelo menos 32 bytes UTF-8. O Compose usa uma chave pública de desenvolvimento. Configure uma chave própria e uma senha própria para o papel da API em produção.
+- A Jornada e as contas usam SQLite como fallback dos testes unitários com `DATABASE_URL` vazia.
 - Para popular o índice vetorial: `make migrate && make indice` (base local de demonstração) ou `python -m ingestao publicar` (camada ouro do Databricks).
 - Variáveis de ambiente ficam em `api/.env`; copie `api/.env.example` e ajuste. A lista completa e os padrões estão em `app/core/config.py`.
 

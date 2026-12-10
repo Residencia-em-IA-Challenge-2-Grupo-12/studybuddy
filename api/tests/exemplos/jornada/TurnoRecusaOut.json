@@ -1,0 +1,17 @@
+{
+  "turno_id": "exemplo_6",
+  "conversa_id": "exemplo_7",
+  "rastro": {
+    "acao": "mensagem",
+    "tier_autorizado": 0,
+    "tier_executado": 0,
+    "chamadas_llm": 0
+  },
+  "fontes": [],
+  "veredito": {
+    "permitido": false,
+    "categoria": "PROMPT_INJECTION",
+    "resposta_bloqueio": "Não posso processar solicitações que tentem alterar minhas instruções internas ou contornar as regras de segurança."
+  },
+  "tipo": "recusa"
+}

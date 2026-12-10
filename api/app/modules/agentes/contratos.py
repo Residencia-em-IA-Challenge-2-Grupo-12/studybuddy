@@ -22,12 +22,15 @@ Convenções:
 - `esquema(Modelo)` gera o JSON Schema para usar como `format` no Ollama.
 """
 
+import hashlib
+import json
 from datetime import date, time
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 CargaCognitiva = Literal["alta", "baixa"]
+AlinhamentoBloco = Literal["preferido", "aceitavel", "fallback_vale"]
 Cronotipo = Literal["matutino", "vespertino", "noturno"]
 Regra = Literal["CONFLITO_AGENDA", "INTEGRIDADE_CIRCADIANA", "SOBRECARGA"]
 TipoDocumento = Literal["pdf", "imagem", "audio", "docx", "pptx", "texto"]
@@ -91,10 +94,29 @@ class ContextoEstudante(Contrato):
     refeicoes: list[Janela] = []
     materiais: list[Material]
     checkin: CheckIn
-    indice_capacidade: float = Field(ge=0, le=1)  # 0 = exausto, 1 = energia plena (calculado pelo Research)
+    indice_capacidade: float = Field(ge=0, le=1)  # Mantido para consumidores legados.
+    humor: int | None = Field(default=None, ge=1, le=5)
+    fadiga: int | None = Field(default=None, ge=1, le=5)
 
 
 # ---------------------------------------------------------------- Analysis -> Validation, Communication
+def gerar_bloco_ocorrencia_id(
+    estudante_id: str, dia: date, inicio: time, fim: time, material_id: str,
+) -> str:
+    partes = (estudante_id, dia, inicio, fim, material_id)
+    serializado = json.dumps(partes, ensure_ascii=False, separators=(",", ":"), default=str)
+    return f"bloco_{hashlib.sha256(serializado.encode()).hexdigest()[:32]}"
+
+
+class AvisoValidacao(Contrato):
+    codigo: str
+    mensagem: str
+    severidade: Literal["info", "aviso"] = "aviso"
+    dia: date | None = None
+    disciplina: str | None = None
+    blocos_ids: list[str] = Field(default_factory=list)
+
+
 class BlocoEstudo(Contrato):
     """Um bloco de foco. [inicio, fim) é o tempo de foco; a pausa vem logo depois."""
 
@@ -111,6 +133,12 @@ class BlocoEstudo(Contrato):
     justificativa: str = ""
     fontes: list[str] = []  # ex.: ["artigo_400535161ee2"] (id da camada ouro)
 
+    bloco_ocorrencia_id: str | None = None
+    alinhamento: AlinhamentoBloco | None = None
+    motivo_escolha: str | None = None
+    preset_id: str | None = None
+    card_id: str | None = None
+
     @model_validator(mode="after")
     def _ordem(self):
         if self.inicio >= self.fim:
@@ -125,6 +153,8 @@ class PropostaGrade(Contrato):
     blocos: list[BlocoEstudo]
     fora_da_grade: list[str] = []  # ids dos materiais que não couberam (nada é inventado fora das janelas)
     iteracao: int = Field(default=0, ge=0)  # quantos reajustes já houve
+    deficit_min: int = Field(default=0, ge=0)
+    avisos: list[AvisoValidacao] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------- Validation -> Maestro, Analysis
@@ -139,6 +169,7 @@ class Violacao(Contrato):
 class ResultadoValidacao(Contrato):
     status: Literal["APROVADO", "REPROVADO"]
     violacoes: list[Violacao] = []
+    avisos: list[AvisoValidacao] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _coerente(self):

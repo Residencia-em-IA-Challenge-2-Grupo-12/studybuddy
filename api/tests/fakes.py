@@ -1,6 +1,6 @@
 """Skills fake da [0.2]: cada uma lê uma fixture de tests/fixtures/ e devolve o contrato da [0.1].
 
-Têm a mesma interface do agente real, então o Maestro pode ser testado sem LLM, sem Chroma e sem agenda:
+Têm a mesma interface do agente real, então o Maestro pode ser testado sem LLM, sem Postgres e sem agenda:
 
 | Fake                | Agente real                                   | Método                                  |
 | :------------------ | :-------------------------------------------- | :-------------------------------------- |
@@ -79,7 +79,7 @@ class AnalysisFake:
         self.proposta, self.reajuste = proposta, reajuste
         self.chamadas: list[str] = []
 
-    def propor(self, ctx: ContextoEstudante, diretiva: DiretivaMaestro | None = None) -> PropostaGrade:
+    def propor(self, ctx: ContextoEstudante, diretiva: DiretivaMaestro | None = None, *, restricoes=None) -> PropostaGrade:
         self.chamadas.append("propor")
         return fixture("proposta", self.proposta, PropostaGrade)
 

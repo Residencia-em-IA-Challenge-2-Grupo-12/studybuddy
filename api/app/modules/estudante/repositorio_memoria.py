@@ -192,7 +192,13 @@ class RepositorioEstudanteMemoria:
     def registrar_sessao_estudo(self, sessao: RegistroHistoricoEstudo) -> RegistroHistoricoEstudo:
         with self._trava:
             self._garantir_perfil(sessao.estudante_id)
-            self._historico.setdefault(sessao.estudante_id, {})[sessao.id] = sessao.model_copy(deep=True)
+            historico = self._historico.setdefault(sessao.estudante_id, {})
+            anterior = historico.get(sessao.id)
+            if anterior is not None:
+                sessao = sessao.model_copy(update={
+                    "planejado_min": anterior.planejado_min, "bloco_ocorrencia_id": anterior.bloco_ocorrencia_id,
+                })
+            historico[sessao.id] = sessao.model_copy(deep=True)
             return sessao
 
     def listar_historico_estudo(self, estudante_id: str) -> list[RegistroHistoricoEstudo]:
@@ -221,6 +227,7 @@ class RepositorioEstudanteMemoria:
             self.registrar_checkin(RegistroCheckIn(
                 estudante_id=contexto.estudante_id, data_referencia=contexto.semana_inicio,
                 checkin=contexto.checkin, indice_capacidade=contexto.indice_capacidade,
+                humor=contexto.humor, fadiga=contexto.fadiga,
             ))
             self._contextos.setdefault(contexto.estudante_id, {})[contexto.semana_inicio.isoformat()] = (
                 contexto.model_dump_json())

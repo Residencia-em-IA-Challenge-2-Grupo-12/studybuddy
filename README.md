@@ -24,6 +24,12 @@ As respostas vêm de RAG sobre o pgvector com embeddings `bge-m3` e modelos loca
 de resposta: `classico` (busca, porteiro de distância, geração e verificador de citações) e `agentes`
 (Triagem, Planejador e verificador). O backend é FastAPI (`api/`) e o frontend é Next.js (`web/`).
 
+Com `DATABASE_URL` preenchida, `/conta/*` e `/api/v1/*` compartilham a mesma persistência no
+PostgreSQL. Rode as migrações com o papel mantenedor `studybuddy`. O Compose usa o papel
+`studybuddy_app` na API para aplicar o isolamento por estudante. A ingestão usa o papel mantenedor.
+Em produção, configure uma senha própria para a API e uma `CREDENCIAIS_CHAVE` de pelo menos 32 bytes UTF-8.
+Com a variável de banco vazia, a Jornada e as contas compartilham o SQLite para os testes unitários.
+
 ## Como rodar
 
 ### Pré-requisitos
@@ -34,10 +40,10 @@ de resposta: `classico` (busca, porteiro de distância, geração e verificador 
 ### Com Docker
 ```
 cp api/.env.example api/.env
-make up                          # api :8000, web :3000 (modo real), Postgres+pgvector :5433
-make migrate                     # aplica scripts/sql/{bronze,rag,app,auditoria}/*.sql
+make db && make migrate          # Postgres+pgvector :5433 e migrações em scripts/sql/
+make up                          # api :8000 e web :3000 (modo real)
 make indice                      # índice vetorial de demonstração no pgvector (ou `python -m ingestao publicar`)
-make smoke                       # jornada inteira contra a API, com o Ollama
+make smoke                       # fluxo legado (/conta, /fluxo, /assistente), com o Ollama
 ```
 No Linux, rode o Ollama com `OLLAMA_HOST=0.0.0.0 ollama serve` para o container alcançá-lo.
 
@@ -46,7 +52,8 @@ No Linux, rode o Ollama com `OLLAMA_HOST=0.0.0.0 ollama serve` para o container 
 make db && make migrate          # sobe apenas o Postgres + pgvector na porta 5433
 cd api && python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && cp .env.example .env
-uvicorn app.main:app --reload    # http://localhost:8000/docs
+# Preencha CREDENCIAIS_CHAVE em .env com uma chave de pelo menos 32 bytes UTF-8.
+uvicorn app.main:app --reload --no-proxy-headers    # http://localhost:8000/docs
 
 cd web && npm ci
 NEXT_PUBLIC_API_MODE=real npm run dev   # http://localhost:3000; sem a variável, modo mock

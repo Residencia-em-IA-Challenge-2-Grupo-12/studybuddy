@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
-from app.dependencias import get_estudante_id, get_repositorio_contas, get_repositorio_estudante, get_repositorio_vetorial
-from app.modules.estudante.repositorio import RepositorioEstudante
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
+from app.dependencias import get_estudante_id, get_repositorio_contas, recursos_exclusao, servico_da_requisicao
+from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import service
 from .repositorio import EmailEmUso, RepositorioContas
@@ -80,14 +79,22 @@ def excluir(
     dados: ExclusaoIn,
     estudante_id: str = Depends(get_estudante_id),
     contas: RepositorioContas = Depends(get_repositorio_contas),
-    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
-    vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+    recursos: RecursosExclusao = Depends(recursos_exclusao),
+    authorization: str | None = Header(default=None),
 ):
     """Exclui a conta e todos os dados do estudante ([8.3], RNF08): perfil, check-ins, materiais, compromissos,
     planos, credencial da agenda, a coleção vetorial dos materiais e as chamadas de LLM ligadas a ele."""
     try:
-        r = service.excluir_conta(contas, repo, vetorial, estudante_id=estudante_id, senha=dados.senha)
-    except service.SenhaIncorreta:
+        r = service.excluir_conta(
+            contas, jornada, recursos, estudante_id=estudante_id, senha=dados.senha,
+            token_sessao=token_do_header(authorization),
+        )
+    except service.ContaSemSenha:
+        raise HTTPException(403, detail="Esta conta não tem senha local. Entre com o Google para excluir a conta.") from None
+    except service.ContaIndisponivelError:
+        raise HTTPException(401, detail="Sessão inválida ou expirada.", headers={"WWW-Authenticate": "Bearer"}) from None
+    except service.ReautenticacaoNecessaria:
         raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.") from None
     return ExclusaoOut(linhas_apagadas=r.linhas_apagadas, colecao_de_materiais_apagada=r.colecao_de_materiais_apagada,
                        chamadas_de_llm_apagadas=r.chamadas_de_llm_apagadas)

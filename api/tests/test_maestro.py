@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fakes import (
@@ -64,6 +64,20 @@ def test_guardrails_barram_o_pedido_antes_do_research():
     assert m.research.chamadas == [] and m.analysis.chamadas == []
 
 
+def test_type_error_interno_dos_guardrails_propaga_sem_repetir_chamada():
+    chamadas = []
+
+    class GuardrailsComErro:
+        def verificar(self, pedido, *, rastro=None):
+            chamadas.append((pedido, rastro))
+            raise TypeError("falha interna dos guardrails")
+
+    m = _maestro(guardrails=GuardrailsComErro())
+    with pytest.raises(TypeError, match="falha interna dos guardrails"):
+        m.planejar("est-1", SEMANA, pedido="Organizar meus estudos")
+    assert chamadas == [("Organizar meus estudos", [])]
+
+
 def test_sem_pedido_os_guardrails_nao_sao_chamados():
     m = _maestro()
     m.planejar("est-1", SEMANA)
@@ -81,6 +95,14 @@ def test_sem_fadiga_extrema_a_rota_e_planejar():
     m = _maestro(research=ResearchFake("matutino"), analysis=AgenteAnalysis(), validation=AgenteValidation())
     r = m.planejar("est-1", SEMANA, escalas={"fadiga": 2})
     assert r.diretiva.rota == "planejar" and r.proposta.modo == "normal"
+
+
+def test_escala_nula_preserva_fadiga_extrema_do_contexto():
+    m = _maestro(analysis=AgenteAnalysis(), validation=AgenteValidation())
+    r = m.planejar("est-1", SEMANA, escalas={"fadiga": None},
+                   filtrar_contexto=lambda ctx: ctx.model_copy(update={"fadiga": 5}))
+    assert r.contexto.fadiga == 5
+    assert r.diretiva.rota == "reducao_danos" and r.proposta.modo == "reducao_danos"
 
 
 def test_communication_fora_do_ar_nao_derruba_o_plano():
@@ -113,7 +135,7 @@ def cliente():
         app.dependency_overrides.pop(get_maestro, None)
 
 
-def _preparar(client, fadiga: int = 2):
+def _preparar(client, fadiga: int = 2, data_referencia: date = SEMANA):
     client.post("/fluxo/contexto", json={
         "cronotipo": "matutino", "sono": {"inicio": "23:00", "fim": "07:00"},
         "refeicoes": {"cafe": "07:30", "almoco": "12:00", "jantar": "19:00"}, "semana_inicio": SEMANA.isoformat()})
@@ -124,7 +146,7 @@ def _preparar(client, fadiga: int = 2):
          "dificuldade": 2, "prazo": None}]})
     r = client.post("/fluxo/checkin", json={"energia": 4 if fadiga < 4 else 1, "horas_sono": 7.5 if fadiga < 4 else 4,
                                             "estresse": 2 if fadiga < 4 else 5, "humor": 3, "qualidade_sono": 3,
-                                            "fadiga": fadiga})
+                                            "fadiga": fadiga, "data_referencia": data_referencia.isoformat()})
     assert r.status_code == 200, r.text
 
 
@@ -145,6 +167,16 @@ def test_rota_do_plano_bloqueada_devolve_so_o_veredito(cliente):
     corpo = r.json()
     assert r.status_code == 200 and corpo["veredito"]["permitido"] is False
     assert corpo["proposta"] is None and corpo["resposta_bloqueio"]
+
+
+def test_checkin_antigo_com_fadiga_extrema_nao_forca_reducao_de_danos(cliente):
+    client, _ = cliente
+    _preparar(client, fadiga=5, data_referencia=SEMANA - timedelta(weeks=2))
+
+    r = client.post("/fluxo/plano", json={"semana_inicio": SEMANA.isoformat()})
+    assert r.status_code == 200, r.text
+    assert r.json()["diretiva"]["rota"] == "planejar"
+    assert r.json()["proposta"]["modo"] == "normal"
 
 
 def test_recalculo_com_fadiga_extrema_propoe_reducao_de_danos_sem_gravar(cliente):

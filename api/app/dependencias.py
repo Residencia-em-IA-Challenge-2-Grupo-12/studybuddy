@@ -6,10 +6,12 @@ Os routers importam daqui e nunca uns dos outros. Os testes trocam qualquer prov
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from threading import Lock
 from typing import Any
 
-from fastapi import Depends, Header, HTTPException, Query, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
 from app.infra import llm as _llm  # noqa: F401  registra o Ollama na porta app.core.modelos_llm
@@ -18,9 +20,11 @@ from app.modules.agentes.contratos import ExtratorDocumentos, ProvedorAgenda
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.estudante.repositorio_pg import RepositorioEstudantePg
-from app.modules.conta.repositorio import RepositorioContas, RepositorioContasPg
-from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
+from app.modules.conta.repositorio import RepositorioContas, RepositorioContasJornada
 from app.modules.conta.sessao import ESTUDANTE_PADRAO, token_do_header
+from app.modules.jornada.repositorio import RepositorioJornadaSQLite
+from app.modules.jornada.repositorio_pg import RepositorioJornadaPostgres
+from app.modules.jornada.service import Estudante, FalhaJornada, RecursosExclusao, ServicoJornada
 from app.modules.multimodal.service import CachePaginasPendentes
 
 # ---------------------------------------------------------------- Repositórios
@@ -48,18 +52,57 @@ def get_repositorio_vetorial():
     return repositorio_materiais.criar_repositorio_materiais()
 
 
-_CONTAS_MEMORIA = RepositorioContasMemoria()
+_trava = Lock()
+_servico_padrao: ServicoJornada | None = None
 
 
-def criar_repositorio_contas() -> RepositorioContas:
-    """Contas no Postgres pela `DATABASE_URL`; sem ela (só em desenvolvimento sem banco), em memória do processo."""
+def obter_servico() -> ServicoJornada:
+    global _servico_padrao
     url = settings.database_url.strip()
-    return RepositorioContasPg(url) if url else _CONTAS_MEMORIA
+    destino = url or str(settings.estudantes_db_path)
+    with _trava:
+        if _servico_padrao is None or _servico_padrao.repositorio.db_path != destino:
+            repositorio = RepositorioJornadaPostgres(url) if url else RepositorioJornadaSQLite(destino)
+            _servico_padrao = ServicoJornada(repositorio=repositorio)
+        return _servico_padrao
 
 
-def get_repositorio_contas() -> RepositorioContas:
-    """Repositório de contas e sessões."""
-    return criar_repositorio_contas()
+def resolver_servico(app: FastAPI) -> ServicoJornada:
+    return app.dependency_overrides.get(obter_servico, obter_servico)()
+
+
+def servico_da_requisicao(request: Request) -> ServicoJornada:
+    servico = getattr(request.state, "servico_jornada", None)
+    return servico if servico is not None else resolver_servico(request.app)
+
+
+def get_repositorio_contas(servico: ServicoJornada = Depends(servico_da_requisicao)) -> RepositorioContas:
+    """As duas superfícies HTTP usam as mesmas contas e sessões."""
+    return RepositorioContasJornada(servico.repositorio)
+
+
+def recursos_exclusao(request: Request) -> RecursosExclusao:
+    from app.modules.jornada.exclusao import resolver_recursos_exclusao
+
+    return resolver_recursos_exclusao(request.app)
+
+
+def obter_token(credenciais: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False))) -> str:
+    token = credenciais.credentials.strip() if credenciais else ""
+    if not token:
+        raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+    return token
+
+
+def obter_estudante(
+    request: Request, token: str = Depends(obter_token), servico: ServicoJornada = Depends(servico_da_requisicao),
+) -> Iterator[Estudante]:
+    sessao = request.state.sessao
+    if sessao is None:
+        raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.")
+    estudante = servico.carregar_titular(sessao.conta.estudante_id, token)
+    yield estudante
+    servico.persistir(estudante)
 
 
 # ---------------------------------------------------------------- Sessão
@@ -70,6 +113,7 @@ def _nao_autenticado(mensagem: str) -> HTTPException:
 
 
 def get_estudante_id(
+    request: Request,
     estudante_id: str | None = Query(default=None, min_length=1, max_length=120),
     x_estudante_id: str | None = Header(default=None, alias="X-Estudante-Id"),
     authorization: str | None = Header(default=None),
@@ -83,7 +127,11 @@ def get_estudante_id(
     """
     token = token_do_header(authorization)
     if token:
-        dono = contas.estudante_da_sessao(token)
+        if isinstance(contas, RepositorioContasJornada):
+            sessao = request.state.sessao
+            dono = sessao.conta.estudante_id if sessao is not None else None
+        else:
+            dono = contas.estudante_da_sessao(token)
         if dono is None:
             raise _nao_autenticado("Sessão expirada ou inválida. Entre de novo.")
         return dono
@@ -91,17 +139,6 @@ def get_estudante_id(
         raise _nao_autenticado("Entre na sua conta para continuar.")
     valor = (estudante_id or x_estudante_id or ESTUDANTE_PADRAO).strip()
     return valor or ESTUDANTE_PADRAO
-
-
-def estudante_para_auditoria(authorization: str | None, x_estudante_id: str | None) -> str | None:
-    """Melhor esforço para o pseudônimo da auditoria ([0.6]), no middleware, antes das dependências."""
-    token = token_do_header(authorization)
-    if token:
-        try:
-            return criar_repositorio_contas().estudante_da_sessao(token)
-        except Exception:
-            return None
-    return None if settings.auth_obrigatoria else x_estudante_id
 
 
 # ---------------------------------------------------------------- Agentes e integrações

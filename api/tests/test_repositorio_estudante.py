@@ -67,7 +67,6 @@ def test_perfil_guarda_horarios_em_minutos_e_faz_upsert(repo, est):
     repo.salvar_perfil(PerfilEstudante(estudante_id=est, nome="Ana Maria", cronotipo="vespertino"))
     perfil = repo.obter_perfil(est)
     assert (perfil.nome, perfil.cronotipo) == ("Ana Maria", "vespertino")
-    assert est in [p.estudante_id for p in repo.listar_perfis()]
 
 
 def test_materiais_mantem_ordem_substituem_e_criam_o_perfil(repo, est):

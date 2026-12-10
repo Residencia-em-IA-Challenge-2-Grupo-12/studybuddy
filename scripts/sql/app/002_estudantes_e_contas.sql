@@ -1,4 +1,5 @@
 -- Dados do estudante, contas, sessões e credenciais cifradas da agenda no Postgres ([18.4]).
+BEGIN;
 CREATE SCHEMA IF NOT EXISTS app;
 
 CREATE TABLE IF NOT EXISTS app.estudantes (
@@ -115,6 +116,8 @@ CREATE TABLE IF NOT EXISTS app.planos_confirmados (
     FOREIGN KEY (estudante_id) REFERENCES app.estudantes (estudante_id) ON DELETE CASCADE
 );
 
+-- Contas e sessões são consultadas por e-mail, identidade Google ou hash do token
+-- antes de a API conhecer o estudante. O acesso é controlado pelo fluxo de autenticação.
 CREATE TABLE IF NOT EXISTS app.contas (
     estudante_id  TEXT PRIMARY KEY,
     email         TEXT NOT NULL UNIQUE,
@@ -134,3 +137,93 @@ CREATE TABLE IF NOT EXISTS app.sessoes (
 
 CREATE INDEX IF NOT EXISTS ix_app_sessoes_estudante
     ON app.sessoes (estudante_id);
+
+ALTER TABLE app.contas
+    ALTER COLUMN senha_hash DROP NOT NULL,
+    ALTER COLUMN termo_versao DROP NOT NULL,
+    ALTER COLUMN consentido_em DROP NOT NULL,
+    ADD COLUMN IF NOT EXISTS senha_sal BYTEA,
+    ADD COLUMN IF NOT EXISTS deletando_em TEXT,
+    ADD COLUMN IF NOT EXISTS google_sub TEXT,
+    ADD COLUMN IF NOT EXISTS email_verificado BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS lgpd_pendente BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS revisao INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS versao_estado INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS provedor_agenda TEXT NOT NULL DEFAULT 'nenhum',
+    ADD COLUMN IF NOT EXISTS atualizado_em TEXT;
+
+UPDATE app.contas SET atualizado_em = criado_em WHERE atualizado_em IS NULL;
+ALTER TABLE app.contas
+    ALTER COLUMN atualizado_em SET DEFAULT (now()::text),
+    ALTER COLUMN atualizado_em SET NOT NULL,
+    DROP CONSTRAINT IF EXISTS ck_contas_senha,
+    DROP CONSTRAINT IF EXISTS ck_contas_lgpd,
+    DROP CONSTRAINT IF EXISTS ck_contas_agenda;
+ALTER TABLE app.contas
+    ADD CONSTRAINT ck_contas_senha CHECK (senha_hash IS NOT NULL OR google_sub IS NOT NULL),
+    ADD CONSTRAINT ck_contas_lgpd CHECK (
+        (termo_versao IS NULL) = (consentido_em IS NULL) AND (lgpd_pendente OR termo_versao IS NOT NULL)
+    ),
+    ADD CONSTRAINT ck_contas_agenda CHECK (provedor_agenda IN ('nenhum', 'calendarpit', 'google_calendar'));
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_app_contas_google_sub ON app.contas (google_sub) WHERE google_sub IS NOT NULL;
+
+ALTER TABLE app.sessoes
+    ADD COLUMN IF NOT EXISTS criado_em TEXT,
+    ADD COLUMN IF NOT EXISTS revogada_em TEXT,
+    ADD COLUMN IF NOT EXISTS autenticado_em TEXT;
+
+ALTER TABLE app.estudantes
+    ADD COLUMN IF NOT EXISTS fuso_horario TEXT NOT NULL DEFAULT 'America/Sao_Paulo',
+    ADD COLUMN IF NOT EXISTS perfil_preenchido BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS sem_compromissos_fixos BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE app.historico_estudo
+    ADD COLUMN IF NOT EXISTS planejado_min INTEGER,
+    ADD COLUMN IF NOT EXISTS bloco_ocorrencia_id TEXT,
+    DROP CONSTRAINT IF EXISTS ck_historico_minutos,
+    DROP CONSTRAINT IF EXISTS ck_historico_planejado;
+ALTER TABLE app.historico_estudo
+    ADD CONSTRAINT ck_historico_minutos CHECK (minutos_estudados >= 0),
+    ADD CONSTRAINT ck_historico_planejado CHECK (planejado_min IS NULL OR planejado_min > 0);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_historico_ocorrencia ON app.historico_estudo (estudante_id, bloco_ocorrencia_id)
+    WHERE bloco_ocorrencia_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION app.historico_planejado_imutavel()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.planejado_min IS DISTINCT FROM OLD.planejado_min THEN
+        RAISE EXCEPTION 'planejado_min é imutável' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_historico_planejado_imutavel ON app.historico_estudo;
+CREATE TRIGGER trg_historico_planejado_imutavel BEFORE UPDATE OF planejado_min ON app.historico_estudo
+    FOR EACH ROW EXECUTE FUNCTION app.historico_planejado_imutavel();
+
+DO $$
+DECLARE
+    tabela TEXT;
+BEGIN
+    FOREACH tabela IN ARRAY ARRAY[
+        'estudantes', 'materiais', 'historico_estudo', 'checkins', 'metas_estudo',
+        'compromissos_fixos', 'contextos_snapshot', 'planos_confirmados', 'credenciais_agenda'
+    ]
+    LOOP
+        EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY', tabela);
+        EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY', tabela);
+        EXECUTE format('DROP POLICY IF EXISTS isolamento_estudante ON app.%I', tabela);
+        EXECUTE format(
+            'CREATE POLICY isolamento_estudante ON app.%I
+             USING (estudante_id = NULLIF(current_setting(''app.estudante_id'', true), ''''))
+             WITH CHECK (estudante_id = NULLIF(current_setting(''app.estudante_id'', true), ''''))',
+            tabela
+        );
+    END LOOP;
+END;
+$$;
+
+COMMIT;

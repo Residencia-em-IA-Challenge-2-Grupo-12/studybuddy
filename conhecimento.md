@@ -115,7 +115,7 @@ O que vale saber antes de mexer:
 - Modo mock (padrão): `NEXT_PUBLIC_API_MODE` ausente ou `mock`. O fluxo responde com as fixtures da
   [0.2], copiadas por `web/scripts/sincronizar-mocks.mjs` e validadas por `web/scripts/validar-mocks.py`.
 - Modo real: `NEXT_PUBLIC_API_MODE=real` e `NEXT_PUBLIC_API_URL` apontando para a API.
-- Backend: `make db && make migrate`, depois `cd api && uvicorn app.main:app --reload`, com `DATABASE_URL`
+- Backend: `make db && make migrate`, depois `cd api && uvicorn app.main:app --reload --no-proxy-headers`, com `DATABASE_URL`
   apontando para o Postgres e Ollama (`bge-m3`, `qwen3:8b`) rodando no host. Passo a passo completo no
   `README.md` da raiz.
 

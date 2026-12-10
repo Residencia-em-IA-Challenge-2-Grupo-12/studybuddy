@@ -30,10 +30,14 @@ class AuditoriaPg:
 
         return psycopg.connect(self.url, autocommit=False)
 
-    def gravar(self, linha: dict[str, Any]) -> None:
+    def gravar(self, linha: dict[str, Any], *, titular: str | None = None) -> None:
         cols = ", ".join(linha)
         marcadores = ", ".join(["%s"] * len(linha))
         with self._conectar() as conn, conn.transaction():
+            if titular is not None and conn.execute(
+                "SELECT 1 FROM app.contas WHERE estudante_id = %s AND deletando_em IS NULL FOR UPDATE", (titular,),
+            ).fetchone() is None:
+                return
             conn.execute(f"INSERT INTO auditoria.chamadas_llm ({cols}) VALUES ({marcadores})", tuple(linha.values()))
 
     def expurgar_antes_de(self, limite: str) -> int:
@@ -90,3 +94,18 @@ def armazem() -> ArmazemAuditoria:
     """Postgres pela `DATABASE_URL`; sem ela, a auditoria em memória do processo."""
     url = settings.database_url.strip()
     return AuditoriaPg(url) if url else _MEMORIA
+
+
+def sal_para_exclusao_pg(conn, chave: str, *, configurado: str) -> bytes | None:
+    """Lê o sal na mesma transação da exclusão, inclusive em bancos sem auditoria."""
+    from psycopg.rows import tuple_row
+
+    with conn.cursor(row_factory=tuple_row) as cur:
+        if not cur.execute("SELECT to_regclass('auditoria.chamadas_llm') IS NOT NULL").fetchone()[0]:
+            return None
+        if configurado:
+            return configurado.encode()
+        if not cur.execute("SELECT to_regclass('auditoria.parametros') IS NOT NULL").fetchone()[0]:
+            return None
+        linha = cur.execute("SELECT valor FROM auditoria.parametros WHERE chave = %s", (chave,)).fetchone()
+    return linha[0].encode() if linha else None

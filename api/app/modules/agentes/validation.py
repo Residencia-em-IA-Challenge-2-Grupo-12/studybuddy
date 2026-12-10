@@ -10,7 +10,7 @@ Regras verificadas:
     Aceita opcionalmente um `ProvedorAgenda` para conferir compromissos atualizados
     diretamente na agenda (ex.: Google Calendar) antes da gravação.
   - `INTEGRIDADE_CIRCADIANA`: protege sono, higiene do sono (margem configurável em
-    `config.py`, padrão 60 min antes de dormir para blocos de alta carga), janelas de
+    `config.py`, padrão 60 min antes de dormir), janelas de
     refeição e vales circadianos/pós-prandiais (blocos de alta carga).
   - `SOBRECARGA`: limita a carga total diária e o tamanho máximo de foco contínuo sem
     pausa, aplicando corte automático (até `validation_percentual_corte`, padrão 30%)
@@ -19,14 +19,12 @@ Regras verificadas:
 
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import date, time
 
 from app.core.config import settings
 
 from .contratos import (
     BlocoEstudo,
-    CheckIn,
     ContextoEstudante,
     Janela,
     PropostaGrade,
@@ -35,14 +33,17 @@ from .contratos import (
     Violacao,
 )
 
+from .limiares import LimiaresEfetivos as LimiaresEfetivos
+from .limiares import calcular_limiares as calcular_limiares
+from .limiares import janelas_higiene_sono as janelas_higiene_sono
+from .limiares import Intervalo, _SEGUNDOS_DIA, _para_segundos, _por_dia
+from .analysis.alocacao import avisos_alocacao
+
 REGRA_CONFLITO_AGENDA = "CONFLITO_AGENDA"
 REGRA_INTEGRIDADE_CIRCADIANA = "INTEGRIDADE_CIRCADIANA"
 REGRA_SOBRECARGA = "SOBRECARGA"
 
 HIGIENE_SONO_PADRAO_MIN = settings.validation_margem_sono_min
-
-_SEGUNDOS_DIA = 24 * 60 * 60
-_FIM_DIA_SONO_SEG = 23 * 3600 + 59 * 60  # convenção de contratos.py: sono cruzando meia-noite termina em 23:59
 
 _DIAS_SEMANA = (
     "Segunda-feira",
@@ -53,23 +54,6 @@ _DIAS_SEMANA = (
     "Sábado",
     "Domingo",
 )
-
-Intervalo = tuple[int, int]  # [inicio_seg, fim_seg) dentro do dia
-
-
-@dataclass(frozen=True)
-class LimiaresEfetivos:
-    """Limiares de sobrecarga após aplicar eventual corte automático do check-in."""
-
-    carga_max_diaria_min: int
-    bloco_continuo_max_min: int
-    percentual_corte_aplicado: float
-    motivos_corte: tuple[str, ...] = ()
-
-
-def _para_segundos(t: time) -> int:
-    return t.hour * 3600 + t.minute * 60 + t.second
-
 
 def _formatar_hora(t: time) -> str:
     return t.strftime("%H:%M") if t.second == 0 else t.strftime("%H:%M:%S")
@@ -101,131 +85,8 @@ def _sobrepoe(a: Intervalo, b: Intervalo) -> bool:
     return max(a[0], b[0]) < min(a[1], b[1])
 
 
-def _unir(intervalos: Iterable[Intervalo], *, unir_adjacentes: bool = True) -> list[Intervalo]:
-    out: list[Intervalo] = []
-    for ini, fim in sorted(intervalos):
-        if out and (ini <= out[-1][1] if unir_adjacentes else ini < out[-1][1]):
-            out[-1] = (out[-1][0], max(out[-1][1], fim))
-        else:
-            out.append((ini, fim))
-    return out
-
-
-def _subtrair(base: list[Intervalo], cortes: list[Intervalo]) -> list[Intervalo]:
-    out: list[Intervalo] = []
-    for a, b in base:
-        pedacos = [(a, b)]
-        for c, d in cortes:
-            pedacos = [
-                p
-                for x, y in pedacos
-                for p in ((x, min(y, c)), (max(x, d), y))
-                if p[0] < p[1]
-            ]
-        out.extend(pedacos)
-    return _unir(out, unir_adjacentes=True)
-
-
-def _por_dia(janelas: Iterable[Janela], *, unir_adjacentes: bool = True) -> dict[date, list[Intervalo]]:
-    dias: dict[date, list[Intervalo]] = defaultdict(list)
-    for j in janelas:
-        dias[j.dia].append((_para_segundos(j.inicio), _para_segundos(j.fim)))
-    return {dia: _unir(ivs, unir_adjacentes=unir_adjacentes) for dia, ivs in dias.items()}
-
-
 def _intervalo_bloco(bloco: BlocoEstudo) -> Intervalo:
-    return _para_segundos(bloco.inicio), _para_segundos(bloco.fim)
-
-
-def calcular_limiares(
-    checkin: CheckIn,
-    *,
-    carga_max_diaria_min: int | None = None,
-    bloco_continuo_max_min: int | None = None,
-    percentual_corte: float | None = None,
-    estresse_alto: int | None = None,
-    sono_min_horas: float | None = None,
-) -> LimiaresEfetivos:
-    """Calcula os limiares efetivos de carga diária e foco contínuo a partir do check-in.
-
-    - Sem estresse alto nem privação de sono: aplica 100% dos limiares de `config.py`.
-    - Com 1 sinal moderado (ex.: estresse == 4 ou sono entre 5h e 6h): metade do corte configurado.
-    - Com sinal severo (estresse >= 5 ou sono < 5h) ou ambos os sinais presentes: aplica o corte
-      completo (`validation_percentual_corte`, padrão 30%).
-    """
-    base_diaria = settings.validation_carga_max_diaria_min if carga_max_diaria_min is None else carga_max_diaria_min
-    base_continuo = (
-        settings.validation_bloco_continuo_max_min if bloco_continuo_max_min is None else bloco_continuo_max_min
-    )
-    teto_corte = settings.validation_percentual_corte if percentual_corte is None else percentual_corte
-    teto_corte = max(0.0, min(0.9, teto_corte))
-    limiar_estresse = settings.validation_estresse_alto if estresse_alto is None else estresse_alto
-    limiar_sono = settings.validation_sono_min_horas if sono_min_horas is None else sono_min_horas
-
-    motivos: list[str] = []
-    severidade = 0.0
-
-    if checkin.estresse >= limiar_estresse:
-        motivos.append(f"estresse alto ({checkin.estresse}/5)")
-        severidade += 1.0 if checkin.estresse > limiar_estresse else 0.5
-
-    if checkin.horas_sono < limiar_sono:
-        motivos.append(f"privação de sono ({checkin.horas_sono:g}h)")
-        severidade += 1.0 if checkin.horas_sono < (limiar_sono - 1.0) else 0.5
-
-    fator = min(1.0, severidade)
-    corte_aplicado = round(teto_corte * fator, 4)
-
-    diaria_efetiva = max(1, round(base_diaria * (1.0 - corte_aplicado)))
-    continuo_efetivo = max(1, round(base_continuo * (1.0 - corte_aplicado)))
-    return LimiaresEfetivos(
-        carga_max_diaria_min=diaria_efetiva,
-        bloco_continuo_max_min=continuo_efetivo,
-        percentual_corte_aplicado=corte_aplicado,
-        motivos_corte=tuple(motivos),
-    )
-
-
-def janelas_higiene_sono(
-    sono: Iterable[Janela],
-    *,
-    higiene_sono_min: int | None = None,
-) -> dict[date, list[Intervalo]]:
-    """Calcula a janela de higiene do sono (ex.: 60 min antes de dormir) para cada início de sono.
-
-    Respeita a convenção de `contratos.py` para sono que cruza a meia-noite: quando um dia
-    termina dormindo (fim >= 23:59) e o dia seguinte começa dormindo em 00:00, trata 00:00
-    como continuação do mesmo sono, sem gerar higiene falsa no meio da madrugada.
-    """
-    margem = settings.validation_margem_sono_min if higiene_sono_min is None else higiene_sono_min
-    if margem <= 0:
-        return {}
-
-    higiene_seg = margem * 60
-    sono_por_dia = _por_dia(sono, unir_adjacentes=True)
-    dias_cruza_meia_noite = {
-        dia for dia, ivs in sono_por_dia.items() if any(fim >= _FIM_DIA_SONO_SEG for _, fim in ivs)
-    }
-
-    brutas: dict[date, list[Intervalo]] = defaultdict(list)
-    for dia, ivs in sono_por_dia.items():
-        for ini, _ in ivs:
-            if ini == 0 and (dia - timedelta(days=1)) in dias_cruza_meia_noite:
-                continue
-            if ini >= higiene_seg:
-                brutas[dia].append((ini - higiene_seg, ini))
-            else:
-                if ini > 0:
-                    brutas[dia].append((0, ini))
-                falta = higiene_seg - ini
-                brutas[dia - timedelta(days=1)].append((_SEGUNDOS_DIA - falta, _SEGUNDOS_DIA))
-
-    resultado: dict[date, list[Intervalo]] = {}
-    for dia, ivs in brutas.items():
-        limpas = _subtrair(_unir(ivs, unir_adjacentes=True), sono_por_dia.get(dia, []))
-        if limpas:
-            resultado[dia] = limpas
-    return resultado
+    return _para_segundos(bloco.inicio), _para_segundos(bloco.fim) + bloco.pausa_min * 60
 
 
 def _encontrar_sobreposta(iv_bloco: Intervalo, janelas: list[Intervalo]) -> Intervalo | None:
@@ -268,6 +129,8 @@ def verificar_conflito_agenda(
     for bloco in proposta.blocos:
         iv_bloco = _intervalo_bloco(bloco)
         faixa_bloco = f"{_formatar_hora(bloco.inicio)}–{_formatar_hora(bloco.fim)}"
+        if bloco.pausa_min:
+            faixa_bloco += f", pausa até {_formatar_segundos(iv_bloco[1])}"
         for occ_ini, occ_fim in ocupados_por_dia.get(bloco.dia, []):
             if _sobrepoe(iv_bloco, (occ_ini, occ_fim)):
                 violacoes.append(
@@ -322,7 +185,7 @@ def verificar_integridade_circadiana(
                     excesso_min=None,
                 )
             )
-        elif alta:
+        else:
             iv_higiene = _encontrar_sobreposta(iv_bloco, higiene_por_dia.get(bloco.dia, []))
             if iv_higiene is not None:
                 violacoes.append(
@@ -331,10 +194,10 @@ def verificar_integridade_circadiana(
                         dia=bloco.dia,
                         bloco_id=bloco.id,
                         mensagem=(
-                            f"{dia_txt}: bloco {bloco.id} de alta carga ({faixa_bloco}) cai na janela de higiene do "
+                            f"{dia_txt}: bloco {bloco.id} de {rotulo_carga} ({faixa_bloco}) cai na janela de higiene do "
                             f"sono ({margem} min antes de dormir, "
                             f"{_formatar_segundos(iv_higiene[0])}–{_formatar_segundos(iv_higiene[1])}); "
-                            f"mover {bloco.foco_min} min para um horário anterior ou trocar por baixa carga."
+                            f"mover {bloco.foco_min} min para um horário anterior."
                         ),
                         excesso_min=None,
                     )
@@ -356,8 +219,9 @@ def verificar_integridade_circadiana(
                 )
             )
 
-        if alta:
-            iv_vale = _encontrar_sobreposta(iv_bloco, vales_por_dia.get(bloco.dia, []))
+        if alta and bloco.alinhamento != "fallback_vale":
+            iv_foco = (_para_segundos(bloco.inicio), _para_segundos(bloco.fim))
+            iv_vale = _encontrar_sobreposta(iv_foco, vales_por_dia.get(bloco.dia, []))
             if iv_vale is not None:
                 violacoes.append(
                     Violacao(
@@ -394,16 +258,18 @@ def _sequencias_continuas(blocos_do_dia: list[BlocoEstudo]) -> list[list[BlocoEs
         return []
 
     grupos: list[list[BlocoEstudo]] = [[ordenados[0]]]
-    fim_atual = _para_segundos(ordenados[0].fim)
+    fim_foco = _para_segundos(ordenados[0].fim)
+    fim_reserva = _intervalo_bloco(ordenados[0])[1]
     for b in ordenados[1:]:
-        ini_b = _para_segundos(b.inicio)
-        fim_b = _para_segundos(b.fim)
-        if ini_b <= fim_atual:
+        ini, reserva = _intervalo_bloco(b)
+        foco = _para_segundos(b.fim)
+        if ini <= fim_foco or ini < fim_reserva:
             grupos[-1].append(b)
-            fim_atual = max(fim_atual, fim_b)
+            fim_foco = max(fim_foco, foco)
+            fim_reserva = max(fim_reserva, reserva)
         else:
             grupos.append([b])
-            fim_atual = fim_b
+            fim_foco, fim_reserva = foco, reserva
     return grupos
 
 
@@ -479,6 +345,16 @@ def verificar_sobrecarga(
                         excesso_min=excesso_seq,
                     )
                 )
+            else:
+                for anterior, seguinte in zip(seq, seq[1:]):
+                    intervalo = _para_segundos(seguinte.inicio) - _intervalo_bloco(anterior)[1]
+                    if intervalo < 0:
+                        violacoes.append(Violacao(
+                            regra=REGRA_SOBRECARGA, dia=dia, bloco_id=seguinte.id,
+                            mensagem=(f"{dia_txt}: a sessão {seguinte.id} começa antes de terminar a "
+                                      f"reserva de foco e pausa do bloco {anterior.id}."),
+                            excesso_min=min(seguinte.foco_min, (-intervalo + 59) // 60),
+                        ))
 
     return violacoes
 
@@ -515,7 +391,11 @@ def validar(
     violacoes.sort(key=lambda v: (v.dia, ordem_bloco.get(v.bloco_id or "", len(ordem_bloco)), v.regra))
 
     status = "REPROVADO" if violacoes else "APROVADO"
-    return ResultadoValidacao(status=status, violacoes=violacoes)
+    avisos = list(proposta.avisos)
+    for aviso in avisos_alocacao(proposta.blocos, proposta.deficit_min):
+        if aviso not in avisos:
+            avisos.append(aviso)
+    return ResultadoValidacao(status=status, violacoes=violacoes, avisos=avisos)
 
 
 class AgenteValidation:

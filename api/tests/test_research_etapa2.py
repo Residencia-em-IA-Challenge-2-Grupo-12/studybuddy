@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from pathlib import Path
@@ -12,7 +11,7 @@ import pytest
 from langchain_core.documents import Document
 
 from app.modules.agentes.analysis import AgenteAnalysis
-from app.modules.agentes.contratos import BlocoEstudo, CheckIn, ContextoEstudante, Janela, Material
+from app.modules.agentes.contratos import ContextoEstudante, Janela
 from app.modules.agentes.research import (
     AgenteResearch,
     ErroAgenda,
@@ -187,7 +186,7 @@ def test_agente_research_montar_contexto_reproduz_fixture_matutino():
         checkin=EscalasCheckIn(humor=3, estresse=2, sono=4, fadiga=3, horas_sono=7.0),
         materiais=fixture_mat.materiais,
     )
-    assert ctx == fixture_mat
+    assert ctx == fixture_mat.model_copy(update={"humor": 3, "fadiga": 3})
 
 
 def test_agente_research_fluxo_completo_com_analysis_e_validation():

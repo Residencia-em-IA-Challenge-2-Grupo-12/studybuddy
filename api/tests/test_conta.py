@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 
 from app.core import rastreio
 from app.core.config import settings
 from app.main import app
+from app.modules.assistente import service as assistente_service
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.conta.repositorio_memoria import RepositorioContasMemoria
 from app.dependencias import get_repositorio_contas
@@ -85,6 +89,41 @@ def test_cadastro_login_e_sessao(cliente):
 
     client.post("/conta/sair", headers=_auth(login.json()["token"]))
     assert client.get("/conta/eu", headers=_auth(login.json()["token"])).status_code == 401
+
+
+def test_assistente_lento_nao_bloqueia_jornada_nem_logout(monkeypatch):
+    monkeypatch.setattr(settings, "auth_obrigatoria", True)
+    sessao = _cadastrar(TestClient(app)).json()
+    headers = _auth(sessao["token"])
+    iniciou, liberar = Event(), Event()
+
+    def responder_lentamente(_pergunta, _pipeline, *, estudante_id, **_kwargs):
+        assert estudante_id == rastreio.estudante.get() == sessao["estudante_id"]
+        iniciou.set()
+        assert liberar.wait(timeout=15)
+        raise RuntimeError("Ollama indisponível no teste")
+
+    monkeypatch.setattr(assistente_service, "responder", responder_lentamente)
+
+    async def exercitar_requisicoes():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            assistente = asyncio.create_task(client.post(
+                "/assistente/perguntar", headers=headers, json={"pergunta": "Como organizar meus estudos?"},
+            ))
+            try:
+                assert await asyncio.to_thread(iniciou.wait, 5)
+                eu = await asyncio.wait_for(client.get("/api/v1/eu", headers=headers), timeout=5)
+                assert eu.status_code == 200, eu.text
+                sair = await asyncio.wait_for(client.post("/conta/sair", headers=headers), timeout=5)
+                assert sair.status_code == 204, sair.text
+                assert not assistente.done()
+            finally:
+                liberar.set()
+                resposta = await assistente
+            assert resposta.status_code == 503
+            assert (await client.get("/conta/eu", headers=headers)).status_code == 401
+
+    asyncio.run(exercitar_requisicoes())
 
 
 def test_um_estudante_nao_le_nem_altera_dados_de_outro(cliente):

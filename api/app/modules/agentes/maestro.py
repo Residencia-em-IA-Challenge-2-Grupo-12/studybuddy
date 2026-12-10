@@ -3,8 +3,7 @@
     guardrails -> Research (contexto) -> diretiva -> Analysis <-> Validation (loop) -> justificativa -> Communication
 
 - Guardrails só rodam quando o estudante escreve algo (`pedido`); barrado, nada mais é chamado.
-- Diretiva: `reducao_danos` quando o check-in indica fadiga extrema (escala de fadiga 5/5 ou índice de
-  capacidade abaixo de `MAESTRO_INDICE_REDUCAO_DANOS`); senão `planejar`, ou `reajustar` no recálculo.
+- Diretiva: `reducao_danos` quando os sinais do check-in indicam descanso; senão segue a rota solicitada.
 - Loop: o Validation aprova ou aponta violações; o Analysis reajusta só o que foi apontado, até
   `MAESTRO_MAX_REAJUSTES` vezes. Se terminar reprovado, o plano volta reprovado (`aprovado=False`) e a
   mensagem diz que não coube, nunca o apresenta como aprovado.
@@ -18,9 +17,11 @@ from __future__ import annotations
 
 import inspect
 import logging
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Protocol
 
 from app.core.config import settings
 from app.modules.agentes.contratos import (
@@ -31,6 +32,7 @@ from app.modules.agentes.contratos import (
     ResultadoValidacao,
     Veredito,
 )
+from app.modules.agentes.limiares import estado_checkin
 from app.modules.rag.resultado import Cronometro, Evento
 
 logger = logging.getLogger("studybuddy.maestro")
@@ -43,7 +45,11 @@ def _aceita_parametro(funcao: Callable, nome: str) -> bool:
         parametros = inspect.signature(funcao).parameters
     except (TypeError, ValueError):
         return False
-    return nome in parametros or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+    return any(
+        p.kind is inspect.Parameter.VAR_KEYWORD
+        or (p.name == nome and p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+        for p in parametros.values()
+    )
 
 
 @dataclass
@@ -60,6 +66,26 @@ class ResultadoPlano:
     @property
     def aprovado(self) -> bool:
         return self.validacao is not None and self.validacao.status == "APROVADO"
+
+
+@dataclass(frozen=True)
+class RestricoesPlanejamento:
+    """Limites da reserva. Check-in, exceções e materiais já fazem parte do contexto preparado."""
+
+    duracao_bloco_min: int | None = None
+    teto_semanal_min: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.duracao_bloco_min is not None and self.duracao_bloco_min < 2:
+            raise ValueError("A reserva precisa comportar foco e pausa.")
+        if self.teto_semanal_min is not None and self.teto_semanal_min < 0:
+            raise ValueError("O teto semanal deve ser não negativo.")
+
+
+class MotorPlanejamento(Protocol):
+    def planejar_contexto(
+        self, ctx: ContextoEstudante, restricoes: RestricoesPlanejamento, *, rota: str = "planejar",
+    ) -> ResultadoPlano: ...
 
 
 # ---------------------------------------------------------------- skills reais (adaptadores finos)
@@ -100,7 +126,7 @@ def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None
     e = escalas or {}
     c = contexto.checkin
     sono = e.get("qualidade_sono") or (5 if c.horas_sono >= 8 else 4 if c.horas_sono >= 7 else 3 if c.horas_sono >= 6 else 2)
-    return cs.CheckIn(humor=e.get("humor") or 3, estresse=c.estresse, sono=sono, fadiga=e.get("fadiga") or 6 - c.energia)
+    return cs.CheckIn(humor=e.get("humor") or contexto.humor or 3, estresse=c.estresse, sono=sono, fadiga=e.get("fadiga") or contexto.fadiga or 6 - c.energia)
 
 
 def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
@@ -133,16 +159,16 @@ class Maestro:
         self.max_reajustes = settings.maestro_max_reajustes if max_reajustes is None else max_reajustes
 
     # -- etapas
-    def _diretiva(self, ctx: ContextoEstudante, escalas: dict | None, rota_pedida: str, pedido: str) -> DiretivaMaestro:
-        fadiga = (escalas or {}).get("fadiga")
-        extrema = fadiga == 5 or ctx.indice_capacidade < settings.maestro_indice_reducao_danos
-        rota = "reducao_danos" if extrema else rota_pedida
+    def _diretiva(self, ctx: ContextoEstudante, rota_pedida: str, pedido: str) -> DiretivaMaestro:
+        estado = estado_checkin(ctx.checkin, humor=ctx.humor, fadiga=ctx.fadiga)
+        rota = "reducao_danos" if estado == "descanso" else rota_pedida
         return DiretivaMaestro(intencao=pedido or "planejar a semana", rota=rota)
 
-    def _loop(self, r: ResultadoPlano) -> None:
+    def _loop(self, r: ResultadoPlano, restricoes: RestricoesPlanejamento | None) -> None:
         ctx = r.contexto
         with Cronometro() as c:
-            proposta = self.analysis.propor(ctx, r.diretiva)
+            opcoes = {"restricoes": restricoes} if restricoes is not None else {}
+            proposta = self.analysis.propor(ctx, r.diretiva, **opcoes)
         r.rastro.append(Evento("Analysis", "propôs a grade",
                                f"{len(proposta.blocos)} blocos, modo {proposta.modo}", c.segundos))
         while True:
@@ -167,6 +193,9 @@ class Maestro:
             try:
                 r.proposta, relatos = self.analysis.justificar(r.proposta, r.contexto)
                 detalhe = f"{sum(x.usou_llm for x in relatos)} de {len(relatos)} materiais justificados pelo LLM"
+                fallbacks = Counter(x.motivo_padrao for x in relatos if not x.usou_llm)
+                if fallbacks:
+                    detalhe += ". Técnica padrão: " + ", ".join(f"{qtd} × {motivo}" for motivo, qtd in fallbacks.items())
             except Exception as exc:  # a grade aprovada vale mais que a justificativa
                 logger.warning("Maestro: justificativa falhou (%s); segue com a técnica padrão", exc)
                 detalhe = f"falhou ({type(exc).__name__}); ficou a técnica padrão"
@@ -216,23 +245,38 @@ class Maestro:
             if filtrar_contexto is not None:
                 r.contexto = filtrar_contexto(r.contexto)
         r.rastro.append(Evento("Research", "montou o contexto",
-                               f"{len(r.contexto.materiais)} materiais, {len(r.contexto.livres)} janelas livres, "
-                               f"capacidade {r.contexto.indice_capacidade:.2f}", c.segundos))
+                               f"{len(r.contexto.materiais)} materiais, {len(r.contexto.livres)} janelas livres", c.segundos))
 
-        r.diretiva = self._diretiva(r.contexto, escalas, rota, pedido)
+        return self._planejar_contexto(r, None, rota, pedido, escalas)
+
+    def planejar_contexto(
+        self, ctx: ContextoEstudante, restricoes: RestricoesPlanejamento, *, rota: str = "planejar",
+    ) -> ResultadoPlano:
+        """Planeja a partir dos dados selecionados pelo chamador."""
+        r = ResultadoPlano(veredito=Veredito(permitido=True), contexto=ctx)
+        return self._planejar_contexto(r, restricoes, rota, "", None)
+
+    def _planejar_contexto(
+        self, r: ResultadoPlano, restricoes: RestricoesPlanejamento | None, rota: str,
+        pedido: str, escalas: dict | None,
+    ) -> ResultadoPlano:
+        if escalas:
+            sinais = {nome: escalas[nome] for nome in ("humor", "fadiga") if escalas.get(nome) is not None}
+            r.contexto = r.contexto.model_copy(update=sinais)
+        r.diretiva = self._diretiva(r.contexto, rota, pedido)
         r.rastro.append(Evento("Maestro", f"rota {r.diretiva.rota}", r.diretiva.intencao, 0.0))
-        self._loop(r)
+        self._loop(r, restricoes)
         self._justificar(r)
         self._comunicar(r, escalas)
         return r
 
 
-def maestro_padrao(*, research, validation_kw: dict | None = None) -> Maestro:
+def maestro_padrao(*, research=None, validation_kw: dict | None = None, usar_llm: bool | None = None) -> Maestro:
     """Maestro com os agentes reais. `MAESTRO_LLM=false` deixa só a parte determinística."""
     from app.modules.agentes.analysis.agente import AgenteAnalysis
     from app.modules.agentes.validation import AgenteValidation
 
-    llm = settings.maestro_llm
+    llm = settings.maestro_llm and usar_llm is not False
     return Maestro(
         guardrails=GuardrailsReal(usar_llm=None if llm else False),
         research=research,

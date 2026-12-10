@@ -58,3 +58,7 @@ def guardrails_veredito():
 
 def moderacao():
     return _impl().moderacao()
+
+
+def moderacao_usa_prompt() -> bool:
+    return _impl().moderacao_usa_prompt()

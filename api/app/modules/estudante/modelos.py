@@ -87,7 +87,9 @@ class RegistroHistoricoEstudo(Contrato):
     estudante_id: str = Field(min_length=1)
     material_id: str = Field(min_length=1)
     dia: date
-    minutos_estudados: int = Field(gt=0)
+    minutos_estudados: int = Field(ge=0)
+    planejado_min: int | None = Field(default=None, gt=0, frozen=True)
+    bloco_ocorrencia_id: str | None = None
     tecnica: str = ""
     concluido: bool = True
 

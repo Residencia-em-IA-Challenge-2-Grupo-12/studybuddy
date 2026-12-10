@@ -8,10 +8,8 @@ base científica (`rag.chunks`) e protegidos por dupla barreira:
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import math
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -19,6 +17,7 @@ from typing import Any, Sequence
 from langchain_core.documents import Document
 
 from app.core.config import settings
+from app.modules.conta.dominio import ContaIndisponivelError
 from app.modules.rag import repository as rag_repository
 
 from .leitor_documentos import ler_documento_material
@@ -26,7 +25,6 @@ from .leitor_pdf import PaginaPDFExtraida, ler_pdf
 
 logger = logging.getLogger("studybuddy.multimodal.materiais")
 
-_CARACTERES_COLECAO = re.compile(r"[^a-zA-Z0-9_-]+")
 DEFAULT_CHUNK_SIZE = 500
 DEFAULT_CHUNK_OVERLAP = 50
 
@@ -40,18 +38,6 @@ class RegistroIndexacao:
     paginas_indexadas: int
     trechos_indexados: int
     sha256: str
-
-
-def nome_colecao_estudante(estudante_id: str) -> str:
-    """Identificador lógico e injetivo de namespace de materiais por estudante."""
-    if not estudante_id or not estudante_id.strip():
-        raise ValueError("estudante_id inválido para nome de coleção.")
-    slug = _CARACTERES_COLECAO.sub("_", estudante_id.strip()).strip("_-")[:20].strip("_-")
-    digest = hashlib.sha256(estudante_id.encode("utf-8")).hexdigest()[:32]
-    nome = f"materiais_{slug}_{digest}" if slug else f"materiais_{digest}"
-    if nome == settings.rag_versao_padrao:
-        raise ValueError("O namespace de materiais do estudante não pode coincidir com a base de artigos.")
-    return nome
 
 
 def _fatiar_texto(texto: str, chunk_size: int = DEFAULT_CHUNK_SIZE, chunk_overlap: int = DEFAULT_CHUNK_OVERLAP) -> list[str]:
@@ -204,6 +190,7 @@ class RepositorioMateriaisPgvector:
         nome_arquivo: str,
         sha256: str = "",
         material_ids: list[str] | None = None,
+        exigir_conta: bool = False,
     ) -> RegistroIndexacao:
         """Indexa páginas extraídas em `app.documentos` + `app.material_trechos` numa única transação."""
         est_id = _validar_estudante_id(estudante_id)
@@ -223,6 +210,11 @@ class RepositorioMateriaisPgvector:
 
         with self._abrir_conexao() as conn:
             with conn.transaction():
+                if exigir_conta and conn.execute(
+                    "SELECT 1 FROM app.contas WHERE estudante_id = %s AND deletando_em IS NULL FOR UPDATE",
+                    (est_id,),
+                ).fetchone() is None:
+                    raise ContaIndisponivelError("Conta indisponível para confirmar a extração.")
                 self._definir_contexto_rls(conn, est_id)
                 conn.execute(
                     """

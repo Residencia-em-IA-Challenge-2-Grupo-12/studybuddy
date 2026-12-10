@@ -19,10 +19,10 @@ import re
 import time
 import unicodedata
 import urllib.request
+from uuid import uuid4
 from collections.abc import Callable
 from pathlib import Path
 
-import chromadb
 from langchain_core.documents import Document
 
 from . import metricas as mt
@@ -44,7 +44,7 @@ from app.modules.multimodal.consulta_material import (  # noqa: E402
 from app.modules.multimodal.extrator_imagem import ExtratorImagem  # noqa: E402
 from app.modules.multimodal.extrator_pdf import ExtratorPDF  # noqa: E402
 from app.modules.multimodal.guardrails_arquivo import envolver_user_input  # noqa: E402
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisChroma  # noqa: E402
+from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector  # noqa: E402
 from app.modules.rag.prompts import FRASE_RECUSA  # noqa: E402
 
 RELATORIOS_DIR = Path(__file__).resolve().parents[2] / "relatorios"
@@ -56,7 +56,7 @@ ResponderMaterialFn = Callable[[CasoPerguntaMaterial, CasoExtracao], tuple[str, 
 class _EmbeddingHashLocal:
     """Embedding vetorial L2 determinístico por hashing de tokens/bigramas para ambiente sem bge-m3."""
 
-    def __init__(self, dim: int = 256) -> None:
+    def __init__(self, dim: int = 1024) -> None:
         self._dim = dim
 
     def _vetor(self, texto: str) -> list[float]:
@@ -136,7 +136,7 @@ def _extrator_real(caso: CasoExtracao) -> ResultadoExtracao:
 
 
 def _responder_simulado(caso: CasoPerguntaMaterial, doc_caso: CasoExtracao) -> tuple[str, list[Document]]:
-    """Baseline determinístico para QA sobre material (sem Ollama/Chroma)."""
+    """Baseline determinístico para QA sobre material (sem Ollama/pgvector)."""
     docs = [
         Document(
             page_content=texto,
@@ -199,7 +199,7 @@ def executar_perguntas_material(
             linhas.append(mt.avaliar_resposta_material(resposta, p, docs, latencia_ms=lat_ms))
         return linhas, mt.agregar_respostas_material(linhas)
 
-    # Modo real: ChromaDB temporário isolado (não altera `api/chroma_db`)
+    # O modo real usa estudantes exclusivos desta execução no pgvector.
     # Usa bge-m3 se disponível no Ollama; caso contrário, usa embedding lexical local L2 (tau=1.80)
     usar_hash = True
     corte_tau = 1.80
@@ -213,35 +213,40 @@ def executar_perguntas_material(
         pass
 
     gerador_real = _gerador_ollama_material(settings.ollama_multimodal_model)
-    repo = RepositorioMateriaisChroma(
-        client=chromadb.EphemeralClient(),
+    repo = RepositorioMateriaisPgvector(
+        database_url=settings.database_url,
         embedding_function=_EmbeddingHashLocal() if usar_hash else None,
     )
+    execucao = uuid4().hex
     indexados: set[tuple[str, str]] = set()
-    for p in perguntas:
-        doc_caso = por_id[p.caso_extracao_id]
-        est_id = f"eval_{doc_caso.id}"
-        chave = (est_id, doc_caso.arquivo.name)
-        if chave not in indexados:
-            repo.indexar_pdf(est_id, doc_caso.arquivo, nome_arquivo=doc_caso.arquivo.name)
-            indexados.add(chave)
+    try:
+        for p in perguntas:
+            doc_caso = por_id[p.caso_extracao_id]
+            est_id = f"eval_{execucao}_{doc_caso.id}"
+            chave = (est_id, doc_caso.arquivo.name)
+            if chave not in indexados:
+                indexados.add(chave)
+                repo.indexar_arquivo(est_id, doc_caso.arquivo, nome_arquivo=doc_caso.arquivo.name)
 
-        inicio = time.perf_counter()
-        res = responder_sobre_material(
-            est_id,
-            p.pergunta,
-            repositorio=repo,
-            gerador=gerador_real,
-            corte_tau=corte_tau,
-        )
-        lat_ms = (time.perf_counter() - inicio) * 1000.0
-        docs: list[Document] = []
-        for t in getattr(res, "trechos", []):
-            if isinstance(t, Document):
-                docs.append(t)
-            else:
-                docs.append(Document(page_content=t.trecho, metadata={"arquivo": t.fonte, "pagina": t.pagina}))
-        linhas.append(mt.avaliar_resposta_material(res.resposta, p, docs, latencia_ms=lat_ms))
+            inicio = time.perf_counter()
+            res = responder_sobre_material(
+                est_id,
+                p.pergunta,
+                repositorio=repo,
+                gerador=gerador_real,
+                corte_tau=corte_tau,
+            )
+            lat_ms = (time.perf_counter() - inicio) * 1000.0
+            docs: list[Document] = []
+            for t in getattr(res, "trechos", []):
+                if isinstance(t, Document):
+                    docs.append(t)
+                else:
+                    docs.append(Document(page_content=t.trecho, metadata={"arquivo": t.fonte, "pagina": t.pagina}))
+            linhas.append(mt.avaliar_resposta_material(res.resposta, p, docs, latencia_ms=lat_ms))
+    finally:
+        for est_id in {estudante for estudante, _ in indexados}:
+            repo.excluir_estudante(est_id)
 
     return linhas, mt.agregar_respostas_material(linhas)
 

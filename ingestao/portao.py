@@ -111,5 +111,3 @@ def comparar(nova: dict, ativa: dict | None, tolerancia: float = TOLERANCIA_PADR
                 motivos.append(f"{nome} caiu de {a} para {n} (tolerância {tolerancia})")
     return {"aprovado": not motivos, "motivos": motivos, "comparadas": comparadas, "tolerancia": tolerancia,
             "nova": nova, "ativa": ativa}
-
-

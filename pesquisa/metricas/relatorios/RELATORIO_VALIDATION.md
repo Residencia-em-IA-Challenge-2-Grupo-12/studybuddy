@@ -119,7 +119,7 @@ python -m metricas.agentes.validation.runner --guardrails
 ## 1.5 Garantia de Determinismo — Zero Chamadas a LLM
 
 - **Definição:** comprova em tempo de execução que a camada de auditoria da grade nunca invoca modelos de linguagem. Importa para garantir reprodutibilidade total, custo zero e ausência de alucinações em regras de agenda e saúde.
-- **Método:** durante cada cenário de `executar_validation`, o runner substitui todas as 6 fábricas de `app.modules.rag.llm` por bloqueios que falham imediatamente se forem chamados; além disso, `test_validation.py` inspeciona o código-fonte de `validation.py` para proibir imports de Ollama/LangChain.
+- **Método:** durante cada cenário de `executar_validation`, o runner substitui todas as 6 fábricas de `app.infra.llm` por bloqueios que falham imediatamente se forem chamados; além disso, `test_validation.py` inspeciona o código-fonte de `validation.py` para proibir imports de Ollama/LangChain.
 - **Resultado:** **100,0% (0 chamadas em 24 cenários)** — meta `100%` (**atingiu**).
 - **Análise:** comportamento estritamente determinístico preservado mesmo com a adição da regra `SOBRECARGA` e da leitura dinâmica de `config.py`.
 - **Próximos passos:** manter a proteção no CI para impedir regressões caso novas regras sejam adicionadas no futuro.

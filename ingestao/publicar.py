@@ -629,5 +629,3 @@ def registrar_portao_databricks(dbx: Databricks, tabela: str, versao: str, colec
         _sql_texto((run_mlflow or {}).get("run_id")), "current_timestamp()",
     ])
     dbx.sql(f"INSERT INTO {alvo} VALUES ({valores})")
-
-
