@@ -1,6 +1,9 @@
 import logging
 import time
+from contextlib import asynccontextmanager, nullcontext
+from pathlib import Path
 
+from anyio import move_on_after, to_thread
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,18 +12,22 @@ from app import erros
 from app.core import logs, rastreio
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
-from app.dependencias import estudante_para_auditoria
+from app.dependencias import obter_servico, resolver_servico
 from app.infra import observabilidade, saude
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
 from app.modules.fluxo.router import router as fluxo_router
+from app.modules.conta.exclusao_pg import ORCAMENTO_RETOMADA_SEGUNDOS
+from app.modules.conta.sessao import ESTUDANTE_PADRAO, token_do_header
+from app.modules.jornada.exclusao import resolver_recursos_exclusao
+from app.modules.jornada.router import registrar_erros, verificar_lgpd
+from app.modules.jornada.router import router as jornada_router
 from app.modules.metricas.router import router as metricas_router
 from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
 
 logs.configurar(settings.log_level)
 logger = logging.getLogger("studybuddy.http")
-
 
 class _OcultarConsultaCallbackOAuth(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
@@ -35,7 +42,30 @@ class _OcultarConsultaCallbackOAuth(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_OcultarConsultaCallbackOAuth())
 
-app = FastAPI(title=settings.app_name, debug=settings.debug)
+
+def _retomar_exclusoes(app: FastAPI, servico) -> None:
+    try:
+        servico.retomar_exclusoes_pendentes(resolver_recursos_exclusao(app))
+    except Exception:
+        logger.warning("Há exclusões LGPD pendentes de nova tentativa.")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if (settings.database_url.strip() or obter_servico in app.dependency_overrides
+            or Path(settings.estudantes_db_path).is_file()):
+        # Valida a configuração antes de iniciar a API, inclusive a chave da Jornada no PostgreSQL.
+        servico = await run_in_threadpool(resolver_servico, app)
+        if servico.usa_postgres:
+            # Uma revogação HTTP já iniciada pode terminar no worker sem atrasar a subida da API.
+            with move_on_after(ORCAMENTO_RETOMADA_SEGUNDOS):
+                await to_thread.run_sync(_retomar_exclusoes, app, servico, abandon_on_cancel=True)
+        else:
+            await run_in_threadpool(_retomar_exclusoes, app, servico)
+    yield
+
+
+app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 erros.registrar(app)
 
 
@@ -44,25 +74,57 @@ async def com_request_id(request: Request, call_next):
     tabela auditoria.chamadas_llm. Também é a última rede de segurança: erro não tratado vira 500 sem stack trace."""
     rid = (request.headers.get("X-Request-ID") or "")[:64] or rastreio.novo_request_id()
     token = rastreio.request_id.set(rid)
-    # A consulta da sessão vai ao Postgres: numa thread, para não travar o loop de eventos de todos os requests
-    pseudo_fonte = await run_in_threadpool(
-        estudante_para_auditoria, request.headers.get("Authorization"), request.headers.get("X-Estudante-Id"))
-    estudante = rastreio.estudante.set(pseudo_fonte)
-    pseudo = logs.estudante_pseudonimo.set(
-        await run_in_threadpool(rastreio.pseudonimo, pseudo_fonte) if pseudo_fonte else None)
     inicio = time.perf_counter()
+    pseudo = None
     try:
         try:
-            resposta = await call_next(request)
+            caminho = request.url.path
+            bearer = token_do_header(request.headers.get("Authorization"))
+            serializar = caminho.startswith("/api/v1/") or (request.method, caminho.rstrip("/")) in {
+                ("POST", "/conta/sair"),
+                ("DELETE", "/conta"),
+            }
+            sessao = None
+            operacao = nullcontext()
+            titular = None
+            if bearer and caminho.rstrip("/") != "/health":
+                servico = await run_in_threadpool(resolver_servico, request.app)
+                request.state.servico_jornada = servico
+                resolver_sessao = servico.repositorio.resolver_sessao
+                sessao = await run_in_threadpool(resolver_sessao, bearer)
+                if serializar and sessao is not None and not servico.usa_postgres:
+                    operacao = servico.operacao(sessao.conta.estudante_id)
+            elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta", "/metricas")):
+                if not settings.auth_obrigatoria:
+                    titular = (request.query_params.get("estudante_id") or request.headers.get("X-Estudante-Id")
+                               or ESTUDANTE_PADRAO).strip() or ESTUDANTE_PADRAO
+
+            async with operacao:
+                if serializar and sessao is not None and not servico.usa_postgres:
+                    # A sessão pode ter sido revogada enquanto a requisição esperava pela operação anterior.
+                    sessao = await run_in_threadpool(resolver_sessao, bearer)
+                request.state.sessao = sessao
+                if sessao is not None:
+                    titular = sessao.conta.estudante_id
+                estudante = rastreio.estudante.set(titular)
+                autenticada = rastreio.conta_autenticada.set(sessao is not None)
+                pseudo = logs.estudante_pseudonimo.set(
+                    await run_in_threadpool(rastreio.pseudonimo, titular) if titular else None)
+                try:
+                    bloqueio = verificar_lgpd(request)
+                    resposta = bloqueio if bloqueio is not None else await call_next(request)
+                finally:
+                    rastreio.conta_autenticada.reset(autenticada)
+                    rastreio.estudante.reset(estudante)
         except Exception as exc:  # o que nenhum handler de app/erros.py tratou
-            resposta = erros.erro_inesperado(exc)
+            resposta = await erros.erro_no_middleware(request, exc)
         logger.info("requisicao", extra={"metodo": request.method, "rota": request.url.path,
                                          "status": resposta.status_code,
                                          "duracao_s": round(time.perf_counter() - inicio, 4)})
     finally:
+        if pseudo is not None:
+            logs.estudante_pseudonimo.reset(pseudo)
         rastreio.request_id.reset(token)
-        rastreio.estudante.reset(estudante)
-        logs.estudante_pseudonimo.reset(pseudo)
     resposta.headers["X-Request-ID"] = rid
     return resposta
 
@@ -75,6 +137,7 @@ app.middleware("http")(com_request_id)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["X-Request-ID"],
@@ -87,8 +150,11 @@ app.include_router(fluxo_router)
 app.include_router(conta_router)
 app.include_router(multimodal_router)
 app.include_router(metricas_router)
+app.include_router(jornada_router)
+registrar_erros(app)
 
 
+@app.get("/health/", include_in_schema=False)
 @app.get("/health")
 def health():
     """Responde mesmo com dependências fora ([11.2]): `ollama`, `postgres` e `indice` dizem o que está fora.

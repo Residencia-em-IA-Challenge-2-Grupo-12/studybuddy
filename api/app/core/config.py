@@ -1,7 +1,15 @@
+import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+@lru_cache
+def carregar_perfis() -> dict[str, dict]:
+    return json.loads(Path(__file__).resolve().parents[1].joinpath("infra", "modelos.json").read_text(encoding="utf-8"))
 
 API_DIR = Path(__file__).resolve().parents[2]  # api/
 
@@ -15,9 +23,20 @@ class Settings(BaseSettings):
     pipeline: Literal["classico", "agentes"] = "classico"
 
     # Banco único da aplicação: PostgreSQL + pgvector (schemas rag, app e auditoria)
-    database_url: str = "postgresql://studybuddy:studybuddy@localhost:5433/studybuddy"
+    database_url: str = ""
     rag_versao_padrao: str = "residencia_ia_semana2"
     top_k: int = 5
+
+    # Alternativa para papéis textuais em um processo explícito de desenvolvimento/avaliação.
+    llm_perfil: str | None = None
+    llm_provedor: Literal["ollama", "openai_compat"] = "ollama"
+    llm_permitir_remoto_dev: bool = False
+    llm_openai_compat_base_url: str = "http://localhost:8000/v1"
+    llm_openai_compat_api_key: SecretStr | None = None
+    llm_openai_compat_model: str | None = None
+    llm_temperature: float = 0.0
+    llm_openai_compat_max_tokens: int | None = None
+    llm_openai_compat_reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
 
     # Modelos locais (Ollama). Mesmos nomes de variável do notebook.
     ollama_base_url: str = "http://localhost:11434"
@@ -37,6 +56,7 @@ class Settings(BaseSettings):
     ollama_guardrails_model: str = "qwen3:4b-q8_0"
     ollama_guardrails_fallback_model: str = "phi4-mini"
     ollama_moderacao_model: str = "qwen3:4b-q8_0"
+    ollama_guardrails_max_tokens: int | None = 160
     ollama_timeout_guardrails: float = 30.0
     # Pipeline de guardrails ([4.8], app/modules/guardrails/pipeline.py): regras sempre; o LLM só se ligado.
     # Em falha ou timeout do classificador: "bloquear" (padrão, só o ódio disfarçado depende do LLM) ou "liberar"
@@ -62,7 +82,7 @@ class Settings(BaseSettings):
     ollama_timeout_llm: float = 300
     ollama_timeout_embedding: float = 30
 
-    # Analysis Agent: limiares do Pomodoro adaptativo (índice de capacidade do check-in, 0 a 1)
+    # Limiares legados de ritmo(indice_capacidade).
     analysis_indice_alto: float = 0.7    # >= isto: blocos longos (50/10)
     analysis_indice_baixo: float = 0.4   # < isto: fadiga (25/10)
     # Prioridade: prazo a até N dias do início da semana conta como urgente (entra primeiro e ganha +1 bloco)
@@ -85,10 +105,27 @@ class Settings(BaseSettings):
     # Conta e sessão ([8.2]): rota da jornada sem token responde 401; false só para desenvolvimento local
     auth_obrigatoria: bool = True
     sessao_horas: float = 12.0
+    reautenticacao_exclusao_minutos: int = Field(default=15, gt=0)
 
     # Chave de cifragem das credenciais OAuth da agenda (vazio: deriva de AUDITORIA_SAL ou chave em memória)
-    credenciais_chave: str = ""
+    credenciais_chave: str = Field(default="", repr=False)
     # Caminhos SQLite usados apenas nos testes unitários (com DATABASE_URL vazia)
+
+    estudante_crypto_key: str | bytes = Field(default="", repr=False)
+    sessao_ttl_horas: int = Field(default=168, gt=0)
+    estudantes_db_path: Path = API_DIR / "data" / "estudantes.db"  # fallback SQLite da Jornada nos testes
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = Field(default="", repr=False)
+    google_oauth_redirect_uri: str = ""
+    google_oauth_frontend_url: str = ""
+    google_calendar_rw_redirect_uri: str = ""
+    google_calendar_rw_escopo: str = "https://www.googleapis.com/auth/calendar.events"
+    calendarpit_origin: str = ""
+    calendarpit_estudante_sintetico: str = ""
+    calendarpit_client_id: str = ""
+    calendarpit_client_secret: str = Field(default="", repr=False)
+    calendarpit_redirect_uri: str = ""
+    arquivos_upload_dir: Path = API_DIR / "data" / "uploads"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
     google_calendar_client_id: str = ""
@@ -115,6 +152,21 @@ class Settings(BaseSettings):
     # .env de api/, de onde quer que o processo seja iniciado.
     # extra="ignore": o api/.env também guarda chaves do notebook (OPENAI_API_KEY, LLM_PROVIDER...)
     model_config = SettingsConfigDict(env_file=API_DIR / ".env", extra="ignore")
+
+    @field_validator(
+        "llm_perfil", "llm_openai_compat_reasoning_effort",
+        "llm_openai_compat_max_tokens", "ollama_guardrails_max_tokens", mode="before",
+    )
+    @classmethod
+    def _vazio_como_none(cls, valor: object) -> object:
+        return None if isinstance(valor, str) and not valor.strip() else valor
+
+    @field_validator("llm_perfil")
+    @classmethod
+    def _validar_perfil(cls, perfil: str | None) -> str | None:
+        if perfil is not None and perfil not in carregar_perfis():
+            raise ValueError(f"LLM_PERFIL desconhecido: {perfil!r}. Consulte modelos.json.")
+        return perfil
 
 
 settings = Settings()

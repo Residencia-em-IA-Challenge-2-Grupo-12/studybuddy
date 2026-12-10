@@ -20,14 +20,13 @@ import logging
 import time as time_mod
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, time
+from datetime import date, time, timedelta
 from typing import Any
 
 from langchain_core.documents import Document
 from pydantic import Field, ValidationError
 
 from app.modules.agentes.contratos import (
-    BlocoEstudo,
     CheckIn,
     ContextoEstudante,
     Contrato,
@@ -310,14 +309,21 @@ class AgenteResearch:
             if persistir:
                 self.repositorio.salvar_perfil(perfil)
 
-        # 1. Check-in e Índice de Capacidade
+        # 1. Check-in e sinais observados
+        sinais = None
         if isinstance(checkin, EscalasCheckIn):
             checkin_obj = mapear_escalas_para_checkin(checkin)
+            sinais = checkin
         elif isinstance(checkin, CheckIn):
             checkin_obj = checkin
         else:
             ultimo = self.repositorio.obter_ultimo_checkin(estudante_id)
-            checkin_obj = ultimo.checkin if ultimo else CheckIn(energia=3, horas_sono=7.0, estresse=2)
+            hoje = date.today()
+            if ultimo:
+                data_ref = ultimo.data_referencia
+                if data_ref == hoje or semana_inicio <= data_ref <= semana_inicio + timedelta(days=6):
+                    sinais = ultimo
+            checkin_obj = sinais.checkin if sinais else CheckIn(energia=3, horas_sono=7.0, estresse=2)
 
         indice = calcular_indice_capacidade(checkin_obj)
 
@@ -411,6 +417,8 @@ class AgenteResearch:
             materiais=materiais_lista,
             checkin=checkin_obj,
             indice_capacidade=indice,
+            humor=sinais.humor if sinais else None,
+            fadiga=sinais.fadiga if sinais else None,
         )
 
         if persistir:
@@ -424,6 +432,7 @@ class AgenteResearch:
         *,
         k_por_consulta: int = 3,
         k_final: int = K_TRECHOS_RESEARCH,
+        aplicar_porteiro: bool = False,
         buscador: Callable[[str, int], list[tuple[Document, float]]] | None = None,
     ) -> tuple[list[str], list[EvidenciaRecuperada]]:
         """Executa buscas semânticas calibradas para o contexto do estudante e deduplica por (source, chunk_id)."""
@@ -436,7 +445,7 @@ class AgenteResearch:
                 q,
                 k=k_por_consulta,
                 apenas_conteudo=True,
-                aplicar_porteiro=True,
+                aplicar_porteiro=aplicar_porteiro,
                 buscador=buscador,
             )
             for ev in parciais:
@@ -453,12 +462,13 @@ class AgenteResearch:
         ctx: ContextoEstudante,
         *,
         chat: Any = None,
+        aplicar_porteiro: bool = False,
         buscador: Callable[[str, int], list[tuple[Document, float]]] | None = None,
     ) -> RelatoCuradoria:
         """Gera a curadoria bibliotecária do Research Agent com verificação determinística de citações."""
         inicio = time_mod.perf_counter()
         estado = classificar_estado_capacidade(ctx.indice_capacidade)
-        consultas, evidencias = self.pesquisar_evidencias(ctx, buscador=buscador)
+        consultas, evidencias = self.pesquisar_evidencias(ctx, buscador=buscador, aplicar_porteiro=aplicar_porteiro)
 
         relato = RelatoCuradoria(
             estudante_id=ctx.estudante_id,
@@ -473,7 +483,7 @@ class AgenteResearch:
             relato.orientacao_circadiana = orient
             relato.sintese_evidencias = sint
             relato.fontes_citadas = fontes
-            relato.motivo_fallback = "nenhum trecho aprovado pelo porteiro"
+            relato.motivo_fallback = "nenhum trecho recuperado após os filtros de busca"
             relato.segundos = round(time_mod.perf_counter() - inicio, 2)
             return relato
 

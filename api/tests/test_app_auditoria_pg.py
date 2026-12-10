@@ -18,6 +18,7 @@ from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemori
 from app.modules.estudante.repositorio_pg import RepositorioEstudantePg
 from app.modules.conta.exclusao_pg import TABELAS_OPERACIONAIS_PG, excluir_conta_atomica_pg
 from app.modules.conta.repositorio import RepositorioContasPg
+from app.modules.jornada.google_auth import GoogleAuth
 from app.modules.multimodal import PaginaPDFExtraida, RepositorioMateriaisPgvector
 
 
@@ -148,7 +149,7 @@ def test_exclusao_atomica_nao_engole_falha_e_desfaz_tudo(tabela_que_falha: str):
 
 
 def test_credencial_que_nao_decifra_vira_agenda_desconectada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(settings, "credenciais_chave", "chave-antiga")
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-antiga-teste-com-32-bytes-ou-mais")
     repo = RepositorioEstudanteMemoria()
     repo.salvar_credencial_agenda(
         CredencialAgenda(
@@ -161,7 +162,7 @@ def test_credencial_que_nao_decifra_vira_agenda_desconectada(tmp_path: Path, mon
     )
 
     # Chave trocada (ou chave em memória perdida ao reiniciar): não derruba a rota com 500
-    monkeypatch.setattr(settings, "credenciais_chave", "chave-nova")
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-nova-teste-com-32-bytes-ou-mais")
     assert repo.obter_credencial_agenda("est-chave") is None
 
 
@@ -185,7 +186,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     monkeypatch.setattr(settings, "database_url", url)
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
     monkeypatch.setattr(settings, "auditoria_ativa", True)
-    monkeypatch.setattr(settings, "credenciais_chave", "chave-ci-18-4")
+    monkeypatch.setattr(settings, "credenciais_chave", "chave-ci-18-4-com-mais-de-32-bytes")
     rastreio._expurgado.clear()
 
     client = TestClient(app)
@@ -246,6 +247,18 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
         ).fetchone()[0]
         assert raw_tok.startswith(cifra.PREFIXO) and "ya29.segredo-pg" not in raw_tok
 
+    revogados = []
+
+    def revogar_apos_commit(_self, token):
+        with psycopg.connect(url, autocommit=True) as conn:
+            assert conn.execute(
+                "SELECT 1 FROM app.contas WHERE estudante_id = %s", (estudante_id,),
+            ).fetchone() is None
+        revogados.append(token.get_secret_value())
+        return True
+
+    monkeypatch.setattr(GoogleAuth, "revogar_token", revogar_apos_commit)
+    monkeypatch.setattr(settings, "auditoria_ativa", False)
     # 3) DELETE /conta apaga TUDO em uma única transação no Postgres
     exc = client.request("DELETE", "/conta", json={"senha": "senha-segura-184"}, headers=h)
     assert exc.status_code == 200, exc.text
@@ -253,6 +266,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     assert corpo["linhas_apagadas"] >= 2
     assert corpo["colecao_de_materiais_apagada"] is True
     assert corpo["chamadas_de_llm_apagadas"] >= 1
+    assert revogados == ["1//refresh-pg"]
 
     # Zero sobras em todas as tabelas
     assert repo_est.contar_dados_do_estudante(estudante_id) == 0

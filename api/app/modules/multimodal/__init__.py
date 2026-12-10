@@ -69,7 +69,6 @@ from .repositorio_materiais import (
     RegistroIndexacao,
     RepositorioMateriaisPgvector,
     criar_repositorio_materiais,
-    nome_colecao_estudante,
     segmentar_paginas,
 )
 from .verificador_evidencia import evidencia_sustenta_data, trecho_existe_na_pagina
@@ -140,7 +139,6 @@ __all__ = [
     "ler_pdf",
     "montar_prompt_extracao",
     "motivos_injection",
-    "nome_colecao_estudante",
     "normalizar_data",
     "preprocessar_imagem",
     "resolver_dia_semana",

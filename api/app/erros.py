@@ -86,6 +86,13 @@ def erro_inesperado(exc: Exception) -> JSONResponse:
     return _resposta(500, codigo="erro_interno", mensagem=_MENSAGEM_POR_STATUS[500])
 
 
+async def erro_no_middleware(request: Request, exc: Exception) -> JSONResponse:
+    """A resolução de sessão no middleware roda antes dos handlers das rotas."""
+    if isinstance(exc, psycopg.OperationalError):
+        return await _banco_fora(request, exc)
+    return erro_inesperado(exc)
+
+
 def registrar(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _http)
     app.add_exception_handler(RequestValidationError, _validacao)

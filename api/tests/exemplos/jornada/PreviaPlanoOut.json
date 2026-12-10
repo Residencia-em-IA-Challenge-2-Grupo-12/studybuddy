@@ -1,0 +1,51 @@
+{
+  "previa_id": "exemplo_3",
+  "revisao_entrada": 2,
+  "digest_agenda": "fa0d2a397772de4c85dc906fb2c727157bb484ecd5997cb3c9ef136fac4c5081",
+  "proposta": {
+    "estudante_id": "exemplo_1",
+    "semana_inicio": "2026-11-30",
+    "modo": "normal",
+    "blocos": [
+      {
+        "id": "b01",
+        "dia": "2026-11-30",
+        "inicio": "08:00:00",
+        "fim": "08:55:00",
+        "disciplina": "Matemática",
+        "material_id": "exemplo_2",
+        "carga": "alta",
+        "tecnica": "Pomodoro com active recall",
+        "foco_min": 55,
+        "pausa_min": 5,
+        "justificativa": "Alta carga no pico de energia: resolver sem consultar e conferir depois fortalece a retenção [Fonte: artigo_01_active_recall_karpicke.txt], em ciclos de foco com pausa [Fonte: artigo_10_pomodoro_cirillo.txt].",
+        "fontes": [
+          "artigo_01_active_recall_karpicke.txt",
+          "artigo_10_pomodoro_cirillo.txt"
+        ],
+        "bloco_ocorrencia_id": "bloco_f0c970e7267524e8fb545478aa7514fd",
+        "alinhamento": "preferido",
+        "motivo_escolha": "Horário preferencial para a carga."
+      }
+    ],
+    "fora_da_grade": [],
+    "iteracao": 0,
+    "deficit_min": {}
+  },
+  "validacao": {
+    "status": "APROVADO",
+    "violacoes": [],
+    "avisos": [
+      {
+        "codigo": "PERFIL_PENDENTE",
+        "mensagem": "Complete seu perfil para ajustar os horários."
+      }
+    ]
+  },
+  "mensagem": {
+    "markdown": "A prévia tem **1 blocos**. Revise os horários antes de confirmar.",
+    "tom": "direto",
+    "links": []
+  },
+  "requer_aprovacao_humana": true
+}

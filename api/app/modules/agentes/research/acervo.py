@@ -14,15 +14,12 @@ Responsabilidades:
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
 from langchain_core.documents import Document
 
-from app.core.config import settings
 from app.modules.agentes.contratos import CargaCognitiva, Contrato, Material
 from app.core import busca_cientifica as rag_repo
 from app.modules.rag.fontes import nome_fonte
@@ -149,7 +146,7 @@ def buscar_evidencias(
     carga_filtro: CargaCognitiva | None = None,
     bloco_tematico: BlocoTematico | None = None,
     apenas_conteudo: bool = False,
-    aplicar_porteiro: bool = True,
+    aplicar_porteiro: bool = False,
     buscador: Callable[[str, int], list[tuple[Document, float]]] | None = None,
 ) -> list[EvidenciaRecuperada]:
     """Recupera evidências científicas do pgvector com enriquecimento de metadados e filtragem opcional.

@@ -13,7 +13,7 @@ from typing import Callable
 
 from langchain_core.documents import Document
 
-from app.modules.agentes.contratos import BlocoEstudo, ContextoEstudante
+from app.modules.agentes.contratos import ContextoEstudante, ProvedorAgenda
 from app.modules.agentes.research import (
     EvidenciaRecuperada,
     buscar_evidencias,
@@ -75,25 +75,13 @@ def precisao_checkin_capacidade(ctx: ContextoEstudante, esperado: dict) -> float
     return float(ok_indice and ok_estado)
 
 
-def consistencia_agenda(ctx: ContextoEstudante, agente, agenda, esperado: dict) -> float:
-    """1.0 se a contagem de eventos ocupados bate e o round-trip de gravação de bloco devolve ID válido."""
-    if "ocupados_count" in esperado and len(ctx.ocupados) != esperado["ocupados_count"]:
+def consistencia_agenda(ctx: ContextoEstudante, agenda: ProvedorAgenda, esperado: dict) -> float:
+    """Confere se o contexto preserva as janelas lidas e a contagem esperada de ocupados."""
+    fim = max((j.dia for j in [*ctx.sono, *ctx.livres, *ctx.ocupados]), default=ctx.semana_inicio)
+    livres, ocupados = agenda.ler_janelas(ctx.semana_inicio, fim)
+    if "ocupados_count" in esperado and len(ocupados) != esperado["ocupados_count"]:
         return 0.0
-
-    bloco_teste = BlocoEstudo(
-        id="b-teste-sync",
-        dia=ctx.semana_inicio,
-        inicio=time(8, 0),
-        fim=time(8, 25),
-        disciplina="Teste",
-        material_id=ctx.materiais[0].id if ctx.materiais else "mat-01",
-        carga="baixa",
-        tecnica="Pomodoro",
-        foco_min=25,
-        pausa_min=5,
-    )
-    ids = agente.sincronizar_agenda([bloco_teste], provedor_agenda=agenda)
-    return float(len(ids) == 1 and bool(ids[0]))
+    return float(ctx.livres == livres and ctx.ocupados == ocupados)
 
 
 # ---------------------------------------------------------------- 2. Métricas de Recuperação (RAG / Acervo)
@@ -128,7 +116,7 @@ def avaliar_recuperacao(
             buscador=fn_busca,
         )
     else:
-        _, evidencias = agente.pesquisar_evidencias(ctx, buscador=fn_busca)
+        _, evidencias = agente.pesquisar_evidencias(ctx, buscador=fn_busca, aplicar_porteiro=True)
 
     barrada_esperada = bool(esperado.get("barrada_porteiro", False))
     if barrada_esperada:
@@ -216,7 +204,7 @@ METAS = [
     Meta("persistencia_integra", "Integridade da persistência SQLite", "100%", lambda v: v == 1.0),
     Meta("integridade_circadiana", "Integridade de janelas circadianas e sono", "100%", lambda v: v == 1.0),
     Meta("precisao_capacidade", "Precisão do check-in e índice de capacidade", "100%", lambda v: v == 1.0),
-    Meta("consistencia_agenda", "Consistência de leitura/escrita da agenda", "100%", lambda v: v == 1.0),
+    Meta("consistencia_agenda", "Consistência de leitura da agenda", "100%", lambda v: v == 1.0),
     Meta("porteiro_ok", "Acurácia do porteiro de distância L2", "≥ 95%", lambda v: v >= 0.95),
     Meta("hit_rate", "Recuperação RAG: Hit Rate@4", "≥ 90%", lambda v: v >= 0.90),
     Meta("mrr", "Recuperação RAG: MRR (Mean Reciprocal Rank)", "≥ 80%", lambda v: v >= 0.80),

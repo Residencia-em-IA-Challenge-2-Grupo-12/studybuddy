@@ -1,6 +1,6 @@
 """Carrega o conjunto de avaliação (cenarios.json) e monta as entradas do Analysis a partir das fixtures da [0.2].
 
-Cada cenário diz a fixture de contexto, os ajustes (índice, prazos, horas, materiais removidos), a rota do
+Cada cenário diz a fixture de contexto, os ajustes (check-in, janelas, prazos, horas, materiais removidos), a rota do
 Maestro e, nos de reajuste, a proposta de partida e as violações (fixture ou detectadas por `regras.py`
 sobre blocos plantados). Nada aqui chama outro agente.
 """
@@ -21,7 +21,7 @@ if str(API_DIR) not in sys.path:
 
 from app.modules.agentes.analysis import AgenteAnalysis  # noqa: E402
 from app.modules.agentes.analysis.janelas import hora, minutos  # noqa: E402
-from app.modules.agentes.analysis.pomodoro import ritmo  # noqa: E402
+from app.modules.agentes.analysis.pomodoro import ritmo_por_checkin  # noqa: E402
 from app.modules.agentes.analysis.tecnicas import TECNICA_PADRAO  # noqa: E402
 from app.modules.agentes.contratos import (  # noqa: E402
     BlocoEstudo, ContextoEstudante, DiretivaMaestro, PropostaGrade, ResultadoValidacao, Violacao,
@@ -63,8 +63,10 @@ def contexto(c: dict) -> ContextoEstudante:
     ctx = ContextoEstudante.model_validate_json(_fixture("contexto", c["contexto"]))
     ajustes = c.get("ajustes", {})
     dados = ctx.model_dump(mode="json")
-    if "indice_capacidade" in ajustes:
-        dados["indice_capacidade"] = ajustes["indice_capacidade"]
+    dados["checkin"].update(ajustes.get("checkin", {}))
+    for chave in ("humor", "fadiga", "livres", "ocupados", "picos", "vales", "sono", "refeicoes"):
+        if chave in ajustes:
+            dados[chave] = ajustes[chave]
     remover = set(ajustes.get("remover", []))
     mudancas = ajustes.get("materiais", {})
     desconhecidos = (remover | set(mudancas)) - {m["id"] for m in dados["materiais"]}
@@ -76,7 +78,7 @@ def contexto(c: dict) -> ContextoEstudante:
 
 def _plantar(p: PropostaGrade, ctx: ContextoEstudante, plantas: list[dict]) -> PropostaGrade:
     """Acrescenta blocos em horários proibidos, com o ritmo e a técnica que o Analysis usaria."""
-    r = ritmo(ctx.indice_capacidade)
+    r = ritmo_por_checkin(ctx.checkin, humor=ctx.humor, fadiga=ctx.fadiga)
     materiais = {m.id: m for m in ctx.materiais}
     novos = []
     for pl in plantas:

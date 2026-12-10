@@ -17,6 +17,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from threading import Lock
 
 from app.modules.agentes.contratos import (
     DocumentoEnviado,
@@ -34,7 +35,6 @@ from .guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanham
 from .leitor_pdf import PaginaPDFExtraida, ler_pdf
 from .repositorio_materiais import (
     RepositorioMateriaisPgvector,
-    nome_colecao_estudante,
 )
 from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
 
@@ -64,25 +64,37 @@ class CachePaginasPendentes:
 
     def __init__(self, capacidade: int = _MAX_CACHE_DOCUMENTOS) -> None:
         self._capacidade = max(1, capacidade)
+        self._trava = Lock()
         self._dados: OrderedDict[tuple[str, str], PaginasPendentes] = OrderedDict()
 
     def guardar(self, estudante_id: str, registro: PaginasPendentes) -> None:
         chave = (estudante_id, registro.documento_id)
-        if chave in self._dados:
-            self._dados.move_to_end(chave)
-        self._dados[chave] = registro
-        while len(self._dados) > self._capacidade:
-            self._dados.popitem(last=False)
+        with self._trava:
+            if chave in self._dados:
+                self._dados.move_to_end(chave)
+            self._dados[chave] = registro
+            while len(self._dados) > self._capacidade:
+                self._dados.popitem(last=False)
 
     def ler(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
         """Consulta sem remover: a entrada só sai depois que a confirmação terminar bem."""
-        return self._dados.get((estudante_id, documento_id))
+        with self._trava:
+            return self._dados.get((estudante_id, documento_id))
 
     def retirar(self, estudante_id: str, documento_id: str) -> PaginasPendentes | None:
-        return self._dados.pop((estudante_id, documento_id), None)
+        with self._trava:
+            return self._dados.pop((estudante_id, documento_id), None)
+
+    def remover_estudante(self, estudante_id: str) -> int:
+        with self._trava:
+            chaves = [chave for chave in self._dados if chave[0] == estudante_id]
+            for chave in chaves:
+                del self._dados[chave]
+            return len(chaves)
 
     def limpar(self) -> None:
-        self._dados.clear()
+        with self._trava:
+            self._dados.clear()
 
 
 def extrair_upload(
@@ -216,6 +228,7 @@ def confirmar_extracao(
     repo_estudante: RepositorioEstudante,
     repo_vetorial: RepositorioMateriaisPgvector,
     cache_paginas: CachePaginasPendentes | None = None,
+    exigir_conta: bool = False,
 ) -> ConfirmarExtracaoOut:
     """Salva itens aprovados no acervo do estudante (materiais, prazos e compromissos) e indexa no repositório vetorial."""
     inicio = time.perf_counter()
@@ -236,6 +249,7 @@ def confirmar_extracao(
         nome_arquivo=dados.documento.nome_arquivo,
         sha256=dados.documento.hash,
         material_ids=[m.id for m in dados.materiais],
+        exigir_conta=exigir_conta,
     )
 
     # 2. Mescla materiais aprovados preservando itens já cadastrados do estudante
@@ -288,7 +302,7 @@ def confirmar_extracao(
         cache_paginas.retirar(estudante_id, dados.documento.id)
 
     duracao_s = round(time.perf_counter() - inicio, 4)
-    colecao = registro_vetorial.colecao or nome_colecao_estudante(estudante_id)
+    colecao = registro_vetorial.colecao
     logger.info(
         "multimodal.confirmar concluido materiais=%d prazos=%d "
         "compromissos=%d trechos=%d tempo_s=%.4f",
@@ -308,6 +322,7 @@ def confirmar_extracao(
         trechos_indexados=registro_vetorial.trechos_indexados,
         tempo_processamento_s=duracao_s,
         materiais=dados.materiais,
+        janelas=dados.janelas,
     )
 
 

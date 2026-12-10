@@ -239,6 +239,10 @@ def test_confirmar_extracao_salva_no_acervo_e_na_colecao_vetorial_do_estudante(
     assert resumo["documento_id"] == extracao["documento"]["id"]
     assert resumo["materiais_salvos"] == len(materiais_aprovados)
     assert resumo["compromissos_salvos"] == 1
+    assert resumo["janelas"] == [
+        {**janela, "janela": {**janela["janela"], "inicio": "19:00:00", "fim": "21:00:00"}}
+        for janela in janelas_aprovadas
+    ]
     assert resumo["prazos_salvos"] >= 1
     assert resumo["colecao_vetorial"] == "app.material_trechos"
     assert resumo["trechos_indexados"] >= 3  # 2 páginas do PDF + resumo confirmado
@@ -364,7 +368,7 @@ def test_pdf_com_javascript_e_pedido_injection_sao_recusados(ambiente_multimodal
 
 
 # ==============================================================================
-# [17.2] Excluir material apaga os trechos do upload no Chroma
+# [17.2] Excluir material apaga os trechos do upload no pgvector
 # ==============================================================================
 _CAMPOS_MATERIAL = ("id", "disciplina", "titulo", "carga", "horas_estimadas", "dificuldade", "prazo")
 

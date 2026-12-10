@@ -41,7 +41,7 @@ Nada aqui chama outro agente: o contexto vem das fixtures e as violações do re
 
 ## Métricas da alocação
 
-Todas rodam sobre os 20 cenários de planejamento, e as três primeiras também sobre os 7 de reajuste (na proposta já reajustada).
+Todas rodam sobre os 22 cenários de planejamento, e as três primeiras também sobre os 7 de reajuste (na proposta já reajustada).
 
 ### 1. Validade do contrato
 - **Definição:** a proposta é uma `PropostaGrade` válida e sobrevive à ida e volta em JSON.
@@ -50,13 +50,15 @@ Todas rodam sobre os 20 cenários de planejamento, e as três primeiras também 
 - **Fonte:** *delivery rate* do TravelPlanner; contrato da [0.1].
 
 ### 2. Integridade (regras duras)
-- **Definição:** a proposta não fere nenhuma regra dura: bloco fora do tempo disponível (livres − ocupados − sono − refeições), alta carga no vale, bloco no dia do prazo ou depois, blocos sobrepostos.
+- **Definição:** a proposta não fere nenhuma regra dura: bloco fora do tempo disponível (livres − ocupados − sono − refeições − higiene do sono), alta carga no vale sem fallback explícito, bloco no dia do prazo ou depois, blocos sobrepostos.
 - **Fórmula:** propostas sem violação (`invariantes.todas` + `regras.detectar`) / propostas. **Faixa:** 0–100%. **Meta:** 100%.
 - **Erro:** qualquer violação.
 - **Fonte:** *hard constraint pass rate* do TravelPlanner; regras do plano (Arquitetura Multiagente).
 
-### 3. Alta carga no vale
-- **Definição:** blocos de alta carga com o foco num vale (ex.: pós-almoço). Separada da integridade porque é a regra central do agente.
+### 3. Alta carga no vale sem justificativa
+- **Definição:** blocos de alta carga cujo foco se sobrepõe a um vale sem a marca `fallback_vale`.
+- O relatório também conta os fallbacks justificados e os blocos de alta carga cujo foco cruza uma borda do pico.
+  Cenários específicos conferem o déficit em minutos e os códigos dos avisos retornados pelo Validation.
 - **Fórmula:** contagem. **Meta:** 0.
 - **Fonte:** plano (alta carga nos picos, baixa nos vales); Schmidt et al. (2007).
 
@@ -80,7 +82,7 @@ Todas rodam sobre os 20 cenários de planejamento, e as três primeiras também 
 - **Fonte:** utilização (Pinedo, 2016); resíduo de atenção (Leroy, 2009, `artigo_07`).
 
 ### 7. Adequação das pausas
-- **Definição:** o bloco e a pausa seguem a tabela do Pomodoro adaptativo para o índice do check-in e a rota (50/10, 25/5, 25/10, 25/15).
+- **Definição:** o bloco e a pausa seguem a tabela do Pomodoro adaptativo para os sinais brutos do check-in e a rota (50/10, 25/5, 25/10, 25/15).
 - **Fórmula:** blocos com (foco, pausa) igual ao rótulo / blocos. **Faixa:** 0–100%. **Meta:** 100%.
 - **Fonte:** Cirillo (`artigo_10`), Newport (`artigo_06`), Baumeister (`artigo_14`); tabela em `api/app/modules/agentes/analysis/README.md`.
 
@@ -96,10 +98,10 @@ Todas rodam sobre os 20 cenários de planejamento, e as três primeiras também 
 
 ## Métricas da justificativa (com `--llm`)
 
-Uma medida por material justificado, nos 20 cenários de planejamento.
+Uma medida por material justificado, nos 22 cenários de planejamento.
 
 ### 10. JSON válido
-- **Definição:** a resposta do LLM valida no esquema `{tecnica, justificativa}`, sem campo a mais.
+- **Definição:** a resposta do LLM valida no esquema de técnica e justificativa com `preset_id` e `card_id` opcionais, limitados ao catálogo.
 - **Fórmula:** respostas válidas / chamadas. **Meta:** ≥ 95%.
 - **Fonte:** JSONSchemaBench (Geng et al., 2025); `JsonCorrectnessMetric` do DeepEval.
 

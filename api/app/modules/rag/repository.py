@@ -36,7 +36,7 @@ def _conectar_pg(database_url: str | None = None):
         raise RuntimeError(
             "DATABASE_URL não configurada para o índice pgvector. Defina DATABASE_URL no ambiente."
         )
-    return psycopg.connect(url, autocommit=True)
+    return psycopg.connect(url, autocommit=True, connect_timeout=2)
 
 
 def _formatar_vetor(vetor: Sequence[float]) -> str:

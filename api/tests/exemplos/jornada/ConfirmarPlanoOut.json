@@ -1,0 +1,19 @@
+{
+  "confirmado": true,
+  "plano_id": "exemplo_4",
+  "versao_plano": 1,
+  "idempotente": false,
+  "reivindicacao_escrita": {
+    "claim_id": "exemplo_5",
+    "provedor": "calendarpit",
+    "status": "sincronizado",
+    "acoes_aprovadas": [
+      {
+        "event_id": "sb5bdf0ba1833ad665d5e45c1144f86ab7",
+        "bloco_ocorrencia_id": "bloco_f0c970e7267524e8fb545478aa7514fd",
+        "etag_observado": null
+      }
+    ],
+    "etag_verificado": true
+  }
+}

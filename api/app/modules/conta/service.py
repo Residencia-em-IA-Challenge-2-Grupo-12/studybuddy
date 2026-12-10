@@ -11,12 +11,12 @@ from dataclasses import dataclass
 
 from app.core import rastreio
 from app.core.config import settings
-from app.modules.estudante.repositorio import RepositorioEstudante
-from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
+from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import seguranca
-from .exclusao_pg import excluir_conta_atomica_pg
-from .repositorio import Conta, RepositorioContas
+from .dominio import ContaIndisponivelError
+from .exclusao_pg import ReautenticacaoNecessaria
+from .repositorio import Conta, RepositorioContas, RepositorioContasJornada
 from .termo import TERMO_VERSAO
 
 logger = logging.getLogger("studybuddy.conta")
@@ -34,7 +34,7 @@ class CredenciaisInvalidas(Exception):
     pass
 
 
-class SenhaIncorreta(Exception):
+class ContaSemSenha(Exception):
     pass
 
 
@@ -60,8 +60,10 @@ def cadastrar(contas: RepositorioContas, *, email: str, senha: str, nome: str, c
     if termo_versao != TERMO_VERSAO:
         raise TermoDesatualizado(TERMO_VERSAO)
     estudante_id = f"est_{uuid.uuid4().hex[:16]}"
-    contas.criar(estudante_id=estudante_id, email=email, senha=senha, nome=nome, termo_versao=TERMO_VERSAO)
-    token, expira = contas.abrir_sessao(estudante_id, settings.sessao_horas)
+    token, expira = contas.cadastrar_com_sessao(
+        estudante_id=estudante_id, email=email, senha=senha, nome=nome,
+        termo_versao=TERMO_VERSAO, horas=settings.sessao_horas,
+    )
     logger.info("conta criada", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return Sessao(estudante_id, token, expira)
 
@@ -69,11 +71,14 @@ def cadastrar(contas: RepositorioContas, *, email: str, senha: str, nome: str, c
 def entrar(contas: RepositorioContas, *, email: str, senha: str) -> Sessao:
     achada = contas.por_email(email)
     # mesma mensagem e mesmo custo (um scrypt) com e sem conta, para não revelar quais e-mails existem
-    guardado = achada[1] if achada else seguranca.hash_senha("senha-falsa-para-igualar-o-tempo")
-    if not seguranca.conferir_senha(senha, guardado) or achada is None:
+    conta, guardado = achada if achada else (None, None)
+    if not seguranca.conferir_senha(senha, guardado, conta.senha_sal if conta else None) or conta is None:
         raise CredenciaisInvalidas
-    token, expira = contas.abrir_sessao(achada[0].estudante_id, settings.sessao_horas)
-    return Sessao(achada[0].estudante_id, token, expira)
+    try:
+        token, expira = contas.abrir_sessao(conta.estudante_id, settings.sessao_horas, senha_validada=guardado)
+    except ContaIndisponivelError:
+        raise CredenciaisInvalidas from None
+    return Sessao(conta.estudante_id, token, expira)
 
 
 def conta_do_estudante(contas: RepositorioContas, estudante_id: str) -> Conta | None:
@@ -81,32 +86,31 @@ def conta_do_estudante(contas: RepositorioContas, estudante_id: str) -> Conta | 
     return None if achada is None else achada[0]
 
 
-def excluir_conta(contas: RepositorioContas, repo: RepositorioEstudante, vetorial, *, estudante_id: str,
-                  senha: str) -> ResultadoExclusao:
-    """Exclui a conta e todos os dados do estudante (RNF08): perfil, check-ins, materiais, compromissos, planos,
-    credencial da agenda, a coleção vetorial dos materiais e as chamadas de LLM ligadas a ele.
-
-    Com tudo no mesmo Postgres, numa única transação; senão, repositório por repositório.
-    """
+def excluir_conta(
+    contas: RepositorioContas, jornada: ServicoJornada, recursos: RecursosExclusao, *,
+    estudante_id: str, senha: str, token_sessao: str | None,
+) -> ResultadoExclusao:
+    """Reautentica a exclusão. No Postgres, a senha é conferida sob a mesma trava da exclusão."""
     achada = contas.por_id(estudante_id)
-    if achada is None or not seguranca.conferir_senha(senha, achada[1]):
-        raise SenhaIncorreta
-    mesmo_banco = (
-        contas.usa_postgres
-        and repo.usa_postgres
-        and isinstance(vetorial, RepositorioMateriaisPgvector)
-        and contas.url == repo.url
-        and contas.abre_conexao_propria
-    )
-    if mesmo_banco:
-        pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
-        linhas, colecao, chamadas = excluir_conta_atomica_pg(contas.url, estudante_id, pseudo)
+    if achada is not None and achada[1] is None:
+        raise ContaSemSenha
+    senha_validada = None
+    if not contas.usa_postgres:
+        if achada is None or not seguranca.conferir_senha(senha, achada[1], achada[0].senha_sal):
+            raise ReautenticacaoNecessaria
+        senha_validada = achada[1]
+
+    if isinstance(contas, RepositorioContasJornada):
+        dados = jornada.apagar_conta(
+            estudante_id, recursos=recursos, token_sessao=token_sessao, senha=senha, senha_validada=senha_validada,
+        )
+        resultado = ResultadoExclusao(dados.linhas, dados.colecao, dados.chamadas)
     else:
-        if contas.usa_postgres:
-            logger.warning("exclusão de conta fora da transação única do Postgres: repositórios em bancos diferentes")
-        linhas = repo.excluir_estudante(estudante_id)
-        colecao = vetorial.excluir_estudante(estudante_id)
+        linhas = recursos.repo_estudante.excluir_estudante(estudante_id) if recursos.repo_estudante else 0
+        colecao = recursos.vetorial.excluir_estudante(estudante_id) if recursos.vetorial else False
+        recursos.remover_paginas(estudante_id)
         chamadas = rastreio.expurgar_estudante(estudante_id)
         contas.excluir(estudante_id)
+        resultado = ResultadoExclusao(linhas, colecao, chamadas)
     logger.info("conta excluída", extra={"estudante": rastreio.pseudonimo(estudante_id)})
-    return ResultadoExclusao(linhas, colecao, chamadas)
+    return resultado

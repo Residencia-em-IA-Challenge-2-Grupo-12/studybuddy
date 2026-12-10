@@ -17,6 +17,7 @@
 
 x-api: &api
   build: ./api
+  command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers
   extra_hosts:
     - "host.docker.internal:host-gateway"
   depends_on:
@@ -26,7 +27,9 @@ x-api: &api
     - path: .env
       required: false
   environment: &env
-    DATABASE_URL: ${DATABASE_URL:-postgresql://studybuddy:studybuddy@db:5432/studybuddy}
+    DATABASE_URL: ${DATABASE_URL:-postgresql://studybuddy_app:studybuddy_app@db:5432/studybuddy}
+    # Padrão público de desenvolvimento. Em produção, configure uma chave própria.
+    CREDENCIAIS_CHAVE: ${CREDENCIAIS_CHAVE:-studybuddy-dev-only-chave-de-credenciais}
     OLLAMA_BASE_URL: http://host.docker.internal:11434
     OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
     OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen3:8b}
@@ -70,6 +73,16 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  calendarpit:
+    profiles: [calendarpit]
+    image: ghcr.io/iktakahiro/calendarpit:0.9.7@sha256:6baaca2eb2e587dbc52f9e63f7bc787188569578a6cba2981b1e380c91e54e96
+    ports: ["127.0.0.1:${CALENDARPIT_PORT:-4173}:4173"]
+    environment:
+      CALENDARPIT_DATABASE: ":memory:"
+      CALENDARPIT_CONFIG: /fixtures/startup.json
+    volumes:
+      - ./api/tests/fixtures/calendarpit/estudante_demo.json:/fixtures/startup.json:ro
 
   api-classico:
     <<: *api-comparacao

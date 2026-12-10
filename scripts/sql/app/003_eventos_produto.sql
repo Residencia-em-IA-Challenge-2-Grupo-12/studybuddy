@@ -1,3 +1,4 @@
+BEGIN;
 -- Eventos de produto por estudante ([11.4]): base do resumo de métricas (M-01, M-P02, M-04).
 -- Sem chave estrangeira para app.estudantes: um evento pode chegar antes do perfil. A exclusão LGPD apaga pelo
 -- estudante_id (TABELAS_DO_ESTUDANTE e app/modules/conta/exclusao_pg.py).
@@ -10,3 +11,11 @@ CREATE TABLE IF NOT EXISTS app.eventos_produto (
 );
 
 CREATE INDEX IF NOT EXISTS eventos_produto_estudante_nome ON app.eventos_produto (estudante_id, nome);
+
+ALTER TABLE app.eventos_produto ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.eventos_produto FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS isolamento_estudante ON app.eventos_produto;
+CREATE POLICY isolamento_estudante ON app.eventos_produto
+    USING (estudante_id = NULLIF(current_setting('app.estudante_id', true), ''))
+    WITH CHECK (estudante_id = NULLIF(current_setting('app.estudante_id', true), ''));
+COMMIT;
