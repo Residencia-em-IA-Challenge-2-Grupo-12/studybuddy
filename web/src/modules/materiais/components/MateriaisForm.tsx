@@ -10,7 +10,7 @@ import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 import type { Material } from "@/modules/fluxo/types";
 import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
 
-import { prazoCurto } from "../montagem";
+import { prazoCurto, prazoVencido } from "../montagem";
 import { excluirMaterial, listarMateriais, salvarMaterial } from "../service";
 import "./materiais.css";
 
@@ -185,6 +185,9 @@ export function MateriaisForm() {
                 <input type="date" className="entrada" value={campos.prazo} onChange={(e) => setCampos({ ...campos, prazo: e.target.value })} />
               </label>
             </div>
+            {prazoVencido(campos.prazo) && (
+              <p className="texto-menor aviso" role="status">Esse prazo já passou. Confira a data antes de salvar.</p>
+            )}
             <div className="acoes">
               <button className="botao" type="button" disabled={ocupado} onClick={() => { setEditor(null); setErro(undefined); }}>Cancelar</button>
               <button className="botao botao--principal" type="submit" disabled={ocupado}>
@@ -204,7 +207,7 @@ export function MateriaisForm() {
                 <h3>{item.titulo}</h3>
                 <p className="secundario">{item.disciplina}</p>
                 <p className="texto-menor">Carga {item.carga} · {item.horas_estimadas.toLocaleString("pt-BR")} h · dificuldade {item.dificuldade}/5
-                  {item.prazo && <> · prazo <time dateTime={item.prazo}>{prazoCurto(item.prazo)}</time></>}
+                  {item.prazo && <> · prazo <time dateTime={item.prazo}>{prazoCurto(item.prazo)}</time>{prazoVencido(item.prazo) && " (vencido)"}</>}
                 </p>
                 {exclusao?.id === item.id ? (
                   <>
