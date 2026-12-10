@@ -14,7 +14,7 @@ from app.modules.jornada.exclusao import recursos_exclusao
 from app.modules.jornada.repositorio import ContaIndisponivelError
 
 from . import seguranca
-from .exclusao_pg import excluir_conta_atomica_pg
+from .exclusao_pg import ReautenticacaoNecessaria
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
     CadastroIn,
@@ -103,18 +103,23 @@ def excluir(
     achada = contas.por_id(estudante_id)
     if achada is not None and achada[1] is None:
         raise HTTPException(403, detail="Esta conta não tem senha local. Entre com o Google para excluir a conta.")
-    if achada is None or not seguranca.conferir_senha(dados.senha, achada[1], achada[0].senha_sal):
-        raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.")
-    if contas.usa_postgres:
-        pseudo = rastreio.pseudonimo(estudante_id) if settings.auditoria_ativa else None
-        linhas, materiais, chamadas = excluir_conta_atomica_pg(contas.db_path, estudante_id, pseudo)
-    else:
-        dados_excluidos = servico_da_requisicao(request).apagar_conta(
-            estudante_id, recursos=recursos_exclusao(request),
-            token_sessao=token_do_header(authorization), senha_validada=achada[1],
-        )
-        linhas, materiais, chamadas = dados_excluidos.linhas, dados_excluidos.colecao, dados_excluidos.chamadas
+    servico = servico_da_requisicao(request)
+    token_sessao = token_do_header(authorization)
+    try:
+        if contas.usa_postgres:
+            dados_excluidos = servico.apagar_conta(
+                estudante_id, recursos=recursos_exclusao(request), token_sessao=token_sessao, senha=dados.senha,
+            )
+        else:
+            if achada is None or not seguranca.conferir_senha(dados.senha, achada[1], achada[0].senha_sal):
+                raise ReautenticacaoNecessaria
+            dados_excluidos = servico.apagar_conta(
+                estudante_id, recursos=recursos_exclusao(request), token_sessao=token_sessao, senha_validada=achada[1],
+            )
+    except (ReautenticacaoNecessaria, ContaIndisponivelError):
+        raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.") from None
     logger.info("conta excluída", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return ExclusaoOut(
-        linhas_apagadas=linhas, colecao_de_materiais_apagada=materiais, chamadas_de_llm_apagadas=chamadas,
+        linhas_apagadas=dados_excluidos.linhas, colecao_de_materiais_apagada=dados_excluidos.colecao,
+        chamadas_de_llm_apagadas=dados_excluidos.chamadas,
     )

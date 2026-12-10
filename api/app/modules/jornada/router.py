@@ -161,7 +161,7 @@ def agenda_google_callback(
 ) -> Response:
     _verificar_estado(request, servico, _COOKIE_AGENDA, state)
     try:
-        with servico.write_gate.escrita(estudante.id):
+        with servico.mutacao_agenda(estudante.id):
             servico.google_auth.callback_agenda_rw(state=state, code=code, token_sessao=token)
         resposta = JSONResponse(s.ConexaoAgendaOut(provedor_agenda="google_calendar").model_dump())
     except ErroGoogleOAuth as erro:
@@ -219,7 +219,9 @@ def apagar(
 ) -> Response:
     autenticado_em = request.state.sessao.autenticado_em
     idade_maxima = timedelta(minutes=settings.reautenticacao_exclusao_minutos)
-    if autenticado_em is None or not timedelta(0) <= servico.repositorio.agora() - autenticado_em <= idade_maxima:
+    if not servico.usa_postgres and (
+        autenticado_em is None or not timedelta(0) <= servico.repositorio.agora() - autenticado_em <= idade_maxima
+    ):
         raise FalhaJornada(403, "REAUTENTICACAO_NECESSARIA", "Entre novamente para excluir a conta.")
     servico.apagar(estudante, recursos=recursos)
     return Response(status_code=204)

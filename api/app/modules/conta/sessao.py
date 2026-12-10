@@ -14,12 +14,6 @@ ESTUDANTE_PADRAO = "estudante_padrao"
 
 
 def contas_da_requisicao(request: Request) -> RepositorioContas:
-    if settings.database_url.strip():
-        contas = getattr(request.state, "contas_pg", None)
-        if contas is not None:
-            return contas
-        provedor = request.app.dependency_overrides.get(get_repositorio_contas, get_repositorio_contas)
-        return provedor()
     return RepositorioContas(repositorio=servico_da_requisicao(request).repositorio)
 
 

@@ -1,4 +1,4 @@
-"""Fronteira temporária entre a Jornada e as rotas Postgres no PR-R1."""
+"""Seleção de backend e superfícies HTTP de conta e Jornada."""
 
 import os
 from uuid import uuid4
@@ -18,7 +18,7 @@ from app.modules.rag import repository
 
 
 @pytest.mark.skipif(not os.environ.get("RAG_TEST_DATABASE_URL"), reason="requer Postgres com pgvector")
-def test_postgres_bloqueia_jornada_e_mantem_conta_e_health(monkeypatch):
+def test_postgres_serve_jornada_conta_e_health(monkeypatch):
     url = os.environ["RAG_TEST_DATABASE_URL"]
     monkeypatch.setattr(settings, "database_url", f" {url} ")
     monkeypatch.setattr(settings, "auth_obrigatoria", True)
@@ -39,13 +39,17 @@ def test_postgres_bloqueia_jornada_e_mantem_conta_e_health(monkeypatch):
         assert cadastro.status_code == 201, cadastro.text
         headers = {"Authorization": f"Bearer {cadastro.json()['token']}"}
         try:
-            for caminho in ("/api/v1", "/api/v1/eu"):
-                for cabecalho in ({}, headers):
-                    bloqueada = cliente.get(caminho, headers=cabecalho)
-                    assert bloqueada.status_code == 503
-                    assert bloqueada.json() == {"detail": "Jornada em Postgres em implantação (PR-R2)."}
+            sem_sessao = cliente.get("/api/v1/eu")
+            assert sem_sessao.status_code == 401
+            assert sem_sessao.json()["erro"]["codigo"] == "SESSAO_INVALIDA"
+            jornada = cliente.get("/api/v1/eu", headers=headers)
+            assert jornada.status_code == 200, jornada.text
+            assert jornada.json()["email"] == email
+            assert jornada.json()["estudante_id"] == cadastro.json()["estudante_id"]
+            assert jornada.json()["perfil"] is None
             conta = cliente.get("/conta/eu", headers=headers)
             assert conta.status_code == 200 and conta.json()["email"] == email
+            assert conta.json()["estudante_id"] == jornada.json()["estudante_id"]
             health = cliente.get("/health", headers=headers)
             assert health.status_code == 200
             indice = health.json()["indice"]
@@ -118,11 +122,11 @@ def test_health_com_bearer_nao_consulta_postgres_em_queda(monkeypatch):
         lambda: {"existe": False, "caminho": "pgvector", "versao": None, "trechos": 0},
     )
 
-    def nao_chamar(_request):
-        raise AssertionError("Não deve consultar Postgres ao verificar /health")
-
-    monkeypatch.setattr(app_main, "contas_da_requisicao", nao_chamar)
     with TestClient(app) as cliente:
+        def nao_chamar(_app):
+            pytest.fail("Não deve resolver a sessão ao verificar /health")
+
+        monkeypatch.setattr(app_main, "resolver_servico", nao_chamar)
         resposta = cliente.get("/health", headers={"Authorization": "Bearer token-qualquer"})
     assert resposta.status_code == 200
     assert resposta.json()["status"] == "degraded"

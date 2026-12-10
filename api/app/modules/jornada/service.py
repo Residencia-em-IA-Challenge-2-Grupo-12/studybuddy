@@ -6,7 +6,7 @@ import re
 import secrets
 import sqlite3
 from collections.abc import Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -14,6 +14,7 @@ from typing import TypeVar
 from zoneinfo import ZoneInfo
 
 from anyio import Lock
+from psycopg.errors import UniqueViolation
 from pydantic import SecretStr
 
 from app.core.config import settings
@@ -21,7 +22,7 @@ from app.modules.agenda_escrita.calendarpit import (
     ESCOPO_CALENDARPIT, ORIGEM_COMPOSE, ClienteOAuthCalendarPit, ErroCalendarPitOAuth, autorizar_calendarpit,
 )
 from app.modules.agenda_escrita.claimed_calendar import ClaimedCalendar, ErroAgendaEscrita
-from app.modules.agenda_escrita.contratos import id_evento_studybuddy
+from app.modules.agenda_escrita.contratos import ApprovalClaim, id_evento_studybuddy
 from app.modules.agenda_escrita.write_gate import WriteGate, WriteGateError
 
 from app.modules.agentes import guardrails
@@ -37,7 +38,8 @@ from app.modules.agentes.research import circadiano
 from app.modules.agentes.research.banco import RepositorioEstudante
 from app.modules.agentes.research.agenda import ErroAgenda, GoogleCalendarProvedor
 from app.modules.agentes.contratos import ProvedorAgenda as AgendaSomenteLeitura
-from app.modules.conta.seguranca import conferir_senha, derivar_senha
+from app.modules.conta.exclusao_pg import ReautenticacaoNecessaria, excluir_conta_atomica_pg, retomar_revogacoes_pg
+from app.modules.conta.seguranca import conferir_senha, derivar_senha, hash_senha
 from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
 from app.modules.multimodal.guardrails_arquivo import ArquivoBloqueadoError, avaliar_pedido_acompanhamento, validar_arquivo
@@ -49,11 +51,14 @@ from app.modules.rag.indice import DEFAULT_DATA_DIR
 from . import schemas as s
 from .armazenamento import ArmazenamentoArquivos
 from .estado import Estudante, EstadoConcorrenteError, Previa, carregar_estado, salvar_estado, sincronizar_base
+from .estado_pg import carregar_estado_pg, salvar_estado_pg
 from .google_auth import ErroGoogleOAuth, GoogleAuth
 from .integracao_agenda import acoes_aprovadas_plano, observar_agenda, sincronizar_agenda
 from .repositorio import (
     ContaIndisponivelError, CredencialEscrita, DadosExcluidos, RepositorioJornadaSQLite, SessaoJornada,
 )
+
+from .repositorio_pg import RepositorioJornadaPostgres, conflito_email
 
 
 class FalhaJornada(Exception):
@@ -100,7 +105,7 @@ class ServicoJornada:
         gerar_id: Callable[[], str] = lambda: secrets.token_hex(24),
         agora: Callable[[], datetime] = lambda: datetime.now(UTC),
         pasta_artigos: Path = DEFAULT_DATA_DIR,
-        repositorio: RepositorioJornadaSQLite | None = None,
+        repositorio: RepositorioJornadaSQLite | RepositorioJornadaPostgres | None = None,
         armazenamento: ArmazenamentoArquivos | None = None,
         repo_vetorial: RepositorioMateriaisPgvector | None = None,
         write_gate: WriteGate | None = None,
@@ -112,8 +117,14 @@ class ServicoJornada:
         self.agora = agora
         self.pasta_artigos = pasta_artigos
         self._operacoes: dict[str, tuple[Lock, int]] = {}
-        self.repositorio = repositorio if repositorio is not None else RepositorioJornadaSQLite(agora=agora)
-        self.armazenamento = armazenamento if armazenamento is not None else ArmazenamentoArquivos()
+        url = settings.database_url.strip()
+        self.repositorio = repositorio if repositorio is not None else (
+            RepositorioJornadaPostgres(url, agora=agora) if url else RepositorioJornadaSQLite(agora=agora)
+        )
+        self.usa_postgres = isinstance(self.repositorio, RepositorioJornadaPostgres)
+        self.armazenamento = armazenamento if armazenamento is not None else (
+            None if self.usa_postgres else ArmazenamentoArquivos()
+        )
         self.repo_vetorial: RepositorioMateriaisPgvector | None = (
             repo_vetorial
             if repo_vetorial is not None
@@ -142,14 +153,20 @@ class ServicoJornada:
                 self._operacoes[estudante_id] = (lock, usuarios - 1)
 
     def cadastrar(self, entrada: s.CadastroIn) -> s.CadastroOut:
-        estudante_id, sal = self.gerar_id(), secrets.token_bytes(16)
+        estudante_id = self.gerar_id()
+        sal = b"" if self.usa_postgres else secrets.token_bytes(16)
+        senha_hash = hash_senha(entrada.senha) if self.usa_postgres else derivar_senha(entrada.senha, sal)
         try:
             self.repositorio.criar_conta(
-                estudante_id, entrada.nome, entrada.email, senha_sal=sal, senha_hash=derivar_senha(entrada.senha, sal),
+                estudante_id, entrada.nome, entrada.email, senha_sal=sal, senha_hash=senha_hash,
                 lgpd_versao=entrada.consentimento_lgpd.versao_termo,
             )
         except sqlite3.IntegrityError as erro:
             if erro.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+                raise
+            raise FalhaJornada(409, "EMAIL_JA_CADASTRADO", "Já existe uma conta para este e-mail.") from None
+        except UniqueViolation as erro:
+            if not conflito_email(erro):
                 raise
             raise FalhaJornada(409, "EMAIL_JA_CADASTRADO", "Já existe uma conta para este e-mail.") from None
         return s.CadastroOut(estudante_id=estudante_id)
@@ -175,22 +192,32 @@ class ServicoJornada:
         raise FalhaJornada(401, "CREDENCIAIS_INVALIDAS", "E-mail ou senha inválidos.")
 
     def carregar(self, estudante_id: str) -> Estudante:
+        if self.usa_postgres:
+            return carregar_estado_pg(self.repositorio, estudante_id)
         return carregar_estado(self.repositorio, estudante_id)
 
     def carregar_titular(self, estudante_id: str, token: str) -> Estudante:
         try:
-            estudante = self.carregar(estudante_id)
+            estudante = (carregar_estado_pg(self.repositorio, estudante_id, token=token)
+                         if self.usa_postgres else self.carregar(estudante_id))
         except ContaIndisponivelError:
             raise FalhaJornada(401, "SESSAO_INVALIDA", "Informe uma sessão válida.") from None
         estudante.token_sessao = token
         return estudante
 
-    def persistir(self, estudante: Estudante, *, materiais_pendentes: tuple[str, ...] = ()):
+    def persistir(
+        self, estudante: Estudante, *, materiais_pendentes: tuple[str, ...] = (),
+        upload: tuple[str, bytes] | None = None, claim: tuple[ApprovalClaim, int] | None = None,
+    ):
         try:
-            salvar_estado(
-                self.repositorio, estudante, token=estudante.token_sessao,
-                materiais_pendentes=materiais_pendentes,
-            )
+            if self.usa_postgres:
+                salvar_estado_pg(
+                    self.repositorio, estudante, materiais_removidos=materiais_pendentes, upload=upload, claim=claim,
+                )
+            else:
+                salvar_estado(
+                    self.repositorio, estudante, token=estudante.token_sessao, materiais_pendentes=materiais_pendentes,
+                )
         except EstadoConcorrenteError:
             raise FalhaJornada(409, "ESTADO_CONCORRENTE", "A jornada mudou. Tente novamente.") from None
         except ContaIndisponivelError:
@@ -200,13 +227,30 @@ class ServicoJornada:
         self.repositorio.revogar_sessao(token)
 
     def apagar(self, estudante: Estudante, *, recursos: RecursosExclusao):
-        self.apagar_conta(estudante.id, recursos=recursos, token_sessao=estudante.token_sessao)
+        if self.usa_postgres:
+            try:
+                self.apagar_conta(
+                    estudante.id, recursos=recursos, token_sessao=estudante.token_sessao,
+                    idade_maxima=timedelta(minutes=settings.reautenticacao_exclusao_minutos),
+                )
+            except ReautenticacaoNecessaria:
+                raise FalhaJornada(403, "REAUTENTICACAO_NECESSARIA", "Entre novamente para excluir a conta.") from None
+        else:
+            self.apagar_conta(estudante.id, recursos=recursos, token_sessao=estudante.token_sessao)
         estudante.apagado = True
 
     def apagar_conta(
         self, estudante_id: str, *, recursos: RecursosExclusao,
         token_sessao: str | None = None, senha_validada: str | bytes | None = None,
+        senha: str | None = None, idade_maxima: timedelta | None = None,
     ) -> DadosExcluidos:
+        if self.usa_postgres:
+            dados = excluir_conta_atomica_pg(
+                self.repositorio.db_path, estudante_id, repositorio=self.repositorio,
+                token_sessao=token_sessao, senha=senha, idade_maxima=idade_maxima, revogar=self.google_auth.revogar_token,
+            )
+            recursos.remover_paginas(estudante_id)
+            return DadosExcluidos(*dados)
         self.write_gate.drain(estudante_id)
         credencial = None
 
@@ -226,13 +270,20 @@ class ServicoJornada:
             self.google_auth.revogar_credencial_agenda(credencial)
 
     def retomar_exclusoes_pendentes(self, recursos: RecursosExclusao) -> None:
+        if self.usa_postgres:
+            retomar_revogacoes_pg(self.repositorio, self.google_auth.revogar_token)
+            return
         self.repositorio.retomar_exclusoes_pendentes(
             apagar=lambda estudante_id: self.apagar_conta(estudante_id, recursos=recursos),
             repo_vetorial=recursos.vetorial if recursos.vetorial is not None else self.repo_vetorial,
         )
 
     def aceitar_lgpd(self, estudante: Estudante, entrada: s.ConsentimentoLGPDIn) -> s.PerfilProntidaoOut:
-        self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo)
+        if self.usa_postgres:
+            conta = self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo, token=estudante.token_sessao)
+            estudante.versao_estado = conta.versao_estado
+        else:
+            self.repositorio.aceitar_lgpd(estudante.id, entrada.versao_termo)
         estudante.lgpd = entrada
         estudante.lgpd_pendente = False
         return self.prontidao(estudante)
@@ -298,7 +349,7 @@ class ServicoJornada:
 
     def remover_material(self, estudante: Estudante, material_id: str):
         if material_id not in estudante.materiais:
-            if self.repositorio.tem_exclusao_material_pendente(estudante.id, material_id):
+            if not self.usa_postgres and self.repositorio.tem_exclusao_material_pendente(estudante.id, material_id):
                 if self.repo_vetorial is not None:
                     self.repo_vetorial.desvincular_material(estudante.id, material_id)
                 self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
@@ -320,9 +371,10 @@ class ServicoJornada:
             estudante.fontes_materiais.update(fontes_removidas)
             estudante.revisao = revisao_anterior
             raise
-        if self.repo_vetorial is not None:
-            self.repo_vetorial.desvincular_material(estudante.id, material_id)
-        self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
+        if not self.usa_postgres:
+            if self.repo_vetorial is not None:
+                self.repo_vetorial.desvincular_material(estudante.id, material_id)
+            self.repositorio.concluir_exclusao_material_pendente(estudante.id, material_id)
 
     def extrair(self, estudante: Estudante, nome: str, dados: bytes, pedido: str | None) -> s.ExtracaoOut:
         veredito = avaliar_pedido_acompanhamento(pedido)
@@ -377,11 +429,13 @@ class ServicoJornada:
         estudante.arquivos[extracao_id] = (nome, extracao.documento.hash, len(dados), self.agora().isoformat())
         estudante.extracoes[extracao_id] = extracao
         try:
-            self.persistir(estudante)
+            self.persistir(estudante, upload=(extracao_id, dados) if self.usa_postgres else None)
         except BaseException:
             estudante.arquivos.pop(extracao_id, None)
             estudante.extracoes.pop(extracao_id, None)
             raise
+        if self.usa_postgres:
+            return extracao
         try:
             self.armazenamento.salvar(estudante.id, extracao_id, dados)
         except BaseException:
@@ -426,6 +480,7 @@ class ServicoJornada:
                     por_pagina.setdefault(evidencia.pagina, []).append(evidencia.trecho)
             for pagina, trechos in por_pagina.items():
                 fonte_id = f"material_pagina_{_digest(material.id, pagina)[:32]}"
+                estudante.origens_fontes[fonte_id] = entrada.extracao_id
                 estudante.fontes_materiais[fonte_id] = (material.id, s.FonteDetalheOut(
                     fonte_id=fonte_id, tipo="material_pagina", titulo=material.titulo, pagina=pagina,
                     trecho="\n".join(trechos), limites=["Trechos citados na revisão da extração."],
@@ -476,8 +531,10 @@ class ServicoJornada:
     @staticmethod
     def checkin_sessao(estudante: Estudante, bloco_id: str, entrada: s.CheckinSessaoIn) -> s.CheckinSessaoOut:
         bloco: s.BlocoPlano = localizar(estudante.ocorrencias, bloco_id, "Sessão planejada não encontrada.")
+        anterior = estudante.sessoes.get(bloco_id)
         registro = s.CheckinSessaoOut(
-            **entrada.model_dump(), bloco_ocorrencia_id=bloco_id, data=bloco.dia, planejado_min=bloco.foco_min,
+            **entrada.model_dump(), bloco_ocorrencia_id=bloco_id, data=bloco.dia,
+            planejado_min=anterior.planejado_min if anterior else bloco.foco_min,
         )
         estudante.sessoes[bloco_id] = registro
         return registro
@@ -492,6 +549,12 @@ class ServicoJornada:
             key=lambda j: (j.dia, j.inicio, j.fim),
         )
 
+    @contextmanager
+    def mutacao_agenda(self, estudante_id: str, *, trava_pg_ativa: bool = False):
+        trava = self.repositorio.trava_agenda(estudante_id) if self.usa_postgres and not trava_pg_ativa else nullcontext()
+        with trava, self.write_gate.escrita(estudante_id):
+            yield
+
     def conectar_calendarpit(self, estudante: Estudante, entrada: s.ConectarCalendarPitIn, token: str) -> None:
         if not settings.calendarpit_origin:
             raise FalhaJornada(404, "CALENDARPIT_DESABILITADO", "CalendarPit está desabilitado.")
@@ -503,7 +566,9 @@ class ServicoJornada:
             raise FalhaJornada(422, "CALENDARPIT_CONFIGURACAO", "Informe a configuração OAuth sintética.")
         modo = "compose-eval" if settings.calendarpit_origin.removesuffix("/") == ORIGEM_COMPOSE else "loopback"
         try:
-            with self.write_gate.escrita(estudante.id):
+            with self.mutacao_agenda(estudante.id):
+                if self.usa_postgres and self.repositorio.autenticar_sessao(token, exigir_lgpd=True) is None:
+                    raise ContaIndisponivelError("Sessão válida obrigatória.")
                 acesso = autorizar_calendarpit(
                     origem=settings.calendarpit_origin, estudante_id=usuario, redirect_uri=redirect,
                     cliente=ClienteOAuthCalendarPit(client_id, SecretStr(segredo), (redirect,)), modo=modo,
@@ -518,26 +583,49 @@ class ServicoJornada:
 
     def desconectar_agenda(self, estudante: Estudante) -> None:
         try:
-            with self.write_gate.escrita(estudante.id):
-                credencial = self.repositorio.apagar_credencial_escrita(estudante.id)
+            with self.mutacao_agenda(estudante.id):
+                if self.usa_postgres:
+                    credencial = self.repositorio.apagar_credencial_escrita(
+                        estudante.id, token_sessao=estudante.token_sessao,
+                    )
+                    self.google_auth.revogar_credencial_agenda(credencial)
+                else:
+                    credencial = self.repositorio.apagar_credencial_escrita(estudante.id)
         except WriteGateError:
             raise FalhaJornada(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.") from None
-        self.google_auth.revogar_credencial_agenda(credencial)
+        if not self.usa_postgres:
+            self.google_auth.revogar_credencial_agenda(credencial)
 
-    def cliente_agenda(self, estudante: Estudante) -> ClaimedCalendar | None:
-        credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+    def cliente_agenda(self, estudante: Estudante, *, trava_pg_ativa: bool = False) -> ClaimedCalendar | None:
+        repo = self.repositorio
+        credencial = repo.obter_credencial_escrita(estudante.id)
         if credencial is None:
             return None
-        if (credencial.provedor == "google_calendar" and credencial.expira_em is not None
-                and credencial.expira_em <= self.repositorio.agora() + _MARGEM_RENOVACAO_TOKEN):
+
+        def renovar(credencial: CredencialEscrita) -> bool:
+            return (credencial.provedor == "google_calendar" and credencial.expira_em is not None
+                    and credencial.expira_em <= repo.agora() + _MARGEM_RENOVACAO_TOKEN)
+
+        if renovar(credencial):
             try:
-                with self.write_gate.escrita(estudante.id):
-                    self.google_auth.renovar_agenda_rw(credencial)
-                    credencial = self.repositorio.obter_credencial_escrita(estudante.id)
+                with self.mutacao_agenda(estudante.id, trava_pg_ativa=trava_pg_ativa):
+                    credencial = repo.obter_credencial_escrita(estudante.id)
+                    if credencial is not None and renovar(credencial):
+                        antes = repo.obter_conta(estudante.id) if self.usa_postgres else None
+                        if (self.usa_postgres and estudante.token_sessao is not None
+                                and repo.autenticar_sessao(estudante.token_sessao, exigir_lgpd=True) is None):
+                            raise ContaIndisponivelError("Sessão válida obrigatória.")
+                        if self.usa_postgres:
+                            credencial = self.google_auth.renovar_agenda_rw(credencial, token_sessao=estudante.token_sessao)
+                        else:
+                            credencial = self.google_auth.renovar_agenda_rw(credencial)
+                        if antes and antes.versao_estado == estudante.versao_estado:
+                            # A própria renovação avança a versão, sem alterar os dados da prévia.
+                            estudante.versao_estado += 1
             except (ErroGoogleOAuth, WriteGateError):
-                atual = self.repositorio.obter_credencial_escrita(estudante.id)
+                atual = repo.obter_credencial_escrita(estudante.id)
                 if (atual is None or atual != credencial or atual.expira_em is None
-                        or atual.expira_em <= self.repositorio.agora()):
+                        or atual.expira_em <= repo.agora()):
                     raise ErroAgendaEscrita("Não foi possível renovar a conexão com a agenda.") from None
                 credencial = atual
             if credencial is None:
@@ -759,13 +847,41 @@ class ServicoJornada:
             plano_id=plano_id, versao_plano=versao, idempotente=False, reivindicacao_escrita=claim,
         )
         estudante.confirmacoes[entrada.client_request_id] = previa_id, entrada, resposta
-        self.persistir(estudante)
-        if entrada.sincronizar_agenda and not agenda_indisponivel:
-            try:
-                self.sincronizar(estudante, plano, claim, previa)
-            finally:
-                sincronizar_base(estudante)
+        if self.usa_postgres and entrada.sincronizar_agenda and not agenda_indisponivel:
+            self._confirmar_e_sincronizar_pg(estudante, plano, claim, previa)
+        else:
+            self.persistir(estudante)
+            if entrada.sincronizar_agenda and not agenda_indisponivel:
+                try:
+                    self.sincronizar(estudante, plano, claim, previa)
+                finally:
+                    sincronizar_base(estudante)
         return resposta
+
+    def _confirmar_e_sincronizar_pg(
+        self, estudante: Estudante, plano: s.PlanoConfirmadoOut, claim: s.ReivindicacaoEscrita, previa: Previa,
+    ) -> None:
+        persistido = False
+
+        def persistir_claim(intencao: ApprovalClaim):
+            nonlocal persistido
+            self.persistir(estudante, claim=(intencao, plano.versao_plano))
+            persistido = True
+
+        with self.repositorio.trava_agenda(estudante.id):
+            try:
+                agenda = self.cliente_agenda(estudante, trava_pg_ativa=True)
+                if agenda is not None:
+                    sincronizar_agenda(
+                        self.repositorio, agenda, estudante, plano, claim, previa.etags, previa.blocos_anteriores,
+                        previa.saida.digest_agenda, persistir_claim=persistir_claim,
+                    )
+            except (ErroAgendaEscrita, ContaIndisponivelError, ValueError):
+                claim.status = "erro"
+            if persistido:
+                sincronizar_base(estudante)
+            else:
+                self.persistir(estudante)
 
     def sincronizar(
         self, estudante: Estudante, plano: s.PlanoConfirmadoOut, claim: s.ReivindicacaoEscrita, previa: Previa,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,6 +15,7 @@ from app.modules.agentes.research.agenda import parse_evento_google
 from . import schemas as s
 from .estado import Estudante
 from .repositorio import RepositorioJornadaSQLite
+from .repositorio_pg import RepositorioJornadaPostgres
 
 
 def fuso_do_estudante(estudante: Estudante) -> ZoneInfo:
@@ -183,18 +185,23 @@ def _executar_acao(agenda: ClaimedCalendar, acao: AcaoAgenda, claim_id: str) -> 
 
 
 def sincronizar_agenda(
-    repo: RepositorioJornadaSQLite, agenda: ClaimedCalendar, estudante: Estudante, plano: s.PlanoConfirmadoOut,
+    repo: RepositorioJornadaSQLite | RepositorioJornadaPostgres, agenda: ClaimedCalendar, estudante: Estudante, plano: s.PlanoConfirmadoOut,
     saida: s.ReivindicacaoEscrita, etags: dict[str, str | None], blocos_anteriores: dict[str, str], digest: str,
+    *, persistir_claim: Callable[[ApprovalClaim], None] | None = None,
 ) -> None:
     saida.provedor = estudante.provedor_agenda
     acoes = _acoes(agenda, plano, fuso_do_estudante(estudante), etags, blocos_anteriores)
     saida.acoes_aprovadas = acoes_aprovadas_plano(plano, etags, blocos_anteriores)
     with agenda.lote_escrita():
-        repo.salvar_claim(ApprovalClaim(
+        intencao = ApprovalClaim(
             claim_id=saida.claim_id, estudante_id=estudante.id, plano_id=plano.plano_id, secao=plano.secao,
             provedor=estudante.provedor_agenda, status="enviado", aprovacao_humana_explicita=True,
             revisao_entrada=estudante.revisao - 1, digest_agenda=digest, acoes=acoes,
-        ))
+        )
+        if persistir_claim is None:
+            repo.salvar_claim(intencao)
+        else:
+            persistir_claim(intencao)
 
         def passo(acao: AcaoAgenda | None, etapa: StatusClaim, status: StatusClaim, *, etag_verificado=False):
             registro = PassoEscrita(acao_id=acao.acao_id, status=etapa) if acao else None

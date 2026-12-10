@@ -22,6 +22,7 @@ from app.modules.agentes.research.banco import (
 )
 from app.modules.conta.exclusao_pg import TABELAS_OPERACIONAIS_PG, excluir_conta_atomica_pg
 from app.modules.conta.repositorio import RepositorioContas
+from app.modules.jornada.google_auth import GoogleAuth
 from app.modules.multimodal import PaginaPDFExtraida, RepositorioMateriaisPgvector
 
 
@@ -260,6 +261,18 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
         ).fetchone()[0]
         assert raw_tok.startswith(cifra.PREFIXO) and "ya29.segredo-pg" not in raw_tok
 
+    revogados = []
+
+    def revogar_apos_commit(_self, token):
+        with psycopg.connect(url, autocommit=True) as conn:
+            assert conn.execute(
+                "SELECT 1 FROM app.contas WHERE estudante_id = %s", (estudante_id,),
+            ).fetchone() is None
+        revogados.append(token.get_secret_value())
+        return True
+
+    monkeypatch.setattr(GoogleAuth, "revogar_token", revogar_apos_commit)
+    monkeypatch.setattr(settings, "auditoria_ativa", False)
     # 3) DELETE /conta apaga TUDO em uma única transação no Postgres
     exc = client.request("DELETE", "/conta", json={"senha": "senha-segura-184"}, headers=h)
     assert exc.status_code == 200, exc.text
@@ -267,6 +280,7 @@ def test_integracao_pg_real_jornada_completa_e_exclusao_lgpd_atomica(
     assert corpo["linhas_apagadas"] >= 2
     assert corpo["colecao_de_materiais_apagada"] is True
     assert corpo["chamadas_de_llm_apagadas"] >= 1
+    assert revogados == ["1//refresh-pg"]
 
     # Zero sobras em todas as tabelas
     assert repo_est.contar_dados_do_estudante(estudante_id) == 0
@@ -294,23 +308,38 @@ def test_com_postgres_sem_chave_configurada_nao_cifra_com_chave_temporaria(monke
 
 
 def test_esquema_das_contas_e_garantido_uma_vez_por_processo(monkeypatch: pytest.MonkeyPatch):
-    from app.modules.conta import repositorio as repo_contas_mod
+    from app.core import esquema_app
 
     ddls: list[str] = []
+    conexoes: list[str] = []
 
     class _ConnDdl:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_erro):
+            pass
+
         @contextmanager
         def transaction(self):
             yield
 
-        def execute(self, sql, params=()):
-            ddls.append(sql)
+        def execute(self, sql):
+            if sql.startswith("SELECT to_regclass"):
+                return self
+            if sql.startswith("CREATE") or "CREATE SCHEMA IF NOT EXISTS app;" in sql:
+                ddls.append(sql)
 
-        def close(self):
-            pass
+        def fetchone(self):
+            return (False,)
 
-    monkeypatch.setattr(repo_contas_mod, "_ESQUEMA_PRONTO", set())
-    monkeypatch.setattr(RepositorioContas, "_conectar", lambda self: _ConnDdl())
-    for _ in range(3):  # um repositório por request, como na dependência da rota
+    def conectar(url, **_):
+        conexoes.append(url)
+        return _ConnDdl()
+
+    monkeypatch.setattr(esquema_app, "_ESQUEMA_PRONTO", set())
+    monkeypatch.setattr(esquema_app.psycopg, "connect", conectar)
+    for _ in range(3):
         RepositorioContas("postgresql://fake/studybuddy")
     assert len(ddls) == 1
+    assert conexoes == ["postgresql://fake/studybuddy"]

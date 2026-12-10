@@ -5,7 +5,7 @@ from threading import Lock
 from fastapi import FastAPI, Request
 
 from app.core.config import settings
-from app.modules.conta.repositorio import RepositorioContas, criar_repositorio_contas
+from app.modules.conta.repositorio import RepositorioContas
 
 from .service import ServicoJornada
 
@@ -15,17 +15,15 @@ _servico_padrao: ServicoJornada | None = None
 
 def obter_servico() -> ServicoJornada:
     global _servico_padrao
-    if settings.database_url.strip():
-        raise RuntimeError("Jornada em Postgres em implantação (PR-R2).")
+    url = settings.database_url.strip()
+    destino = url or str(settings.estudantes_db_path)
     with _trava:
-        if _servico_padrao is None or _servico_padrao.repositorio.db_path != str(settings.estudantes_db_path):
+        if _servico_padrao is None or _servico_padrao.repositorio.db_path != destino:
             _servico_padrao = ServicoJornada()
         return _servico_padrao
 
 
 def get_repositorio_contas() -> RepositorioContas:
-    if settings.database_url.strip():
-        return criar_repositorio_contas()
     return RepositorioContas(repositorio=obter_servico().repositorio)
 
 

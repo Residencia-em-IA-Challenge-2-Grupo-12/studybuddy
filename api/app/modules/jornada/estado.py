@@ -1,4 +1,4 @@
-"""Estado da jornada e sua representação nas tabelas SQLite."""
+"""Estado da Jornada e representação usada pelos repositórios."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 from app.modules.agenda_escrita.contratos import id_evento_studybuddy
 
 from . import schemas as s
-from .repositorio import ContaIndisponivelError, RepositorioJornadaSQLite
+from .repositorio import ContaIndisponivelError, ContaJornada, RepositorioJornadaSQLite
 
 @dataclass
 class Previa:
@@ -28,7 +28,7 @@ class Estudante:
     nome: str
     email: str
     sal: bytes | None = field(repr=False)
-    senha_hash: bytes | None = field(repr=False)
+    senha_hash: str | bytes | None = field(repr=False)
     lgpd: s.ConsentimentoLGPDIn | None
     lgpd_pendente: bool = False
     versao_estado: int = 0
@@ -43,9 +43,11 @@ class Estudante:
         compromissos=[], sem_compromissos_fixos=False,
     ))
     materiais: dict[str, s.MaterialOut] = field(default_factory=dict)
+    ordem_materiais: dict[str, int] = field(default_factory=dict, repr=False)
     extracoes: dict[str, s.ExtracaoOut] = field(default_factory=dict)
     extracoes_confirmadas: dict[str, tuple[s.ConfirmarExtracaoIn, s.ExtracaoConfirmadaOut]] = field(default_factory=dict)
     fontes_materiais: dict[str, tuple[str, s.FonteDetalheOut]] = field(default_factory=dict)
+    origens_fontes: dict[str, str] = field(default_factory=dict)
     janelas_extraidas: dict[tuple, s.JanelaExtraida] = field(default_factory=dict)
     diarios: dict[date, s.CheckinDiarioOut] = field(default_factory=dict)
     sessoes: dict[str, s.CheckinSessaoOut] = field(default_factory=dict)
@@ -99,9 +101,8 @@ def _ler_tabelas(conn, estudante_id: str) -> dict[str, list[tuple]]:
     }
 
 
-def _status_publico_claim(status: str, passos_json: str) -> str:
+def _status_publico_claim(status: str, passos: list[dict]) -> str:
     if status in ("pendente", "enviado"):
-        passos = json.loads(passos_json)
         return "falha_parcial" if any(p.get("status") == "sincronizado" for p in passos) else "erro"
     return status
 
@@ -154,7 +155,7 @@ def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estuda
             claims = {
                 row["claim_id"]: (
                     row["provedor"],
-                    _status_publico_claim(row["status"], row["passos_json"]),
+                    _status_publico_claim(row["status"], json.loads(row["passos_json"])),
                     bool(row["etag_verificado"]),
                     json.loads(row["acoes_json"]),
                 )
@@ -166,7 +167,12 @@ def carregar_estado(repo: RepositorioJornadaSQLite, estudante_id: str) -> Estuda
             }
         finally:
             conn.rollback()
+    return _montar_estado(conta, dados, claims)
 
+
+def _montar_estado(
+    conta: ContaJornada, dados: dict[str, list[tuple]], claims: dict[str, tuple[str, str, bool, list[dict]]],
+) -> Estudante:
     aluno = Estudante(
         conta.estudante_id, conta.nome, conta.email, conta.senha_sal, conta.senha_hash,
         s.ConsentimentoLGPDIn(versao_termo=conta.lgpd_versao, aceito=True) if conta.consentiu_lgpd else None,

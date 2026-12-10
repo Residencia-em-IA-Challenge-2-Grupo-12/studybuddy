@@ -16,7 +16,8 @@ from tempfile import NamedTemporaryFile
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 
-from app.core.config import API_DIR
+from app.core.cifra import ChaveAusente
+from app.core.config import API_DIR, settings
 
 CHAVE_CREDENCIAIS = API_DIR / "data" / ".chave_credenciais"
 _CHAVE_EPHEMERA = AESGCM.generate_key(bit_length=256)
@@ -75,7 +76,17 @@ def _carregar_ou_criar(caminho: Path) -> bytes:
 
 
 class CriptografiaCredenciais:
-    def __init__(self, chave: str | bytes = "", *, diretorio: Path | None = None, efemera: bool = False):
+    def __init__(
+        self, chave: str | bytes = "", *, diretorio: Path | None = None, efemera: bool = False, postgres: bool = False,
+    ):
+        if postgres or settings.database_url.strip():
+            configurada = settings.credenciais_chave.strip()
+            if not configurada:
+                raise ChaveAusente("Configure CREDENCIAIS_CHAVE para usar a Jornada no Postgres.")
+            mestra = configurada.encode()
+            self._aes = AESGCM(hmac.digest(mestra, b"studybuddy:jornada-aesgcm:v1", "sha256"))
+            self._chave_estado = hmac.digest(mestra, b"studybuddy:oauth-cookie:v1", "sha256")
+            return
         if chave:
             bruta = _decodificar_chave(chave)
         elif efemera and diretorio is None:

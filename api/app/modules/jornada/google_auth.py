@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from app.core.config import Settings, settings
 from app.modules.agenda_escrita.contratos import token_bearer_valido
 
+from .repositorio_pg import RepositorioJornadaPostgres
 from .repositorio import (
     ContaIndisponivelError,
     CredencialEscrita,
@@ -75,7 +76,7 @@ def _redirect_valido(uri: str) -> bool:
 
 class GoogleAuth:
     def __init__(
-        self, repositorio: RepositorioJornadaSQLite, *,
+        self, repositorio: RepositorioJornadaSQLite | RepositorioJornadaPostgres, *,
         config: Settings = settings, transport: httpx.BaseTransport | None = None,
     ):
         self._repo = repositorio
@@ -101,7 +102,7 @@ class GoogleAuth:
 
     def _iniciar(
         self, finalidade: FinalidadeOAuth, redirect_uri: str, escopo: str, *,
-        estudante_id: str | None = None, cliente: str | None = None,
+        estudante_id: str | None = None, cliente: str | None = None, token_sessao: str | None = None,
     ) -> str:
         self._configurado(redirect_uri)
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
@@ -119,11 +120,12 @@ class GoogleAuth:
             params["nonce"] = _nonce(state)
         else:
             params.update(include_granted_scopes="true", access_type="offline", prompt="consent")
+        estado = EstadoOAuth(finalidade, estudante_id, SecretStr(verifier), redirect_uri, escopo)
         try:
-            self._repo.salvar_estado_oauth(
-                state, EstadoOAuth(finalidade, estudante_id, SecretStr(verifier), redirect_uri, escopo),
-                cliente=cliente,
-            )
+            if isinstance(self._repo, RepositorioJornadaPostgres):
+                self._repo.salvar_estado_oauth(state, estado, cliente=cliente, token_sessao=token_sessao)
+            else:
+                self._repo.salvar_estado_oauth(state, estado, cliente=cliente)
         except ContaIndisponivelError:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         return f"{_GOOGLE_AUTHORIZE}?{urlencode(params)}"
@@ -143,16 +145,23 @@ class GoogleAuth:
         if escopo not in _ESCOPOS_ESCRITA:
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
-            "agenda_google_rw", self._config.google_calendar_rw_redirect_uri, escopo, estudante_id=estudante_id,
+            "agenda_google_rw", self._config.google_calendar_rw_redirect_uri, escopo,
+            estudante_id=estudante_id, token_sessao=token_sessao,
         )
 
     def _trocar_google(
         self, state: str, code: str, finalidade: FinalidadeOAuth, *, estudante_id: str | None = None,
+        token_sessao: str | None = None,
     ) -> tuple[EstadoOAuth, dict]:
         if not state or not code:
             raise ErroGoogleOAuth("Estado e código de autorização obrigatórios.")
         try:
-            estado = self._repo.consumir_estado_oauth(state, finalidade, estudante_id=estudante_id)
+            if isinstance(self._repo, RepositorioJornadaPostgres):
+                estado = self._repo.consumir_estado_oauth(
+                    state, finalidade, estudante_id=estudante_id, token_sessao=token_sessao,
+                )
+            else:
+                estado = self._repo.consumir_estado_oauth(state, finalidade, estudante_id=estudante_id)
         except ContaIndisponivelError:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         if estado is None:
@@ -213,7 +222,9 @@ class GoogleAuth:
 
     def callback_agenda_rw(self, *, state: str, code: str, token_sessao: str) -> None:
         estudante_id = self._estudante_consentido(token_sessao)
-        estado, tokens = self._trocar_google(state, code, "agenda_google_rw", estudante_id=estudante_id)
+        estado, tokens = self._trocar_google(
+            state, code, "agenda_google_rw", estudante_id=estudante_id, token_sessao=token_sessao,
+        )
         credencial = self._credencial_rw(tokens, estudante_id, estado.escopos, exigir_refresh=True)
         try:
             self._repo.salvar_credencial_escrita(credencial, token_sessao=token_sessao)
@@ -243,7 +254,9 @@ class GoogleAuth:
             self._repo.agora() + timedelta(seconds=segundos),
         )
 
-    def renovar_agenda_rw(self, anterior: CredencialEscrita) -> CredencialEscrita:
+    def renovar_agenda_rw(
+        self, anterior: CredencialEscrita, *, token_sessao: str | None = None,
+    ) -> CredencialEscrita:
         if anterior.provedor != "google_calendar" or anterior.refresh_token is None:
             raise ErroGoogleOAuth("Reconecte a agenda Google para continuar.")
         escopo = next((s for s in anterior.escopo.split() if s in _ESCOPOS_ESCRITA), None)
@@ -256,17 +269,25 @@ class GoogleAuth:
         })
         tokens.setdefault("scope", anterior.escopo)
         nova = self._credencial_rw(tokens, anterior.estudante_id, escopo)
-        if self._repo.renovar_credencial_escrita(anterior, nova):
+        if isinstance(self._repo, RepositorioJornadaPostgres):
+            renovada = self._repo.renovar_credencial_escrita(anterior, nova, token_sessao=token_sessao)
+        else:
+            renovada = self._repo.renovar_credencial_escrita(anterior, nova)
+        if renovada:
             return nova
         raise ErroGoogleOAuth("A conexão com o Google Calendar mudou durante a renovação.")
 
     def revogar_credencial_agenda(self, credencial: CredencialEscrita | None) -> bool:
         if credencial is None or credencial.provedor != "google_calendar":
             return False
-        token = credencial.refresh_token or credencial.access_token
+        return self.revogar_token(credencial.refresh_token or credencial.access_token)
+
+    def revogar_token(self, token: SecretStr) -> bool:
         try:
             with httpx.Client(transport=self._transport, follow_redirects=False, timeout=5, trust_env=False) as client:
                 resposta = client.post(_GOOGLE_REVOKE, data={"token": token.get_secret_value()})
-            return resposta.status_code == 200
-        except httpx.HTTPError:
+            if resposta.status_code == 200:
+                return True
+            return resposta.status_code == 400 and resposta.json().get("error") == "invalid_token"
+        except (httpx.HTTPError, ValueError, AttributeError):
             return False

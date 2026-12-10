@@ -40,6 +40,7 @@ logger = logging.getLogger("studybuddy.llm")
 
 request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("request_id", default=None)
 estudante: contextvars.ContextVar[str | None] = contextvars.ContextVar("estudante", default=None)
+conta_autenticada: contextvars.ContextVar[bool] = contextvars.ContextVar("conta_autenticada", default=False)
 
 LIMITE_TEXTO = 20_000
 
@@ -114,6 +115,27 @@ def pseudonimo(estudante_id: str | None) -> str | None:
     return hmac.new(_sal(), estudante_id.encode(), hashlib.sha256).hexdigest()[:16]
 
 
+
+def pseudonimo_para_exclusao_pg(conn, estudante_id: str) -> str | None:
+    """Usa o mesmo sal persistente da gravação, dentro da transação de exclusão."""
+    from psycopg.rows import tuple_row
+
+    with conn.cursor(row_factory=tuple_row) as cur:
+        existe = cur.execute("SELECT to_regclass('auditoria.chamadas_llm') IS NOT NULL").fetchone()[0]
+        if not existe:
+            return None
+        if settings.auditoria_sal:
+            sal = settings.auditoria_sal.encode()
+        else:
+            linha = cur.execute(
+                "SELECT valor FROM auditoria.parametros WHERE chave = %s", (_CHAVE_SAL,),
+            ).fetchone()
+            if linha is None:
+                return None
+            sal = linha[0].encode()
+    return hmac.new(sal, estudante_id.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def novo_request_id() -> str:
     return uuid.uuid4().hex[:16]
 
@@ -180,12 +202,20 @@ def _conectar_pg():
 
     url = settings.database_url.strip()
     conn = psycopg.connect(url, autocommit=False)
-    if url not in _preparado_pg:
-        with conn.transaction():
-            conn.execute(_ESQUEMA_PG)
-            limite = (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias)).isoformat()
-            conn.execute("DELETE FROM auditoria.chamadas_llm WHERE momento < %s", (limite,))
-        _preparado_pg.add(url)
+    try:
+        if url not in _preparado_pg:
+            with conn.transaction():
+                existe = conn.execute("SELECT to_regclass('auditoria.parametros') IS NOT NULL").fetchone()[0]
+                if not existe:
+                    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('studybuddy:esquema-auditoria', 0))")
+                    if not conn.execute("SELECT to_regclass('auditoria.parametros') IS NOT NULL").fetchone()[0]:
+                        conn.execute(_ESQUEMA_PG)
+                limite = (datetime.now(timezone.utc) - timedelta(days=settings.auditoria_retencao_dias)).isoformat()
+                conn.execute("DELETE FROM auditoria.chamadas_llm WHERE momento < %s", (limite,))
+            _preparado_pg.add(url)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -228,12 +258,12 @@ def expurgar(conn: Any | None = None) -> int:
 def expurgar_estudante(estudante_id: str) -> int:
     """Apaga as chamadas de LLM de um estudante (pelo pseudônimo), na exclusão da conta ([8.3])."""
     if _usar_pg():
-        if not settings.auditoria_ativa:
-            return 0
-        pseudo = pseudonimo(estudante_id)
         pg_conn = _conectar_pg()
         try:
             with pg_conn.transaction():
+                pseudo = pseudonimo_para_exclusao_pg(pg_conn, estudante_id)
+                if pseudo is None:
+                    return 0
                 return int(
                     pg_conn.execute(
                         "DELETE FROM auditoria.chamadas_llm WHERE estudante_id = %s", (pseudo,)
@@ -286,6 +316,10 @@ def registrar(*, agente: str, modelo: str | None, prompt: str, resposta: str | N
                     cols = ", ".join(linha)
                     placeholders = ", ".join(["%s"] * len(linha))
                     with pg_conn.transaction():
+                        if conta_autenticada.get() and pg_conn.execute(
+                            "SELECT estudante_id FROM app.contas WHERE estudante_id = %s FOR UPDATE", (estudante.get(),),
+                        ).fetchone() is None:
+                            return
                         pg_conn.execute(
                             f"INSERT INTO auditoria.chamadas_llm ({cols}) VALUES ({placeholders})",
                             tuple(linha.values()),
