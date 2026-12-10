@@ -7,7 +7,7 @@ Da barreira mais barata para a mais cara, parando no primeiro bloqueio:
 | 1     | Injection ([4.4])          | regex, sem LLM (`injection.py`)        | `PROMPT_INJECTION` |
 | 2     | Limite clínico ([4.6])     | regex, sem LLM (`clinico.py`)          | `MEDICAL_ADVICE`   |
 | 3     | Escopo do domínio ([4.7])  | regex, sem LLM (`escopo.py`)           | `OUT_OF_SCOPE`     |
-| 4     | Gatekeeper ([4.4]–[4.7])   | UMA chamada ao LLM para as barreiras 2 a 4 (ódio, saúde e escopo), com o prompt da seção 4.3 do plano (`agentes/guardrails.py`) | qualquer uma |
+| 4     | Gatekeeper ([4.4]–[4.7])   | UMA chamada ao LLM para as barreiras 2 a 4 (ódio, saúde e escopo), com o prompt da seção 4.3 do plano (`guardrails/gatekeeper.py`) | qualquer uma |
 
 O contrato `Veredito` chama de `OUT_OF_SCOPE` o que o plano chama de `OFF_TOPIC` (o parser aceita os dois nomes).
 
@@ -31,7 +31,7 @@ from concurrent.futures import TimeoutError as TempoEsgotado
 from typing import Any
 
 from app.core.config import settings
-from app.modules.agentes import guardrails as gatekeeper
+from . import gatekeeper
 from app.modules.agentes.contratos import Veredito
 from app.modules.rag.resultado import Evento
 

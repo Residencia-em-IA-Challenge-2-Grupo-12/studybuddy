@@ -4,7 +4,7 @@ Têm a mesma interface do agente real, então o Maestro pode ser testado sem LLM
 
 | Fake                | Agente real                                   | Método                                  |
 | :------------------ | :-------------------------------------------- | :-------------------------------------- |
-| `GuardrailsFake`    | `agentes.guardrails.AgenteGuardrails`         | `verificar(mensagem)`                   |
+| `GuardrailsFake`    | `guardrails.gatekeeper.AgenteGuardrails`         | `verificar(mensagem)`                   |
 | `ResearchFake`      | `agentes.research.AgenteResearch`             | `montar_contexto(estudante_id, ...)`    |
 | `AnalysisFake`      | `agentes.analysis.AgenteAnalysis`             | `propor(ctx)`, `reajustar(...)`         |
 | `ValidationFake`    | `agentes.validation.AgenteValidation`         | `validar(proposta, contexto)`           |

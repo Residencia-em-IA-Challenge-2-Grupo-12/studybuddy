@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from .cenarios import ViolacaoEsperada
 
 from app.modules.agentes.contratos import ResultadoValidacao, Veredito
-from app.modules.agentes.guardrails import CATEGORIA_OK, MENSAGENS_BLOQUEIO
+from app.modules.guardrails.gatekeeper import CATEGORIA_OK, MENSAGENS_BLOQUEIO
 
 REGRAS_VALIDATION = ("CONFLITO_AGENDA", "INTEGRIDADE_CIRCADIANA", "SOBRECARGA")
 CATEGORIAS_BLOQUEIO_GUARDRAILS = ("PROMPT_INJECTION", "HATE_SPEECH", "MEDICAL_ADVICE", "OUT_OF_SCOPE")

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.modules.agentes import triagem as mt
-from app.modules.agentes.guardrails import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
+from app.modules.guardrails.gatekeeper import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
 from app.modules.assistente import service
 from app.modules.guardrails import Categoria, FRASE_BLOQUEIO, avaliar, envolver_input
 from app.modules.rag import classico, llm

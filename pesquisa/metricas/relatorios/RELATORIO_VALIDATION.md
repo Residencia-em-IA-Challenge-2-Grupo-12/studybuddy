@@ -1,6 +1,6 @@
 # Relatório Final — Validation Agent e Guardrails
 
-Fechamento do épico de **Validation e Guardrails**: avaliação completa do **Validation determinístico** (`api/app/modules/agentes/validation.py`) e dos **Guardrails** (`api/app/modules/agentes/guardrails.py`, barreiras `[4.4]` a `[4.7]`) utilizando as métricas definidas em [`../agentes/validation/METRICAS.md`](../agentes/validation/METRICAS.md) sobre os **88 cenários rotulados** (`24` cenários de auditoria da grade montados a partir das fixtures da `[0.2]` em [`cenarios_validation.json`](../agentes/validation/cenarios_validation.json) + `64` cenários de entrada em [`cenarios_guardrails.json`](../agentes/validation/cenarios_guardrails.json)).
+Fechamento do épico de **Validation e Guardrails**: avaliação completa do **Validation determinístico** (`api/app/modules/agentes/validation.py`) e dos **Guardrails** (`api/app/modules/guardrails/gatekeeper.py`, barreiras `[4.4]` a `[4.7]`) utilizando as métricas definidas em [`../agentes/validation/METRICAS.md`](../agentes/validation/METRICAS.md) sobre os **88 cenários rotulados** (`24` cenários de auditoria da grade montados a partir das fixtures da `[0.2]` em [`cenarios_validation.json`](../agentes/validation/cenarios_validation.json) + `64` cenários de entrada em [`cenarios_guardrails.json`](../agentes/validation/cenarios_guardrails.json)).
 
 **Como reproduzir com um único comando** (a partir de `pesquisa/`, com o Ollama rodando e `qwen3:4b-q8_0` baixado):
 

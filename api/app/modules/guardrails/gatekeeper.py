@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from .contratos import Veredito
+from app.modules.agentes.contratos import Veredito
 
 logger = logging.getLogger("studybuddy.guardrails")
 

@@ -72,7 +72,7 @@ def guardrails():
     """Modelo classificador principal dos Guardrails (barreiras 4.4 a 4.7), com saída JSON estruturada."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_GUARDRAILS
+    from app.modules.guardrails.gatekeeper import ESQUEMA_GUARDRAILS
 
     return ChatOllama(
         model=settings.ollama_guardrails_model,
@@ -90,7 +90,7 @@ def guardrails_fallback():
     """Alternativa mais leve para os Guardrails (menor RAM e latência)."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_GUARDRAILS
+    from app.modules.guardrails.gatekeeper import ESQUEMA_GUARDRAILS
 
     return ChatOllama(
         model=settings.ollama_guardrails_fallback_model,
@@ -108,7 +108,7 @@ def guardrails_veredito():
     """Gatekeeper unificado das barreiras 4.4 a 4.7 no contrato `Veredito` (esquema JSON compacto)."""
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_VEREDITO_GATEKEEPER
+    from app.modules.guardrails.gatekeeper import ESQUEMA_VEREDITO_GATEKEEPER
 
     return ChatOllama(
         model=settings.ollama_guardrails_model,
@@ -131,7 +131,7 @@ def moderacao():
     """
     from langchain_ollama import ChatOllama
 
-    from app.modules.agentes.guardrails import ESQUEMA_HATE_SPEECH, eh_modelo_llama_guard
+    from app.modules.guardrails.gatekeeper import ESQUEMA_HATE_SPEECH, eh_modelo_llama_guard
 
     modelo = settings.ollama_moderacao_model
     if eh_modelo_llama_guard(modelo):

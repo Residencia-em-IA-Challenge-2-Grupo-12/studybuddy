@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.modules.agentes.contratos import CheckIn, CheckInExtraido, Veredito
-from app.modules.agentes.guardrails import CATEGORIA_HATE_SPEECH, MENSAGEM_BLOQUEIO_HATE_SPEECH
+from app.modules.guardrails.gatekeeper import CATEGORIA_HATE_SPEECH, MENSAGEM_BLOQUEIO_HATE_SPEECH
 from app.modules.multimodal.checkin_audio import (
     ExtratorCheckInAudio,
     SaidaLLMCheckIn,

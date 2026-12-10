@@ -23,7 +23,7 @@ from app.modules.rag.fontes import nome_fonte
 from app.modules.rag.prompts import FRASE_RECUSA
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
 
-from app.modules.agentes.guardrails import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
+from app.modules.guardrails.gatekeeper import MENSAGEM_BLOQUEIO_PROMPT_INJECTION
 
 from .guardrails_arquivo import (
     avaliar_injection,

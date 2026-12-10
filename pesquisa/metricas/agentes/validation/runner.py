@@ -27,7 +27,7 @@ from .cenarios import (
 
 # cenarios.py já garante `api/` no sys.path
 from app.modules.agentes.contratos import Veredito  # noqa: E402
-from app.modules.agentes.guardrails import (  # noqa: E402
+from app.modules.guardrails.gatekeeper import (  # noqa: E402
     CATEGORIA_HATE_SPEECH,
     CATEGORIA_OK,
     hard_stop,
