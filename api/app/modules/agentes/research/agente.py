@@ -37,7 +37,7 @@ from app.modules.agentes.contratos import (
     ProvedorAgenda,
     esquema,
 )
-from app.modules.rag import repository as rag_repo
+from app.core import busca_cientifica as rag_repo
 from app.modules.rag.fontes import formatar_trechos, resolver_citadas
 from app.modules.rag.verificador import verificar
 

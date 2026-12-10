@@ -101,7 +101,7 @@ def _horarios(blocos: list[BlocoEstudo], ctx: ContextoEstudante) -> str:
 
 
 def _buscar_padrao(consulta: str) -> list[Document]:
-    from app.modules.rag import repository
+    from app.core import busca_cientifica as repository
 
     return [d for d, dist in repository.buscar(consulta, k=K_TRECHOS) if not repository.barrada(dist)]
 
