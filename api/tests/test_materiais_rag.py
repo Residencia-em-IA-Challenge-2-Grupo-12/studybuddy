@@ -270,6 +270,7 @@ def test_triagem_e_orquestrador_roteiam_entre_materiais_e_artigos(tmp_path, monk
         repositorio_materiais=repo,
         gerador_material=lambda ctx, q: "A entrega do Projeto API REST é em 06/12/2026 [Fonte: cronograma_pdf.pdf, p. 1].",
         corte_tau_material=1.8,
+        responder_material=responder_sobre_material,
     )
     assert res_mat.pipeline == "materiais"
     assert res_mat.rastro[0].agente == "Triagem"
@@ -311,6 +312,7 @@ def test_triagem_e_orquestrador_roteiam_entre_materiais_e_artigos(tmp_path, monk
         "Como funciona a técnica Pomodoro para melhorar o foco?",
         estudante_id="est-alice",
         repositorio_materiais=repo,
+        responder_material=responder_sobre_material,
     )
     assert res_art.pipeline == "agentes"
     assert "[Fonte: artigo_10_pomodoro.txt]" in res_art.resposta

@@ -58,6 +58,7 @@ def responder(
             repositorio_materiais=repositorio_materiais,
             gerador_material=gerador_material,
             corte_tau_material=corte_tau_material,
+            responder_material=responder_sobre_material,
         )
     else:
         roteado_material = False

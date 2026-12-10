@@ -10,6 +10,7 @@ Cada passo vira um Evento no rastro, que a API devolve e a demonstração imprim
 
 import logging
 import time
+from collections.abc import Callable
 
 from app.modules.rag.classico import conferir_citacoes
 from app.modules.rag.resultado import Cronometro, Evento, Resultado
@@ -32,18 +33,18 @@ def responder(
     repositorio_materiais=None,
     gerador_material=None,
     corte_tau_material: float | None = None,
+    responder_material: Callable[..., Resultado] | None = None,
 ) -> Resultado:
+    """`responder_material` é a consulta aos materiais do estudante, injetada pela camada de aplicação."""
     triagem, planejador = AgenteTriagem(), AgentePlanejador()
     inicio = time.perf_counter()
 
     # 0. Roteamento Triagem/Maestro ([6.4]): pergunta sobre material enviado vs. base de artigos
-    if estudante_id and repositorio_materiais is not None:
+    if estudante_id and repositorio_materiais is not None and responder_material is not None:
         possui_materiais = repositorio_materiais.contar_trechos(estudante_id) > 0
         rota_base = triagem.escolher_base(pergunta, possui_materiais=possui_materiais)
         if rota_base == BASE_MATERIAIS:
-            from app.modules.multimodal.consulta_material import responder_sobre_material
-
-            res_mat = responder_sobre_material(
+            res_mat = responder_material(
                 estudante_id,
                 pergunta,
                 repositorio=repositorio_materiais,
