@@ -23,7 +23,7 @@ function respostaValida(valor: unknown): valor is Resposta {
     && (valor.origem_fonte === undefined || ["nenhuma", "base_artigos", "material_estudante"].some((origem) => origem === valor.origem_fonte))
     && (referencias === undefined || (Array.isArray(referencias) && referencias.every((ref) =>
       registro(ref) && texto(ref.fonte) && (ref.ano == null || numero(ref.ano))
-      && ["titulo", "autores", "revista", "doi", "url", "licenca"].every((chave) => ref[chave] == null || texto(ref[chave])))))
+      && ["titulo", "autores", "revista", "doi", "url", "licenca", "trecho"].every((chave) => ref[chave] == null || texto(ref[chave])))))
     && (diagnostico == null || (registro(diagnostico)
       && ["problema_principal", "objetivo"].every((chave) => diagnostico[chave] == null || texto(diagnostico[chave]))
       && (diagnostico.consultas == null || listaTexto(diagnostico.consultas))

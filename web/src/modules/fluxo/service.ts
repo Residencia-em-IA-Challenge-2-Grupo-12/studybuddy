@@ -96,8 +96,15 @@ export async function enviarMateriais(materiais: Material[]): Promise<Material[]
   return exigirPermitido(await api<Material[]>("/fluxo/materiais", corpo({ materiais })));
 }
 
-export async function carregarPlano(semana_inicio?: string, signal?: AbortSignal): Promise<PlanoResposta> {
-  return exigirPermitido(await api<PlanoResposta>("/fluxo/plano", { ...corpo({ semana_inicio }), signal }));
+export async function carregarPlano(
+  semana_inicio?: string,
+  signal?: AbortSignal,
+  pedido?: string,
+): Promise<PlanoResposta> {
+  const carga: { semana_inicio?: string; pedido?: string } = {};
+  if (semana_inicio) carga.semana_inicio = semana_inicio;
+  if (pedido && pedido.trim()) carga.pedido = pedido.trim();
+  return exigirPermitido(await api<PlanoResposta>("/fluxo/plano", { ...corpo(carga), signal }));
 }
 
 export function podeConfirmarPlano(plano: PlanoResposta) {

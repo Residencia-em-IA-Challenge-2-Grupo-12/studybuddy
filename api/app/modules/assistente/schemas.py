@@ -33,6 +33,7 @@ class ReferenciaOut(BaseModel):
     doi: str | None = None
     url: str | None = None
     licenca: str | None = None
+    trecho: str | None = None
 
 
 class RespostaOut(BaseModel):

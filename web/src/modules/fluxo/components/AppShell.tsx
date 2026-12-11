@@ -17,6 +17,7 @@ const icones = {
   materiais: <path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6m-8-4v8m-3.5-3.5L12 19l3.5-3.5" />,
   agenda: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 7h6m-6 4h6m-6 4h4" /></>,
   assistente: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-2 2v-9a8.5 8.5 0 0 1 18-1.5ZM8 11h8m-8 3.5h5" />,
+  bemEstar: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z" />,
   lua: <path d="M20.9 13.35A9 9 0 1 1 10.65 3.1a7 7 0 0 0 10.25 10.25Z" />,
   sol: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>,
 };
@@ -26,6 +27,7 @@ const destinos = [
   { nome: "Planejamento", curto: "Plano", icone: "plano", href: "/plano" },
   { nome: "Materiais", curto: "Materiais", icone: "materiais", href: "/materiais" },
   { nome: "Compromissos", curto: "Agenda", icone: "agenda", href: "/compromissos" },
+  { nome: "Bem-estar", curto: "Bem-estar", icone: "bemEstar", href: "/bem-estar" },
   { nome: "Assistente", curto: "Assistente", icone: "assistente", href: "/assistente" },
 ] as const;
 
