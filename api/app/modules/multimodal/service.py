@@ -25,6 +25,7 @@ from app.modules.agentes.contratos import (
     JanelaExtraida,
     Material,
     ResultadoExtracao,
+    Veredito,
 )
 from app.modules.estudante.modelos import CompromissoFixo, MetaEstudo
 from app.modules.estudante.repositorio import RepositorioEstudante
@@ -41,6 +42,7 @@ from .schemas import (
     ConfirmarExtracaoIn,
     ConfirmarExtracaoOut,
     DocumentoMetadadosOut,
+    TranscricaoOut,
 )
 
 logger = logging.getLogger("studybuddy.multimodal.api")
@@ -393,8 +395,6 @@ def processar_checkin_audio(
     extrator=None,
 ) -> CheckInAudioOut:
     """Processa áudio de check-in em memória (sem persistir) e devolve extração revisável com `veredito`."""
-    from app.modules.agentes.contratos import Veredito
-
     from .checkin_audio import ExtratorCheckInAudio
 
     if not conteudo:
@@ -436,6 +436,23 @@ def processar_checkin_audio(
         avisos=list(extraido.avisos),
         veredito=Veredito(permitido=True, categoria="OK"),
     )
+
+
+def transcrever_mensagem(conteudo: bytes, *, extrator) -> TranscricaoOut:
+    """Fala do chat (pergunta ou pedido de plano) -> texto para o estudante revisar e enviar.
+
+    Aqui rodam as barreiras sem LLM; o gatekeeper roda quando o texto revisado é enviado, como em qualquer mensagem.
+    """
+    if not conteudo:
+        raise ArquivoBloqueadoError("Arquivo de áudio vazio.", categoria="ARQUIVO_INVALIDO")
+    try:
+        transcricao = extrator.transcrever(conteudo)
+    except ArquivoBloqueadoError as exc:
+        if exc.categoria not in _CATEGORIAS_GUARDRAIL:
+            raise
+        return TranscricaoOut(veredito=Veredito(
+            permitido=False, categoria=exc.categoria, resposta_bloqueio=str(exc)))  # type: ignore[arg-type]
+    return TranscricaoOut(transcricao=transcricao, veredito=Veredito(permitido=True, categoria="OK"))
 
 
 def apagar_documento(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str, documento_id: str) -> None:
