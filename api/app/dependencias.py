@@ -202,6 +202,19 @@ def get_extrator_checkin_audio():
     return ExtratorCheckInAudio()
 
 
+def get_transcritor_mensagem():
+    """Transcrição das mensagens faladas do chat: mesmos guardrails do check-in, com prompt próprio."""
+    from app.modules.multimodal.checkin_audio import (
+        PROMPT_TRANSCRICAO_MENSAGEM,
+        ExtratorCheckInAudio,
+        TranscritorGemma4Ollama,
+    )
+
+    transcritor = None if settings.audio_transcritor == "whisper" else TranscritorGemma4Ollama(
+        prompt=PROMPT_TRANSCRICAO_MENSAGEM)
+    return ExtratorCheckInAudio(transcritor=transcritor)
+
+
 def get_cache_paginas() -> CachePaginasPendentes:
     """Cache temporário de páginas de PDF entre `/multimodal/extrair` e `/multimodal/confirmar`."""
     return _CACHE_PAGINAS

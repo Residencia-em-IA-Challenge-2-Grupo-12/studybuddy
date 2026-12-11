@@ -24,6 +24,7 @@ from app.dependencias import (
     get_extrator_documentos,
     get_repositorio_estudante,
     get_repositorio_vetorial,
+    get_transcritor_mensagem,
 )
 
 from app.modules.metricas import service as metricas_service
@@ -39,6 +40,7 @@ from .schemas import (
     ConfirmarExtracaoIn,
     ConfirmarExtracaoOut,
     DocumentoMetadadosOut,
+    TranscricaoOut,
 )
 
 router = APIRouter(prefix="/multimodal", tags=["multimodal"])
@@ -155,6 +157,31 @@ async def checkin_audio(
         raise HTTPException(status_code=504, detail="O processamento do áudio excedeu o tempo limite.") from None
     except (RuntimeError, URLError, ConnectionError, httpx.HTTPError, ErroOllama):
         raise HTTPException(status_code=503, detail="O serviço de voz está indisponível. Preencha manualmente.") from None
+
+    response.headers["Cache-Control"] = "no-store"
+    return saida
+
+
+@router.post("/transcrever", response_model=TranscricaoOut)
+async def transcrever(
+    response: Response,
+    arquivo: UploadFile = File(...),
+    _estudante_id: str = Depends(get_estudante_id),
+    extrator=Depends(get_transcritor_mensagem),
+):
+    """Mensagem falada do chat -> texto revisável. O áudio fica só em memória; quem envia a mensagem é o estudante."""
+    try:
+        conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
+    finally:
+        await arquivo.close()
+    try:
+        saida = await run_in_threadpool(service.transcrever_mensagem, conteudo, extrator=extrator)
+    except ArquivoBloqueadoError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="A transcrição excedeu o tempo limite.") from None
+    except (RuntimeError, URLError, ConnectionError, httpx.HTTPError, ErroOllama):
+        raise HTTPException(status_code=503, detail="O serviço de voz está indisponível. Digite a mensagem.") from None
 
     response.headers["Cache-Control"] = "no-store"
     return saida
