@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     ollama_llm_model: str = "qwen3:8b"
     # Triagem (diagnóstico em JSON). Por padrão, o mesmo modelo do gerador
     ollama_triagem_model: str = "qwen3:8b"
+    # Maestro: classifica a intenção e a rota de cada mensagem. Chamado sempre, então precisa ser pequeno e rápido.
+    # Escolha em pesquisa/experimentos/modelos/maestro_escolha.md
+    ollama_maestro_model: str = "qwen3:4b-q8_0"
+    ollama_timeout_maestro: float = 30.0
     # Analysis (técnica + justificativa de cada material, em JSON). A alocação não usa LLM.
     # Escolha em pesquisa/experimentos/modelos/analysis_escolha.md; alternativa leve: qwen3.5:4b
     ollama_analysis_model: str = "llama3.1:8b"
@@ -93,6 +97,8 @@ class Settings(BaseSettings):
     # Maestro ([8.6]): loop Analysis <-> Validation, rota de redução de danos e partes com LLM
     maestro_max_reajustes: int = 3
     maestro_indice_reducao_danos: float = 0.2  # índice de capacidade abaixo disto: fadiga extrema
+    maestro_intencao_llm: bool = True  # false: intenção e rota só pelas regras de agentes/intencao.py
+    maestro_agendador: bool = True     # check-in matinal agendado ([1.4]); só roda com DATABASE_URL
     maestro_llm: bool = True  # false: sem gatekeeper, justificativa e abertura por LLM (só regras)
     # Validation determinístico (agenda, integridade circadiana e sobrecarga pelo check-in)
     validation_carga_max_diaria_min: int = 240       # carga máxima diária em condições normais (4h/dia)

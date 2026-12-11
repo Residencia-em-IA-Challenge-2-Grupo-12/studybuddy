@@ -17,12 +17,15 @@ from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorA
 from app.modules.agentes.research.agenda import ErroAgenda
 from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
 from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.maestro.service import registrar_plano
+from app.modules.maestro.sessao import RepositorioSessao
 from app.dependencias import (
     get_estudante_id,
     get_maestro,
     get_oauth_token_client,
     get_provedor_agenda,
     get_repositorio_estudante,
+    get_repositorio_sessao,
     get_repositorio_vetorial,
 )
 
@@ -382,9 +385,12 @@ def gerar_plano(
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
+    sessoes: RepositorioSessao = Depends(get_repositorio_sessao),
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
-    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
+    plano = service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
+    registrar_plano(sessoes, estudante_id, plano)
+    return plano
 
 
 @router.post("/plano/recalcular", response_model=RecalculoOut)
@@ -394,10 +400,13 @@ def recalcular_plano(
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
+    sessoes: RepositorioSessao = Depends(get_repositorio_sessao),
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
-    return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
+    revisao = service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
                                     provedor_agenda=provedor_agenda)
+    registrar_plano(sessoes, estudante_id, revisao.plano)
+    return revisao
 
 
 # ---------------------------------------------------------------- Confirmação do plano (só no produto)

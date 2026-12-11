@@ -2,8 +2,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.agentes.contratos import DiretivaMaestro
+
 Pipeline = Literal["classico", "agentes"]
-OrigemFonte = Literal["base_artigos", "material_estudante", "nenhuma"]
+OrigemFonte = Literal["base_artigos", "material_estudante", "cadastro_estudante", "nenhuma"]
 
 # Teto da pergunta: as maiores do gabarito têm ~150 caracteres. Uma pergunta enorme iria inteira para a
 # busca e para os dois LLMs (Triagem e Planejador), e pode carregar instruções para o modelo.
@@ -14,6 +16,8 @@ class PerguntaIn(BaseModel):
     pergunta: str = Field(min_length=3, max_length=MAX_PERGUNTA, examples=["Trabalho 8 horas por dia. Como encaixo o estudo sem prejudicar o sono?"])
     # Opcional: sobrescreve o pipeline do ambiente (útil para comparar os dois no mesmo servidor)
     pipeline: Pipeline | None = None
+    # Sessão da conversa ([1.1]). Sem ela, o servidor abre uma nova e devolve o id
+    sessao_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class EventoOut(BaseModel):
@@ -56,6 +60,9 @@ class RespostaOut(BaseModel):
     veredito: dict | None = None
     latencia_s: float
     rastro: list[EventoOut]
+    # Preenchidos quando a pergunta veio pela sessão: o que o Maestro entendeu e para onde mandaria
+    sessao_id: str | None = None
+    diretiva: DiretivaMaestro | None = None
 
 
 class InfoOut(BaseModel):

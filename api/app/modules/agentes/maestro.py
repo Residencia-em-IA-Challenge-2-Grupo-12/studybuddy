@@ -32,6 +32,7 @@ from app.modules.agentes.contratos import (
     ResultadoValidacao,
     Veredito,
 )
+from app.modules.agentes.intencao import Classificacao, classificar
 from app.modules.agentes.limiares import estado_checkin
 from app.modules.rag.resultado import Cronometro, Evento
 
@@ -61,6 +62,7 @@ class ResultadoPlano:
     validacao: ResultadoValidacao | None = None
     mensagem: MensagemFinal | None = None
     iteracoes: int = 0
+    intencao: str = ""  # vazia quando não houve pedido escrito
     rastro: list[Evento] = field(default_factory=list)
 
     @property
@@ -155,15 +157,24 @@ def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> M
     return MensagemFinal(markdown="\n".join(linhas), tom="equilibrado")
 
 
+def evento_checkin_matinal() -> tuple[DiretivaMaestro, str]:
+    """Evento de sistema do agendador ([1.4]): ninguém escreveu nada. Só pede o check-in; o plano não muda aqui."""
+    return (DiretivaMaestro(intencao="check-in", rota="reajustar"),
+            "Bom dia! Como você está hoje? O check-in leva menos de um minuto e ajusta o plano à sua energia. "
+            "Se não responder, o plano de hoje continua como estava.")
+
+
 # ---------------------------------------------------------------- Maestro
 class Maestro:
     def __init__(self, *, guardrails, research, analysis, validation, communication=None,
-                 justificar: bool | None = None, max_reajustes: int | None = None) -> None:
+                 justificar: bool | None = None, max_reajustes: int | None = None,
+                 classificador: Callable[[str], Classificacao] | None = None) -> None:
         self.guardrails = guardrails
         self.research = research
         self.analysis = analysis
         self.validation = validation
         self.communication = communication
+        self.classificador = classificador  # None: a rota é a pedida por quem chama
         self.justificar = settings.maestro_llm if justificar is None else justificar
         self.max_reajustes = settings.maestro_max_reajustes if max_reajustes is None else max_reajustes
 
@@ -172,6 +183,17 @@ class Maestro:
         estado = estado_checkin(ctx.checkin, humor=ctx.humor, fadiga=ctx.fadiga)
         rota = "reducao_danos" if estado == "descanso" else rota_pedida
         return DiretivaMaestro(intencao=pedido or "planejar a semana", rota=rota)
+
+    def _classificar(self, r: ResultadoPlano, pedido: str, rota: str) -> str:
+        """Intenção do pedido. Aqui o estudante já pediu um plano: só vale a rota que muda como ele é montado."""
+        if self.classificador is None:
+            return rota
+        with Cronometro() as c:
+            saida = self.classificador(pedido)
+        r.intencao = saida.diretiva.intencao
+        r.rastro.append(Evento("Maestro", f"entendeu: {r.intencao}",
+                               "pelo modelo" if saida.usou_llm else f"pelas regras ({saida.motivo_fallback})", c.segundos))
+        return saida.diretiva.rota if saida.diretiva.rota in ("reajustar", "reducao_danos") else rota
 
     def _loop(self, r: ResultadoPlano, restricoes: RestricoesPlanejamento | None) -> None:
         ctx = r.contexto
@@ -249,6 +271,8 @@ class Maestro:
             if not r.veredito.permitido:
                 return r
 
+            rota = self._classificar(r, pedido, rota)
+
         with Cronometro() as c:
             r.contexto = self.research.montar_contexto(estudante_id, semana_inicio, persistir=False)
             if filtrar_contexto is not None:
@@ -293,4 +317,5 @@ def maestro_padrao(*, research=None, validation_kw: dict | None = None, usar_llm
         validation=AgenteValidation(**(validation_kw or {})),
         communication=CommunicationReal() if llm else None,
         justificar=llm,
+        classificador=classificar,
     )

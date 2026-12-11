@@ -55,10 +55,15 @@ class RepositorioEstudanteMemoria:
         self._planos: dict[str, dict[str, tuple[str, str]]] = {}
         self._eventos: dict[str, list[dict]] = {}
         self._ids_checkin = itertools.count(1)
+        self._anexos: list[dict] = []
+
+    def anexar(self, dados: dict) -> None:
+        """Dados de outro módulo, por estudante, que saem juntos na exclusão LGPD (sessão e notificações)."""
+        self._anexos.append(dados)
 
     def _por_estudante(self) -> tuple[dict, ...]:
         return (self._materiais, self._metas, self._checkins, self._historico, self._compromissos,
-                self._contextos, self._credenciais, self._planos, self._eventos)
+                self._contextos, self._credenciais, self._planos, self._eventos, *self._anexos)
 
     def _garantir_perfil(self, estudante_id: str, **extra) -> None:
         if estudante_id not in self._perfis:

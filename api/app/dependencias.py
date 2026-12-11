@@ -25,6 +25,8 @@ from app.modules.conta.sessao import ESTUDANTE_PADRAO, token_do_header
 from app.modules.jornada.repositorio import RepositorioJornadaSQLite
 from app.modules.jornada.repositorio_pg import RepositorioJornadaPostgres
 from app.modules.jornada.service import Estudante, FalhaJornada, RecursosExclusao, ServicoJornada
+from app.modules.maestro.notificacoes import RepositorioNotificacoes, criar_repositorio_notificacoes
+from app.modules.maestro.sessao import RepositorioSessao, criar_repositorio_sessao
 from app.modules.multimodal.service import CachePaginasPendentes
 
 # ---------------------------------------------------------------- Repositórios
@@ -40,6 +42,28 @@ def get_repositorio_estudante() -> RepositorioEstudante:
     """
     url = settings.database_url.strip()
     return RepositorioEstudantePg(url) if url else _REPOSITORIO_MEMORIA
+
+
+_MEMORIA_MAESTRO: dict[int, tuple] = {}
+
+
+def _maestro_em_memoria(repo: RepositorioEstudante) -> tuple:
+    """Sessão e notificações em memória, uma dupla por repositório do estudante (os testes trocam o repositório)."""
+    if id(repo) not in _MEMORIA_MAESTRO or _MEMORIA_MAESTRO[id(repo)][0] is not repo:
+        _MEMORIA_MAESTRO[id(repo)] = (repo, criar_repositorio_sessao(repo), criar_repositorio_notificacoes(repo))
+    return _MEMORIA_MAESTRO[id(repo)]
+
+
+def get_repositorio_sessao(repo: RepositorioEstudante = Depends(get_repositorio_estudante)) -> RepositorioSessao:
+    """Conversa do Maestro ([1.1])."""
+    return criar_repositorio_sessao(repo) if repo.usa_postgres else _maestro_em_memoria(repo)[1]
+
+
+def get_repositorio_notificacoes(
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+) -> RepositorioNotificacoes:
+    """Notificações pendentes ([1.4])."""
+    return criar_repositorio_notificacoes(repo) if repo.usa_postgres else _maestro_em_memoria(repo)[2]
 
 
 def get_repositorio_vetorial():
