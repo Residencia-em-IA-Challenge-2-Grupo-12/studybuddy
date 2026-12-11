@@ -59,6 +59,8 @@ jobs:
         run: lint-imports
       - name: Unit and Postgres integration tests (sem LLM)
         run: python -m pytest -q
+      - name: Check web mocks against API contracts
+        run: python ../web/scripts/validar-mocks.py
 
   ingestao:
     name: Ingestao (bronze)
@@ -109,16 +111,23 @@ jobs:
     name: Pesquisa (metricas)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pesquisa
+    env:
+      PYTHONPATH: ../api:..:.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      # As metricas dos agentes importam o app da API; nenhum teste chama o Ollama nem o banco
       - name: Install dependencies
-        run: pip install pytest
-      # Só os módulos de métricas que não dependem do app (sem pydantic/langchain nem Ollama)
-      - name: Testes das metricas
-        run: python -m pytest -q pesquisa/metricas/recuperacao pesquisa/metricas/geracao pesquisa/metricas/relevancia pesquisa/metricas/agentes/communication pesquisa/metricas/alucinacao
+        run: pip install -r ../api/requirements.txt pytest
+      - name: Testes das metricas e da harness de modelos
+        run: python -m pytest -q .
 
   frontend:
     name: Frontend (Next.js)
@@ -136,7 +145,28 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Check mocks in sync with fixtures
+        run: node scripts/sincronizar-mocks.mjs --check
       - name: Type check
         run: npx tsc --noEmit
       - name: Build
         run: npm run build
+
+  # Check unico exigido na protecao da develop e da main: falha se qualquer job acima nao terminar com sucesso.
+  # `always()` e necessario: sem ele, um job que falha deixa este como "skipped", que o GitHub aceita como aprovado.
+  # Job novo entra aqui no `needs`.
+  completo:
+    name: CI completo
+    if: always()
+    needs: [backend, ingestao, pesquisa, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Todos os jobs terminaram com sucesso
+        env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultados: $RESULTADOS"
+          for r in $RESULTADOS; do
+            [ "$r" = "success" ] || exit 1
+          done
