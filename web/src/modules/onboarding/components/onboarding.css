@@ -98,6 +98,14 @@
   flex-wrap: wrap;
 }
 
+.onboarding__sucesso {
+  padding: 0.75rem 1rem;
+  border-radius: var(--raio-md);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha-forte);
+  font-size: var(--texto-menor);
+}
+
 @media (max-width: 480px) {
   .onboarding__campos {
     grid-template-columns: minmax(0, 1fr);

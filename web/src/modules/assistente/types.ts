@@ -50,6 +50,7 @@ export type Referencia = {
   doi: string | null;
   url: string | null;
   licenca: string | null;
+  trecho?: string | null;
 };
 
 export type Resposta = {

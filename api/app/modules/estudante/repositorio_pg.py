@@ -390,6 +390,14 @@ class RepositorioEstudantePg:
                 for r in rows
             ]
 
+    def remover_meta(self, estudante_id: str, meta_id: str) -> bool:
+        with self._escrita(estudante_id) as conn:
+            cur = conn.execute(
+                "DELETE FROM app.metas_estudo WHERE estudante_id = %s AND id = %s",
+                (estudante_id, meta_id),
+            )
+            return cur.rowcount > 0
+
     # ---------------------------------------------------------------- Check-ins e Histórico
     def registrar_checkin(self, registro: RegistroCheckIn) -> RegistroCheckIn:
         if self.obter_perfil(registro.estudante_id) is None:

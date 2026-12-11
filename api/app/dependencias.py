@@ -171,6 +171,13 @@ def get_extrator_documentos() -> ExtratorDocumentos | None:
     return None
 
 
+def get_extrator_checkin_audio():
+    """Extrator de check-in por áudio (`ExtratorCheckInAudio`)."""
+    from app.modules.multimodal.checkin_audio import ExtratorCheckInAudio
+
+    return ExtratorCheckInAudio()
+
+
 def get_cache_paginas() -> CachePaginasPendentes:
     """Cache temporário de páginas de PDF entre `/multimodal/extrair` e `/multimodal/confirmar`."""
     return _CACHE_PAGINAS

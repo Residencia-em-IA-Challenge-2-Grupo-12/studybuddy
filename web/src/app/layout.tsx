@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
 
+import { SessaoProvider } from "@/modules/conta/SessaoProvider";
 import { AppShell } from "@/modules/fluxo/components/AppShell";
 import { FluxoProvider } from "@/modules/fluxo/FluxoProvider";
 
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="pt-BR" suppressHydrationWarning>
       <body>
         <Script id="studybuddy-tema" strategy="beforeInteractive">{inicializarTema}</Script>
-        <FluxoProvider><AppShell>{children}</AppShell></FluxoProvider>
+        <SessaoProvider>
+          <FluxoProvider><AppShell>{children}</AppShell></FluxoProvider>
+        </SessaoProvider>
       </body>
     </html>
   );

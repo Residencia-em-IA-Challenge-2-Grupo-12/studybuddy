@@ -1,4 +1,4 @@
-﻿.conversa {
+.conversa {
   width: min(100%, 49rem);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -44,6 +44,121 @@
 }
 
 .conversa__compor .pergunta { margin-top: .35rem; }
+
+.conversa__topo-compor {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.conversa__menu-wrap {
+  position: relative;
+}
+
+.conversa__menu-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding-inline: 0.65rem;
+  font-weight: 700;
+}
+
+.conversa__menu {
+  position: absolute;
+  bottom: calc(100% + 0.375rem);
+  left: 0;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 15.5rem;
+  padding: 0.375rem;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  z-index: 5;
+}
+
+.conversa__menu button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+.conversa__intencao {
+  display: inline-flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.conversa__intencao button[aria-pressed="true"] {
+  background: var(--inverso);
+  color: var(--inverso-texto);
+}
+
+.conversa__plano-card {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+  padding: 1rem;
+  border-radius: var(--raio);
+  border: 1px solid var(--acento-borda);
+  background: var(--superficie);
+}
+
+.conversa__plano-card h2 {
+  font: 700 1.05rem/1.35 var(--fonte-display);
+}
+
+.conversa__aviso-alterar {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--acento-borda);
+  background: var(--acento-suave);
+}
+
+.conversa__dialogo {
+  width: min(44rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--tinta);
+}
+
+.conversa__dialogo::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+.conversa__dialogo-cab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.fontes__trecho {
+  margin-top: 0.25rem;
+  font-size: var(--texto-menor);
+}
+
+.fontes__trecho summary {
+  cursor: pointer;
+  color: var(--acento-escuro);
+}
+
+.fontes__trecho blockquote {
+  margin: 0.375rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--linha-forte);
+  background: var(--superficie-2);
+  border-radius: 0 var(--raio-sm) var(--raio-sm) 0;
+}
 
 @media (max-width: 1023px) {
   .conversa__compor { bottom: calc(66px + env(safe-area-inset-bottom)); }

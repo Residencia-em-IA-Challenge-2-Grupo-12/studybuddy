@@ -100,6 +100,7 @@ export type MensagemFinal = {
  *  semana e quebra a janela na meia-noite (o contrato não deixa uma `Janela` cruzar o dia).
  *  `picos`, `vales`, `ocupados` e `indice_capacidade` também são derivados lá. */
 export type EntradaOnboarding = {
+  nome?: string;
   cronotipo: Cronotipo;
   sono: { inicio: string; fim: string };
   refeicoes: { cafe: string | null; almoco: string; jantar: string; duracao_min?: number; incluir_cafe?: boolean };
@@ -152,5 +153,49 @@ export type ConfirmacaoPlanoResposta = {
   escrito_no_google_calendar: false;
   semana_inicio: string;
   blocos_salvos: number;
+  confirmado_em: string;
+};
+
+/** Registro de sessão de estudo concluída (`GET /fluxo/historico`, `POST /fluxo/sessoes/concluir`). */
+export type RegistroHistoricoEstudo = {
+  id: string;
+  estudante_id?: string;
+  material_id: string;
+  dia: string;
+  minutos_estudados: number;
+  planejado_min: number | null;
+  bloco_ocorrencia_id: string | null;
+  tecnica: string;
+  concluido: boolean;
+};
+
+export type SessaoConcluirPayload = {
+  id?: string;
+  material_id: string;
+  dia?: string;
+  minutos_estudados: number;
+  planejado_min?: number;
+  bloco_ocorrencia_id?: string;
+  tecnica?: string;
+  concluido?: boolean;
+};
+
+/** Prazo próximo de material ou meta (`GET /fluxo/prazos/proximos`). */
+export type PrazoItem = {
+  id: string;
+  origem: "material" | "meta";
+  titulo: string;
+  disciplina: string | null;
+  prazo: string;
+  dias_restantes: number;
+  dificuldade: number | null;
+  carga: CargaCognitiva | null;
+  horas_estimadas: number | null;
+};
+
+export type PlanoConfirmadoSalvo = {
+  estudante_id?: string;
+  semana_inicio: string;
+  proposta: PropostaGrade;
   confirmado_em: string;
 };

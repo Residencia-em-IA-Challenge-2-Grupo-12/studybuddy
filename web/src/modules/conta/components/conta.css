@@ -202,6 +202,32 @@
   flex-wrap: wrap;
 }
 
+.conta-opcoes {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.conta-form-grid {
+  display: grid;
+  gap: 0.875rem;
+  width: min(100%, 30rem);
+}
+
+.conta-separador {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--linha);
+  margin: 0.25rem 0;
+}
+
+.conta-sucesso {
+  padding: 0.75rem 1rem;
+  border-radius: var(--raio-md);
+  background: var(--superficie-2);
+  border: 1px solid var(--linha-forte);
+  font-size: var(--texto-menor);
+}
+
 @media (max-width: 760px) {
   .acesso {
     grid-template-columns: minmax(0, 1fr);

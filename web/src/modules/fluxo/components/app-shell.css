@@ -118,8 +118,57 @@
 }
 
 .shell__atalhos-desktop {
+  margin-top: auto;
+  display: grid;
+  gap: 0.75rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--linha);
+}
+
+.shell__estudante {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--tinta);
+}
+
+.shell__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: var(--superficie-2);
+  color: var(--acento-escuro);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.shell__estudante-dados {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.shell__estudante-dados strong,
+.shell__estudante-dados span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell__estudante-dados strong {
+  font-size: var(--texto-menor);
+}
+
+.shell__estudante-dados span {
+  font-size: 0.75rem;
+  color: var(--tinta-secundaria);
 }
 
 .shell__pular {

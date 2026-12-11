@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS jornada_contas (
     lgpd_versao TEXT,
     lgpd_aceito_em TEXT,
     lgpd_pendente INTEGER NOT NULL DEFAULT 0 CHECK (lgpd_pendente IN (0, 1)),
+    consentimento_revogado_em TEXT,
     revisao INTEGER NOT NULL DEFAULT 0,
     versao_estado INTEGER NOT NULL DEFAULT 0,
     provedor_agenda TEXT NOT NULL DEFAULT 'nenhum' CHECK (provedor_agenda IN ('nenhum', 'calendarpit', 'google_calendar')),

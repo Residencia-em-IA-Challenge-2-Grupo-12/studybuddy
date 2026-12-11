@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -41,12 +41,39 @@ class SessaoOut(BaseModel):
     expira_em: str
 
 
+class AtualizarPerfilIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nome: str | None = Field(default=None, max_length=120)
+    email: str | None = Field(default=None, max_length=254)
+    senha_atual: str | None = Field(default=None, min_length=1, max_length=200)
+    nova_senha: str | None = Field(default=None, min_length=8, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def _validar_email(cls, v: str | None) -> str | None:
+        return None if v is None else _email(v)
+
+    @field_validator("nome")
+    @classmethod
+    def _validar_nome(cls, v: str | None) -> str | None:
+        return None if v is None else v.strip()
+
+    @model_validator(mode="after")
+    def _validar_troca_senha(self) -> AtualizarPerfilIn:
+        if (self.senha_atual is None) != (self.nova_senha is None):
+            raise ValueError("Para trocar a senha, informe senha_atual e nova_senha.")
+        return self
+
+
 class ContaOut(BaseModel):
     estudante_id: str
     email: str
     nome: str
     termo_versao: str
     consentido_em: str
+    consentimento_ativo: bool = True
+    consentimento_revogado_em: str | None = None
 
 
 class TermoOut(BaseModel):

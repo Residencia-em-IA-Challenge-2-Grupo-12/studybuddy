@@ -15,13 +15,23 @@ from app.core import cifra
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
-from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
+from app.modules.conta import service as conta_service
+from app.modules.conta.repositorio import RepositorioContas
+from app.modules.estudante.modelos import (
+    CompromissoFixo,
+    MetaEstudo,
+    PerfilEstudante,
+    PlanoConfirmado,
+    RegistroCheckIn,
+    RegistroHistoricoEstudo,
+)
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
     get_estudante_id,
     get_maestro,
     get_oauth_token_client,
     get_provedor_agenda,
+    get_repositorio_contas,
     get_repositorio_estudante,
     get_repositorio_vetorial,
 )
@@ -41,12 +51,16 @@ from .schemas import (
     MateriaisLoteIn,
     MaterialCreateIn,
     MaterialUpdateIn,
+    MetaCreateIn,
+    MetaUpdateIn,
     PerfilIn,
     PlanoIn,
     PlanoOut,
     PrazoItemOut,
     RecalcularIn,
     RecalculoOut,
+    ResumoBemEstarOut,
+    SessaoConcluirIn,
 )
 
 router = APIRouter(prefix="/fluxo", tags=["fluxo"])
@@ -297,7 +311,10 @@ def callback_oauth_agenda(
     O Google redireciona o navegador sem o token de sessão: o estudante vem do `state` assinado
     emitido por `/agenda/oauth-url` (validade curta e uso único, o que também barra CSRF).
     """
-    origem = settings.google_calendar_web_origin.strip().rstrip("/")
+    origem_legada = settings.google_calendar_web_origin.strip().rstrip("/")
+    origem_front = settings.frontend_url.strip().rstrip("/")
+    usar_legado = bool(origem_legada)
+    origem = origem_legada if usar_legado else origem_front
     destino = urlsplit(origem)
     navegador = (
         "text/html" in request.headers.get("accept", "")
@@ -308,8 +325,13 @@ def callback_oauth_agenda(
     )
 
     def voltar(resultado: str) -> RedirectResponse:
+        if usar_legado:
+            url_volta = f"{origem}/onboarding?agenda={resultado}"
+        else:
+            status_cal = "conectado" if resultado == "conectada" else "negado"
+            url_volta = f"{origem}/onboarding?passo=3&calendar={status_cal}"
         return RedirectResponse(
-            f"{origem}/onboarding?agenda={resultado}",
+            url_volta,
             status_code=303,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
         )
@@ -374,16 +396,28 @@ def desconectar_agenda(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _exigir_consentimento_plano(contas: RepositorioContas, estudante_id: str) -> None:
+    try:
+        conta_service.exigir_consentimento_ativo(contas, estudante_id)
+    except conta_service.ConsentimentoRevogado:
+        raise HTTPException(
+            status_code=403,
+            detail="Consentimento LGPD revogado. Aceite novamente o termo para gerar ou ajustar planos.",
+        ) from None
+
+
 # ---------------------------------------------------------------- Plano pelo Maestro e recálculo
 @router.post("/plano", response_model=PlanoOut)
 def gerar_plano(
     dados: PlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
+    _exigir_consentimento_plano(contas, estudante_id)
     return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
 
 
@@ -392,10 +426,12 @@ def recalcular_plano(
     dados: RecalcularIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
+    _exigir_consentimento_plano(contas, estudante_id)
     return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
                                     provedor_agenda=provedor_agenda)
 
@@ -424,3 +460,84 @@ def obter_plano_confirmado(
     if salvo is None:
         raise HTTPException(status_code=404, detail=f"Nenhum plano confirmado para {estudante_id!r}.")
     return salvo
+
+
+# ---------------------------------------------------------------- Histórico de sessões ([19.1])
+@router.get("/historico", response_model=list[RegistroHistoricoEstudo])
+def listar_historico(
+    semana_inicio: date | None = Query(default=None),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Lista sessões de estudo do estudante, opcionalmente filtradas por semana (7 dias a partir de `semana_inicio`)."""
+    return service.listar_historico(repo, estudante_id, semana_inicio=semana_inicio)
+
+
+@router.post("/sessoes/concluir", response_model=RegistroHistoricoEstudo, status_code=status.HTTP_201_CREATED)
+def concluir_sessao(
+    dados: SessaoConcluirIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Persiste uma sessão de estudo concluída em `app.historico_estudo`."""
+    return service.concluir_sessao(repo, estudante_id, dados)
+
+
+# ---------------------------------------------------------------- CRUD de Metas Semanais ([19.1])
+@router.get("/metas", response_model=list[MetaEstudo])
+def listar_metas(
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Lista metas semanais cadastradas do estudante."""
+    return service.listar_metas(repo, estudante_id)
+
+
+@router.post("/metas", response_model=MetaEstudo, status_code=status.HTTP_201_CREATED)
+def criar_meta(
+    dados: MetaCreateIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Cria uma meta semanal em `app.metas_estudo`."""
+    try:
+        return service.criar_meta(repo, estudante_id, dados)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.put("/metas/{meta_id}", response_model=MetaEstudo)
+def atualizar_meta(
+    meta_id: str,
+    dados: MetaUpdateIn,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Atualiza uma meta semanal existente."""
+    atualizada = service.atualizar_meta(repo, estudante_id, meta_id, dados)
+    if atualizada is None:
+        raise HTTPException(status_code=404, detail=f"Meta {meta_id!r} não encontrada.")
+    return atualizada
+
+
+@router.delete("/metas/{meta_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remover_meta(
+    meta_id: str,
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Remove uma meta semanal do estudante."""
+    if not service.remover_meta(repo, estudante_id, meta_id):
+        raise HTTPException(status_code=404, detail=f"Meta {meta_id!r} não encontrada.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------- Resumo semanal de bem-estar ([19.1])
+@router.get("/bem-estar/resumo", response_model=ResumoBemEstarOut)
+def resumo_bem_estar(
+    semana_inicio: date | None = Query(default=None),
+    estudante_id: str = Depends(get_estudante_id),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+):
+    """Calcula KPIs semanais, deltas frente à semana anterior, série de 7 dias e leitura determinística."""
+    return service.resumo_bem_estar(repo, estudante_id, semana_inicio=semana_inicio)

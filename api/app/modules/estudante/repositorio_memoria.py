@@ -167,6 +167,10 @@ class RepositorioEstudanteMemoria:
             metas.sort(key=lambda m: m.prioridade, reverse=True)
             return [m.model_copy(deep=True) for m in metas]
 
+    def remover_meta(self, estudante_id: str, meta_id: str) -> bool:
+        with self._trava:
+            return self._metas.get(estudante_id, {}).pop(meta_id, None) is not None
+
     # ---------------------------------------------------------------- Check-ins e histórico
     def registrar_checkin(self, registro: RegistroCheckIn) -> RegistroCheckIn:
         with self._trava:

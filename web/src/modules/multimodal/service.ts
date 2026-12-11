@@ -7,6 +7,7 @@ import fotoDegradadaFixture from "./mocks/foto_degradada.json";
 import quadroHorariosFixture from "./mocks/quadro_horarios.json";
 import { api, ApiError } from "@/lib/api";
 import { MODO } from "@/lib/modo";
+import { exigirPermitido } from "@/lib/veredito";
 import type {
   ConfirmacaoExtracaoResposta,
   DocumentoEnviado,
@@ -153,7 +154,7 @@ export async function extrairDocumento(
     form.append("pedido", pedido.trim());
   }
 
-  const resposta = await api<unknown>("/multimodal/extrair", { method: "POST", body: form, signal });
+  const resposta = exigirPermitido(await api<unknown>("/multimodal/extrair", { method: "POST", body: form, signal }));
   if (!resultadoExtracaoValido(resposta)) {
     throw new ApiError(200, "A API retornou uma resposta inválida ou incompleta na extração. Tente novamente.", {
       codigo: "RESPOSTA_INVALIDA",

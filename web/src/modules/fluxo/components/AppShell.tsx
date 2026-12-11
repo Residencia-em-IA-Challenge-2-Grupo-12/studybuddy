@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { urlEntrada } from "@/lib/destino";
 import { MODO } from "@/lib/modo";
-import { assinarSessao, temSessao } from "@/lib/sessao";
+import { useSessao } from "@/modules/conta/SessaoProvider";
 
 import "./app-shell.css";
 
@@ -17,21 +17,24 @@ const icones = {
   materiais: <path d="M4 15V6a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v6m-8-4v8m-3.5-3.5L12 19l3.5-3.5" />,
   agenda: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 7h6m-6 4h6m-6 4h4" /></>,
   assistente: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-2 2v-9a8.5 8.5 0 0 1 18-1.5ZM8 11h8m-8 3.5h5" />,
+  bemEstar: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z" />,
   lua: <path d="M20.9 13.35A9 9 0 1 1 10.65 3.1a7 7 0 0 0 10.25 10.25Z" />,
   sol: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>,
 };
 
 const destinos = [
-  { nome: "Check-in", curto: "Check-in", icone: "hoje", href: "/check-in" },
+  { nome: "Hoje", curto: "Hoje", icone: "hoje", href: "/hoje" },
   { nome: "Planejamento", curto: "Plano", icone: "plano", href: "/plano" },
   { nome: "Materiais", curto: "Materiais", icone: "materiais", href: "/materiais" },
   { nome: "Compromissos", curto: "Agenda", icone: "agenda", href: "/compromissos" },
-  { nome: "Assistente", curto: "Assistente", icone: "assistente", href: "/" },
+  { nome: "Bem-estar", curto: "Bem-estar", icone: "bemEstar", href: "/bem-estar" },
+  { nome: "Assistente", curto: "Assistente", icone: "assistente", href: "/assistente" },
 ] as const;
 
 const atalhos = [
+  { href: "/check-in", nome: "Check-in" },
   { href: "/onboarding", nome: "Onboarding" },
-  { href: "/upload", nome: "Enviar material" },
+  { href: "/materiais#enviar", nome: "Enviar material" },
   { href: "/conta", nome: "Conta" },
 ];
 
@@ -69,20 +72,22 @@ function Tema() {
 
 function Marca({ publica }: { publica: boolean }) {
   return (
-    <Link className="shell__marca" href={publica ? "/entrar" : "/"} aria-label="StudyBuddy">
+    <Link className="shell__marca" href={publica ? "/entrar" : "/hoje"} aria-label="StudyBuddy">
       <Image className="shell__claro" src="/marca/logo-horizontal-claro.png" alt="" width={185} height={46} unoptimized />
       <Image className="shell__escuro" src="/marca/logo-horizontal-escuro.png" alt="" width={185} height={46} unoptimized />
     </Link>
   );
 }
 
-const sessaoNoServidor = () => undefined;
+function rotaAtiva(caminho: string, href: string): boolean {
+  return caminho === href || caminho.startsWith(`${href}/`);
+}
 
 function Atalhos({ caminho }: { caminho: string }) {
   return (
     <nav aria-label="Jornada e conta">
       {atalhos.map(({ href, nome }) => (
-        <Link key={href} href={href} aria-current={caminho === href ? "page" : undefined}>{nome}</Link>
+        <Link key={href} href={href} aria-current={rotaAtiva(caminho, href) ? "page" : undefined}>{nome}</Link>
       ))}
     </nav>
   );
@@ -91,10 +96,10 @@ function Atalhos({ caminho }: { caminho: string }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const caminho = usePathname();
   const router = useRouter();
-  const publica = caminho === "/entrar";
-  const sessao = useSyncExternalStore(assinarSessao, temSessao, sessaoNoServidor);
+  const publica = caminho === "/entrar" || caminho === "/cadastro";
+  const { autenticado, conta, iniciais } = useSessao();
   const verificarSessao = !publica && MODO === "real";
-  const redirecionar = verificarSessao && sessao === false;
+  const redirecionar = verificarSessao && autenticado === false;
 
   useEffect(() => {
     if (redirecionar) {
@@ -115,18 +120,33 @@ export function AppShell({ children }: { children: ReactNode }) {
           <>
             <nav className="shell__nav" aria-label="Principal">
               {destinos.map((item) => (
-                <Link key={item.nome} href={item.href} aria-current={caminho === item.href ? "page" : undefined}>
+                <Link key={item.nome} href={item.href} aria-current={rotaAtiva(caminho, item.href) ? "page" : undefined}>
                   <Icone nome={item.icone} />
                   <span className="shell__rotulo-longo">{item.nome}</span>
                   <span className="shell__rotulo-curto">{item.curto}</span>
                 </Link>
               ))}
             </nav>
-            <div className="shell__atalhos-desktop"><Atalhos caminho={caminho} /></div>
+            <div className="shell__atalhos-desktop">
+              <Atalhos caminho={caminho} />
+              {conta && (
+                <Link
+                  href="/conta"
+                  className="shell__estudante"
+                  aria-current={rotaAtiva(caminho, "/conta") ? "page" : undefined}
+                >
+                  <span className="shell__avatar" aria-hidden="true">{iniciais}</span>
+                  <span className="shell__estudante-dados">
+                    <strong>{conta.nome.trim() || "Estudante"}</strong>
+                    <span>{conta.email}</span>
+                  </span>
+                </Link>
+              )}
+            </div>
             <details
               key={caminho}
               className="shell__atalhos"
-              data-ativo={atalhos.some(({ href }) => href === caminho) || undefined}
+              data-ativo={atalhos.some(({ href }) => rotaAtiva(caminho, href)) || undefined}
             >
               <summary>Mais</summary>
               <Atalhos caminho={caminho} />
@@ -145,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        {verificarSessao && sessao !== true ? (
+        {verificarSessao && autenticado !== true ? (
           <main className="pagina">
             <p role="status">{redirecionar ? "Entre para continuar." : "Verificando a sessão…"}</p>
           </main>
