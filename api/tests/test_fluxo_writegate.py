@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, time
+from dataclasses import replace
+from datetime import date, time, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -26,10 +27,8 @@ from app.modules.conta.repositorio import RepositorioContasJornada
 from app.modules.conta.termo import TERMO_VERSAO
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.fluxo import agenda_escrita
-from app.modules.fluxo.schemas import ConfirmarPlanoIn, ConfirmarPlanoOut
 from app.modules.jornada.google_auth import GoogleAuth
 from app.modules.jornada.repositorio import CredencialEscrita, RepositorioJornadaSQLite
-from app.modules.jornada.repositorio_fluxo_agenda import RepositorioFluxoAgenda
 from app.modules.jornada.service import ServicoJornada
 
 SEMANA = date(2026, 12, 7)
@@ -111,9 +110,16 @@ def ambiente(tmp_path, monkeypatch: pytest.MonkeyPatch):
     eventos_google: list[dict[str, Any]] = []
     falhar_no_post: dict[str, Any] = {"depois_de": None, "status": 500}
 
+    oauth = {"expirado": False, "renovacoes": 0}
+
     def google_handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if url.startswith("https://oauth2.googleapis.com/token"):
+            if parse_qs(request.content.decode()).get("grant_type") == ["refresh_token"]:
+                oauth["renovacoes"] += 1
+                return httpx.Response(200, json={
+                    "access_token": "ya29.TESTE_RENOVADO", "expires_in": 3600,
+                })
             return httpx.Response(200, json={
                 "access_token": "ya29.ESCRITA_TOKEN_SECRETO",
                 "refresh_token": "1//ESCRITA_REFRESH_SECRETO",
@@ -123,6 +129,8 @@ def ambiente(tmp_path, monkeypatch: pytest.MonkeyPatch):
             })
         if url.startswith("https://oauth2.googleapis.com/revoke"):
             return httpx.Response(200, json={})
+        if oauth["expirado"] and request.headers.get("Authorization") != "Bearer ya29.TESTE_RENOVADO":
+            return httpx.Response(401)
         corpo = json.loads(request.content.decode()) if request.content else None
         chamadas_google.append((request.method, request.url.path, corpo))
         if request.method == "GET" and request.url.path.endswith("/events"):
@@ -183,6 +191,7 @@ def ambiente(tmp_path, monkeypatch: pytest.MonkeyPatch):
             )
             yield {
                 "client": client,
+                "oauth": oauth,
                 "headers": headers,
                 "token": token,
                 "estudante_id": estudante_id,
@@ -256,6 +265,51 @@ def test_plano_e_recalculo_nunca_escrevem_na_agenda_e_geram_previa(ambiente):
 
     assert ambiente["chamadas_google"]
     assert all(metodo == "GET" for metodo, _, _ in ambiente["chamadas_google"])
+
+
+@pytest.mark.parametrize("rota", ["/fluxo/plano", "/fluxo/plano/recalcular"])
+def test_previa_renova_token_expirado_e_permite_confirmar(ambiente, rota):
+    _conectar_google_escrita(ambiente)
+    repo = ambiente["repo_jornada"]
+    credencial = repo.obter_credencial_escrita(ambiente["estudante_id"])
+    assert credencial is not None
+    repo.salvar_credencial_escrita(replace(credencial, expira_em=repo.agora() - timedelta(minutes=1)))
+    ambiente["oauth"]["expirado"] = True
+
+    client = ambiente["client"]
+    headers = ambiente["headers"]
+    previa = client.post(rota, headers=headers, json={"semana_inicio": SEMANA.isoformat()})
+    assert previa.status_code == 200
+    plano = previa.json()
+    if rota.endswith("/recalcular"):
+        plano = plano["plano"]
+    assert ambiente["oauth"]["renovacoes"] == 1
+    atual = repo.obter_credencial_escrita(ambiente["estudante_id"])
+    assert atual is not None and atual.expira_em > repo.agora()
+    assert atual.refresh_token == credencial.refresh_token
+    assert plano["previa_agenda_id"]
+    assert ambiente["chamadas_google"]
+    assert all(metodo == "GET" for metodo, _, _ in ambiente["chamadas_google"])
+
+    resposta = client.post("/fluxo/confirmar", headers=headers, json={
+        "proposta": plano["proposta"],
+        "sincronizar_agenda": True,
+        "aprovacao_humana_explicita": True,
+        "client_request_id": "req-token-renovado",
+        "previa_agenda_id": plano["previa_agenda_id"],
+        "digest_agenda": plano["digest_agenda"],
+    })
+    assert resposta.status_code == 200
+    assert resposta.json()["sincronizacao_status"] == "sincronizado"
+    assert ambiente["oauth"]["renovacoes"] == 1
+
+
+def test_confirmar_exige_client_request_id_para_sincronizar(ambiente):
+    resposta = ambiente["client"].post("/fluxo/confirmar", headers=ambiente["headers"], json={
+        "sincronizar_agenda": True, "aprovacao_humana_explicita": True,
+    })
+    assert resposta.status_code == 422
+    assert "client_request_id" in resposta.json()["detail"][0]["msg"]
 
 
 def test_confirmar_exige_aprovacao_humana_explicita_para_sincronizar(ambiente):
@@ -460,45 +514,30 @@ def test_falha_parcial_e_erro_externo_ainda_salvam_plano_local(ambiente):
     assert d_erro["sincronizacao_mensagem"]
 
 
-def test_sincronizar_confirmacao_define_erro_em_excecao_erros_agenda(ambiente, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("erro", [agenda_escrita.ErroAgendaEscrita, RuntimeError])
+def test_excecao_na_sincronizacao_preserva_plano_confirmado(ambiente, monkeypatch, caplog, erro):
     _conectar_google_escrita(ambiente)
-    servico: ServicoJornada = ambiente["servico"]
-    estudante_id = ambiente["estudante_id"]
-    registros = RepositorioFluxoAgenda(servico.repositorio, estudante_id)
+    client = ambiente["client"]
+    headers = ambiente["headers"]
+    plano = client.post("/fluxo/plano", headers=headers, json={"semana_inicio": SEMANA.isoformat()}).json()
 
     def levantar(*_args, **_kwargs):
-        raise agenda_escrita.ErroAgendaEscrita("falha simulada")
+        raise erro("falha simulada")
 
-    monkeypatch.setattr(agenda_escrita, "_observar", levantar)
-    proposta = PropostaGrade(
-        estudante_id=estudante_id,
-        semana_inicio=SEMANA,
-        modo="normal",
-        blocos=_blocos_exemplo(),
-        fora_da_grade=[],
-        iteracao=0,
-    )
-    proposta = agenda_escrita.com_ocorrencias(proposta, estudante_id)
-    registros.salvar("previa", "prev-1", {
-        "semana_inicio": SEMANA.isoformat(),
-        "digest_agenda": "a" * 64,
-        "digest_proposta": agenda_escrita._digest(proposta.model_dump(mode="json")),
-        "expira_em": "2099-01-01T00:00:00+00:00",
+    monkeypatch.setattr(agenda_escrita, "_sincronizar", levantar)
+    resposta = client.post("/fluxo/confirmar", headers=headers, json={
+        "proposta": plano["proposta"],
+        "sincronizar_agenda": True,
+        "aprovacao_humana_explicita": True,
+        "client_request_id": "req-falha-sincronizacao",
+        "previa_agenda_id": plano["previa_agenda_id"],
+        "digest_agenda": plano["digest_agenda"],
     })
-    saida = agenda_escrita.sincronizar_confirmacao(
-        servico,
-        registros,
-        proposta,
-        ConfirmarPlanoIn(
-            sincronizar_agenda=True,
-            aprovacao_humana_explicita=True,
-            previa_agenda_id="prev-1",
-            digest_agenda="a" * 64,
-        ),
-        ConfirmarPlanoOut(semana_inicio=SEMANA, blocos_salvos=2, confirmado_em="2026-12-07T00:00:00+00:00"),
-    )
-    assert saida.sincronizacao_status == "erro"
-    assert saida.sincronizacao_mensagem
+    assert resposta.status_code == 200
+    assert resposta.json()["sincronizacao_status"] == "erro"
+    assert resposta.json()["sincronizacao_mensagem"]
+    assert any(registro.exc_info and registro.exc_info[0] is erro for registro in caplog.records)
+    assert client.get(f"/fluxo/plano/confirmado?semana_inicio={SEMANA.isoformat()}", headers=headers).status_code == 200
 
 
 def test_oauth_escrita_cookie_redirect_revogacao_e_lgpd(ambiente, caplog: pytest.LogCaptureFixture):

@@ -302,7 +302,7 @@ class AgendaConectarIn(BaseModel):
 
 
 class ConfirmarPlanoIn(BaseModel):
-    """Confirmação de plano semanal (`POST /fluxo/confirmar`) — salvo exclusivamente no produto."""
+    """Confirmação de plano semanal (`POST /fluxo/confirmar`) com sincronização opcional da agenda."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -314,9 +314,15 @@ class ConfirmarPlanoIn(BaseModel):
     previa_agenda_id: str | None = Field(default=None, min_length=1, max_length=128)
     digest_agenda: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @model_validator(mode="after")
+    def exigir_chave_sincronizacao(self) -> "ConfirmarPlanoIn":
+        if self.sincronizar_agenda and self.client_request_id is None:
+            raise ValueError("client_request_id é obrigatório para sincronizar a agenda.")
+        return self
+
 
 class ConfirmarPlanoOut(BaseModel):
-    """Retorno da confirmação do plano no produto (ADR-0007: zero escrita no Google Calendar)."""
+    """Retorno da confirmação do plano com escrita opcional via WriteGate (ADR-0008)."""
 
     confirmado: bool = True
     destino: Literal["produto", "produto_e_agenda"] = "produto"

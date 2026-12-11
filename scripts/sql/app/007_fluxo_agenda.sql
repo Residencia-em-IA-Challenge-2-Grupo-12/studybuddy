@@ -15,4 +15,11 @@ CREATE POLICY isolamento_estudante ON app.fluxo_agenda_registros
     USING (estudante_id = NULLIF(current_setting('app.estudante_id', true), ''))
     WITH CHECK (estudante_id = NULLIF(current_setting('app.estudante_id', true), ''));
 
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'studybuddy_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE app.fluxo_agenda_registros TO studybuddy_app;
+    END IF;
+END $$;
+
 COMMIT;

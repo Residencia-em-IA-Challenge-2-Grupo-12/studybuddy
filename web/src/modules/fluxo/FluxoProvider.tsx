@@ -2,11 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { chaveFluxo, limparFluxoArmazenado } from "@/lib/armazenamentoFluxo";
 import { assinarSessao, estudanteDoArmazenamento } from "@/lib/sessao";
 
 import type { CheckIn, ContextoEstudante, EscalasCheckIn, Material } from "./types";
 
-const CHAVE_LEGADA = "studybuddy.fluxo.v1";
 const estudanteNoServidor = () => null;
 
 export type EstadoFluxo = {
@@ -68,7 +68,7 @@ const Contexto = createContext<Fluxo | null>(null);
 
 export function FluxoProvider({ children }: { children: React.ReactNode }) {
   const estudante = useSyncExternalStore(assinarSessao, estudanteDoArmazenamento, estudanteNoServidor);
-  const chave = estudante ? `studybuddy.fluxo.v2:${estudante}` : null;
+  const chave = estudante ? chaveFluxo(estudante) : null;
   const [registro, setRegistro] = useState<{ chave: string | null; estado: EstadoFluxo }>();
   const hidratado = registro?.chave === chave;
   const estado = hidratado ? registro.estado : VAZIO;
@@ -102,14 +102,9 @@ export function FluxoProvider({ children }: { children: React.ReactNode }) {
   }, [chave, estudante]);
 
   const limpar = useCallback(() => {
-    try {
-      if (chave) window.localStorage.removeItem(chave);
-      window.localStorage.removeItem(CHAVE_LEGADA);
-    } catch {
-      // O estado em memória também é descartado quando o armazenamento está bloqueado.
-    }
+    limparFluxoArmazenado(estudante);
     setRegistro((atual) => atual?.chave === chave ? { chave, estado: VAZIO } : atual);
-  }, [chave]);
+  }, [chave, estudante]);
 
   const valor = useMemo<Fluxo>(
     () => ({ ...estado, hidratado, definir, limpar }),

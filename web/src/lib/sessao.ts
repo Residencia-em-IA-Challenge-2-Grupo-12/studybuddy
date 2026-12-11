@@ -1,3 +1,4 @@
+import { limparFluxoArmazenado } from "./armazenamentoFluxo";
 import { MODO } from "./modo";
 
 /** Sessão do estudante ([8.2]): o token que a API devolve no cadastro ou no login.
@@ -44,6 +45,7 @@ export function obterSessao(): Sessao | null {
     const prazoValido = sessao?.expira_em == null ||
       (typeof sessao.expira_em === "string" && Date.parse(sessao.expira_em) > Date.now());
     if (!tokenValido || !prazoValido) {
+      limparFluxoArmazenado(sessao?.estudante_id || null);
       window.localStorage.removeItem(CHAVE);
       if (tokenValido && !prazoValido) registrarSessaoExpirada();
       return null;
@@ -106,6 +108,7 @@ export function salvarSessao(sessao: Sessao): void {
 
 export function limparSessao(opcoes?: { expirada?: boolean }): void {
   if (typeof window === "undefined") return;
+  limparFluxoArmazenado(estudanteDoArmazenamento());
   try {
     window.localStorage.removeItem(CHAVE);
   } catch {

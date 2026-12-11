@@ -142,6 +142,9 @@ def atualizar_perfil(
 def aceitar_consentimento(contas: RepositorioContas, estudante_id: str, versao: str) -> Conta:
     if versao != TERMO_VERSAO:
         raise TermoDesatualizado
+    conta = conta_do_estudante(contas, estudante_id)
+    if conta is not None and conta.consentimento_ativo and conta.termo_versao == TERMO_VERSAO:
+        return conta
     try:
         return contas.aceitar_consentimento(estudante_id, versao)
     except ContaIndisponivelError:
@@ -161,7 +164,7 @@ def exportar_dados(
         materiais=repo.listar_materiais(estudante_id),
         compromissos=repo.listar_compromissos(estudante_id),
         metas=repo.listar_metas(estudante_id),
-        checkins=repo.listar_checkins(estudante_id, limite=365),
+        checkins=repo.listar_checkins(estudante_id, limite=None),
         historico_estudo=repo.listar_historico_estudo(estudante_id),
         planos_confirmados=repo.listar_planos_confirmados(estudante_id),
         agenda=AgendaExportacaoOut(

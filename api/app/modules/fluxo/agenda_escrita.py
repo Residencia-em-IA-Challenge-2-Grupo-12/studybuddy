@@ -38,20 +38,21 @@ def com_ocorrencias(proposta: PropostaGrade, estudante_id: str) -> PropostaGrade
     return proposta.model_copy(update={"estudante_id": estudante_id, "blocos": blocos})
 
 
-def _observar(jornada: ServicoJornada, estudante_id: str, semana: date, *, token=None, sob_trava=False):
-    credencial = jornada.repositorio.obter_credencial_escrita(estudante_id)
-    if credencial is None:
+def _observar(jornada: ServicoJornada, estudante_id: str, semana: date, *, token: str | None = None, sob_trava: bool = False):
+    if jornada.repositorio.obter_credencial_escrita(estudante_id) is None:
         return None
     estudante = jornada.carregar_titular(estudante_id, token) if token else jornada.carregar(estudante_id)
-    agenda = jornada.cliente_agenda(estudante, trava_pg_ativa=sob_trava, renovar_token=sob_trava)
+    agenda = jornada.cliente_agenda(estudante, trava_pg_ativa=sob_trava, renovar_token=True)
     if agenda is None:
         return None
-    observar_agenda(agenda, estudante, semana, semana + timedelta(days=6), semana=semana)
     atual = jornada.repositorio.obter_credencial_escrita(estudante_id)
     if (
         atual is None or atual.provedor != agenda.provedor or atual.calendar_id != agenda.calendar_id
-        or (not sob_trava and atual != credencial)
+        or not agenda.usa_token(atual.access_token)
     ):
+        raise ErroAgendaEscrita("A conexão com a agenda mudou.")
+    observar_agenda(agenda, estudante, semana, semana + timedelta(days=6), semana=semana)
+    if jornada.repositorio.obter_credencial_escrita(estudante_id) != atual:
         raise ErroAgendaEscrita("A conexão com a agenda mudou.")
     identidade = (atual.refresh_token or atual.access_token).get_secret_value()
     observacao = {
@@ -65,11 +66,13 @@ def _observar(jornada: ServicoJornada, estudante_id: str, semana: date, *, token
     return estudante, agenda, observacao
 
 
-def observar_previa(jornada: ServicoJornada | None, estudante_id: str, semana: date):
+def observar_previa(
+    jornada: ServicoJornada | None, estudante_id: str, semana: date, *, token: str | None = None,
+):
     if jornada is None:
         return [], None
     try:
-        observada = _observar(jornada, estudante_id, semana)
+        observada = _observar(jornada, estudante_id, semana, token=token)
     except _ERROS_AGENDA:
         return [], None
     if observada is None:
@@ -146,8 +149,8 @@ def sincronizar_confirmacao(
             if any(previa[campo] != valor for campo, valor in atual.items()):
                 return _conflito(resposta)
             claim = _sincronizar(jornada, estudante, agenda, proposta, previa)
-    except _ERROS_AGENDA:
-        logger.warning("Não foi possível sincronizar o plano confirmado.")
+    except Exception:
+        logger.exception("Não foi possível sincronizar o plano confirmado.")
         resposta.sincronizacao_status = "erro"
         resposta.sincronizacao_mensagem = "O plano foi salvo, mas não foi possível sincronizar a agenda."
         return resposta

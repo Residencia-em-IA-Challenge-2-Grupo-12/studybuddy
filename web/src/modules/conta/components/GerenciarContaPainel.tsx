@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { ApiError } from "@/lib/api";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
-import { limparPropostaPendente } from "@/modules/plano/propostaPendente";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { useSessao } from "../SessaoProvider";
@@ -115,7 +114,6 @@ export function GerenciarContaPainel() {
     setExcluindo(true);
     try {
       await excluirConta(senha);
-      limparPropostaPendente();
       limpar();
       encerrarLocal();
       window.location.replace("/entrar");

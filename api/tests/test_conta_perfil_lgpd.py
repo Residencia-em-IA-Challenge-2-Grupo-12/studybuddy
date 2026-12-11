@@ -421,3 +421,43 @@ def test_exportacao_canonica_sem_credenciais_e_reaceite(ambiente_conta):
     assert atual.status_code == 200
     assert atual.json()["consentimento_ativo"] is True
     assert atual.json()["consentimento_revogado_em"] is None
+
+
+def test_exportacao_inclui_mais_de_365_checkins(ambiente_conta):
+    from datetime import date, timedelta
+
+    from app.modules.agentes.contratos import CheckIn
+    from app.modules.estudante.modelos import RegistroCheckIn
+
+    client, repo, _, _ = ambiente_conta
+    sessao = _cadastrar(client)
+    datas = [date(2025, 12, 7) - timedelta(days=i) for i in range(370)]
+    for dia in datas:
+        repo.registrar_checkin(RegistroCheckIn(
+            estudante_id=sessao["estudante_id"], data_referencia=dia, indice_capacidade=0.7,
+            checkin=CheckIn(energia=4, horas_sono=8, estresse=2),
+        ))
+
+    resposta = client.get("/conta/exportacao", headers=_auth(sessao["token"]))
+    assert resposta.status_code == 200
+    assert [registro["data_referencia"] for registro in resposta.json()["checkins"]] == [
+        dia.isoformat() for dia in datas
+    ]
+
+
+def test_aceitar_consentimento_ativo_preserva_data(ambiente_conta, monkeypatch):
+    from datetime import timedelta
+
+    from app.modules.conta import repositorio_memoria
+
+    client, _, _, _ = ambiente_conta
+    sessao = _cadastrar(client)
+    headers = _auth(sessao["token"])
+    original = client.get("/conta/eu", headers=headers).json()["consentido_em"]
+    assert original
+
+    nova_data = repositorio_memoria.agora() + timedelta(seconds=1)
+    monkeypatch.setattr(repositorio_memoria, "agora", lambda: nova_data)
+    resposta = client.post("/conta/consentimento/aceitar", headers=headers, json={"termo_versao": TERMO_VERSAO})
+    assert resposta.status_code == 200
+    assert resposta.json()["consentido_em"] == original

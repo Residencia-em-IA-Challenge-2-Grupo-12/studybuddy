@@ -110,6 +110,9 @@ class ClaimedCalendar:
     def provedor(self) -> ProvedorEscrita:
         return self._provedor
 
+    def usa_token(self, access_token: SecretStr) -> bool:
+        return self._token == access_token
+
     @contextmanager
     def lote_escrita(self):
         trava = (

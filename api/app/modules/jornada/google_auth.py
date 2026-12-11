@@ -275,6 +275,7 @@ class GoogleAuth:
             "grant_type": "refresh_token", "refresh_token": anterior.refresh_token.get_secret_value(),
         })
         tokens.setdefault("scope", anterior.escopo)
+        tokens.setdefault("refresh_token", anterior.refresh_token.get_secret_value())
         nova = self._credencial_rw(tokens, anterior.estudante_id, escopo)
         if isinstance(self._repo, RepositorioJornadaPostgres):
             renovada = self._repo.renovar_credencial_escrita(anterior, nova, token_sessao=token_sessao)

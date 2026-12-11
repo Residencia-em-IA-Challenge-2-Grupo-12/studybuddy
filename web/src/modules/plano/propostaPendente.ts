@@ -1,9 +1,10 @@
+import { chaveRevisao, limparRevisaoArmazenada } from "@/lib/armazenamentoFluxo";
 import { estudanteDoArmazenamento } from "@/lib/sessao";
 import type { PlanoResposta } from "@/modules/fluxo/types";
 
-function chaveRevisao(): string | null {
+function chaveRevisaoAtiva(): string | null {
   const estudante = estudanteDoArmazenamento();
-  return estudante ? `studybuddy.plano.revisao.v2:${estudante}` : null;
+  return estudante ? chaveRevisao(estudante) : null;
 }
 
 export type PropostaPendente = {
@@ -17,7 +18,7 @@ export type PropostaPendente = {
 
 export function salvarPropostaPendente(proposta: Omit<PropostaPendente, "criadoEm">): void {
   if (typeof window === "undefined") return;
-  const chave = chaveRevisao();
+  const chave = chaveRevisaoAtiva();
   if (!chave) return;
   try {
     const previa_agenda_id = proposta.previa_agenda_id ?? proposta.plano.previa_agenda_id ?? null;
@@ -41,7 +42,7 @@ export function salvarPropostaPendente(proposta: Omit<PropostaPendente, "criadoE
 
 export function lerPropostaPendente(): PropostaPendente | null {
   if (typeof window === "undefined") return null;
-  const chave = chaveRevisao();
+  const chave = chaveRevisaoAtiva();
   if (!chave) return null;
   try {
     const bruto = window.sessionStorage.getItem(chave);
@@ -67,11 +68,5 @@ export function lerPropostaPendente(): PropostaPendente | null {
 
 export function limparPropostaPendente(): void {
   if (typeof window === "undefined") return;
-  const chave = chaveRevisao();
-  if (!chave) return;
-  try {
-    window.sessionStorage.removeItem(chave);
-  } catch {
-    // ignora
-  }
+  limparRevisaoArmazenada(estudanteDoArmazenamento());
 }

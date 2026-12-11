@@ -507,6 +507,7 @@ def _exigir_consentimento_plano(contas: RepositorioContas, estudante_id: str) ->
 # ---------------------------------------------------------------- Plano pelo Maestro e recálculo
 @router.post("/plano", response_model=PlanoOut)
 def gerar_plano(
+    request: Request,
     dados: PlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
@@ -517,11 +518,16 @@ def gerar_plano(
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
     _exigir_consentimento_plano(contas, estudante_id)
-    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda, jornada=jornada)
+    return service.gerar_plano(
+        repo, estudante_id, dados or PlanoIn(), maestro=maestro,
+        provedor_agenda=provedor_agenda, jornada=jornada,
+        token=token_do_header(request.headers.get("authorization")),
+    )
 
 
 @router.post("/plano/recalcular", response_model=RecalculoOut)
 def recalcular_plano(
+    request: Request,
     dados: RecalcularIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
@@ -532,8 +538,11 @@ def recalcular_plano(
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
     _exigir_consentimento_plano(contas, estudante_id)
-    return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
-                                    provedor_agenda=provedor_agenda, jornada=jornada)
+    return service.recalcular_plano(
+        repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
+        provedor_agenda=provedor_agenda, jornada=jornada,
+        token=token_do_header(request.headers.get("authorization")),
+    )
 
 
 # ---------------------------------------------------------------- Confirmação do plano

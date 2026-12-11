@@ -738,8 +738,8 @@ def _logar_rastro(r) -> None:
                                 "blocos": len(proposta.blocos) if proposta is not None else 0})
 
 
-def _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda):
-    ocupados, observacao = agenda_escrita.observar_previa(jornada, estudante_id, semana)
+def _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, *, token: str | None = None):
+    ocupados, observacao = agenda_escrita.observar_previa(jornada, estudante_id, semana, token=token)
     if observacao is None:
         return provedor_agenda, None
     perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
@@ -757,10 +757,11 @@ def _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda):
 
 
 def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
-                provedor_agenda: ProvedorAgenda | None = None, jornada: ServicoJornada | None = None) -> PlanoOut:
+                provedor_agenda: ProvedorAgenda | None = None, jornada: ServicoJornada | None = None,
+                token: str | None = None) -> PlanoOut:
     hoje = date.today()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
-    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda)
+    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, token=token)
     r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje, pedido=dados.pedido)
     return agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)
 
@@ -805,7 +806,8 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -
 
 def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: RecalcularIn, *, maestro,
                      provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None,
-                     jornada: ServicoJornada | None = None) -> RecalculoOut:
+                     jornada: ServicoJornada | None = None,
+                     token: str | None = None) -> RecalculoOut:
     """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
     hoje = hoje or date.today()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
@@ -817,7 +819,7 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
         def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
             return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
 
-    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda)
+    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, token=token)
     r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje,
                   rota="reajustar", filtrar_contexto=filtrar)
     plano = agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)

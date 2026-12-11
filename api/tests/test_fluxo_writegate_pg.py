@@ -82,9 +82,16 @@ def pg_fluxo(monkeypatch: pytest.MonkeyPatch):
     chamadas_google: list[tuple[str, str, dict[str, Any] | None]] = []
     eventos_google: list[dict[str, Any]] = []
 
+    oauth = {"expirado": False, "renovacoes": 0}
+
     def google_handler(request: httpx.Request) -> httpx.Response:
         req_url = str(request.url)
         if req_url.startswith("https://oauth2.googleapis.com/token"):
+            if parse_qs(request.content.decode()).get("grant_type") == ["refresh_token"]:
+                oauth["renovacoes"] += 1
+                return httpx.Response(200, json={
+                    "access_token": "ya29.PG17_TESTE_RENOVADO", "expires_in": 3600,
+                })
             return httpx.Response(200, json={
                 "access_token": "ya29.PG17_ESCRITA_SECRETO",
                 "refresh_token": "1//PG17_REFRESH_SECRETO",
@@ -94,6 +101,8 @@ def pg_fluxo(monkeypatch: pytest.MonkeyPatch):
             })
         if req_url.startswith("https://oauth2.googleapis.com/revoke"):
             return httpx.Response(200, json={})
+        if oauth["expirado"] and request.headers.get("Authorization") != "Bearer ya29.PG17_TESTE_RENOVADO":
+            return httpx.Response(401)
         corpo = json.loads(request.content.decode()) if request.content else None
         chamadas_google.append((request.method, request.url.path, corpo))
         if request.method == "GET" and request.url.path.endswith("/events"):
@@ -139,6 +148,7 @@ def pg_fluxo(monkeypatch: pytest.MonkeyPatch):
         with TestClient(app) as client:
             yield {
                 "url": url,
+                "oauth": oauth,
                 "client": client,
                 "chamadas_google": chamadas_google,
                 "eventos_google": eventos_google,
@@ -242,11 +252,20 @@ def test_pg17_exportacao_lgpd_e_writegate_sem_sobrescrever_fluxo(pg_fluxo):
     state = parse_qs(urlsplit(resp_url.json()["url"]).query)["state"][0]
     assert client.get("/fluxo/agenda/escrita/oauth-callback", params={"code": "code-pg", "state": state}).status_code == 200
 
-    # Gerar plano (apenas leitura / prévia)
+    with psycopg.connect(pg_fluxo["url"]) as conn:
+        assert conn.execute(
+            """UPDATE app.jornada_credenciais_escrita SET expira_em = now() - interval '1 minute'
+               WHERE estudante_id = %s""",
+            (ana_id,),
+        ).rowcount == 1
+    pg_fluxo["oauth"]["expirado"] = True
+
+    # Gerar plano com renovação OAuth e apenas leitura dos eventos.
     pg_fluxo["chamadas_google"].clear()
     resp_plano = client.post("/fluxo/plano", headers=h_ana, json={"semana_inicio": SEMANA.isoformat()})
     assert resp_plano.status_code == 200
     plano = resp_plano.json()
+    assert pg_fluxo["oauth"]["renovacoes"] == 1
     assert plano["previa_agenda_id"]
     assert plano["digest_agenda"]
     assert all(m == "GET" for m, _, _ in pg_fluxo["chamadas_google"])

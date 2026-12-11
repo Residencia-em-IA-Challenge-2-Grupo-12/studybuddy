@@ -38,6 +38,7 @@ import { consultarPerfil, type PerfilSalvo } from "@/modules/onboarding/service"
 
 import { Markdown } from "../Markdown";
 import { descreverProcessamentoPlano } from "../processamento";
+import { gerarIdRequisicao } from "@/lib/gerarIdRequisicao";
 import { lerPropostaPendente, limparPropostaPendente, salvarPropostaPendente } from "../propostaPendente";
 import { deslocar, segundaDaSemana } from "../semana";
 import { atualizarMeta, criarMeta, listarMetas, type MetaEstudo } from "../service";
@@ -462,7 +463,7 @@ function Semana({
               proposta: proposta.proposta,
               sincronizar_agenda: true,
               aprovacao_humana_explicita: true,
-              client_request_id: crypto.randomUUID(),
+              client_request_id: gerarIdRequisicao(),
               previa_agenda_id: proposta.previa_agenda_id ?? undefined,
               digest_agenda: proposta.digest_agenda ?? undefined,
             }
@@ -470,7 +471,7 @@ function Semana({
               proposta: proposta.proposta,
               sincronizar_agenda: false,
               aprovacao_humana_explicita: false,
-              client_request_id: crypto.randomUUID(),
+              client_request_id: gerarIdRequisicao(),
             };
         const resultado = await confirmarPlano(carga);
         if (!resultado.confirmado) throw new Error("Plano não confirmado");
