@@ -63,7 +63,7 @@ jobs:
         run: python ../web/scripts/validar-mocks.py
 
   ingestao:
-    name: Ingestao (bronze)
+    name: Ingestão (dados e imagens Docker)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -108,7 +108,7 @@ jobs:
         run: docker compose build api web
 
   pesquisa:
-    name: Pesquisa (metricas)
+    name: Pesquisa (métricas e modelos)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -155,8 +155,9 @@ jobs:
   # Check unico exigido na protecao da develop e da main: falha se qualquer job acima nao terminar com sucesso.
   # `always()` e necessario: sem ele, um job que falha deixa este como "skipped", que o GitHub aceita como aprovado.
   # Job novo entra aqui no `needs`.
+  # A protecao exige os checks pelo `name`: renomear um job exigido trava os PRs ate a protecao ser atualizada.
   completo:
-    name: CI completo
+    name: Pronto para merge
     if: always()
     needs: [backend, ingestao, pesquisa, frontend]
     runs-on: ubuntu-latest
