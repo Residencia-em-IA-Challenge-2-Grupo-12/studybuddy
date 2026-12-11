@@ -146,6 +146,52 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     tecnica: typeof corpo?.tecnica === "string" ? corpo.tecnica : "",
     concluido: corpo?.concluido !== false,
   }),
+  "GET /fluxo/materiais": () => CONTEXTO.matutino.materiais,
+  "POST /fluxo/materiais/itens": (corpo) => ({
+    id: `mat_${Date.now()}`,
+    disciplina: typeof corpo?.disciplina === "string" ? corpo.disciplina : "Geral",
+    titulo: typeof corpo?.titulo === "string" ? corpo.titulo : "Material",
+    carga: corpo?.carga === "alta" ? "alta" : "baixa",
+    horas_estimadas: typeof corpo?.horas_estimadas === "number" ? corpo.horas_estimadas : 2,
+    dificuldade: typeof corpo?.dificuldade === "number" ? corpo.dificuldade : 3,
+    prazo: typeof corpo?.prazo === "string" ? corpo.prazo : null,
+  }),
+  "GET /multimodal/documentos": () => ["doc_mock_ementa"],
+  "GET /multimodal/documentos/metadados": () => [
+    {
+      documento_id: "doc_mock_ementa",
+      nome_arquivo: "ementa_calculo.pdf",
+      tipo: "pdf",
+      sha256: "mock-sha256",
+      criado_em: new Date().toISOString(),
+      trechos_indexados: 4,
+      materiais_vinculados: ["mat_calc"],
+    },
+  ],
+  "GET /fluxo/compromissos": () => [
+    {
+      id: "comp_aula",
+      titulo: "Aula de Cálculo I",
+      dias_semana: [0, 2, 4],
+      inicio: "08:00:00",
+      fim: "10:00:00",
+    },
+    {
+      id: "comp_estagio",
+      titulo: "Estágio",
+      dias_semana: [0, 1, 2, 3, 4],
+      inicio: "13:00:00",
+      fim: "17:00:00",
+    },
+  ],
+  "POST /fluxo/compromissos": (corpo) => ({
+    id: `comp_${Date.now()}`,
+    titulo: typeof corpo?.titulo === "string" ? corpo.titulo : "Compromisso",
+    dias_semana: Array.isArray(corpo?.dias_semana) ? corpo.dias_semana : [0],
+    inicio: typeof corpo?.inicio === "string" ? corpo.inicio : "09:00",
+    fim: typeof corpo?.fim === "string" ? corpo.fim : "10:00",
+  }),
+  "GET /fluxo/prazos/hoje": () => [],
   "GET /fluxo/prazos/proximos": () => {
     const hoje = new Date();
     const somarDias = (d: number) => {
@@ -299,8 +345,23 @@ export function respostaMock(
     if (cenario === "bloqueio_clinico") return { encontrada: true, corpo: BLOQUEIO_CLINICO };
   }
 
+  const metodoUpper = metodo.toUpperCase();
   const caminhoBase = caminho.split("?")[0];
-  const rota = ROTAS_MOCK[`${metodo.toUpperCase()} ${caminhoBase}`];
-  if (!rota) return { encontrada: false };
-  return { encontrada: true, corpo: rota(corpoDecodificado(corpo)) };
+  const rota = ROTAS_MOCK[`${metodoUpper} ${caminhoBase}`];
+  if (rota) return { encontrada: true, corpo: rota(corpoDecodificado(corpo)) };
+
+  const dados = corpoDecodificado(corpo);
+  if (metodoUpper === "PUT" && caminhoBase.startsWith("/fluxo/materiais/")) {
+    const id = decodeURIComponent(caminhoBase.slice("/fluxo/materiais/".length));
+    return { encontrada: true, corpo: { id, ...(dados ?? {}) } };
+  }
+  if (metodoUpper === "DELETE" && (caminhoBase.startsWith("/fluxo/materiais/") || caminhoBase.startsWith("/multimodal/documentos/") || caminhoBase.startsWith("/fluxo/compromissos/"))) {
+    return { encontrada: true, corpo: undefined };
+  }
+  if (metodoUpper === "PUT" && caminhoBase.startsWith("/fluxo/compromissos/")) {
+    const id = decodeURIComponent(caminhoBase.slice("/fluxo/compromissos/".length));
+    return { encontrada: true, corpo: { id, ...(dados ?? {}) } };
+  }
+
+  return { encontrada: false };
 }
