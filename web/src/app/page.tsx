@@ -7,7 +7,7 @@ import { MODO } from "@/lib/modo";
 import { PerguntaForm } from "@/modules/assistente/components/PerguntaForm";
 import { PipelineToggle } from "@/modules/assistente/components/PipelineToggle";
 import { RespostaCard } from "@/modules/assistente/components/RespostaCard";
-import { obterInfo, perguntar } from "@/modules/assistente/service";
+import { abrirConversa, obterInfo, perguntar, retomarConversa } from "@/modules/assistente/service";
 import type { Pipeline, Resposta } from "@/modules/assistente/types";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 import "@/modules/assistente/assistente.css";
@@ -47,6 +47,8 @@ export default function Home() {
   const escolheuModo = useRef(false);
   const ativo = useRef<{ controle: AbortController; id: number; pergunta: string } | undefined>(undefined);
   const proximoId = useRef(0);
+  const sessaoId = useRef<string | undefined>(undefined);
+  const [restaurados, setRestaurados] = useState(0); // turnos anteriores não puxam o foco ao abrir a página
   const campo = useRef<HTMLTextAreaElement>(null);
   const ultimo = useRef<HTMLLIElement>(null);
   const atual = turnos.at(-1);
@@ -86,6 +88,19 @@ export default function Home() {
   useEffect(() => {
     const controle = new AbortController();
     void verificarAssistente(controle.signal);
+    if (MODO === "real") {
+      retomarConversa(controle.signal).then((conversa) => {
+        // Quem perguntou antes de o histórico chegar já está numa sessão nova
+        if (controle.signal.aborted || ativo.current || proximoId.current > 0) return;
+        sessaoId.current = conversa.sessao_id;
+        proximoId.current = conversa.turnos.length;
+        setRestaurados(conversa.turnos.length);
+        setTurnos(conversa.turnos.map(({ pergunta, resposta }, i) => (
+          { id: i + 1, pergunta, pipeline: resposta.pipeline, estado: "pronto", resposta })));
+      }).catch(() => {
+        // Sem histórico a página ainda funciona: a próxima pergunta abre uma conversa.
+      });
+    }
     return () => {
       controle.abort();
       ativo.current?.controle.abort();
@@ -118,7 +133,8 @@ export default function Home() {
       setRascunho("");
     }
     try {
-      const resposta = await perguntar(pergunta, modo, controle.signal);
+      const resposta = await perguntar(pergunta, modo, sessaoId.current, controle.signal);
+      if (resposta.sessao_id) sessaoId.current = resposta.sessao_id;
       if (!controle.signal.aborted) {
         setErroConexao(undefined);
         atualizar({ ...entrada, estado: "pronto", resposta });
@@ -134,6 +150,21 @@ export default function Home() {
       });
     } finally {
       if (ativo.current?.controle === controle) ativo.current = undefined;
+    }
+  }
+
+  async function novaConversa() {
+    if (ativo.current) return;
+    sessaoId.current = undefined; // se a chamada falhar, a próxima pergunta abre a sessão
+    setTurnos([]);
+    setRestaurados(0);
+    campo.current?.focus();
+    if (MODO !== "real") return;
+    try {
+      const nova = await abrirConversa();
+      sessaoId.current ??= nova;
+    } catch {
+      // Ver acima.
     }
   }
 
@@ -154,6 +185,11 @@ export default function Home() {
     <main className="pagina conversa">
       <header className="conversa__cabecalho">
         <h1>Assistente de estudos</h1>
+        {!!atual && (
+          <button type="button" className="botao" disabled={carregando} onClick={() => { void novaConversa(); }}>
+            Nova conversa
+          </button>
+        )}
       </header>
 
       {erroConexao !== undefined && (
@@ -229,7 +265,7 @@ export default function Home() {
                   <strong>Você</strong>
                   <p>{turno.pergunta}</p>
                 </div>
-                {turno.estado === "pronto" && <RespostaCard resposta={turno.resposta} focar={recente} />}
+                {turno.estado === "pronto" && <RespostaCard resposta={turno.resposta} focar={recente && turno.id > restaurados} />}
                 {turno.estado === "esperando" && <p className="conversa__retorno" role="status">Buscando uma resposta…</p>}
                 {turno.estado === "erro" && (
                   <div className="conversa__retorno">
