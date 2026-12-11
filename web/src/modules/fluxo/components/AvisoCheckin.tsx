@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { MODO } from "@/lib/modo";
 import { obterSessao } from "@/lib/sessao";
+import { lerPreferenciasNotificacao } from "@/modules/conta/service";
 
 type Notificacao = { id: string; tipo: "checkin_matinal"; data_referencia: string; mensagem: string };
 
@@ -24,6 +25,10 @@ export function AvisoCheckin() {
     async function consultar() {
       const sessao = obterSessao();
       if (!sessao) return;
+      if (!lerPreferenciasNotificacao().lembreteCheckin) { // desligado em Conta > Notificações
+        setAviso(undefined);
+        return;
+      }
       try {
         const lista = await api<Notificacao[]>(
           `/estudantes/${encodeURIComponent(sessao.estudante_id)}/notificacoes`, { signal: controle.signal });

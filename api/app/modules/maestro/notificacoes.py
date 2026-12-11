@@ -98,7 +98,9 @@ class RepositorioNotificacoesPg:
     def alvos(self) -> list[Alvo]:
         with psycopg.connect(self._url, row_factory=dict_row, connect_timeout=3) as conn:
             ids = [r["estudante_id"] for r in conn.execute(
-                "SELECT estudante_id FROM app.contas WHERE deletando_em IS NULL ORDER BY estudante_id").fetchall()]
+                """SELECT estudante_id FROM app.contas
+                   WHERE deletando_em IS NULL AND consentimento_revogado_em IS NULL
+                   ORDER BY estudante_id""").fetchall()]
             alvos = []
             for estudante_id in ids:
                 # O titular vale até o próximo set_config; a linha só aparece para o dono (RLS)

@@ -301,6 +301,10 @@ def test_agendador_le_os_alvos_do_postgres_sem_furar_o_rls():
         agora = datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc)
         AgendadorCheckin(lambda: avisos, lambda: agora).disparar()
         assert len(service.notificacoes_pendentes(avisos, estudante_id, agora)) == 1
+        with psycopg.connect(URL_PG) as conn:
+            conn.execute("UPDATE app.contas SET consentimento_revogado_em = now()::text WHERE estudante_id = %s",
+                         (estudante_id,))
+        assert estudante_id not in {a.estudante_id for a in avisos.alvos()}
     finally:
         estudantes.excluir_estudante(estudante_id)
         with psycopg.connect(URL_PG) as conn:
