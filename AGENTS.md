@@ -111,7 +111,7 @@ Antes de abrir:
 
 - um assunto por PR, e o tipo do título combina com o prefixo da branch (`feat/...` abre `feat(...)`);
 - a branch parte de `develop` e está atualizada com ela, sem conflito;
-- os testes da parte alterada passam localmente e o CI fica verde antes do merge: a `develop` exige os quatro jobs (backend, ingestão, pesquisa e frontend), e job novo ou renomeado precisa ser atualizado na proteção da branch;
+- os testes da parte alterada passam localmente e o CI fica verde antes do merge: a `develop` e a `main` exigem os quatro jobs (backend, ingestão, pesquisa e frontend), e job novo ou renomeado precisa ser atualizado na proteção da branch;
 - mudança no backend passa no `lint-imports` (dentro de `api/`);
 - nenhum segredo, `.env` ou arquivo gerado grande no diff;
 - depois do merge, a branch é apagada.

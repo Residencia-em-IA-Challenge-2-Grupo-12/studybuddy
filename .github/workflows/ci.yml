@@ -13,7 +13,7 @@ concurrency:
 permissions:
   contents: read
 
-# A protecao da develop exige os jobs pelo `name`. Criou ou renomeou um job: atualize a protecao no GitHub,
+# A protecao da develop e da main exige os jobs pelo `name`. Criou ou renomeou um job: atualize a protecao no GitHub,
 # senao o job novo nao bloqueia o merge, ou o PR fica esperando um check que nao existe mais.
 jobs:
   backend:
