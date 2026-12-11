@@ -29,18 +29,25 @@ Em `NEXT_PUBLIC_API_MODE=mock`, o shell exibe um aviso explícito de desenvolvim
 com as fixtures de `src/mocks` (`localStorage["studybuddy.cenario"]` escolhe o plano e os bloqueios simulados).
 
 ## Rotas
-| Rota | Tela |
-| :-- | :-- |
-| `/` | assistente de perguntas (RAG) |
-| `/entrar` | cadastro e login |
-| `/entrar?modo=cadastro` | formulário de criação de conta com aceite do termo |
-| `/conta` | dados da conta e ações de sessão |
-| `/onboarding` | cronotipo, sono, refeições, expediente e Google Calendar somente leitura |
-| `/check-in` | registro diário, último check-in e revisão do recálculo de um plano confirmado |
-| `/materiais` | acervo, cadastro manual, upload e revisão |
-| `/compromissos` | compromissos fixos e painel de prazos em modo real |
-| `/plano` | grade semanal, mensagem do mentor, confirmar |
-| `/upload` | atalho para o envio na tela de materiais |
+| Rota | Tela | Principais endpoints |
+| :-- | :-- | :-- |
+| `/` | redirecionamento inicial (`/hoje` se autenticado, `/entrar` se sem sessão) | `GET /conta/eu` |
+| `/entrar` | login com retorno seguro (`?volta=`) | `POST /conta/login` |
+| `/cadastro` | criação de conta com aceite explícito do termo LGPD | `GET /conta/termo`, `POST /conta/cadastro` |
+| `/hoje` | painel diário (sessões do dia, concluir/adiar, ciclo da semana, mini calendário, prazos de 7 dias e check-in rápido) | `GET /fluxo/plano/confirmado`, `GET /fluxo/historico`, `POST /fluxo/sessoes/concluir`, `GET /fluxo/prazos/proximos`, `GET /fluxo/checkin/ultimo`, `POST /fluxo/checkin`, `POST /fluxo/plano/recalcular`, `POST /fluxo/confirmar` |
+| `/onboarding` | cronotipo, sono, refeições, expediente e OAuth 2.0 real somente leitura do Google Calendar (`?passo=3&calendar=conectado\|negado`) | `GET/PUT /fluxo/perfil`, `POST /fluxo/contexto`, `GET /fluxo/agenda/status`, `GET /fluxo/agenda/oauth-url`, `DELETE /fluxo/agenda` |
+| `/check-in` | registro diário manual ou por voz (WAV / MediaRecorder), guardrail em `--recusa` e proposta de ajuste pós-check-in | `GET /fluxo/checkin/ultimo`, `POST /fluxo/checkin`, `POST /multimodal/checkin-audio`, `POST /fluxo/plano/recalcular`, `POST /fluxo/confirmar` |
+| `/materiais` | acervo agrupado por disciplina, CRUD manual, documentos indexados e upload multimodal com revisão inline | `GET/POST/PUT/DELETE /fluxo/materiais`, `GET /multimodal/documentos/metadados`, `DELETE /multimodal/documentos/{id}`, `POST /multimodal/extrair`, `POST /multimodal/confirmar` |
+| `/compromissos` | compromissos fixos recorrentes (`0..6`), painel de prazos e aviso dinâmico de "Dia cheio" | `GET/POST/PUT/DELETE /fluxo/compromissos`, `GET /fluxo/prazos/hoje`, `GET /fluxo/prazos/proximos?dias=7`, `GET /fluxo/plano/confirmado` |
+| `/plano` | grade semanal (desktop, mobile e impressão A4) com compromissos fixos, sono protegido, metas `−`/`+`, diálogo "Por que este horário?" e modo revisão (`?revisao=1`) | `GET /fluxo/plano/confirmado`, `GET /fluxo/compromissos`, `GET /fluxo/perfil`, `GET /fluxo/historico`, `GET/POST/PUT/DELETE /fluxo/metas`, `GET /fluxo/prazos/proximos`, `POST /fluxo/plano`, `POST /fluxo/plano/recalcular`, `POST /fluxo/confirmar` |
+| `/bem-estar` | resumo semanal real com 4 KPIs + deltas, gráficos SVG + tabelas (Energia/Estresse e Sono com meta) e leitura estruturada da semana | `GET /fluxo/bem-estar/resumo` |
+| `/assistente` | chat RAG com citações e referências expansíveis, menu `+` (anexar material e compromisso fixo) e pedidos de geração/alteração de plano (`?alterar=1`) | `GET /assistente/info`, `POST /assistente/perguntar`, `POST /fluxo/plano`, `POST /multimodal/extrair`, `POST /multimodal/confirmar`, `POST /fluxo/compromissos` |
+| `/conta` | resumo de perfil, plano ativo, status do Google Calendar, preferências de notificação e logout | `GET /conta/eu`, `GET /fluxo/plano/confirmado`, `GET /fluxo/agenda/status`, `POST /conta/sair` |
+| `/conta/editar` | edição de nome, e-mail e troca de senha | `PUT /conta/eu` |
+| `/conta/gerenciar` | revogação de consentimento LGPD e exclusão atômica da conta (`EXCLUIR` + senha) | `GET /conta/termo`, `POST /conta/consentimento/revogar`, `DELETE /conta` |
+| `/upload` | redirecionamento permanente para `/materiais` | — |
+
+Todos os grupos `/conta/*`, `/fluxo/*`, `/multimodal/*` e `/assistente/*` estão implementados no backend FastAPI sobre PostgreSQL + pgvector (`pgvector/pgvector:pg17`) e cobertos também em `src/lib/mock.ts` para o modo `NEXT_PUBLIC_API_MODE=mock`.
 
 ## Mocks
 As fixtures de `src/mocks` são cópias das de `api/tests/fixtures` e `pesquisa/fixtures/communication`.

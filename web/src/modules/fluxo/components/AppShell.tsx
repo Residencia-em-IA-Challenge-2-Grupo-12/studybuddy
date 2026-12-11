@@ -34,7 +34,7 @@ const destinos = [
 const atalhos = [
   { href: "/check-in", nome: "Check-in" },
   { href: "/onboarding", nome: "Onboarding" },
-  { href: "/upload", nome: "Enviar material" },
+  { href: "/materiais#enviar", nome: "Enviar material" },
   { href: "/conta", nome: "Conta" },
 ];
 

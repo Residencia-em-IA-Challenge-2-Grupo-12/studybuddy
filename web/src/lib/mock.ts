@@ -78,6 +78,7 @@ const SESSAO_MOCK = {
 };
 
 export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unknown> = {
+  "GET /health": () => ({ status: "mock", ollama: "mock", indice: { existe: true } }),
   // Conta ([8.2], [8.3]): no mock qualquer e-mail entra; nada sai do navegador.
   "GET /conta/termo": () => ({
     versao: "2026-12-v1",
