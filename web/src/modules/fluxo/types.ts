@@ -100,6 +100,7 @@ export type MensagemFinal = {
  *  semana e quebra a janela na meia-noite (o contrato não deixa uma `Janela` cruzar o dia).
  *  `picos`, `vales`, `ocupados` e `indice_capacidade` também são derivados lá. */
 export type EntradaOnboarding = {
+  nome?: string;
   cronotipo: Cronotipo;
   sono: { inicio: string; fim: string };
   refeicoes: { cafe: string | null; almoco: string; jantar: string; duracao_min?: number; incluir_cafe?: boolean };

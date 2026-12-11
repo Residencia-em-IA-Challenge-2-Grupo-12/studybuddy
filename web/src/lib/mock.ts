@@ -134,12 +134,45 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     proposta: PROPOSTA.valida,
     confirmado_em: new Date().toISOString(),
   }),
+  "GET /fluxo/perfil": () => ({
+    estudante_id: "est_mock",
+    nome: "Estudante",
+    cronotipo: "matutino",
+    sono: { inicio: "22:00", fim: "06:00" },
+    refeicoes: { cafe: "07:00", almoco: "12:00", jantar: "19:00", duracao_min: 60, incluir_cafe: false },
+    expediente_inicio: "07:00",
+    expediente_fim: "18:00",
+    agenda_conectada: false,
+  }),
+  "PUT /fluxo/perfil": (corpo) => ({
+    estudante_id: "est_mock",
+    nome: typeof corpo?.nome === "string" && corpo.nome.trim() ? corpo.nome.trim() : "Estudante",
+    cronotipo: (corpo?.cronotipo as Cronotipo | undefined) ?? "matutino",
+    sono: (corpo?.sono as { inicio: string; fim: string } | undefined) ?? { inicio: "22:00", fim: "06:00" },
+    refeicoes: (corpo?.refeicoes as Record<string, unknown> | undefined) ?? {
+      cafe: "07:00",
+      almoco: "12:00",
+      jantar: "19:00",
+      duracao_min: 60,
+      incluir_cafe: false,
+    },
+    expediente_inicio: typeof corpo?.expediente_inicio === "string" ? corpo.expediente_inicio : "07:00",
+    expediente_fim: typeof corpo?.expediente_fim === "string" ? corpo.expediente_fim : "18:00",
+    agenda_conectada: Boolean(corpo?.agendaConectada ?? corpo?.agenda_conectada),
+  }),
   "GET /fluxo/agenda/status": () => ({
     conectada: false,
+    modo: "somente_leitura",
     escopo: "https://www.googleapis.com/auth/calendar.readonly",
     calendar_id: "primary",
     origem: "nenhuma",
   }),
+  "GET /fluxo/agenda/oauth-url": () => ({
+    url: null,
+    escopo: "https://www.googleapis.com/auth/calendar.readonly",
+    configurado: false,
+  }),
+  "DELETE /fluxo/agenda": () => ({}),
   // As três fixtures de cronotipo existem: o mock devolve a que combina com a escolha.
   "POST /fluxo/contexto": (corpo) => {
     const cronotipo = corpo?.cronotipo as Cronotipo | undefined;
@@ -195,7 +228,8 @@ export function respostaMock(
     if (cenario === "bloqueio_clinico") return { encontrada: true, corpo: BLOQUEIO_CLINICO };
   }
 
-  const rota = ROTAS_MOCK[`${metodo.toUpperCase()} ${caminho}`];
+  const caminhoBase = caminho.split("?")[0];
+  const rota = ROTAS_MOCK[`${metodo.toUpperCase()} ${caminhoBase}`];
   if (!rota) return { encontrada: false };
   return { encontrada: true, corpo: rota(corpoDecodificado(corpo)) };
 }
