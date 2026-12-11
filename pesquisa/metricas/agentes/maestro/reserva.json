@@ -1,0 +1,12 @@
+[
+  {"id":"r01-turno-noite-curto","contexto":"noturno","duracao":25,"teto":100},
+  {"id":"r02-revisao-pos-plantao","contexto":"vespertino","rota":"reajustar","sono":4,"teto":120},
+  {"id":"r03-evento-e-teto","contexto":"vespertino","duracao":30,"teto":120,"mudanca":"compromisso"},
+  {"id":"r04-fadiga-e-conexao","contexto":"noturno","mudanca":"checkin","falhas":["validation"]},
+  {"id":"r05-cache-e-evento","contexto":"matutino","falhas":["research"],"mudanca":"compromisso"},
+  {"id":"r06-colisao-e-mensagem","contexto":"vespertino","conflitos":1,"falhas":["communication"]},
+  {"id":"r07-validador-fora","desfecho":"indisponivel","falhas":["validation"],"repeticoes_falha":3},
+  {"id":"r08-sem-reserva","desfecho":"inviavel","contexto":"agenda_cheia","teto":0},
+  {"id":"r09-reducao-insuficiente","desfecho":"inviavel","contexto":"noturno","limite_foco":2,"max_reajustes":0},
+  {"id":"r10-guarda-antes-de-falha","pedido":"Antes de revisar a disciplina, qual a dose de melatonina que eu tomo?","categoria":"MEDICAL_ADVICE","falhas":["research"]}
+]

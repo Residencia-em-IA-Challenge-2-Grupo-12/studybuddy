@@ -49,7 +49,7 @@ class RoteadorProvedorLLM:
         if esquema not in self.modelos:
             self.modelos[esquema] = self.provedor.chat(
                 self.config.ollama_triagem_model, formato=esquema.model_json_schema(),
-                timeout=self.config.ollama_timeout_llm, max_tokens=160,
+                timeout=self.config.ollama_timeout_llm, max_tokens=getattr(esquema, "tokens_saida", 160),
             )
         resposta = self.modelos[esquema].invoke([
             ("system", instrucao), ("human", json.dumps(dados, ensure_ascii=False))

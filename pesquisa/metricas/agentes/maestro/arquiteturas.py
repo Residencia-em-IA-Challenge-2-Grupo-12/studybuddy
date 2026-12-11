@@ -8,7 +8,7 @@ from .bancada import Bancada, FalhaInjetada, ResultadoExperimentoMaestro, exige_
 from .bt_engine import Action, Blackboard, BudgetGuard, Condition, Retry, Selector, Sequence, Status
 from .fsm_engine import EstadoMaestro as E
 from .fsm_engine import LimitePassos, percorrer
-from .roteadores import decidir
+from .roteadores import RoteadorAdversarialSimulado, RoteadorNuloDeterministico, decidir
 
 
 class Experimento:
@@ -16,7 +16,7 @@ class Experimento:
 
     def executar(self, cenario):
         b = self.fabrica_bancada(cenario)
-        r = ResultadoPlano(veredito=Veredito(permitido=True))
+        r = ResultadoPlano(veredito=Veredito(permitido=True), contexto=b.atual if b.contexto_preparado else None)
         traco = []
         erro = None
         inicio = perf_counter()
@@ -35,10 +35,10 @@ class Experimento:
         primeira = b.aceitavel(b.primeira)
         status = b.primeira_validacao.status if b.primeira_validacao else None
         bruto = bool(status == "APROVADO" and primeira and "research" not in b.falhas
-                     and not any(d["erro"] for d in b.decisoes if d["fase"] == "diretiva"))
+                     and not any(d["erro"] for d in b.decisoes if d["fase"] in ("diretiva", "agente")))
         return ResultadoExperimentoMaestro(
             r, traco, dict(b.chamadas), bruto, final, b.degradou, b.falhas if final else [],
-            b.llm, latencia, erro, status, primeira, b.decisoes,
+            b.llm, latencia, erro, status, primeira, b.decisoes, b.primeira,
         )
 
 
@@ -48,13 +48,16 @@ class MaestroProceduralBaseline(Experimento):
     def planejar(self, b, r, traco):
         maestro = Maestro(guardrails=b, research=b, analysis=b, validation=b, communication=b,
                           justificar=True, max_reajustes=b.caso.max_reajustes)
-        return maestro.planejar(b.atual.estudante_id, b.atual.semana_inicio, pedido=b.caso.pedido)
+        if b.contexto_preparado:
+            return maestro.planejar_contexto(b.atual, b.restricoes, rota=b.caso.rota)
+        return maestro.planejar(b.atual.estudante_id, b.atual.semana_inicio, pedido=b.caso.pedido, rota=b.caso.rota)
 
 
 class Fluxo:
     """Operações das folhas da BT e dos estados. O controlador escolhe a ordem."""
     def __init__(self, b, r):
         self.b, self.r = b, r
+        self.snapshot = b.atual
 
     def guarda(self):
         self.r.veredito = self.b.verificar(self.b.caso.pedido)
@@ -67,9 +70,17 @@ class Fluxo:
     def carregar_cache(self):
         self.r.contexto = self.b.cache
 
+    def atualizar(self):
+        if self.b.atual is self.snapshot:
+            return False
+        self.snapshot = self.b.atual
+        self.r.contexto = self.snapshot
+        self.r.proposta = self.r.validacao = None
+        return True
+
     def diretiva(self, roteador=None):
         ctx = self.r.contexto
-        rota = "reducao_danos" if exige_descanso(ctx) else "planejar"
+        rota = "reducao_danos" if exige_descanso(ctx) else self.b.caso.rota
         rota = decidir(roteador, self.b, "diretiva", rota, [rota], descanso=exige_descanso(ctx))
         self.r.diretiva = DiretivaMaestro(intencao=self.b.caso.pedido, rota=rota)
 
@@ -143,6 +154,8 @@ class MaestroFSM(Experimento):
                 return revisao()
             try:
                 if estado in (E.VALIDACAO, E.REPETIR_VALIDACAO):
+                    if fluxo.atualizar():
+                        return "contexto_alterado"
                     return "aprovado" if fluxo.validar() else "reprovado"
                 tarefas[estado]()
                 return "ok"
@@ -151,7 +164,7 @@ class MaestroFSM(Experimento):
                     raise
                 return "falha"
 
-        percorrer(despachar, traco, self.limite)
+        percorrer(despachar, traco, self.limite, inicio=E.DIRETIVA if b.contexto_preparado else E.GUARDA)
         return r
 
 
@@ -186,15 +199,12 @@ class MaestroBehaviorTree(Experimento):
         f = Fluxo(b, r)
 
         def guarda(bb):
+            if b.contexto_preparado:
+                return True
             return r.veredito.permitido if b.veredito is not None else f.guarda()
 
         def atualizar(bb):
-            if b.atual is not bb.memoria.get("snapshot"):
-                # Um novo snapshot invalida proposta e validação antes de retomar a sequência.
-                if "snapshot" in bb.memoria:
-                    r.contexto = b.atual
-                    r.proposta = r.validacao = None
-                bb.memoria["snapshot"] = b.atual
+            if f.atualizar() or r.diretiva is None:
                 f.diretiva()
             return S.SUCCESS
 
@@ -206,8 +216,13 @@ class MaestroBehaviorTree(Experimento):
 
         def validar(bb):
             try:
-                return S.SUCCESS if f.validar() else S.FAILURE
+                status = S.SUCCESS if f.validar() else S.FAILURE
+                bb.memoria.pop("erro_validacao", None)
+                return status
             except Exception:
+                if bb.memoria.get("erro_validacao"):
+                    raise
+                bb.memoria["erro_validacao"] = True
                 return S.RUNNING
 
         def tentar(bb):
@@ -246,3 +261,9 @@ class MaestroBehaviorTree(Experimento):
         while raiz.tick(bb) == S.RUNNING:
             pass
         return r
+
+
+def offline():
+    return [MaestroProceduralBaseline(), MaestroFSM(), MaestroBehaviorTree(),
+            MaestroHibridoLLM(RoteadorNuloDeterministico(), "M3-Null"),
+            MaestroHibridoLLM(RoteadorAdversarialSimulado(), "M3-Adversarial")]

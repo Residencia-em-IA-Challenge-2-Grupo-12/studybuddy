@@ -29,6 +29,8 @@ TRANSICOES = {
     (E.CONTEXTO_LOCAL, "ok"): E.DIRETIVA,
     (E.DIRETIVA, "ok"): E.PROPOSTA,
     (E.PROPOSTA, "ok"): E.VALIDACAO,
+    (E.VALIDACAO, "contexto_alterado"): E.DIRETIVA,
+    (E.REPETIR_VALIDACAO, "contexto_alterado"): E.DIRETIVA,
     (E.VALIDACAO, "falha"): E.REPETIR_VALIDACAO,
     (E.REPETIR_VALIDACAO, "aprovado"): E.JUSTIFICAR,
     (E.REPETIR_VALIDACAO, "reprovado"): E.REVISAO,
@@ -52,8 +54,8 @@ class LimitePassos(RuntimeError):
     pass
 
 
-def percorrer(despachar, traco, limite):
-    estado = E.GUARDA
+def percorrer(despachar, traco, limite, *, inicio=E.GUARDA):
+    estado = inicio
     for _ in range(limite):
         evento = despachar(estado)
         destino = TRANSICOES[estado, evento]

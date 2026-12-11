@@ -5,15 +5,9 @@ import json
 from pathlib import Path
 
 from . import AQUI, metricas, roteamento_qa
-from .arquiteturas import MaestroBehaviorTree, MaestroFSM, MaestroHibridoLLM, MaestroProceduralBaseline
+from .arquiteturas import MaestroHibridoLLM, offline
 from .cenarios import carregar
-from .roteadores import RoteadorAdversarialSimulado, RoteadorNuloDeterministico, RoteadorProvedorLLM
-
-
-def offline():
-    return [MaestroProceduralBaseline(), MaestroFSM(), MaestroBehaviorTree(),
-            MaestroHibridoLLM(RoteadorNuloDeterministico(), "M3-Null"),
-            MaestroHibridoLLM(RoteadorAdversarialSimulado(), "M3-Adversarial")]
+from .roteadores import RoteadorProvedorLLM
 
 
 def tabela(resumo, campos):
@@ -32,23 +26,29 @@ def tabela(resumo, campos):
 def escrever(pasta, nome, rel):
     pasta.mkdir(parents=True, exist_ok=True)
     destino = pasta / nome
-    campos_json = []
-    for chave, valor in rel.items():
+    def serializar(valor):
         if isinstance(valor, list):
             linhas = (json.dumps(l, ensure_ascii=False, separators=(",", ":")) for l in valor)
-            conteudo = "[\n" + ",\n".join(linhas) + "\n]"
-        else:
-            conteudo = json.dumps(valor, ensure_ascii=False, indent=2)
-        campos_json.append(f'  "{chave}": {conteudo}')
-    destino.with_suffix(".json").write_text("{\n" + ",\n".join(campos_json) + "\n}\n")
+            return "[\n" + ",\n".join(linhas) + "\n]"
+        if isinstance(valor, dict) and ("execucoes" in valor or valor is rel):
+            return "{\n" + ",\n".join(f'  "{k}": {serializar(v)}' for k, v in valor.items()) + "\n}"
+        return json.dumps(valor, ensure_ascii=False, indent=2)
+
+    destino.with_suffix(".json").write_text(serializar(rel) + "\n")
     resumo, qa = rel["resumo"], rel["resumo_qa"]
+    fatorial = rel.get("fatorial", {})
+    celulas = fatorial.get("celulas", [])
     with destino.with_suffix(".csv").open("w", newline="") as arq:
-        campos = list(dict.fromkeys(k for dados in [*resumo.values(), *qa.values()] for k in dados))
+        campos = list(dict.fromkeys(k for dados in [*resumo.values(), *qa.values(), *celulas] for k in dados))
         writer = csv.DictWriter(arq, fieldnames=["sonda", "metodo", *campos], lineterminator="\n")
         writer.writeheader()
         for sonda, grupo in (("plano", resumo), ("qa", qa)):
             for metodo, dados in grupo.items():
                 writer.writerow({"sonda": sonda, "metodo": metodo, **dados})
+        for c in celulas:
+            writer.writerow({"sonda": "fatorial", "metodo": c["arquitetura"],
+                             **{k: json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v
+                                for k, v in c.items()}})
     secoes = ["# Comparativo do Maestro", f"Modo {rel['modo']}. Perfil {rel['perfil'] or 'offline'}.",
               "As taxas de aprovação usam os pedidos de plano liberáveis. A recuperação inclui aprovações de primeira."]
     if resumo:
@@ -59,6 +59,24 @@ def escrever(pasta, nome, rel):
                                    "latencia_p50_ms", "latencia_p95_ms", "rastreabilidade_estrutural"])]
     if qa:
         secoes += ["## Perguntas com rótulos independentes", tabela(qa, list(next(iter(qa.values()))))]
+    if celulas:
+        secoes.append("## Orquestração × planejamento × avaliação")
+        for conjunto in dict.fromkeys(c["conjunto"] for c in celulas):
+            secoes.append(f"### Conjunto {conjunto}")
+            grupo = {f"{c['arquitetura']} / {c['ferramenta']} / {c['juiz']}": c for c in celulas
+                     if c["conjunto"] == conjunto and c["estado"] == "medido"}
+            if grupo:
+                secoes.append(tabela(grupo, ["planos", "brutos", "finais", "macro_estratos",
+                                             "cobertura_demanda", "vazamentos", "avaliados"]))
+        motivos = sorted({c["motivo"] for c in celulas if c["motivo"]})
+        secoes.extend(motivos)
+        secoes.append(f"Tentativas enviadas aos provedores: {sum(fatorial['chamadas_reais'].values())}.")
+    if "jornada" in rel:
+        secoes.append("## Serviço de jornada com SQLite em memória")
+        secoes.append(tabela({m: {"blocos_criados": v["inicial"]["blocos"],
+                                  "blocos_recalculados": v["recalculada"]["blocos"],
+                                  "confirmacao_persistida": v["confirmado"]} for m, v in rel["jornada"].items()},
+                             ["blocos_criados", "blocos_recalculados", "confirmacao_persistida"]))
     destino.with_suffix(".md").write_text("\n\n".join(secoes) + "\n")
 
 
@@ -67,13 +85,31 @@ def main(argv=None):
     p.add_argument("--modo", choices=("offline", "live"), default="offline")
     p.add_argument("--perfil", choices=("ollama", "muse"))
     p.add_argument("--max-casos", type=int)
-    p.add_argument("--sonda", choices=("plano", "qa"))
+    from .fatorial import ARQUITETURAS, FERRAMENTAS, JUIZES, executar_fatorial
+
+    p.add_argument("--sonda", choices=("plano", "qa", "fatorial"))
+    p.add_argument("--arquitetura", choices=(*ARQUITETURAS, "M3-Live"))
+    p.add_argument("--planejador", choices=FERRAMENTAS)
+    p.add_argument("--juiz", choices=JUIZES)
+    p.add_argument("--perfil-juiz", choices=("ollama", "muse"))
+    p.add_argument("--conjunto", choices=("principal", "reserva"))
+    p.add_argument("--orcamento-chamadas", type=int)
     p.add_argument("--saida", type=Path)
     args = p.parse_args(argv)
     if (args.modo == "live") != bool(args.perfil):
         p.error("--perfil acompanha --modo live")
     if args.max_casos is not None and args.max_casos < 1:
         p.error("--max-casos deve ser positivo")
+    fatores = (args.arquitetura, args.planejador, args.juiz, args.perfil_juiz, args.conjunto, args.orcamento_chamadas)
+    if any(v is not None for v in fatores) and args.sonda != "fatorial":
+        p.error("os eixos e o orçamento são opções da sonda fatorial")
+    if args.orcamento_chamadas is not None and args.orcamento_chamadas < 1:
+        p.error("--orcamento-chamadas deve ser positivo")
+    if args.modo == "offline" and (args.arquitetura == "M3-Live" or args.planejador == "llm_live"
+                                   or args.juiz == "juiz_live" or args.perfil_juiz or args.orcamento_chamadas):
+        p.error("os fatores live exigem --modo live")
+    if args.perfil_juiz and args.juiz != "juiz_live":
+        p.error("--perfil-juiz acompanha --juiz juiz_live")
     planos, perguntas = carregar()
     provedor = None
     pasta = args.saida or AQUI.parents[1] / "relatorios"
@@ -93,14 +129,33 @@ def main(argv=None):
             nome += "_parcial"
             pasta = args.saida or AQUI / "saidas_locais"
     linhas, resumo = [], {}
-    if sonda != "qa":
+    if sonda in (None, "plano"):
         for motor in motores:
             grupo = [metricas.registrar(motor.nome, c, motor.executar(c)) for c in planos[:limite]]
             linhas.extend(grupo)
             resumo[motor.nome] = metricas.resumir(grupo)
-    qa = roteamento_qa.avaliar(perguntas[:limite], provedor) if sonda != "plano" else []
+    qa = roteamento_qa.avaliar(perguntas[:limite], provedor) if sonda in (None, "qa") else []
     rel = dict(modo=args.modo, perfil=args.perfil, resumo=resumo, resumo_qa=roteamento_qa.resumir(qa),
                casos=linhas, qa=qa)
+    if sonda in (None, "fatorial"):
+        live = args.modo == "live"
+        arquiteturas = (args.arquitetura,) if args.arquitetura else (("M3-Live",) if live else ARQUITETURAS)
+        ferramentas = (args.planejador,) if args.planejador else (("heuristica",) if live else FERRAMENTAS[:3])
+        juizes = (args.juiz,) if args.juiz else (("sem_juiz",) if live else JUIZES[:2])
+        conjuntos = (args.conjunto,) if args.conjunto else (("principal",) if live else ("principal", "reserva"))
+        julgador = None
+        if "juiz_live" in juizes:
+            geracao_live = "llm_live" in ferramentas or any(m in ("M3-Live", "M4-Sandbox") for m in arquiteturas)
+            if geracao_live and (args.perfil_juiz or args.perfil) == args.perfil:
+                p.error("separar perfis de geração e julgamento com --perfil-juiz")
+            julgador = RoteadorProvedorLLM(args.perfil_juiz) if args.perfil_juiz else provedor
+        rel["fatorial"] = executar_fatorial(arquiteturas=arquiteturas, ferramentas=ferramentas, juizes=juizes,
+            conjuntos=conjuntos, limite=limite, provedor=provedor, provedor_juiz=julgador,
+            max_chamadas=(args.orcamento_chamadas or 12) if live else 0)
+        rel["perfil_juiz"] = (args.perfil_juiz or args.perfil) if julgador else None
+    if sonda is None:
+        from .jornada import executar_jornada
+        rel["jornada"] = executar_jornada()
     escrever(pasta, nome, rel)
     print((pasta / f"{nome}.md").read_text())
     return rel

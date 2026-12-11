@@ -74,13 +74,13 @@ def test_contratos_e_controle(caso, motor):
     if not r.aprovado:
         assert "communication" not in s.chamadas_skills and "justificar" not in s.chamadas_skills
     if caso.mudanca:
-        assert s.chamadas_skills["propor"] == (2 if motor.nome == "M2-BT" else 1)
+        assert s.chamadas_skills["propor"] == (1 if motor.nome == "M0" else 2)
         assert r.aprovado  # os snapshots antigos também passam na validação interna
 
     esperado_final = caso.id != "nem-grade-leve-cabe"
     if motor.nome == "M0" and caso.id in SEM_RECUPERACAO_M0:
         esperado_final = False
-    if caso.mudanca and motor.nome != "M2-BT":
+    if caso.mudanca and motor.nome == "M0":
         esperado_final = False
     assert s.aprovado_recuperado == esperado_final
     assert set(s.falhas_recuperadas) == set(caso.falhas)
@@ -197,7 +197,7 @@ def test_runner_offline_e_denominadores(tmp_path, monkeypatch):
     destino = tmp_path / "maestro_comparativo"
     assert json.loads(destino.with_suffix(".json").read_text()) == rel
     with destino.with_suffix(".csv").open() as arq:
-        assert len(list(csv.DictReader(arq))) == 7
+        assert len(list(csv.DictReader(arq))) == 7 + len(rel["fatorial"]["celulas"])
     assert "taxa_aprovacao_recuperada" in destino.with_suffix(".md").read_text()
     assert len(rel["casos"]) == 5 * len(PLANOS)
     for nome, dados in rel["resumo"].items():

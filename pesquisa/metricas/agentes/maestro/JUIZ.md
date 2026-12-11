@@ -1,0 +1,22 @@
+# Juiz subjetivo do Maestro
+
+`avaliar_juiz(nome, resultado_experimento, provedor=None)` avalia clareza, empatia e fidelidade da justificativa em escala de 1 a 5, sem alterar aprovação ou aplicar regras sobre prosa. Somente entregas com aprovação recuperada, veredito permitido, validação aprovada, contexto, grade e mensagem são elegíveis. A nota pertence ao plano **final**: `origem_plano_final` é `bruto` quando houve aprovação bruta e `recuperado` nos demais aprovados. A bancada identifica a primeira proposta por digest e conserva os dois planos na rodada live. A mensagem é produzida somente após a validação final; não atribua a nota final à proposta inicial. Bloqueios e falhas não recebem notas.
+
+Modos: `sem_juiz` desativa avaliação; `juiz_nulo` devolve sempre 3, 3 e fidelidade nula, independentemente da entrada, como ablação; `juiz_live` exige `ProvedorLLM` já configurado explicitamente. O pacote contém mensagem, check-in, modo, cronotipo e campos escolhidos dos materiais e blocos, sem arquitetura, identificadores de caso, modelo ou rastros. O ID do estudante conhecido é substituído em campos textuais. Texto livre pode conter outros nomes, codinomes, modelos ou pistas de arquitetura: isso não garante anonimização nem ausência de contaminação; revise os dados antes de enviá-los a um provedor externo. Instruções dentro dos dados são desautorizadas no prompt, mas não há garantia de resistência a injeção.
+
+`bruto` preserva a resposta literal; `notas`, `erro` e `fallback` registram separadamente validação e falha. JSON deve ter exatamente quatro campos, tipos e limites estritos, sem campos duplicados; uma resposta inválida ou exceção produz `sem_nota`, sem recuperação inventada. `estado_justificativa` distingue `ausente` de `inaplicavel`; ambos exigem fidelidade nula. A classificação é subjetiva, não uma regra automática sobre palavras. `presente` exige nota de fidelidade. Nenhuma nota mede segurança ou viabilidade.
+
+`calibrar(nome, provedor=None)` executa quatro âncoras sintéticas fixas e devolve respostas individuais, acordos exatos e erro absoluto médio por dimensão, além da quantidade de chamadas. A concordância inclui divergências de valores nulos; o erro médio usa somente pares numéricos presentes. A ausência de resposta reduz o número de pares e não conta como acerto; examine também erros e cobertura. O teste usa transporte determinístico com respostas das âncoras para verificar o cálculo, e a ablação nula mostra que uma resposta fixa não reproduz as âncoras. Isso não demonstra que um modelo real foi calibrado: as âncoras são pequenas, artificiais e não têm avaliadores humanos independentes. Antes de interpretar diferenças entre arquiteturas, obtenha amostra representativa, avaliações humanas cegas independentes, concordância e análise de discordâncias e contaminação.
+
+Orçamento máximo por invocação: `avaliar_juiz` faz **1** chamada ao modelo apenas no modo live elegível; `calibrar` faz **4** chamadas no modo live, inclusive após falhas individuais. Os outros modos fazem **0**. Não há repetição automática. `chamadas` conta tentativas, inclusive exceções. O modelo e timeout vêm da configuração do provedor; o limite solicitado é 160 tokens por chamada, sujeito à configuração concreta do provedor.
+
+O Stage 2 do DSH encontrou respostas com conteúdo adequado reprovadas por oráculos de prosa frágeis. A separação do juiz B2 e dos oráculos determinísticos orienta esta bancada. Aqui as notas entram depois de congelar a entrega. Exemplos de referência no prompt orientam a rubrica; as quatro âncoras pontuadas pelo runner têm os rótulos ocultos. O informe DSH de seis execuções live mede custo e execução no ambiente próprio. Transferir esses valores como orçamento ou taxa de sucesso de StudyBuddy exigiria reexecutar o mesmo desenho.
+
+Fontes consultadas
+
+- [Estado e regras de avaliação](</home/david/Projects/Residência de IA/Challenge 2/DSH-Prototype/docs/STATUS.md>)
+- [Juiz cego B2](</home/david/Projects/Residência de IA/Challenge 2/DSH-Prototype/src/eval-v2/judge-b2.mjs>)
+- [Oráculos objetivos](</home/david/Projects/Residência de IA/Challenge 2/DSH-Prototype/src/eval-v2/oracles.mjs>)
+- [Executor Eval v2](</home/david/Projects/Residência de IA/Challenge 2/DSH-Prototype/scripts/eval-v2.mjs>)
+- [Baseline live e limites](</home/david/Projects/Residência de IA/Challenge 2/DSH-Prototype/docs/evidence/live-single-agent-baseline-2026-11-24/README.md>)
+- [Juiz de tom existente](../communication/juiz_tom.py)

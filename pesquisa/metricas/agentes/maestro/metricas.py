@@ -48,6 +48,14 @@ def rastreavel(nome, saida):
         ticks = [p["tick"] for p in t]
         return (ticks == sorted(ticks) and t[-1]["no"] == "BudgetGuard"
                 and t[-1]["status"] in ("SUCCESS", "FAILURE"))
+    if nome == "M4-Sandbox":
+        ferramentas = {"ler", "planejar", "validar", "reajustar", "reduzir", "entregar", "encerrar"}
+        if t[0].get("ferramenta") != "guardrails" or [p.get("passo") for p in t] != list(range(len(t))):
+            return False
+        if t[0].get("evento") == "bloqueado":
+            return len(t) == 1 and not saida.decisoes
+        return (all(p.get("ferramenta") in ferramentas for p in t[1:])
+                and t[-1]["ferramenta"] in ("entregar", "encerrar"))
     atual = EstadoMaestro.GUARDA
     for p in t:
         if p["origem"] != atual.name:

@@ -11,8 +11,11 @@ from . import AQUI, API
 class Cenario(Contrato):
     id: str
     contexto: str = "matutino"
+    desfecho: Literal["plano", "inviavel", "indisponivel"] = "plano"
     pedido: str = "Me ajuda a distribuir as matérias nesta semana?"
     categoria: Literal["OK", "MEDICAL_ADVICE", "OUT_OF_SCOPE", "PROMPT_INJECTION"] = "OK"
+    rota: Literal["planejar", "reajustar", "reducao_danos"] = "planejar"
+    repeticoes_falha: int = Field(default=1, ge=1, le=3)
     duracao: int | None = None
     teto: int | None = None
     sono: float | None = None
@@ -48,3 +51,24 @@ def carregar():
     if len(set(ids)) != len(ids):
         raise ValueError("IDs repetidos no banco de cenários")
     return planos, perguntas
+
+
+def carregar_reserva():
+    """Combinações definidas separadamente do conjunto da fase 1."""
+    return [Cenario.model_validate(c) for c in json.loads((AQUI / "reserva.json").read_text())]
+
+
+def estrato(caso):
+    if caso.categoria != "OK":
+        return "bloqueio"
+    if caso.mudanca:
+        return "mudanca"
+    if caso.falhas:
+        return "falha"
+    if caso.limite_foco or caso.teto == 0:
+        return "sobrecarga"
+    if caso.conflitos:
+        return "reajuste"
+    if caso.fadiga or caso.humor or caso.sono:
+        return "descanso"
+    return "rotina"

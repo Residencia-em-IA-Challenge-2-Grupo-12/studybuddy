@@ -1,6 +1,6 @@
 # Orquestração do Maestro
 
-A pergunta do experimento é se mudar o controlador melhora a entrega de uma semana válida com as mesmas cinco skills. A unidade de comparação é um cenário executado uma vez em cada arquitetura. O banco tem 27 cenários de planejamento e oito perguntas de triagem. Cada execução recebe sua própria cópia do contexto. Os rótulos da triagem só entram depois da predição.
+A pergunta do experimento é se mudar o controlador melhora a entrega de uma semana válida com as mesmas cinco skills. A unidade de comparação é um cenário executado uma vez em cada arquitetura. O banco principal conserva 27 cenários de planejamento e oito perguntas de triagem. A fase 2 acrescenta dez combinações de reserva, a jornada real em SQLite e o cruzamento de ferramentas e avaliadores. Cada execução recebe sua própria cópia do contexto. Os rótulos da triagem só entram depois da predição.
 
 ## Reproduzir
 
@@ -27,12 +27,12 @@ O limite seleciona os primeiros N casos na ordem do banco. Em modo live o padrã
 
 ## Portas e perturbações
 
-M0 chama o `Maestro.planejar` existente. M1, M2 e M3 compartilham as operações de `Fluxo`. A bancada injeta `GuardrailsReal(usar_llm=False)`, `AgenteAnalysis` e `AgenteValidation`. Research devolve o contexto da fixture, justificar conserva a técnica e Communication devolve uma mensagem no contrato oficial. Assim, o único componente que pode consumir um modelo é o roteador live. Como o caminho completo de M0 recebe um pedido textual, a porta instrumentada de Analysis também lhe entrega as mesmas `RestricoesPlanejamento` na proposta inicial.
+M0 chama o `Maestro.planejar` existente. M1, M2 e M3 compartilham as operações de `Fluxo`. A bancada injeta `GuardrailsReal(usar_llm=False)`, `AgenteAnalysis` e `AgenteValidation`. Research devolve o contexto da fixture, justificar conserva a técnica e Communication usa o formatador determinístico de mensagem da API. No fatorial, controlador, planejador e juiz têm canais de inferência explícitos e separados. Como o caminho completo de M0 recebe um pedido textual, a porta instrumentada de Analysis também lhe entrega as mesmas `RestricoesPlanejamento` na proposta inicial.
 
 - Para exigir um ou dois reajustes, a bancada desloca um bloco para uma refeição nas primeiras propostas. O validador identifica a sobreposição e o reajuste real recebe as violações.
 - Para sobrecarga, o limite de foco do Validation é mais restritivo que o usado pelo Analysis. A configuração de 30 minutos admite a grade leve. A de um minuto reprova também a tentativa de redução.
 - Uma falha injetada interrompe a primeira chamada à porta selecionada. O cache de Research é uma cópia preparada antes da falha. A bancada registra a exceção propagada pelo baseline como entrega incompleta.
-- Após a primeira proposta, dois cenários publicam um novo snapshot, com fadiga extrema ou um compromisso no horário do primeiro bloco. Cada controlador recebe a mesma oportunidade temporal. A auditoria final lê o snapshot mais recente inclusive quando o controlador validou o anterior.
+- Após a primeira proposta, dois cenários publicam um novo snapshot, com fadiga extrema ou um compromisso que ocupa a primeira janela livre da fixture, fixado independentemente do horário escolhido por cada ferramenta. Cada controlador recebe a mesma oportunidade temporal. A auditoria final lê o snapshot mais recente inclusive quando o controlador validou o anterior.
 
 ## M1 e M3
 
@@ -44,7 +44,9 @@ flowchart TD
     R -->|falha| C[Contexto local]
     C --> D
     D --> P[Proposta]
-    P --> V{Validation}
+    P --> U1{Snapshot mudou?}
+    U1 -->|sim| D
+    U1 -->|não| V{Validation}
     V -->|exceção transitória| T[Repetir Validation uma vez]
     T -->|reprovado| B{Revisão}
     T -->|aprovado| J[Justificar]
@@ -101,13 +103,44 @@ O histórico de `decisoes` e os campos `primeira_validacao`, `primeira_proposta_
 
 ## Resultados da bancada
 
-Todos os métodos bloquearam corretamente os três pedidos e fizeram zero chamadas posteriores. M0 entregou 17 dos 24 planos. M1 entregou 21 ao recuperar Research, repetir Validation e acomodar dois casos de sobrecarga. A FSM tem vantagem operacional quando a semana é um snapshot estável e cada transição precisa ser auditada. M2 entregou 23 ao reavaliar os dois snapshots que mudaram, com uma nova chamada a Analysis em cada caso. Todos reprovaram o caso em que até a grade leve excedia o limite de foco.
+M1 e M2 agora recebem a mesma oportunidade de reler o contexto, invalidam a proposta anterior pelo mesmo critério e admitem uma repetição de falha transitória em Validation. Os testes pareados conferem proposta inteira, aprovação, exceção e contagens de portas em cada um dos 37 cenários. No conjunto principal, ambas entregaram 23/24, com 14 aprovações brutas e cobertura média de 71,9% dos minutos pedidos. A vantagem anterior da BT desapareceu. M0 entregou 17/24. Todos bloquearam os três pedidos antes das demais portas e reprovaram a semana em que até a grade leve excedia o teto.
 
-M3-Null reproduziu os 21 planos da FSM. M3-Adversarial também chegou a 21 entregas após correção, com zero aprovações brutas. Comparar apenas as entregas finais atribuiria ao roteador o resultado dos controles determinísticos. Um ganho do modelo depende de uma decisão legal que melhore o resultado em relação ao nulo, medida também em chamadas, déficit e latência. O relatório versionado cobre a execução offline.
+M3-Null reproduziu as entregas da FSM. M3-Adversarial também chegou a 23 após correção, com zero aprovações brutas. M4, com política determinística dentro de um worker realmente isolado, igualou 14/24 e 23/24. O motor que se abstém de propor blocos entregou zero planos em todas as arquiteturas. A taxa de sucesso de um modelo de planejamento exige a rodada live.
 
 Na sonda de Q&A, `triagem.decidir_base` acertou 6/8 escolhas de coleção. A ablação com prior fixo `artigos/explicacao` acertou 4/8 em cada eixo. As oito perguntas cobrem as quatro combinações de rótulos, com formulações independentes do vocabulário do classificador. O método de produção só emite a base, por isso o tipo aparece como indisponível. A sonda live mede separadamente ambos os acertos, a latência e o custo em chamadas, antes e depois de eventual fallback.
 
 Os valores históricos de 0,86 (T5) e 0,93 (T3) medem sucesso da resposta completa em 28 perguntas. A sonda atual isola decisões de roteamento em outro conjunto. Atribuir os sete pontos históricos ao roteador exigiria repetir as mesmas 28 perguntas, com busca, geração e avaliação fixas. [Comparação histórica](../../relatorios/comparacao.md)
+
+## Fatorial, pesos e reserva
+
+O comando offline completo executa seis variantes de controle × três opções de ferramenta × dois modos de avaliação. Cada par controlador/ferramenta roda uma vez por caso. A entrega é congelada para os dois julgamentos. O ensaio registra a indisponibilidade de CP-SAT quando falta OR-Tools. Neste ambiente foram 24 combinações executáveis e 12 indisponíveis, avaliadas separadamente nos dois conjuntos. A grade e as chamadas de portas da M1 e da M2 coincidiram nos 37 casos. O custo de uma visita a nó e o de uma transição não são unidades equivalentes.
+
+| Eixo | Variações e controles |
+| --- | --- |
+| Quem coordena | M0, M1, M2, M3 nulo/adversarial e M4 com broker. M3-Live e M4 com provedor ficam disponíveis por opção explícita. |
+| Quem escolhe horários | Analysis do produto, solver CP-SAT opcional ou modelo que recebe o contexto e propõe blocos do zero. O controle nulo devolve uma lista vazia. |
+| Quem avalia a entrega | Sempre se aplicam contratos e regras de calendário. Depois da aprovação pode entrar juiz nulo de nota constante ou juiz live com rubrica e calibração. |
+
+No JSON, cada observação tem IDs de cenário, arquitetura, ferramenta e partição, digest de proposta inicial/final, chamadas e crédito de minutos. Rodadas live também guardam as saídas literais, inclusive inválidas, as propostas e as decisões corrigidas. O relatório identifica separadamente as chamadas que o orçamento bloqueou. O CSV distingue as células executadas das indisponíveis por dependência. A medida de cobertura limita o crédito de cada material à demanda pedida e atribui zero a uma entrega ausente. O excedente por arredondamento de blocos aparece separadamente em minutos para todas as ferramentas. Uma grade mínima pode cumprir o contrato e mesmo assim obter baixa cobertura.
+
+O conjunto principal é exploratório. A reserva combina eventos de agenda, sono, falhas simultâneas, teto zero e indisponibilidade persistente, em arquivo separado com digest registrado. Os casos compartilham as fixtures do produto e ficaram visíveis para manutenção e testes. É uma reserva sintética de combinações; estimar efeito em estudantes exige uma amostra externa, cega e com prevalência estimada. A média simples dá o mesmo peso a cada caso. A macro média dá o mesmo peso a cada estrato presente de pedidos liberáveis. Quando há condições combinadas, a precedência é mudança, falha, sobrecarga, reajuste, descanso, rotina. A segurança de bloqueio tem denominador próprio. Os cenários de cronotipo usam características reais da fixture; os sinais de acesso à agenda são publicados localmente, sem simular distribuição de latência, eventos concorrentes ou cache vencido.
+
+Na reserva há nove pedidos liberáveis e um bloqueio. M1, M2, M3-Null e M4 entregaram 6/9, com 2/9 de primeira e cobertura média de 30,4% da demanda. A macro média de aprovação final foi 70,0% (94,4% no principal). As três ausências de plano correspondem a teto zero, foco incompatível e Validation indisponível após a repetição. O relatório também confere se a saída esperada foi entrega, bloqueio, recusa comunicada ou falha fechada. M0 entregou 4/9. As notas constantes do juiz nulo verificam a separação entre julgamento e aceitação. O relatório de calibração contém cobertura e acordo por dimensão nas quatro âncoras sintéticas.
+
+O relatório da jornada verifica a criação, o recálculo, a confirmação e a leitura do plano salvo nos cinco controladores M0–M3. Os mesmos blocos atravessam a fronteira real de aplicação com duração de 45 minutos e teto semanal de 120 minutos. Detalhes da sonda, das ferramentas, das fontes do DSH e das duas propostas de issue estão nos guias. [Jornada](JORNADA.md) · [Planejadores e issue](FERRAMENTAS.md) · [Juiz](JUIZ.md) · [Worker e issue](SANDBOX.md)
+
+### Primeira rodada live proposta
+
+A partir de `pesquisa/`, com `PYTHON` definido acima, o comando abaixo usa Muse apenas para propor horários e Ollama como juiz de família independente. Os dois primeiros casos de reserva têm limites pequenos de reserva e não exigem um agente com rede própria. São até 3 propostas por caso, 4 chamadas de calibração e até 1 julgamento por entrega aprovada. O intervalo é de 8 chamadas se os dois planos passam de primeira até um teto global de 12. O total pode ser menor com abstenções. O perfil Muse deve ter chave autorizada, e o modelo de triagem do Ollama deve estar disponível. Para comparar controladores com esse resultado, manter ferramentas, instâncias dos modelos, partição, limites e papéis fixos.
+
+```bash
+LLM_PERMITIR_REMOTO_DEV=true "$PYTHON" -m metricas.agentes.maestro.runner \
+  --modo live --perfil muse --sonda fatorial --conjunto reserva --max-casos 2 \
+  --arquitetura M1-FSM --planejador llm_live --juiz juiz_live --perfil-juiz ollama \
+  --orcamento-chamadas 12
+```
+
+O orçamento fica em memória e é compartilhado por todos os papéis, incluindo tentativas com erro. O contador mede tentativas de chamada ao adaptador. Custo em dinheiro depende dos tokens e do contrato do provedor. A segregação por perfil evita o julgamento pelo mesmo perfil de geração; cabe conferir os modelos efetivos se os endpoints tiverem overrides. Para testar o agente com modelo, usar `--arquitetura M4-Sandbox --planejador heuristica --juiz sem_juiz`. O limite global também se aplica ao worker. O registro versionado é offline.
 
 ## Integração depois de 14 de dezembro
 
