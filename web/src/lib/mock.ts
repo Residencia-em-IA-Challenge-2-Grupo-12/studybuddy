@@ -191,6 +191,26 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     inicio: typeof corpo?.inicio === "string" ? corpo.inicio : "09:00",
     fim: typeof corpo?.fim === "string" ? corpo.fim : "10:00",
   }),
+  "GET /fluxo/metas": () => [
+    {
+      id: "meta_calc",
+      estudante_id: "est_mock",
+      titulo: "Cálculo I",
+      horas_semanais_meta: 4,
+      prazo_final: null,
+      prioridade: 4,
+      concluida: false,
+    },
+  ],
+  "POST /fluxo/metas": (corpo) => ({
+    id: `meta_${Date.now()}`,
+    estudante_id: "est_mock",
+    titulo: typeof corpo?.titulo === "string" ? corpo.titulo : "Disciplina",
+    horas_semanais_meta: typeof corpo?.horas_semanais_meta === "number" ? corpo.horas_semanais_meta : 2,
+    prazo_final: typeof corpo?.prazo_final === "string" ? corpo.prazo_final : null,
+    prioridade: typeof corpo?.prioridade === "number" ? corpo.prioridade : 3,
+    concluida: Boolean(corpo?.concluida),
+  }),
   "GET /fluxo/prazos/hoje": () => [],
   "GET /fluxo/prazos/proximos": () => {
     const hoje = new Date();
@@ -361,6 +381,13 @@ export function respostaMock(
   if (metodoUpper === "PUT" && caminhoBase.startsWith("/fluxo/compromissos/")) {
     const id = decodeURIComponent(caminhoBase.slice("/fluxo/compromissos/".length));
     return { encontrada: true, corpo: { id, ...(dados ?? {}) } };
+  }
+  if (metodoUpper === "PUT" && caminhoBase.startsWith("/fluxo/metas/")) {
+    const id = decodeURIComponent(caminhoBase.slice("/fluxo/metas/".length));
+    return { encontrada: true, corpo: { id, estudante_id: "est_mock", ...(dados ?? {}) } };
+  }
+  if (metodoUpper === "DELETE" && caminhoBase.startsWith("/fluxo/metas/")) {
+    return { encontrada: true, corpo: undefined };
   }
 
   return { encontrada: false };

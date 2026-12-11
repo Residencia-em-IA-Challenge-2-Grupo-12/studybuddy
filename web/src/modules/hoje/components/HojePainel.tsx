@@ -184,6 +184,8 @@ export function HojePainel() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkin") === "ajustado") {
       setAvisoTopo("Seu dia foi atualizado com o ajuste proposto pelo check-in.");
+    } else if (params.get("plano") === "confirmado") {
+      setAvisoTopo("Plano semanal confirmado e salvo no StudyBuddy.");
     }
     const controle = new AbortController();
     void carregarDados(controle.signal);
