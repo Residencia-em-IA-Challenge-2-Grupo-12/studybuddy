@@ -206,6 +206,9 @@ def parse_evento_google(
     dia_max: date | None = None,
 ) -> list[Janela]:
     """Valida um item bruto do Google Calendar e o transforma em objetos `Janela` (`ocupados`)."""
+    if item.get("transparency") == "transparent":
+        return []
+
     ignorar_chaves = {
         k: v
         for k, v in item.items()
