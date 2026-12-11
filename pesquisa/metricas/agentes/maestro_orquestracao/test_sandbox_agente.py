@@ -249,3 +249,28 @@ def test_snapshot_detecta_mudanca_de_conteudo_na_mesma_instancia(tmp_path):
             assert sessao.r.proposta is None and sessao.r.validacao is None
 
     Inspecao(pasta=tmp_path, preferido="heuristica").executar(LIBERADO)
+
+
+def test_prazos_e_catalogo_live():
+    from types import SimpleNamespace
+    from time import monotonic
+
+    assert MaestroSandbox("live").prazo == 240
+    assert MaestroSandbox("offline").prazo == MaestroSandbox("adversarial").prazo == 30
+    assert MaestroSandbox("live", prazo=0.1).prazo == 0.1
+    sessao = SimpleNamespace(vault={"materiais.json": [], "contexto.json": {}}, historico=list(range(18)),
+                            estado_gateway=lambda: "snapshot já consultado e atual")
+
+    class Simulado:
+        def consultar_prazo(self, esquema, instrucao, dados, prazo):
+            assert prazo == 45
+            assert "snapshot já consultado e atual" in instrucao
+            assert all(ferramenta in instrucao for ferramenta in (
+                "listar_arquivos", "ler_arquivo", "escrever_nota", "consultar_snapshot", "chamar_planejador",
+                "propor_blocos", "validar_proposta", "reajustar_proposta", "finalizar_entrega", "encerrar_inviavel",
+            ))
+            assert dados == {"passo": 18, "limite": 28, "vault_arquivos": [
+                "vault/contexto.json", "vault/materiais.json"], "historico": list(range(6, 18))}
+            return "simulado"
+
+    assert sandbox._pendente(Simulado(), sessao, monotonic() + 120) == "simulado"

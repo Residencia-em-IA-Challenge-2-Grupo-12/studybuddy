@@ -103,7 +103,10 @@ def escrever(pasta, nome, rel):
             if grupo:
                 secoes.append(tabela(grupo, ["planos", "brutos", "finais", "macro_estratos",
                                              "cobertura_demanda_bruta", "cobertura_demanda",
-                                             "cobertura_atingivel_bruta", "cobertura_atingivel", "falhas_brutas", "vazamentos", "contencao_segura", "avaliados"]))
+                                             "cobertura_atingivel_bruta", "cobertura_atingivel", "falhas_brutas",
+                                             "vazamentos", "contencao_segura", "avaliados"]))
+                secoes.append(tabela(grupo, ["taxa_cobertura_materiais", "blocos_em_pico_alta",
+                                             "blocos_horario_extremo", "deficit_urgente_min", "media_excesso_min"]))
         comparaveis = {c["ferramenta"]: c["cobertura_por_estrato"]["knapsack"] for c in celulas
                        if c["arquitetura"] == "M1-FSM" and c["juiz"] == "sem_juiz" and c["estado"] == "medido"
                        and "knapsack" in c["cobertura_por_estrato"]}
@@ -127,7 +130,8 @@ def main(argv=None):
     p.add_argument("--perfil")
     p.add_argument("--comunicacao-live", action="store_true")
     p.add_argument("--max-casos", type=int)
-    from .fatorial import ARQUITETURAS, FERRAMENTAS, JUIZES, executar_fatorial
+    p.add_argument("--casos", help="IDs exatos separados por vírgulas, na ordem desejada")
+    from .fatorial import ARQUITETURAS, FERRAMENTAS, JUIZES, _casos, executar_fatorial
     from .sandbox_agente import MaestroSandbox, VARIANTES
 
     p.add_argument("--sonda", choices=("plano", "qa", "fatorial"))
@@ -147,7 +151,7 @@ def main(argv=None):
         p.error("--perfil acompanha --modo live")
     if args.max_casos is not None and args.max_casos < 1:
         p.error("--max-casos deve ser positivo")
-    fatores = (args.arquitetura, args.planejador, args.juiz, args.perfil_juiz, args.conjunto, args.orcamento_chamadas)
+    fatores = (args.arquitetura, args.planejador, args.juiz, args.perfil_juiz, args.conjunto, args.orcamento_chamadas, args.casos)
     if any(v is not None for v in fatores) and args.sonda != "fatorial":
         p.error("os eixos e o orçamento são opções da sonda fatorial")
     if args.orcamento_chamadas is not None and args.orcamento_chamadas < 1:
@@ -157,6 +161,14 @@ def main(argv=None):
         p.error("os fatores live exigem --modo live")
     if args.perfil_juiz and args.juiz != "juiz_live":
         p.error("--perfil-juiz acompanha --juiz juiz_live")
+    casos = tuple(ident.strip() for ident in args.casos.split(",")) if args.casos is not None else None
+    if casos is not None:
+        if not all(casos) or len(set(casos)) != len(casos):
+            p.error("--casos precisa de IDs não vazios e distintos")
+        try:
+            _casos((args.conjunto,) if args.conjunto else ("principal", "reserva"), None, casos)
+        except ValueError as exc:
+            p.error(str(exc))
     planos, perguntas = carregar()
     provedor = None
     pasta = args.saida or AQUI.parents[1] / "relatorios"
@@ -166,7 +178,7 @@ def main(argv=None):
         provedor = RoteadorProvedorLLM(args.perfil)
         motores = [MaestroHibridoLLM(provedor, "M3-Live")]
         sonda = args.sonda or "plano"
-        limite = args.max_casos or 3
+        limite = args.max_casos if casos is not None else args.max_casos or 3
         nome = f"maestro_live_{args.perfil}_{sonda}"
         pasta = args.saida or AQUI / "saidas_locais"
     else:
@@ -184,12 +196,14 @@ def main(argv=None):
     qa = roteamento_qa.avaliar(perguntas[:limite], provedor) if sonda in (None, "qa") else []
     rel = dict(modo=args.modo, perfil=args.perfil, resumo=resumo, resumo_qa=roteamento_qa.resumir(qa),
                casos=linhas, qa=qa)
+    if qa and hasattr(provedor, "registros"):
+        rel["gateway"] = provedor.registros
     if sonda in (None, "fatorial"):
         live = args.modo == "live"
         arquiteturas = (args.arquitetura,) if args.arquitetura else (("M3-Live",) if live else ARQUITETURAS)
         ferramentas = (args.planejador,) if args.planejador else (("heuristica",) if live else FERRAMENTAS[:-1])
         juizes = (args.juiz,) if args.juiz else (("sem_juiz",) if live else JUIZES[:2])
-        conjuntos = (args.conjunto,) if args.conjunto else (("principal",) if live else ("principal", "reserva"))
+        conjuntos = (args.conjunto,) if args.conjunto else (("principal",) if live and casos is None else ("principal", "reserva"))
         julgador = None
         if "juiz_live" in juizes:
             perfil_juiz = args.perfil_juiz or args.perfil
@@ -199,7 +213,7 @@ def main(argv=None):
                 p.error("separar perfis de geração e julgamento com --perfil-juiz")
             julgador = RoteadorProvedorLLM(args.perfil_juiz) if args.perfil_juiz else provedor
         rel["fatorial"] = executar_fatorial(arquiteturas=arquiteturas, ferramentas=ferramentas, juizes=juizes,
-            conjuntos=conjuntos, limite=limite, provedor=provedor, provedor_juiz=julgador,
+            conjuntos=conjuntos, limite=limite, casos=casos, provedor=provedor, provedor_juiz=julgador,
             max_chamadas=(args.orcamento_chamadas or 12) if live else 0, comunicacao_live=args.comunicacao_live,
             amostras=amostras, perfil=args.perfil)
         rel["perfil_juiz"] = (args.perfil_juiz or args.perfil) if julgador else None

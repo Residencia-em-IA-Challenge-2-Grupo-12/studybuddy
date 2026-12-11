@@ -4,7 +4,10 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 from threading import RLock
+from time import perf_counter
+
 
 from app.core.config import Settings, carregar_perfis
 from app.infra.llm import ProvedorLLM
@@ -28,17 +31,54 @@ class PerfilChat:
                            max_tokens=getattr(self.chat, "max_tokens", getattr(self.chat, "num_predict", None)),
                            reasoning_effort=getattr(self.chat, "reasoning_effort", None))
         self.ultima = {}
+        segredo = provedor.config.llm_openai_compat_api_key
+        self._segredo = segredo.get_secret_value() if segredo else ""
+        cliente = getattr(self.chat, "client", None)
+        if ganchos := getattr(cliente, "event_hooks", None):
+            ganchos["response"].append(self._registrar_http)
+
+    def _sanitizar(self, texto):
+        if self._segredo:
+            texto = texto.replace(self._segredo, "[credencial omitida]")
+        return re.sub(r"(?:(?:file://)?/tmp/|t3-thread://)[^\s\"'<>]+", "[referência omitida]", texto)
+
+    def _registrar_http(self, resposta):
+        self.ultima["http_status"] = resposta.status_code
+        self.ultima["model_servido"] = None
+        resposta.read()
+        try:
+            dados = resposta.json()
+        except ValueError:
+            return
+        if not isinstance(dados, dict):
+            return
+        if isinstance(dados.get("model"), str):
+            self.ultima["model_servido"] = self._sanitizar(dados["model"])
+        if resposta.is_error:
+            erro = dados.get("error", dados)
+            if isinstance(erro, dict):
+                detalhe = {k: self._sanitizar(v)[:500] for k in ("code", "type", "message")
+                           if isinstance(v := erro.get(k), str)}
+                if detalhe:
+                    self.ultima["erro_http"] = detalhe
+        elif isinstance(uso := dados.get("usage"), dict):
+            self.ultima["uso_http"] = {k: v for k, v in uso.items() if type(v) is int}
 
     def invoke(self, entrada):
         self.ultima = {**self.config, "bruto": None, "uso_tokens": None}
+        inicio = perf_counter()
         try:
             r = self.chat.invoke(entrada)
         except Exception as exc:
             self.ultima["erro_bruto"] = type(exc).__name__
             raise
+        finally:
+            self.ultima["latencia_ms"] = round((perf_counter() - inicio) * 1000, 3)
         meta = r.response_metadata or {}
         uso = r.usage_metadata
-        self.ultima.update(bruto=r.content, model=meta.get("model_name") or self.chat.model,
+        if isinstance(r.content, str):
+            r = r.model_copy(update={"content": self._sanitizar(r.content)})
+        self.ultima.update(bruto=r.content, model=self._sanitizar(meta.get("model_name") or self.chat.model),
                            uso_tokens=uso, finish_reason=meta.get("finish_reason"))
         return r
 

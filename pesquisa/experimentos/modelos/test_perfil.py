@@ -3,6 +3,7 @@ import json
 import socket
 
 import httpx
+from httpx import Client as ClienteHTTP
 import pytest
 
 from app.infra import llm
@@ -97,3 +98,24 @@ def test_perfil_remoto_exige_opt_in(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_PERMITIR_REMOTO_DEV", "false")
     with pytest.raises(ValueError, match="LLM_PERMITIR_REMOTO_DEV"):
         rodar.main(["maestro_intencao_snapshot", "--perfil", PERFIL, "--saida", str(tmp_path), "--limite", "1"])
+
+
+def test_metadados_http_no_jsonl_sem_eco_da_credencial(transacoes, monkeypatch):
+    from .perfil import PerfilChat, provedor_perfil
+
+    chave_falsa, caminho = "chave-sintetica", "/" + "tmp/teste"
+
+    def responder(request):
+        return httpx.Response(400, json={"error": {"code": "invalid_schema",
+            "message": f"Schema inválido. {chave_falsa} {caminho}"}})
+
+    monkeypatch.setattr(llm.httpx, "Client", lambda **kw: ClienteHTTP(**kw, transport=httpx.MockTransport(responder)))
+    chat = PerfilChat(provedor_perfil(PERFIL), modelo=PERFIL)
+    try:
+        with pytest.raises(httpx.HTTPStatusError):
+            chat.invoke("simulado")
+        assert chat.ultima["http_status"] == 400
+        assert chat.ultima["erro_http"]["code"] == "invalid_schema"
+        assert chave_falsa not in repr(chat.ultima) and caminho not in repr(chat.ultima)
+    finally:
+        chat.fechar()

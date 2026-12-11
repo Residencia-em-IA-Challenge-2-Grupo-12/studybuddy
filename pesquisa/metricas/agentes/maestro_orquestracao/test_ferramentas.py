@@ -149,3 +149,13 @@ def test_cp_sat_priorizado_desempata_por_prazo_cobertura_e_pico(entrada):
     assert sum(b.foco_min for b in p.blocos) == 50
     assert {b.material_id for b in p.blocos} == {"a", "b"}
     assert all(b.inicio.hour == 8 for b in p.blocos)
+
+
+def test_esquema_pede_hora_local_sem_rfc3339():
+    import re
+
+    from .ferramentas import Atribuicao
+    campo = Atribuicao.model_json_schema()["properties"]["inicio"]
+    assert "format" not in campo
+    assert re.fullmatch(campo["pattern"], "07:12")
+    assert not re.fullmatch(campo["pattern"], "07:12:00Z")

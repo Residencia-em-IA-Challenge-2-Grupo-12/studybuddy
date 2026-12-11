@@ -16,15 +16,12 @@ from .comunicacao_eval import Comunicador, coletar_amostras
 from .qualidade import diagnosticar
 from .juiz import avaliar_juiz, calibrar
 from .metricas import contrato_valido
+from .roteadores import LimiteChamadas
 from .sandbox_agente import MaestroSandbox, VARIANTES, disponibilidade_sandbox
 
 ARQUITETURAS = ("M0", "M1-FSM", "M2-BT", "M3-Null", "M3-Adversarial", VARIANTES["offline"], VARIANTES["adversarial"])
 FERRAMENTAS = ("heuristica", *CP_SAT, "llm_nulo", "llm_live")
 JUIZES = ("sem_juiz", "juiz_nulo", "juiz_live")
-
-
-class LimiteChamadas(RuntimeError):
-    pass
 
 
 class Orcamento:
@@ -71,10 +68,16 @@ def _motor(nome, controlador, ferramenta):
     return next(m for m in offline() if m.nome == nome)
 
 
-def _casos(conjuntos, limite):
+def _casos(conjuntos, limite, casos=None):
     desenvolvimento, _ = carregar()
     bancos = {"principal": desenvolvimento, "reserva": carregar_reserva()}
     pares = [(nome, c) for nome in conjuntos for c in bancos[nome]]
+    if casos is not None:
+        por_id = {c.id: (nome, c) for nome, c in pares}
+        ausentes = [ident for ident in casos if ident not in por_id]
+        if ausentes:
+            raise ValueError("Casos não encontrados nos conjuntos selecionados: " + ", ".join(ausentes))
+        pares = [por_id[ident] for ident in casos]
     return pares[:limite]
 
 
@@ -150,6 +153,9 @@ def _media(valores):
     return round(mean(valores), 6) if valores else None
 
 
+QUALIDADE_GRADE = ("taxa_cobertura_materiais", "blocos_em_pico_alta", "blocos_horario_extremo", "deficit_urgente_min")
+
+
 def _resumir(grupo, juiz):
     planos = [l for l in grupo if l["liberavel"]]
     estratos = sorted({l["estrato"] for l in planos})
@@ -164,9 +170,10 @@ def _resumir(grupo, juiz):
                 cobertura_atingivel=_media(l["cobertura_atingivel"] for l in planos),
                 cobertura_demanda_bruta=_media(l["qualidade_bruta"]["cobertura_demanda"] for l in planos),
                 cobertura_atingivel_bruta=_media(l["qualidade_bruta"]["cobertura_atingivel"] for l in planos),
+                **{k: _media(l[k] for l in planos) for k in QUALIDADE_GRADE},
                 cobertura_por_estrato={e: {k: _media(l[k] for l in planos if l["estrato"] == e)
                                            for k in ("cobertura_demanda", "cobertura_atingivel",
-                                                     "taxa_cobertura_materiais", "deficit_urgente_min")} for e in estratos},
+                                                     *QUALIDADE_GRADE, "excesso_min")} for e in estratos},
                 falhas_brutas=sum(bool(l["falhas_brutas"] or l["erro"] or l["erros_controle_brutos"]
                                       or l["erros_planejador_brutos"] or l["comunicacao"].get("erro_bruto"))
                                   for l in planos),
@@ -184,15 +191,15 @@ def _resumir(grupo, juiz):
 
 
 def executar_fatorial(*, arquiteturas=ARQUITETURAS, ferramentas=FERRAMENTAS[:-1], juizes=JUIZES[:2],
-                      conjuntos=("principal", "reserva"), limite=None, provedor=None, provedor_juiz=None,
+                      conjuntos=("principal", "reserva"), limite=None, casos=None, provedor=None, provedor_juiz=None,
                       max_chamadas=0, comunicacao_live=False, amostras=None, perfil=None):
+    pares = _casos(conjuntos, limite, casos)
     orcamento = Orcamento(max_chamadas)
     comunicador = Comunicador(provedor.provedor, orcamento) if comunicacao_live else None
     controle = Canal(provedor, orcamento, "controle") if provedor else None
     planejador = Canal(provedor, orcamento, "planejador") if provedor else None
     julgador = Canal(provedor_juiz, orcamento, "juiz") if provedor_juiz else None
     calibracao = {j: calibrar(j, julgador) for j in juizes if j != "sem_juiz"}
-    pares = _casos(conjuntos, limite)
     celulas, execucoes = [], []
     for nome, ferramenta in product(arquiteturas, ferramentas):
         motivo = disponibilidade(ferramenta)

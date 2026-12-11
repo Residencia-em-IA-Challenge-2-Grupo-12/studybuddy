@@ -5,6 +5,10 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 
+class LimiteChamadas(RuntimeError):
+    pass
+
+
 class Escolha(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     acao: Literal["planejar", "reducao_danos", "reajustar", "reduzir", "encerrar", "aceitar"]

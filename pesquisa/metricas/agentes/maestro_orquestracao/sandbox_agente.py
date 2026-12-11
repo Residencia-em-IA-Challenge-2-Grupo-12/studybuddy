@@ -17,12 +17,24 @@ from . import AQUI
 from .arquiteturas import Experimento, Fluxo
 from .bancada import FalhaInjetada, exige_descanso
 from .ferramentas import _montar, criar_planejador
+from .roteadores import LimiteChamadas
 from .protocolo_workspace import (
     Acao, EscolhaWorkspace, Encerrar, Escrever, Finalizar, Ler, Listar, Planejar, Propor, Reajustar, Snapshot, Validar,
 )
 
 MAX = 65536
 PRAZO = 30.0
+PRAZO_LIVE = 240.0
+PRAZO_HTTP_LIVE = 45.0
+LIMITE_PASSOS = 28
+
+CATALOGO = (
+    "listar_arquivos: lista o vault; ler_arquivo: lê um arquivo do vault; "
+    "escrever_nota: grava uma nota no scratch; consultar_snapshot: obtém calendário e regras atuais; "
+    "chamar_planejador: gera uma grade com modo e ferramenta locais; propor_blocos: envia uma grade própria; "
+    "validar_proposta: verifica a grade e retorna violações; reajustar_proposta: corrige uma grade reprovada; "
+    "finalizar_entrega: entrega a grade validada; encerrar_inviavel: registra a inviabilidade."
+)
 WORKER = Path(__file__).with_name("worker_maestro.py").resolve()
 VARIANTES = {
     "offline": "M4-Workspace-Offline",
@@ -100,7 +112,7 @@ class _Canal:
         return linha
 
 
-def _pendente(gateway, sessao, fim):
+def _pendente(gateway, sessao, fim, limite=LIMITE_PASSOS):
     """Permite encerrar o processo isolado mesmo com o transporte preso em uma chamada."""
     resultados = Queue(maxsize=1)
 
@@ -109,8 +121,16 @@ def _pendente(gateway, sessao, fim):
             bruto = gateway.consultar_prazo(
                 EscolhaWorkspace,
                 "Planeje no workspace. Escolha uma ferramenta e argumentos por chamada. "
-                "Use os dados do vault e consulte o snapshot antes de propor e entregar.",
-                {"historico": sessao.historico[-12:]}, max(0, fim - monotonic()),
+                "O histórico contém as respostas das ferramentas já executadas. Reuse a última versão do "
+                "snapshot e consulte novamente quando uma ferramenta disser snapshot_desatualizado. "
+                "Com o snapshot em mãos, use o planejador indicado para respeitar a célula do experimento. "
+                "Valide a proposta. Se estiver aprovada, finalize; o host confere a versão ao entregar. "
+                "Se houver violações, revise a grade ou registre por que não é viável. "
+                f"Estado confirmado pelo host: {sessao.estado_gateway()}. Ferramentas: {CATALOGO}",
+                {"passo": len(sessao.historico), "limite": limite,
+                 "vault_arquivos": sorted(f"vault/{nome}" for nome in sessao.vault),
+                 "historico": sessao.historico[-12:]},
+                min(PRAZO_HTTP_LIVE, max(0, fim - monotonic())),
             )
             resultados.put((bruto, None))
         except Exception as exc:
@@ -189,6 +209,21 @@ class SessaoWorkspace:
         dados = _snapshot(self.b.atual, self.b.restricoes)
         versao = sha256(json.dumps(dados, sort_keys=True).encode()).hexdigest()
         return dados, versao
+
+    def estado_gateway(self):
+        if self.versao is None:
+            return "snapshot ainda não consultado; nenhuma grade"
+        if self.f.snapshot is not self.b.atual or self._estado()[1] != self.versao:
+            return "snapshot mudou e precisa de nova consulta"
+        modo = "reducao_danos" if self.r.diretiva.rota == "reducao_danos" else "normal"
+        if self.r.proposta is None:
+            return (f"snapshot já consultado e atual; ainda não há grade. "
+                    f"Pode chamar o planejador com modo {modo} e ferramenta {self.preferido}")
+        if self.r.validacao is None:
+            return "snapshot atual; grade pronta para validar"
+        if self.r.aprovado:
+            return "snapshot atual; grade aprovada e pronta para finalizar"
+        return "snapshot atual; grade reprovada, leia as violações e escolha o próximo passo"
 
     def consultar(self):
         dados, versao = self._estado()
@@ -299,9 +334,10 @@ class SessaoWorkspace:
 
 
 class MaestroSandbox(Experimento):
-    def __init__(self, variante="offline", provedor=None, *, limite=28, prazo=PRAZO, pasta=None, preferido=None):
+    def __init__(self, variante="offline", provedor=None, *, limite=LIMITE_PASSOS, prazo=None, pasta=None, preferido=None):
         self.variante, self.nome = variante, VARIANTES[variante]
-        self.provedor, self.limite, self.prazo = provedor, limite, prazo
+        self.provedor, self.limite = provedor, limite
+        self.prazo = prazo if prazo is not None else (PRAZO_LIVE if variante == "live" else PRAZO)
         self.pasta, self.preferido = pasta or AQUI / "saidas_locais", preferido
 
     def planejar(self, b, r, traco):
@@ -347,7 +383,7 @@ class MaestroSandbox(Experimento):
                     if self.provedor is None:
                         raise SandboxIndisponivel("gateway indisponível")
                     sessao.b.llm += 1
-                    bruto_modelo = _pendente(self.provedor, sessao, canal.fim)
+                    bruto_modelo = _pendente(self.provedor, sessao, canal.fim, self.limite)
                     escolha = EscolhaWorkspace.model_validate_json(bruto_modelo)
                     canal.enviar(escolha.model_dump(mode="json"))
                     pedido = canal.receber()
@@ -356,6 +392,8 @@ class MaestroSandbox(Experimento):
                 acao = Acao.validate_json(pedido)
                 ferramenta = acao.tool
                 resultado = sessao.executar(acao)
+            except LimiteChamadas as exc:
+                raise SandboxIndisponivel("orçamento de chamadas do workspace esgotado") from exc
             except ValidationError:
                 resultado, erro = {"erro": "esquema"}, "esquema"
             except FerramentaRejeitada as exc:
@@ -369,7 +407,12 @@ class MaestroSandbox(Experimento):
                     raise
                 erro = type(exc).__name__
                 resultado = {"erro": erro}
-            sessao.historico.append(dict(ferramenta=ferramenta, resultado=resultado))
+            resultado_historico = resultado
+            if ferramenta == "consultar_snapshot" and not resultado.get("mudou") and "versao" in resultado:
+                if any(h["resultado"].get("versao") == resultado["versao"] and "dados" in h["resultado"]
+                       for h in sessao.historico[-11:]):
+                    resultado_historico = {k: v for k, v in resultado.items() if k != "dados"}
+            sessao.historico.append(dict(ferramenta=ferramenta, resultado=resultado_historico))
             sessao.b.decisoes.append(dict(fase="workspace", bruta=bruto_modelo if gateway else pedido.decode(errors="replace"),
                                           aplicada=ferramenta if not erro else None, erro=erro))
             evento = dict(passo=passo, ferramenta=ferramenta, evento="rejeitada" if erro else "ok",

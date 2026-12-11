@@ -139,3 +139,19 @@ def test_comunicacao_real_em_http_simulado_e_pacote_cego(monkeypatch, tmp_path):
     mapa = json.loads((tmp_path / "mapa_cego.json").read_text())
     assert {r["fase"] for r in mapa.values()} == {"bruto", "entregue"}
     assert {r["arquitetura"] for r in mapa.values()} == {"M4-Workspace-Live"}
+
+
+def test_filtro_de_ids_exatos_e_diagnostico_no_markdown(tmp_path):
+    ids = ("k01-intervalos-curtos", "r01-turno-noite-curto")
+    rel = runner.main(["--sonda", "fatorial", "--arquitetura", "M1-FSM", "--planejador", "heuristica",
+                       "--casos", ",".join(ids), "--saida", str(tmp_path)])
+    assert [linha["caso"] for linha in rel["fatorial"]["execucoes"]] == list(ids)
+    md = (tmp_path / "maestro_comparativo_parcial.md").read_text()
+    for campo in ("taxa_cobertura_materiais", "blocos_em_pico_alta", "blocos_horario_extremo",
+                  "deficit_urgente_min", "media_excesso_min"):
+        assert campo in md
+        assert campo in rel["fatorial"]["celulas"][0]
+    with pytest.raises(SystemExit):
+        runner.main(["--sonda", "fatorial", "--casos", "k01"])
+    with pytest.raises(SystemExit):
+        runner.main(["--sonda", "qa", "--casos", ids[0]])

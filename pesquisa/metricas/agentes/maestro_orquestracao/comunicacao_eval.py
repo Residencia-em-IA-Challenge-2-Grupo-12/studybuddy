@@ -36,8 +36,8 @@ class Comunicador:
         try:
             resposta = self.orcamento.invocar("communication", comunicar)
         except Exception as exc:
-            registro.update(chat.config, **{"bruto": chat.ultima.get("bruto"), "origem": "fallback",
-                                           "erro_bruto": type(exc).__name__, "uso_tokens": chat.ultima.get("uso_tokens")})
+            registro.update({**chat.config, "bruto": None, "uso_tokens": None, **chat.ultima},
+                            origem="fallback", erro_bruto=type(exc).__name__)
             return mensagem_padrao(grade, ResultadoValidacao(status="APROVADO"))
         finally:
             chat.fechar()

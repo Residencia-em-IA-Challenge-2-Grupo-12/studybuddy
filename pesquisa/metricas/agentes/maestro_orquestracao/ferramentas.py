@@ -3,9 +3,9 @@ import math
 from collections import defaultdict
 from datetime import date, time, timedelta
 from importlib.util import find_spec
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from app.core.config import settings
 from app.modules.agentes.analysis.agente import AgenteAnalysis
@@ -22,7 +22,7 @@ class Atribuicao(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     material_id: str
     dia: date
-    inicio: time
+    inicio: Annotated[time, WithJsonSchema({"type": "string", "pattern": r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"})]
     foco_min: int = Field(gt=0)
     pausa_min: int = Field(ge=0)
 
@@ -127,7 +127,8 @@ class PlanejadorExperimental:
                 if self.revisao:
                     dados["revisao"] = self.revisao
                 registro["bruto"] = self.provedor.consultar(
-                    PlanoLLM, "Planeje do zero a semana; retorne somente JSON com blocos de material_id, dia, inicio, foco_min e pausa_min. Respeite disponibilidade, pausas e limites.",
+                    PlanoLLM, "Planeje a semana. Use início local HH:MM sem segundos nem fuso. "
+                    "Cada reserva ocupa foco mais pausa e precisa caber inteira na janela.",
                     dados)
                 atribuicoes = PlanoLLM.model_validate_json(registro["bruto"]).blocos
             else:
