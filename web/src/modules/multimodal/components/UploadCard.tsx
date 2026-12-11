@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
 import { ApiError, consultarSaude, ehCancelamento, type EstadoSaude } from "@/lib/api";
+import { BloqueioError } from "@/lib/veredito";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
+import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
 import { FIXTURES_MOCK, extrairDocumento, extrairPorFixtureMock, modoApiAtual } from "../service";
 import type { ResultadoExtracao } from "../types";
 import { LIMITES_ARQUIVO, validarArquivoUpload } from "../validacao";
@@ -22,7 +24,7 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
   const [arrastando, setArrastando] = useState(false);
   const [pedido, setPedido] = useState("");
   const [erro, setErro] = useState<unknown>();
-  const [erroArquivoLocal, setErroArquivoLocal] = useState(false);
+  const [recusa, setRecusa] = useState<{ frase: string; causa: string } | null>(null);
   const [temArquivoPendente, setTemArquivoPendente] = useState(false);
   const [avisoCancelamento, setAvisoCancelamento] = useState("");
   const [carregando, setCarregando] = useState(false);
@@ -67,7 +69,7 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
     const controle = new AbortController();
     requisicao.current = controle;
     setErro(undefined);
-    setErroArquivoLocal(false);
+    setRecusa(null);
     setAvisoCancelamento("");
     setNomeSelecionado(file.name);
     setCarregando(true);
@@ -81,6 +83,21 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
     } catch (e) {
       if (controle.signal.aborted || ehCancelamento(e)) {
         setAvisoCancelamento("Processamento cancelado.");
+        return;
+      }
+      if (e instanceof BloqueioError) {
+        arquivoPendente.current = null;
+        setTemArquivoPendente(false);
+        setRecusa({ frase: e.mensagem, causa: causaDoBloqueio(e.categoria, "pedido") });
+        return;
+      }
+      if (e instanceof ApiError && (e.status === 400 || e.status === 413 || e.status === 422)) {
+        arquivoPendente.current = null;
+        setTemArquivoPendente(false);
+        setRecusa({
+          frase: e.detail,
+          causa: "O arquivo foi recusado pelas regras de validação ou segurança do upload.",
+        });
         return;
       }
       const recuperavel = e instanceof ApiError ? e.recuperavel : true;
@@ -103,7 +120,7 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
   async function processarArquivo(file: File) {
     if (requisicao.current) return;
     setErro(undefined);
-    setErroArquivoLocal(false);
+    setRecusa(null);
     setAvisoCancelamento("");
     arquivoPendente.current = null;
     setTemArquivoPendente(false);
@@ -112,8 +129,10 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
     const check = await validarArquivoUpload(file);
     if (!check.valido) {
       setCarregando(false);
-      setErroArquivoLocal(true);
-      setErro(check.erro);
+      setRecusa({
+        frase: check.erro ?? "O arquivo não atende aos limites aceitos para envio.",
+        causa: "O arquivo foi recusado antes do envio pelas regras locais de segurança.",
+      });
       return;
     }
     setCarregando(false);
@@ -122,7 +141,7 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
 
   async function testarFixture(fixtureId: string) {
     setErro(undefined);
-    setErroArquivoLocal(false);
+    setRecusa(null);
     setAvisoCancelamento("");
     setCarregando(true);
     try {
@@ -152,8 +171,6 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
     }
   }
 
-  const validacaoRecusou =
-    erroArquivoLocal || (erro instanceof ApiError && erro.categoria === "validacao");
   const modeloIndisponivel = modo === "real" && saude && saude.ollama !== "ok" && saude.ollama !== "mock";
 
   return (
@@ -281,9 +298,11 @@ export function UploadCard({ onExtraido, aoAbrirManual }: UploadCardProps) {
 
       {avisoCancelamento && <p className="secundario" role="status">{avisoCancelamento}</p>}
 
+      {recusa && <EstadoBloqueio frase={recusa.frase} causa={recusa.causa} />}
+
       {erro !== undefined && (
         <AvisoErro
-          titulo={validacaoRecusou ? "Arquivo recusado" : "Extração indisponível"}
+          titulo="Extração indisponível"
           erro={erro}
           mensagem="A extração está indisponível agora. Você pode cadastrar o material manualmente."
           tentarNovamente={

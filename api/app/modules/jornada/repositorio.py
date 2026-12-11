@@ -88,10 +88,16 @@ class ContaJornada:
     criado_em: str
     atualizado_em: str
     deletando_em: str | None = None
+    consentimento_revogado_em: str | None = None
 
     @property
     def consentiu_lgpd(self) -> bool:
-        return bool(self.lgpd_versao and self.lgpd_aceito_em and not self.lgpd_pendente)
+        return bool(
+            self.lgpd_versao
+            and self.lgpd_aceito_em
+            and not self.lgpd_pendente
+            and not self.consentimento_revogado_em
+        )
 
 
 @dataclass(frozen=True)
@@ -170,6 +176,8 @@ class RepositorioJornadaSQLite:
         with self._transacao() as conn:
             if "versao_estado" not in {row[1] for row in conn.execute("PRAGMA table_info(jornada_contas)")}:
                 conn.execute("ALTER TABLE jornada_contas ADD COLUMN versao_estado INTEGER NOT NULL DEFAULT 0")
+            if "consentimento_revogado_em" not in {row[1] for row in conn.execute("PRAGMA table_info(jornada_contas)")}:
+                conn.execute("ALTER TABLE jornada_contas ADD COLUMN consentimento_revogado_em TEXT")
             if "autenticado_em" not in {row[1] for row in conn.execute("PRAGMA table_info(jornada_sessoes)")}:
                 conn.execute("ALTER TABLE jornada_sessoes ADD COLUMN autenticado_em TEXT")
             if not memoria:
@@ -374,9 +382,50 @@ class RepositorioJornadaSQLite:
             self._exigir_conta(conn, estudante_id)
             agora = self.agora().isoformat()
             conn.execute(
-                """UPDATE jornada_contas SET lgpd_versao = ?, lgpd_aceito_em = ?, lgpd_pendente = 0, atualizado_em = ?
+                """UPDATE jornada_contas
+                   SET lgpd_versao = ?, lgpd_aceito_em = ?, lgpd_pendente = 0,
+                       consentimento_revogado_em = NULL, atualizado_em = ?
                    WHERE estudante_id = ?""",
                 (versao, agora, agora, estudante_id),
+            )
+            return self._exigir_conta(conn, estudante_id)
+
+    def revogar_lgpd(self, estudante_id: str) -> ContaJornada:
+        with self._transacao() as conn:
+            atual = self._exigir_conta(conn, estudante_id)
+            agora = self.agora().isoformat()
+            revogado_em = atual.consentimento_revogado_em or agora
+            conn.execute(
+                """UPDATE jornada_contas
+                   SET lgpd_pendente = 1, consentimento_revogado_em = ?, atualizado_em = ?,
+                       versao_estado = versao_estado + 1
+                   WHERE estudante_id = ?""",
+                (revogado_em, agora, estudante_id),
+            )
+            return self._exigir_conta(conn, estudante_id)
+
+    def atualizar_perfil(
+        self,
+        estudante_id: str,
+        *,
+        nome: str | None = None,
+        email: str | None = None,
+        senha_hash: str | None = None,
+    ) -> ContaJornada:
+        with self._transacao() as conn:
+            atual = self._exigir_conta(conn, estudante_id)
+            novo_nome = atual.nome if nome is None else nome
+            novo_email = atual.email if email is None else email.strip().casefold()
+            verificado = 0 if novo_email != atual.email else int(atual.email_verificado)
+            novo_sal = atual.senha_sal if senha_hash is None else b""
+            novo_hash = atual.senha_hash if senha_hash is None else senha_hash
+            agora = self.agora().isoformat()
+            conn.execute(
+                """UPDATE jornada_contas
+                   SET nome = ?, email = ?, email_verificado = ?, senha_sal = ?, senha_hash = ?,
+                       atualizado_em = ?, versao_estado = versao_estado + 1
+                   WHERE estudante_id = ?""",
+                (novo_nome, novo_email, verificado, novo_sal, novo_hash, agora, estudante_id),
             )
             return self._exigir_conta(conn, estudante_id)
 

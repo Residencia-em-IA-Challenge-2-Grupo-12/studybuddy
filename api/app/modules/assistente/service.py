@@ -45,10 +45,16 @@ def responder(
     rastro_out = [EventoOut(**asdict(e)) for e in rastro_guardrails]
 
     if not veredito.permitido:
+        orientacao = (
+            veredito.resposta_bloqueio
+            or "Não consigo ajudar com esse pedido. Posso apoiar na organização dos estudos, técnicas de aprendizagem e planejamento semanal."
+        )
+        veredito_dict = veredito.model_dump()
+        veredito_dict["resposta_bloqueio"] = orientacao
         return RespostaOut(
-            pipeline=nome, pergunta=pergunta, resposta=veredito.resposta_bloqueio or "", fontes=[],
+            pipeline=nome, pergunta=pergunta, resposta=orientacao, fontes=[],
             origem_fonte="nenhuma", d1=None, barrada_pelo_porteiro=False, chamadas_llm=0, diagnostico=None,
-            verificacao=None, veredito=veredito.model_dump(), latencia_s=segundos_guardrail, rastro=rastro_out,
+            verificacao=None, veredito=veredito_dict, latencia_s=segundos_guardrail, rastro=rastro_out,
         )
 
     if nome == "agentes":

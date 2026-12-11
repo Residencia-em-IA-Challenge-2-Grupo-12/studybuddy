@@ -20,6 +20,7 @@ from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
     get_cache_paginas,
     get_estudante_id,
+    get_extrator_checkin_audio,
     get_extrator_documentos,
     get_repositorio_estudante,
     get_repositorio_vetorial,
@@ -33,7 +34,12 @@ from .guardrails_arquivo import ArquivoBloqueadoError
 from .imagem import ImagemInvalidaError
 from .leitor_pdf import PDFInvalidoError
 from .repositorio_materiais import RepositorioMateriaisPgvector
-from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
+from .schemas import (
+    CheckInAudioOut,
+    ConfirmarExtracaoIn,
+    ConfirmarExtracaoOut,
+    DocumentoMetadadosOut,
+)
 
 router = APIRouter(prefix="/multimodal", tags=["multimodal"])
 router.add_api_route("/checkin-audio/extrair", extrair_checkin_audio, methods=["POST"], response_model=CheckInExtraido)
@@ -123,6 +129,37 @@ def confirmar_extracao(
     return saida
 
 
+@router.post("/checkin-audio", response_model=CheckInAudioOut)
+async def checkin_audio(
+    response: Response,
+    arquivo: UploadFile = File(...),
+    estudante_id: str = Depends(get_estudante_id),
+    extrator=Depends(get_extrator_checkin_audio),
+):
+    """Recebe áudio em memória (nunca persiste), transcreve, aplica guardrails e devolve campos revisáveis ([19.1])."""
+    try:
+        conteudo = await _ler_com_limite(arquivo, settings.arquivo_max_bytes)
+    finally:
+        await arquivo.close()
+    try:
+        saida = await run_in_threadpool(
+            service.processar_checkin_audio,
+            conteudo,
+            estudante_id=estudante_id,
+            nome_arquivo=arquivo.filename,
+            extrator=extrator,
+        )
+    except ArquivoBloqueadoError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="O processamento do áudio excedeu o tempo limite.") from None
+    except (RuntimeError, URLError, ConnectionError, httpx.HTTPError, ErroOllama):
+        raise HTTPException(status_code=503, detail="O serviço de voz está indisponível. Preencha manualmente.") from None
+
+    response.headers["Cache-Control"] = "no-store"
+    return saida
+
+
 @router.get("/documentos", response_model=list[str])
 def listar_documentos(
     estudante_id: str = Depends(get_estudante_id),
@@ -130,6 +167,15 @@ def listar_documentos(
 ):
     """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
     return service.listar_documentos(repo_vetorial, estudante_id)
+
+
+@router.get("/documentos/metadados", response_model=list[DocumentoMetadadosOut])
+def listar_documentos_metadados(
+    estudante_id: str = Depends(get_estudante_id),
+    repo_vetorial: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
+):
+    """Metadados dos documentos enviados pelo estudante (arquivo, tipo, data, trechos e materiais vinculados)."""
+    return service.listar_documentos_metadados(repo_vetorial, estudante_id)
 
 
 @router.delete("/documentos/{documento_id}", status_code=204)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import json
 import math
 
@@ -76,7 +77,11 @@ class ConexaoMateriaisPgFake:
         if norm.startswith("INSERT INTO app.documentos"):
             est, doc_id, arq, sha = params
             self._exigir_rls(est)
-            self.documentos[(est, doc_id)] = {"arquivo": arq, "sha256": sha}
+            self.documentos[(est, doc_id)] = {
+                "arquivo": arq,
+                "sha256": sha,
+                "criado_em": datetime.now(timezone.utc).isoformat(),
+            }
             return _ResultadoPgFake(rowcount=1)
 
         if norm.startswith("DELETE FROM app.material_trechos"):
@@ -161,6 +166,20 @@ class ConexaoMateriaisPgFake:
             self._exigir_rls(est)
             docs = sorted(d for (e, d) in self.documentos if e == est)
             return _ResultadoPgFake([(d,) for d in docs])
+
+        if "FROM app.documentos d" in norm:
+            est = params[0]
+            self._exigir_rls(est)
+            itens = []
+            for (e, doc_id), meta in self.documentos.items():
+                if e != est:
+                    continue
+                mats = sorted(mid for (ve, mid), vd in self.vinculos.items() if ve == est and vd == doc_id)
+                n_trechos = sum(1 for k in self.trechos if k[0] == est and k[1] == doc_id)
+                itens.append((doc_id, meta["arquivo"], meta["sha256"], meta.get("criado_em"), mats, n_trechos))
+            itens.sort(key=lambda r: (r[3] or "", r[0]))
+            itens.reverse()
+            return _ResultadoPgFake(itens)
 
         if "power(embedding <-> %s::vector, 2)" in norm:
             q_vec = json.loads(params[0])

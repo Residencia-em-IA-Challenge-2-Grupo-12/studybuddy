@@ -46,9 +46,14 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
   const [erro, setErro] = useState<unknown>();
   const [enviando, setEnviando] = useState(false);
   const detalhes = useRef<HTMLDetailsElement>(null);
-  const destino = destinoInterno(volta);
-  const alternar = new URLSearchParams({ volta: destino });
-  if (!cadastro) alternar.set("modo", "cadastro");
+  const destino = destinoInterno(volta, "/hoje");
+  const linkAlternar = cadastro
+    ? volta
+      ? `/entrar?volta=${encodeURIComponent(destino)}`
+      : "/entrar"
+    : volta
+      ? `/cadastro?volta=${encodeURIComponent(destino)}`
+      : "/cadastro";
 
   const router = useRouter();
 
@@ -118,9 +123,11 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
           return;
         }
         await cadastrar({ nome, email, senha, consentimento: true, termo_versao: termo.versao });
-      } else {
-        await entrar(email, senha);
+        setErroConexao(undefined);
+        window.location.assign("/onboarding");
+        return;
       }
+      await entrar(email, senha);
       setErroConexao(undefined);
       window.location.assign(destino);
     } catch (falha) {
@@ -206,7 +213,13 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
       {erro !== undefined && (
         <AvisoErro
           erro={erro}
-          mensagem="Não foi possível concluir a solicitação. Tente novamente."
+          mensagem={
+            erro instanceof ApiError && erro.status === 401
+              ? "E-mail ou senha incorretos."
+              : erro instanceof ApiError && erro.status === 422
+                ? "Revise os campos informados e tente novamente."
+                : "Não foi possível concluir a solicitação. Tente novamente."
+          }
         />
       )}
       <button className="botao botao--principal" type="submit" disabled={enviando || (cadastro && !termo)}>
@@ -214,7 +227,7 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
       </button>
       <p className="acesso__alternar">
         {cadastro ? "Já tem conta? " : "Ainda não tem conta? "}
-        <Link href={`/entrar?${alternar}`}>{cadastro ? "Entrar" : "Criar uma conta"}</Link>
+        <Link href={linkAlternar}>{cadastro ? "Entrar" : "Criar uma conta"}</Link>
       </p>
     </form>
   );

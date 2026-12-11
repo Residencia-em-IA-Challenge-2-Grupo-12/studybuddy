@@ -87,6 +87,8 @@ const PADRAO_INTERNO = new RegExp(
 const ROTULOS_CAMPOS: Record<string, string> = {
   email: "E-mail",
   senha: "Senha",
+  senha_atual: "Senha atual",
+  nova_senha: "Nova senha",
   nome: "Nome",
   pergunta: "Pergunta",
   arquivo: "Arquivo",
@@ -427,7 +429,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 401 && !chamadaPublica && typeof window !== "undefined") {
       const atual = obterSessao();
       const { pathname, search, hash } = window.location;
-      if (pathname !== "/entrar" && (!atual || atual.token === sessao?.token)) {
+      if (
+        pathname !== "/entrar" &&
+        pathname !== "/cadastro" &&
+        (!atual || atual.token === sessao?.token)
+      ) {
         limparSessao({ expirada: Boolean(sessao || atual) });
         window.location.replace(urlEntrada(pathname + search + hash));
       }

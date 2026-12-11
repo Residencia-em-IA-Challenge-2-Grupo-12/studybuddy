@@ -28,9 +28,11 @@ from app.modules.agentes.research.agente import AgenteResearch
 from app.modules.estudante.modelos import (
     CompromissoFixo,
     CredencialAgenda,
+    MetaEstudo,
     PerfilEstudante,
     PlanoConfirmado,
     RegistroCheckIn,
+    RegistroHistoricoEstudo,
 )
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.metricas import service as metricas_service
@@ -54,15 +56,21 @@ from .schemas import (
     CompromissoUpdateIn,
     ConfirmarPlanoIn,
     ConfirmarPlanoOut,
+    DiaBemEstarOut,
     EntradaOnboardingIn,
+    LeituraBemEstarOut,
     MaterialCreateIn,
     MaterialUpdateIn,
+    MetaCreateIn,
+    MetaUpdateIn,
     PerfilIn,
     PlanoIn,
     PlanoOut,
     PrazoItemOut,
     RecalcularIn,
     RecalculoOut,
+    ResumoBemEstarOut,
+    SessaoConcluirIn,
 )
 
 
@@ -808,3 +816,295 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
     mudancas = descrever_mudancas(comparavel, r.proposta, motivo=dados.motivo,
                                   n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos)
     return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual)
+
+
+# ---------------------------------------------------------------- Histórico de sessões ([19.1])
+def listar_historico(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    semana_inicio: date | None = None,
+) -> list[RegistroHistoricoEstudo]:
+    """Lista sessões concluídas/registradas do estudante, com filtro opcional por semana (7 dias)."""
+    itens = repo.listar_historico_estudo(estudante_id)
+    if semana_inicio is None:
+        return itens
+    fim = semana_inicio + timedelta(days=6)
+    return [s for s in itens if semana_inicio <= s.dia <= fim]
+
+
+def concluir_sessao(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    dados: SessaoConcluirIn,
+) -> RegistroHistoricoEstudo:
+    """Registra uma sessão de estudo concluída em `app.historico_estudo`."""
+    sessao = RegistroHistoricoEstudo(
+        id=(dados.id or f"ses-{uuid4().hex[:8]}").strip(),
+        estudante_id=estudante_id,
+        material_id=dados.material_id.strip(),
+        dia=dados.dia or date.today(),
+        minutos_estudados=dados.minutos_estudados,
+        planejado_min=dados.planejado_min,
+        bloco_ocorrencia_id=dados.bloco_ocorrencia_id.strip() if dados.bloco_ocorrencia_id else None,
+        tecnica=dados.tecnica.strip(),
+        concluido=dados.concluido,
+    )
+    return repo.registrar_sessao_estudo(sessao)
+
+
+# ---------------------------------------------------------------- Metas semanais ([19.1])
+def listar_metas(repo: RepositorioEstudante, estudante_id: str) -> list[MetaEstudo]:
+    return repo.listar_metas(estudante_id)
+
+
+def criar_meta(repo: RepositorioEstudante, estudante_id: str, dados: MetaCreateIn) -> MetaEstudo:
+    novo_id = (dados.id or f"meta-{uuid4().hex[:8]}").strip()
+    if any(m.id == novo_id for m in repo.listar_metas(estudante_id)):
+        raise ValueError(f"já existe uma meta com id {novo_id!r}")
+    meta = MetaEstudo(
+        id=novo_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        horas_semanais_meta=dados.horas_semanais_meta,
+        prazo_final=dados.prazo_final,
+        prioridade=dados.prioridade,
+        concluida=dados.concluida,
+    )
+    return repo.salvar_meta(meta)
+
+
+def atualizar_meta(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    meta_id: str,
+    dados: MetaUpdateIn,
+) -> MetaEstudo | None:
+    if not any(m.id == meta_id for m in repo.listar_metas(estudante_id)):
+        return None
+    meta = MetaEstudo(
+        id=meta_id,
+        estudante_id=estudante_id,
+        titulo=dados.titulo.strip(),
+        horas_semanais_meta=dados.horas_semanais_meta,
+        prazo_final=dados.prazo_final,
+        prioridade=dados.prioridade,
+        concluida=dados.concluida,
+    )
+    return repo.salvar_meta(meta)
+
+
+def remover_meta(repo: RepositorioEstudante, estudante_id: str, meta_id: str) -> bool:
+    return repo.remover_meta(estudante_id, meta_id)
+
+
+# ---------------------------------------------------------------- Resumo semanal de bem-estar ([19.1])
+_ROTULOS_DIAS: tuple[str, ...] = ("seg", "ter", "qua", "qui", "sex", "sab", "dom")
+
+
+def _meta_sono_horas(perfil: PerfilEstudante | None) -> float:
+    if perfil is None:
+        return 8.0
+    inicio_min = perfil.sono.inicio.hour * 60 + perfil.sono.inicio.minute
+    fim_min = perfil.sono.fim.hour * 60 + perfil.sono.fim.minute
+    duracao_min = (fim_min - inicio_min) % (24 * 60)
+    if duracao_min <= 0:
+        return 8.0
+    return round(duracao_min / 60.0, 2)
+
+
+def _checkins_por_dia(checkins: list[RegistroCheckIn], inicio: date, fim: date) -> dict[date, RegistroCheckIn]:
+    # `listar_checkins` vem do mais recente para o mais antigo: o primeiro de cada dia prevalece.
+    mapa: dict[date, RegistroCheckIn] = {}
+    for reg in checkins:
+        if inicio <= reg.data_referencia <= fim and reg.data_referencia not in mapa:
+            mapa[reg.data_referencia] = reg
+    return mapa
+
+
+def _media(valores: list[float]) -> float | None:
+    if not valores:
+        return None
+    return round(sum(valores) / len(valores), 2)
+
+
+def _delta_float(atual: float | None, anterior: float | None) -> float | None:
+    if atual is None or anterior is None:
+        return None
+    return round(atual - anterior, 2)
+
+
+def _montar_leitura_bem_estar(
+    *,
+    total_checkins: int,
+    sono_medio_h: float | None,
+    meta_sono_h: float,
+    noites_abaixo_meta: int,
+    energia_media: float | None,
+    estresse_medio: float | None,
+    sessoes_concluidas: int,
+    sessoes_planejadas: int,
+) -> LeituraBemEstarOut:
+    if total_checkins == 0 and sessoes_concluidas == 0:
+        return LeituraBemEstarOut(
+            resumo="Ainda não há check-ins nem sessões registradas nesta semana.",
+            funcionou=[],
+            pesou=[],
+            ajustar=["Registre o check-in diário para acompanhar sono, energia e estresse ao longo da semana."],
+        )
+
+    partes_resumo: list[str] = []
+    if total_checkins > 0 and sono_medio_h is not None and energia_media is not None and estresse_medio is not None:
+        partes_resumo.append(
+            f"{total_checkins} check-in(s) na semana: sono médio de {sono_medio_h:.1f}h "
+            f"(meta {meta_sono_h:.1f}h), energia {energia_media:.1f}/5 e estresse {estresse_medio:.1f}/5."
+        )
+    else:
+        partes_resumo.append("Nenhum check-in registrado nesta semana.")
+    if sessoes_planejadas > 0:
+        partes_resumo.append(f"{sessoes_concluidas} de {sessoes_planejadas} sessões planejadas concluídas.")
+    elif sessoes_concluidas > 0:
+        partes_resumo.append(f"{sessoes_concluidas} sessão(ões) de estudo concluída(s).")
+
+    funcionou: list[str] = []
+    pesou: list[str] = []
+    ajustar: list[str] = []
+
+    if sono_medio_h is not None:
+        if sono_medio_h >= meta_sono_h:
+            funcionou.append(f"Sono médio ({sono_medio_h:.1f}h) dentro da meta de {meta_sono_h:.1f}h.")
+        else:
+            pesou.append(
+                f"Sono médio ({sono_medio_h:.1f}h) abaixo da meta ({meta_sono_h:.1f}h) em {noites_abaixo_meta} noite(s)."
+            )
+            ajustar.append("Proteja o horário de dormir e evite blocos de alta carga na hora antes do sono.")
+
+    if energia_media is not None:
+        if energia_media >= 3.5:
+            funcionou.append(f"Boa energia média ao longo da semana ({energia_media:.1f}/5).")
+        elif energia_media <= 2.5:
+            pesou.append(f"Energia média baixa ({energia_media:.1f}/5).")
+            ajustar.append("Reduza a duração dos blocos e priorize tarefas de baixa carga nos dias mais cansativos.")
+
+    if estresse_medio is not None:
+        if estresse_medio <= 2.5:
+            funcionou.append(f"Estresse sob controle ({estresse_medio:.1f}/5).")
+        elif estresse_medio >= 3.5:
+            pesou.append(f"Estresse elevado na semana ({estresse_medio:.1f}/5).")
+            ajustar.append("Inclua pausas maiores entre blocos e recalcule o plano se a carga apertar.")
+
+    if sessoes_planejadas > 0:
+        taxa = sessoes_concluidas / sessoes_planejadas
+        if taxa >= 0.7:
+            funcionou.append(f"Boa aderência ao plano ({sessoes_concluidas}/{sessoes_planejadas} sessões concluídas).")
+        elif sessoes_concluidas == 0:
+            pesou.append("Nenhuma sessão do plano semanal foi concluída até o momento.")
+            ajustar.append("Quebre os próximos blocos em sessões curtas para retomar o ritmo.")
+        else:
+            pesou.append(f"Ritmo abaixo do planejado ({sessoes_concluidas}/{sessoes_planejadas} sessões).")
+            ajustar.append("Use o recálculo do plano para redistribuir os blocos restantes na semana.")
+    elif sessoes_concluidas > 0:
+        funcionou.append(f"{sessoes_concluidas} sessão(ões) concluída(s) registradas no histórico.")
+
+    if total_checkins < 4:
+        ajustar.append("Registre mais check-ins diários para aumentar a precisão do acompanhamento semanal.")
+
+    return LeituraBemEstarOut(
+        resumo=" ".join(partes_resumo),
+        funcionou=funcionou,
+        pesou=pesou,
+        ajustar=ajustar,
+    )
+
+
+def resumo_bem_estar(
+    repo: RepositorioEstudante,
+    estudante_id: str,
+    *,
+    semana_inicio: date | None = None,
+) -> ResumoBemEstarOut:
+    """Agrega KPIs, deltas frente à semana anterior, série de 7 dias e leitura semanal determinística."""
+    base = semana_inicio or date.today()
+    segunda = _segunda_da_semana(base)
+    domingo = segunda + timedelta(days=6)
+    segunda_ant = segunda - timedelta(days=7)
+    domingo_ant = segunda - timedelta(days=1)
+
+    perfil = repo.obter_perfil(estudante_id)
+    meta_sono_h = _meta_sono_horas(perfil)
+
+    checkins = repo.listar_checkins(estudante_id, limite=200)
+    atuais = _checkins_por_dia(checkins, segunda, domingo)
+    anteriores = _checkins_por_dia(checkins, segunda_ant, domingo_ant)
+
+    historico = repo.listar_historico_estudo(estudante_id)
+    hist_atual = [s for s in historico if segunda <= s.dia <= domingo]
+    hist_anterior = [s for s in historico if segunda_ant <= s.dia <= domingo_ant]
+
+    sono_medio = _media([r.checkin.horas_sono for r in atuais.values()])
+    sono_medio_ant = _media([r.checkin.horas_sono for r in anteriores.values()])
+    noites_abaixo = sum(1 for r in atuais.values() if r.checkin.horas_sono < meta_sono_h)
+    noites_abaixo_ant = sum(1 for r in anteriores.values() if r.checkin.horas_sono < meta_sono_h)
+    energia_media = _media([float(r.checkin.energia) for r in atuais.values()])
+    energia_media_ant = _media([float(r.checkin.energia) for r in anteriores.values()])
+    estresse_media = _media([float(r.checkin.estresse) for r in atuais.values()])
+    estresse_media_ant = _media([float(r.checkin.estresse) for r in anteriores.values()])
+
+    sessoes_concluidas = sum(1 for s in hist_atual if s.concluido)
+    sessoes_concluidas_ant = sum(1 for s in hist_anterior if s.concluido)
+    tem_semana_anterior = bool(anteriores or hist_anterior)
+
+    plano = repo.obter_plano_confirmado(estudante_id, semana_inicio=segunda)
+    sessoes_planejadas = len(plano.proposta.blocos) if plano is not None else 0
+
+    dias_out: list[DiaBemEstarOut] = []
+    for offset in range(7):
+        dia = segunda + timedelta(days=offset)
+        reg = atuais.get(dia)
+        sess_dia = [s for s in hist_atual if s.dia == dia]
+        dias_out.append(
+            DiaBemEstarOut(
+                dia=dia,
+                dia_semana=_ROTULOS_DIAS[offset],  # type: ignore[arg-type]
+                horas_sono=reg.checkin.horas_sono if reg else None,
+                energia=reg.checkin.energia if reg else None,
+                estresse=reg.checkin.estresse if reg else None,
+                humor=reg.humor if reg else None,
+                qualidade_sono=reg.qualidade_sono if reg else None,
+                fadiga=reg.fadiga if reg else None,
+                indice_capacidade=reg.indice_capacidade if reg else None,
+                sessoes_concluidas=sum(1 for s in sess_dia if s.concluido),
+                minutos_estudados=sum(s.minutos_estudados for s in sess_dia),
+            )
+        )
+
+    leitura = _montar_leitura_bem_estar(
+        total_checkins=len(atuais),
+        sono_medio_h=sono_medio,
+        meta_sono_h=meta_sono_h,
+        noites_abaixo_meta=noites_abaixo,
+        energia_media=energia_media,
+        estresse_medio=estresse_media,
+        sessoes_concluidas=sessoes_concluidas,
+        sessoes_planejadas=sessoes_planejadas,
+    )
+
+    return ResumoBemEstarOut(
+        semana_inicio=segunda,
+        semana_fim=domingo,
+        sono_medio_h=sono_medio,
+        delta_sono_medio_h=_delta_float(sono_medio, sono_medio_ant),
+        noites_abaixo_meta=noites_abaixo,
+        delta_noites_abaixo_meta=(noites_abaixo - noites_abaixo_ant) if anteriores else None,
+        meta_sono_h=meta_sono_h,
+        energia_media=energia_media,
+        delta_energia_media=_delta_float(energia_media, energia_media_ant),
+        estresse_medio=estresse_media,
+        delta_estresse_medio=_delta_float(estresse_media, estresse_media_ant),
+        sessoes_concluidas=sessoes_concluidas,
+        delta_sessoes_concluidas=(sessoes_concluidas - sessoes_concluidas_ant) if tem_semana_anterior else None,
+        sessoes_planejadas=sessoes_planejadas,
+        total_checkins=len(atuais),
+        dias=dias_out,
+        leitura=leitura,
+    )

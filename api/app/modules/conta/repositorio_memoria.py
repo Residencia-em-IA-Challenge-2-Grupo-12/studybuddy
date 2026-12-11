@@ -75,3 +75,64 @@ class RepositorioContasMemoria:
     def existe(self, estudante_id: str) -> bool:
         with self._trava:
             return estudante_id in self._contas or any(v[0] == estudante_id for v in self._sessoes.values())
+
+    def atualizar_perfil(
+        self,
+        estudante_id: str,
+        *,
+        nome: str | None = None,
+        email: str | None = None,
+        senha_hash: str | None = None,
+    ) -> Conta:
+        with self._trava:
+            atual = self._contas.get(estudante_id)
+            if atual is None:
+                raise ContaIndisponivelError("Conta indisponível.")
+            conta_atual, hash_atual = atual
+            novo_email = conta_atual.email if email is None else email.strip().casefold()
+            if any(c.email == novo_email and eid != estudante_id for eid, (c, _) in self._contas.items()):
+                raise EmailEmUso(novo_email)
+            novo_nome = conta_atual.nome if nome is None else nome
+            verificado = False if novo_email != conta_atual.email else conta_atual.email_verificado
+            novo_sal = conta_atual.senha_sal if senha_hash is None else None
+            novo_hash = hash_atual if senha_hash is None else senha_hash
+            nova = Conta(
+                estudante_id=conta_atual.estudante_id,
+                email=novo_email,
+                nome=novo_nome,
+                termo_versao=conta_atual.termo_versao,
+                consentido_em=conta_atual.consentido_em,
+                criado_em=conta_atual.criado_em,
+                senha_sal=novo_sal,
+                google_sub=conta_atual.google_sub,
+                email_verificado=verificado,
+                deletando_em=conta_atual.deletando_em,
+                consentimento_revogado_em=conta_atual.consentimento_revogado_em,
+                lgpd_pendente=conta_atual.lgpd_pendente,
+            )
+            self._contas[estudante_id] = (nova, novo_hash)
+            return nova
+
+    def revogar_consentimento(self, estudante_id: str) -> Conta:
+        with self._trava:
+            atual = self._contas.get(estudante_id)
+            if atual is None:
+                raise ContaIndisponivelError("Conta indisponível.")
+            conta_atual, hash_atual = atual
+            revogado_em = conta_atual.consentimento_revogado_em or agora().isoformat()
+            nova = Conta(
+                estudante_id=conta_atual.estudante_id,
+                email=conta_atual.email,
+                nome=conta_atual.nome,
+                termo_versao=conta_atual.termo_versao,
+                consentido_em=conta_atual.consentido_em,
+                criado_em=conta_atual.criado_em,
+                senha_sal=conta_atual.senha_sal,
+                google_sub=conta_atual.google_sub,
+                email_verificado=conta_atual.email_verificado,
+                deletando_em=conta_atual.deletando_em,
+                consentimento_revogado_em=revogado_em,
+                lgpd_pendente=True,
+            )
+            self._contas[estudante_id] = (nova, hash_atual)
+            return nova

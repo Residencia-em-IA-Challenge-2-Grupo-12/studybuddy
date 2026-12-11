@@ -75,36 +75,36 @@ Definidos em pydantic, com `extra="forbid"`.[^contratos]
 # Fluxo do estudo
 
 ```
-onboarding → check-in → materiais → plano → confirmar e sincronizar
+/cadastro ou /entrar → /onboarding → /hoje ⇄ (/check-in, /materiais, /compromissos, /plano, /bem-estar, /assistente, /conta)
 ```
 
-Quatro telas do fluxo (`/onboarding`, `/check-in`, `/materiais`, `/plano`) em `web/src/app/`, cada uma com o seu módulo em `web/src/modules/<passo>/`. O estado do
-fluxo (`modules/fluxo/FluxoProvider.tsx`) guarda contexto, check-in, escalas e materiais em contexto
-React + `localStorage`; cada passo só abre com o anterior preenchido, e o que falta aparece nomeado, não
-como tela quebrada.[^plano-fluxo] O assistente fica em `/` (perguntas sobre estudo, com fontes e citações)[^plano-assistente]
-e o envio de PDF ou imagem de material em `/upload`.
+O frontend em `web/src/app/` opera em modo `real` por padrão contra FastAPI + PostgreSQL/pgvector + Ollama. A sessão autenticada é hidratada em `SessaoProvider` (`GET /conta/eu`), que preenche nome, e-mail e iniciais no `AppShell` e redireciona `/` para `/hoje` (autenticado) ou `/entrar` (sem sessão). Token ausente ou expirado redireciona para `/entrar?volta=...` preservando o destino interno.
 
-| Tela | Rota | O que faz | Contrato envolvido |
+| Tela | Rota | O que faz | Endpoints principais |
 |---|---|---|---|
-| Onboarding | `/onboarding` | cronotipo, janela de sono, refeições e conexão de agenda (simulada) | entrada do `ContextoEstudante` |
-| Check-in | `/check-in` | quatro escalas de 1 a 5 (humor, estresse, sono, fadiga) e horas dormidas | `CheckIn` |
-| Materiais | `/materiais` | cadastro, edição e remoção; lista com disciplina, carga, horas, dificuldade e prazo | `Material[]` |
-| Plano | `/plano` | grade de sete dias, mensagem do mentor, o que ficou fora da grade e o botão "confirmar e sincronizar" | `PropostaGrade`, `ResultadoValidacao`, `MensagemFinal` |
+| Raiz | `/` | Redireciona para `/hoje` (autenticado) ou `/entrar` | `GET /conta/eu` |
+| Acesso | `/entrar`, `/cadastro` | Login, cadastro com termo LGPD e redirecionamento seguro | `GET /conta/termo`, `POST /conta/cadastro`, `POST /conta/login` |
+| Hoje | `/hoje` | Sessões do dia, Concluir/Adiar com confirmação explícita, Ciclo da semana, mini calendário, Próximos 7 dias e check-in rápido | `GET /fluxo/plano/confirmado`, `GET /fluxo/historico`, `POST /fluxo/sessoes/concluir`, `GET /fluxo/prazos/proximos`, `GET /fluxo/checkin/ultimo`, `POST /fluxo/checkin`, `POST /fluxo/plano/recalcular`, `POST /fluxo/confirmar` |
+| Onboarding | `/onboarding` | Cronotipo, janela de sono, refeições, expediente e OAuth 2.0 real somente leitura do Google Calendar (ADR-0007) | `GET/PUT /fluxo/perfil`, `POST /fluxo/contexto`, `GET /fluxo/agenda/status`, `GET /fluxo/agenda/oauth-url`, `GET /fluxo/agenda/callback`, `DELETE /fluxo/agenda` |
+| Check-in | `/check-in` | Check-in diário manual ou por voz (`MediaRecorder`/WAV em memória), guardrail em `--recusa` e ajuste pós-check-in sem gravação automática | `GET /fluxo/checkin/ultimo`, `POST /fluxo/checkin`, `POST /multimodal/checkin-audio`, `POST /fluxo/plano/recalcular`, `POST /fluxo/confirmar` |
+| Materiais | `/materiais` (`/upload` redireciona) | Acervo agrupado por disciplina, CRUD manual, documentos enviados e upload multimodal com revisão inline antes de indexar no pgvector | `GET/POST/PUT/DELETE /fluxo/materiais`, `GET /multimodal/documentos/metadados`, `DELETE /multimodal/documentos/{id}`, `POST /multimodal/extrair`, `POST /multimodal/confirmar` |
+| Compromissos | `/compromissos` | Compromissos fixos recorrentes (`0..6`), painel de prazos e aviso dinâmico de "Dia cheio" | `GET/POST/PUT/DELETE /fluxo/compromissos`, `GET /fluxo/prazos/hoje`, `GET /fluxo/prazos/proximos?dias=7`, `GET /fluxo/plano/confirmado` |
+| Planejamento | `/plano` (`?revisao=1`) | Grade semanal (desktop, mobile e impressão A4) com compromissos fixos, sono protegido, metas semanais `−`/`+`, diálogo "Por que este horário?" e revisão de proposta | `GET /fluxo/plano/confirmado`, `GET /fluxo/compromissos`, `GET /fluxo/perfil`, `GET /fluxo/historico`, `GET/POST/PUT/DELETE /fluxo/metas`, `GET /fluxo/prazos/proximos`, `POST /fluxo/plano`, `POST /fluxo/confirmar` |
+| Bem-estar | `/bem-estar` | Resumo semanal determinístico com 4 KPIs + deltas, gráficos SVG + tabelas (Energia/Estresse e Sono com meta) e 3 blocos de leitura semanal | `GET /fluxo/bem-estar/resumo` |
+| Assistente | `/assistente` (`?alterar=1`) | Perguntas RAG com citações e referências expansíveis, menu `+` (anexar PDF/imagem ou compromisso fixo) e pedidos de geração/alteração de plano | `GET /assistente/info`, `POST /assistente/perguntar`, `POST /fluxo/plano`, `POST /multimodal/extrair`, `POST /multimodal/confirmar`, `POST /fluxo/compromissos` |
+| Conta e LGPD | `/conta`, `/conta/editar`, `/conta/gerenciar` | Resumo da conta, notificações, edição de perfil/senha, revogação de consentimento LGPD (bloqueia novas gerações de plano com 403) e exclusão atômica | `GET/PUT /conta/eu`, `POST /conta/sair`, `POST /conta/consentimento/revogar`, `DELETE /conta` |
 
 O que vale saber antes de mexer:
 
+- **Arquitetura em camadas no backend (`api/.importlinter`):** regras de negócio em `service.py`, tradução HTTP nos `router.py`, SQL apenas nos repositórios (`estudante/repositorio_pg.py`, `conta/repositorio.py`, `multimodal/repositorio_materiais.py`) e providers `Depends` apenas em `app/dependencias.py`. `lint-imports` valida os contratos no CI.
+- **Google Calendar somente leitura (ADR-0007):** o escopo é estritamente `calendar.readonly`, tokens nunca são expostos ao frontend, o callback OAuth valida `state` assinado e redireciona para `${FRONTEND_URL}/onboarding?passo=3&calendar=conectado|negado`, e `POST /fluxo/confirmar` grava exclusivamente no produto.
 - **A tela envia horários, não datas.** O contrato não deixa uma `Janela` cruzar a meia-noite; quem
   distribui pelos dias e quebra a janela é o Research. Por isso `EntradaOnboarding.sono` é `{inicio, fim}`.
-- **Quatro escalas, três campos.** A issue pede humor, estresse, sono e fadiga; `CheckIn` tem energia,
-  horas de sono e estresse. O mapeamento é explícito em `modules/checkin/mapeamento.ts`
-  (`energia = 6 − fadiga`) e humor e qualidade do sono ficam no cliente.
-- **A grade empilha em uma coluna a 390px.** O plano usa uma variante larga da página (72rem); as demais
-  telas continuam na coluna de leitura de 46rem.
-- **Bloqueio de guardrail não é erro de sistema.** `EstadoBloqueio` é a marcação única — tom de recusa, sem
+- **A grade empilha em uma coluna em mobile (`390px`) e imprime em A4 paisagem.** O planejamento usa layout largo (`72rem`) e `@media print` dedicada.
+- **Bloqueio de guardrail não é erro de sistema.** `EstadoBloqueio` é a marcação única — superfície `--recusa`, sem
   `role="alert"` — e a decisão é default-deny: qualquer categoria diferente de `OK` bloqueia, inclusive
   uma que a tela ainda não conheça.
-- **O mock responde os passos do fluxo sob configuração explícita.** Com `NEXT_PUBLIC_API_MODE=mock`, `web/src/mocks` serve as
-  fixtures da [0.2]; `localStorage["studybuddy.cenario"]` escolhe o plano (`valida`, `reprovado`,
+- **O mock responde todas as rotas sob configuração explícita.** Com `NEXT_PUBLIC_API_MODE=mock`, `web/src/lib/mock.ts` e `web/src/mocks` cobrem conta, fluxo, histórico, metas, bem-estar, áudio e assistente; `localStorage["studybuddy.cenario"]` escolhe o plano (`valida`, `reprovado`,
   `reducao_danos`, `sobrecarga`) e os bloqueios (`bloqueio`, `bloqueio_clinico`).
 
 # Como rodar
@@ -122,9 +122,8 @@ O que vale saber antes de mexer:
 # Lacunas conhecidas
 
 - `MensagemFinal` não tem fixture na [0.2]; o mock sintetiza o texto do mentor, marcado como sintético.
-- `CheckIn` tem três campos, mas a issue do check-in pede quatro escalas (humor, estresse, sono,
-  fadiga); a tela mapeia e guarda as duas que sobram no cliente.
-- A prova de ponta a ponta (`make smoke`) depende de Postgres com índice publicado e Ollama no ar.
+- A prova de ponta a ponta (`make up && make migrate && make indice && make smoke`) depende de Docker/Postgres com índice publicado e Ollama no ar.
+- A criação da interface `Protocol` + versão em memória para o repositório vetorial de materiais (`RepositorioMateriaisPgvector`) pode ser evoluída em refatoração dedicada.
 
 # Relacionados
 

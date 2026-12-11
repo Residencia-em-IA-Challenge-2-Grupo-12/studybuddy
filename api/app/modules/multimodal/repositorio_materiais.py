@@ -453,6 +453,50 @@ class RepositorioMateriaisPgvector:
                 ).fetchall()
                 return [str(doc_id) for (doc_id,) in linhas]
 
+    def listar_documentos_metadados(self, estudante_id: str) -> list[dict[str, Any]]:
+        """Retorna metadados dos documentos do estudante (arquivo, data, trechos e materiais vinculados)."""
+        est_id = _validar_estudante_id(estudante_id)
+        with self._abrir_conexao() as conn:
+            with conn.transaction():
+                self._definir_contexto_rls(conn, est_id)
+                linhas = conn.execute(
+                    """
+                    SELECT d.documento_id,
+                           d.arquivo,
+                           d.sha256,
+                           d.criado_em,
+                           COALESCE(
+                               (SELECT array_agg(dm.material_id ORDER BY dm.material_id)
+                                  FROM app.documento_materiais dm
+                                 WHERE dm.estudante_id = d.estudante_id
+                                   AND dm.documento_id = d.documento_id),
+                               ARRAY[]::text[]
+                           ) AS materiais_vinculados,
+                           (SELECT count(*)
+                              FROM app.material_trechos mt
+                             WHERE mt.estudante_id = d.estudante_id
+                               AND mt.documento_id = d.documento_id) AS trechos_indexados
+                      FROM app.documentos d
+                     WHERE d.estudante_id = %s
+                     ORDER BY d.criado_em DESC, d.documento_id ASC
+                    """,
+                    (est_id,),
+                ).fetchall()
+        saida: list[dict[str, Any]] = []
+        for doc_id, arquivo, sha256, criado_em, materiais_vinculados, trechos_indexados in linhas:
+            criado_str = criado_em.isoformat() if hasattr(criado_em, "isoformat") else (str(criado_em) if criado_em else None)
+            saida.append(
+                {
+                    "documento_id": str(doc_id),
+                    "nome_arquivo": str(arquivo),
+                    "sha256": str(sha256 or ""),
+                    "criado_em": criado_str,
+                    "materiais_vinculados": [str(m) for m in (materiais_vinculados or [])],
+                    "trechos_indexados": int(trechos_indexados or 0),
+                }
+            )
+        return saida
+
 
 def criar_repositorio_materiais() -> RepositorioMateriaisPgvector:
     """Fábrica do repositório vetorial de materiais do estudante no PostgreSQL + pgvector."""

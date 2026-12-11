@@ -29,7 +29,7 @@ function dataLocal(data: string) {
 }
 
 export function CheckinForm() {
-  const { contexto, definir } = useFluxo();
+  const { definir } = useFluxo();
   const [energia, setEnergia] = useState<number | null>(null);
   const [estresse, setEstresse] = useState<number | null>(null);
   const [humor, setHumor] = useState<number | null>(null);
@@ -50,7 +50,14 @@ export function CheckinForm() {
   const tituloResultado = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (MODO !== "real") return;
+    const params = new URLSearchParams(window.location.search);
+    const energiaInicial = Number(params.get("energia"));
+    if (Number.isInteger(energiaInicial) && energiaInicial >= 1 && energiaInicial <= 5) {
+      setEnergia((atual) => (atual === null ? energiaInicial : atual));
+    }
+  }, []);
+
+  useEffect(() => {
     const controle = new AbortController();
     setHistoricoEstado("carregando");
     setErroHistorico(undefined);
@@ -134,15 +141,18 @@ export function CheckinForm() {
         <section className="checkin__cartao checkin__resultado">
           <h2 ref={tituloResultado} tabIndex={-1}>Check-in registrado</h2>
           {typeof registrado.indice_capacidade === "number" && (
-            <p>Índice de capacidade <strong>{capacidade(registrado.indice_capacidade)}</strong></p>
+            <p>
+              Índice de capacidade <strong>{capacidade(registrado.indice_capacidade)}</strong>
+            </p>
           )}
           <p className="secundario">O StudyBuddy usa este registro ao montar ou recalcular seu planejamento.</p>
         </section>
-        {MODO === "real" && <RecalculoCheckin dataReferencia={registrado.data_referencia} />}
+
+        <RecalculoCheckin dataReferencia={registrado.data_referencia} />
+
         <div className="acoes">
-          <Link className="botao botao--principal" href={contexto ? "/materiais" : "/onboarding"}>
-            {contexto ? "Continuar para os materiais" : "Revisar o onboarding"}
-          </Link>
+          <Link className="botao" href="/hoje">Ir para Hoje</Link>
+          <Link className="botao" href="/materiais">Ir para Materiais</Link>
         </div>
       </div>
     );
@@ -152,94 +162,146 @@ export function CheckinForm() {
 
   return (
     <div className="checkin">
-      {MODO === "real" && (
-        <section className="checkin__cartao" aria-labelledby="checkin-historico">
-          <h2 id="checkin-historico">Último registro</h2>
-          {historicoEstado === "carregando" && !ultimo && <p role="status">Consultando seu último check-in…</p>}
-          {erroHistorico !== undefined && (
-            <AvisoErro
-              titulo={ultimo ? "Não foi possível atualizar o último check-in" : "Não foi possível consultar seu último check-in"}
-              erro={erroHistorico}
-              mensagem="Não foi possível consultar seu último check-in."
-              tentarNovamente={recarregarHistorico}
-              rotuloTentativa="Tentar consultar novamente"
-              desabilitarTentativa={historicoEstado === "carregando"}
-            />
-          )}
-          {historicoEstado === "vazio" && erroHistorico === undefined && !ultimo && (
-            <p className="secundario">Você ainda não registrou um check-in.</p>
-          )}
-          {ultimo && (
-            <>
-              <p><time dateTime={ultimo.data_referencia}>{dataLocal(ultimo.data_referencia)}</time></p>
-              <dl className="checkin__resumo">
-                <div><dt>Energia</dt><dd>{ultimo.checkin.energia}/5</dd></div>
-                <div><dt>Estresse</dt><dd>{ultimo.checkin.estresse}/5</dd></div>
-                <div><dt>Sono</dt><dd>{ultimo.checkin.horas_sono.toLocaleString("pt-BR")} h</dd></div>
-                <div><dt>Capacidade</dt><dd>{capacidade(ultimo.indice_capacidade)}</dd></div>
-              </dl>
-            </>
-          )}
-        </section>
-      )}
-
-      {MODO === "real" && (
-        <div className="acoes" aria-label="Forma de preenchimento" role="group">
-          <button className="botao" type="button" aria-pressed={modo === "manual"}
-            disabled={enviando} onClick={() => mudarModo("manual")}>Preencher manualmente</button>
-          <button className="botao" type="button" aria-pressed={modo !== "manual"}
-            disabled={enviando} onClick={() => mudarModo("voz")}>{modo === "revisao" ? "Gravar novamente" : "Usar voz"}</button>
-        </div>
-      )}
-      {modo === "voz" ? <CheckinVoz revisar={revisar} aoAlternarManual={() => mudarModo("manual")} /> : (
-      <form className="checkin__cartao" onSubmit={enviar} aria-busy={enviando}>
-        <h2>{extracao ? "Revise os dados extraídos" : "Como você está agora?"}</h2>
-        {extracao && (
-          <div className="checkin__voz">
-            <p>Confira os valores antes de salvar. Campos sem evidência ficaram em branco.</p>
-            <blockquote className="checkin__transcricao">{extracao.transcricao}</blockquote>
-            {extracao.campos_faltantes.length > 0 && (
-              <p>Complete {extracao.campos_faltantes.map((campo) => (
-                { energia: "energia", estresse: "estresse", horas_sono: "horas de sono" }[campo] ?? campo
-              )).join(", ")}.</p>
-            )}
-          </div>
-        )}
-        <EscolhaUnica rotulo="Energia agora" valor={energia} opcoes={notas} aoMudar={setEnergia} ajuda={ajuda} />
-        <EscolhaUnica rotulo="Estresse agora" valor={estresse} opcoes={notas} aoMudar={setEstresse} ajuda={ajuda} />
-
-        <label className="campo__etiqueta">
-          Horas de sono na última noite
-          <input className="entrada entrada--horas" type="number" inputMode="decimal"
-            min={0} max={24} step="any" required value={horas} onChange={(evento) => setHoras(evento.target.value)} />
-        </label>
-
-        <details className="checkin__detalhes">
-          <summary>Detalhes opcionais</summary>
-          <EscolhaUnica rotulo="Humor" valor={humor} opcoes={notas} aoMudar={setHumor} ajuda="1 = muito ruim, 5 = muito bom" />
-          <EscolhaUnica rotulo="Qualidade do sono" valor={sono} opcoes={notas} aoMudar={setSono} ajuda="1 = muito ruim, 5 = muito boa" />
-          <EscolhaUnica rotulo="Fadiga" valor={fadiga} opcoes={notas} aoMudar={setFadiga} ajuda={ajuda} />
-        </details>
-
-        {bloqueio && <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />}
-        {erro !== undefined && (
+      <section className="checkin__cartao" aria-labelledby="checkin-historico">
+        <h2 id="checkin-historico">Último registro</h2>
+        {historicoEstado === "carregando" && !ultimo && <p role="status">Consultando seu último check-in…</p>}
+        {erroHistorico !== undefined && (
           <AvisoErro
-            titulo={orientacaoReenvio ? "Confirmação pendente — confira o último check-in antes de reenviar" : undefined}
-            erro={erro}
-            mensagem="Não foi possível confirmar o registro. Seus dados continuam preenchidos."
-            acoes={MODO === "real" ? (
-              <button className="botao" type="button" disabled={enviando} onClick={recarregarHistorico}>
-                Consultar último check-in
-              </button>
-            ) : undefined}
+            titulo={ultimo ? "Não foi possível atualizar o último check-in" : "Não foi possível consultar seu último check-in"}
+            erro={erroHistorico}
+            mensagem="Não foi possível consultar seu último check-in."
+            tentarNovamente={recarregarHistorico}
+            rotuloTentativa="Tentar consultar novamente"
+            desabilitarTentativa={historicoEstado === "carregando"}
           />
         )}
-        <div className="acoes">
-          <button type="submit" className="botao botao--principal" disabled={enviando}>
-            {enviando ? "Registrando…" : extracao ? "Confirmar e registrar check-in" : "Registrar check-in"}
-          </button>
-        </div>
-      </form>
+        {historicoEstado === "vazio" && erroHistorico === undefined && !ultimo && (
+          <p className="secundario">Você ainda não registrou um check-in.</p>
+        )}
+        {ultimo && (
+          <>
+            <p>
+              <time dateTime={ultimo.data_referencia}>{dataLocal(ultimo.data_referencia)}</time>
+            </p>
+            <dl className="checkin__resumo">
+              <div>
+                <dt>Energia</dt>
+                <dd>{ultimo.checkin.energia}/5</dd>
+              </div>
+              <div>
+                <dt>Estresse</dt>
+                <dd>{ultimo.checkin.estresse}/5</dd>
+              </div>
+              <div>
+                <dt>Sono</dt>
+                <dd>{ultimo.checkin.horas_sono.toLocaleString("pt-BR")} h</dd>
+              </div>
+              <div>
+                <dt>Capacidade</dt>
+                <dd>{capacidade(ultimo.indice_capacidade)}</dd>
+              </div>
+            </dl>
+          </>
+        )}
+      </section>
+
+      <div className="acoes" aria-label="Forma de preenchimento" role="group">
+        <button
+          className="botao"
+          type="button"
+          aria-pressed={modo === "manual"}
+          disabled={enviando}
+          onClick={() => mudarModo("manual")}
+        >
+          Preencher manualmente
+        </button>
+        <button
+          className="botao"
+          type="button"
+          aria-pressed={modo !== "manual"}
+          disabled={enviando}
+          onClick={() => mudarModo("voz")}
+        >
+          {modo === "revisao" ? "Gravar novamente" : "Falar em vez de digitar"}
+        </button>
+      </div>
+
+      {modo === "voz" ? (
+        <CheckinVoz revisar={revisar} aoAlternarManual={() => mudarModo("manual")} />
+      ) : (
+        <form className="checkin__cartao" onSubmit={(e) => { void enviar(e); }} aria-busy={enviando}>
+          <h2>{extracao ? "Revise os dados extraídos" : "Como você está agora?"}</h2>
+          {extracao && (
+            <div className="checkin__voz">
+              <p>Confira a transcrição e os valores extraídos antes de salvar. Campos sem evidência ficaram em branco.</p>
+              <blockquote className="checkin__transcricao">{extracao.transcricao}</blockquote>
+              {extracao.campos_faltantes.length > 0 && (
+                <p>
+                  Complete{" "}
+                  {extracao.campos_faltantes
+                    .map((campo) => ({ energia: "energia", estresse: "estresse", horas_sono: "horas de sono" }[campo] ?? campo))
+                    .join(", ")}
+                  .
+                </p>
+              )}
+              {extracao.avisos && extracao.avisos.length > 0 && (
+                <ul>
+                  {extracao.avisos.map((aviso, i) => (
+                    <li key={i}>{aviso}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <EscolhaUnica rotulo="Energia agora" valor={energia} opcoes={notas} aoMudar={setEnergia} ajuda={ajuda} />
+          <EscolhaUnica rotulo="Estresse agora" valor={estresse} opcoes={notas} aoMudar={setEstresse} ajuda={ajuda} />
+
+          <label className="campo__etiqueta">
+            Horas de sono na última noite
+            <input
+              className="entrada entrada--horas"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={24}
+              step="any"
+              required
+              value={horas}
+              onChange={(evento) => setHoras(evento.target.value)}
+            />
+          </label>
+
+          <details className="checkin__detalhes">
+            <summary>Detalhes opcionais</summary>
+            <EscolhaUnica rotulo="Humor" valor={humor} opcoes={notas} aoMudar={setHumor} ajuda="1 = muito ruim, 5 = muito bom" />
+            <EscolhaUnica rotulo="Qualidade do sono" valor={sono} opcoes={notas} aoMudar={setSono} ajuda="1 = muito ruim, 5 = muito boa" />
+            <EscolhaUnica rotulo="Fadiga" valor={fadiga} opcoes={notas} aoMudar={setFadiga} ajuda={ajuda} />
+          </details>
+
+          {bloqueio && <EstadoBloqueio frase={bloqueio.mensagem} causa={causaDoBloqueio(bloqueio.categoria, "pedido")} />}
+
+          {erro !== undefined && (
+            <AvisoErro
+              titulo={orientacaoReenvio ? "Confirmação pendente — confira o último check-in antes de reenviar" : undefined}
+              erro={erro}
+              mensagem="Não foi possível confirmar o registro. Seus dados continuam preenchidos."
+              acoes={
+                MODO === "real" ? (
+                  <button className="botao" type="button" disabled={enviando} onClick={recarregarHistorico}>
+                    Consultar último check-in
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+
+          <div className="acoes">
+            <button type="submit" className="botao botao--principal" disabled={enviando}>
+              {enviando ? "Registrando…" : extracao ? "Confirmar e registrar check-in" : "Registrar check-in"}
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );

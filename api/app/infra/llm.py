@@ -20,9 +20,13 @@ class ProvedorLLM:
         if self.provedor == "openai_compat" and config.llm_permitir_remoto_dev is not True:
             raise ValueError("LLM_PROVEDOR=openai_compat exige LLM_PERMITIR_REMOTO_DEV=true em dev/eval.")
 
+    def _explicito(self, campo: str) -> bool:
+        valor = getattr(self.config, campo)
+        return campo in self.config.model_fields_set or valor != type(self.config).model_fields[campo].default
+
     def _resolver(self, campo: str, chave_perfil: str):
         valor = getattr(self.config, campo)
-        if campo in self.config.model_fields_set or valor != type(self.config).model_fields[campo].default:
+        if self._explicito(campo):
             return valor
         return self._perfil.get(chave_perfil, valor)
 
@@ -46,8 +50,15 @@ class ProvedorLLM:
         chave = segredo.get_secret_value() if segredo else ""
         headers = {"Authorization": f"Bearer {chave}"} if chave else {}
         modelo_config = self._resolver("llm_openai_compat_model", "model")
-        max_tokens_config = self._resolver("llm_openai_compat_max_tokens", "max_tokens")
-        limite_tokens = max_tokens_config if max_tokens_config is not None else max_tokens
+        if self._explicito("llm_openai_compat_max_tokens"):
+            override = config.llm_openai_compat_max_tokens
+            limite_tokens = override if override is not None else max_tokens
+        else:
+            perfil_max = self._perfil.get("max_tokens")
+            if perfil_max is not None and max_tokens is not None:
+                limite_tokens = max(perfil_max, max_tokens)
+            else:
+                limite_tokens = perfil_max if perfil_max is not None else max_tokens
         return ChatOpenAICompat(
             model=(modelo_config or modelo) if substituir_modelo else modelo,
             base_url=self._resolver("llm_openai_compat_base_url", "base_url"),

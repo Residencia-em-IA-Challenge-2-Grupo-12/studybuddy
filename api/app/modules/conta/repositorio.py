@@ -29,6 +29,12 @@ class Conta:
     google_sub: str | None = None
     email_verificado: bool = False
     deletando_em: str | None = None
+    consentimento_revogado_em: str | None = None
+    lgpd_pendente: bool = False
+
+    @property
+    def consentimento_ativo(self) -> bool:
+        return bool(self.consentido_em and not self.consentimento_revogado_em and not self.lgpd_pendente)
 
 
 class EmailEmUso(Exception):
@@ -53,6 +59,15 @@ class RepositorioContas(Protocol):
     def fechar_sessao(self, token: str) -> None: ...
     def excluir(self, estudante_id: str) -> None: ...
     def existe(self, estudante_id: str) -> bool: ...
+    def atualizar_perfil(
+        self,
+        estudante_id: str,
+        *,
+        nome: str | None = None,
+        email: str | None = None,
+        senha_hash: str | None = None,
+    ) -> Conta: ...
+    def revogar_consentimento(self, estudante_id: str) -> Conta: ...
 
 
 class RepositorioContasJornada:
@@ -67,6 +82,7 @@ class RepositorioContasJornada:
         return Conta(
             conta.estudante_id, conta.email, conta.nome, conta.lgpd_versao or "", conta.lgpd_aceito_em or "",
             conta.criado_em, conta.senha_sal, conta.google_sub, conta.email_verificado, conta.deletando_em,
+            conta.consentimento_revogado_em, conta.lgpd_pendente,
         )
 
     @staticmethod
@@ -135,6 +151,23 @@ class RepositorioContasJornada:
 
     def existe(self, estudante_id: str) -> bool:
         return self.por_id(estudante_id) is not None
+
+    def atualizar_perfil(
+        self,
+        estudante_id: str,
+        *,
+        nome: str | None = None,
+        email: str | None = None,
+        senha_hash: str | None = None,
+    ) -> Conta:
+        with self._email_unico(email or ""):
+            conta = self.jornada.atualizar_perfil(
+                estudante_id, nome=nome, email=email, senha_hash=senha_hash,
+            )
+        return self._adaptar(conta)
+
+    def revogar_consentimento(self, estudante_id: str) -> Conta:
+        return self._adaptar(self.jornada.revogar_lgpd(estudante_id))
 
 
 class RepositorioContasPg(RepositorioContasJornada):

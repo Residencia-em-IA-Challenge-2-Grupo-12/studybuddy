@@ -643,7 +643,7 @@ export function RevisaoExtracao({
             disabled={totalAceitos === 0 || camposInvalidos || editandoIdx !== null || editandoJanelaIdx !== null}
             onClick={confirmarEnvio}
           >
-            Enviar {totalAceitos} aceito(s) para o acervo
+            Confirmar no acervo ({totalAceitos})
           </button>
         </div>
       )}

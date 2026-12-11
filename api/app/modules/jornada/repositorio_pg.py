@@ -168,9 +168,54 @@ class RepositorioJornadaPostgres:
             agora = self.agora().isoformat()
             row = conn.execute(
                 """UPDATE app.contas SET termo_versao = %s, consentido_em = %s, lgpd_pendente = false,
-                       atualizado_em = %s, versao_estado = versao_estado + 1 WHERE estudante_id = %s RETURNING *""",
+                       consentimento_revogado_em = NULL, atualizado_em = %s, versao_estado = versao_estado + 1
+                   WHERE estudante_id = %s RETURNING *""",
                 (versao, agora, agora, estudante_id),
             ).fetchone()
+            return self._montar_conta(row)
+
+    def revogar_lgpd(self, estudante_id: str, *, token: str | None = None) -> ContaJornada:
+        with self.escrita(estudante_id, token=token) as (conn, atual):
+            agora = self.agora().isoformat()
+            revogado_em = atual.consentimento_revogado_em or agora
+            row = conn.execute(
+                """UPDATE app.contas
+                   SET lgpd_pendente = true, consentimento_revogado_em = %s,
+                       atualizado_em = %s, versao_estado = versao_estado + 1
+                   WHERE estudante_id = %s RETURNING *""",
+                (revogado_em, agora, estudante_id),
+            ).fetchone()
+            return self._montar_conta(row)
+
+    def atualizar_perfil(
+        self,
+        estudante_id: str,
+        *,
+        nome: str | None = None,
+        email: str | None = None,
+        senha_hash: str | None = None,
+    ) -> ContaJornada:
+        if senha_hash is not None and not senha_hash.startswith("scrypt$"):
+            raise ValueError("Use o formato textual scrypt para a senha.")
+        with self.escrita(estudante_id) as (conn, atual):
+            novo_nome = atual.nome if nome is None else nome
+            novo_email = atual.email if email is None else email.strip().casefold()
+            verificado = False if novo_email != atual.email else atual.email_verificado
+            novo_sal = atual.senha_sal if senha_hash is None else None
+            novo_hash = atual.senha_hash if senha_hash is None else senha_hash
+            agora = self.agora().isoformat()
+            row = conn.execute(
+                """UPDATE app.contas
+                   SET nome = %s, email = %s, email_verificado = %s, senha_sal = %s, senha_hash = %s,
+                       atualizado_em = %s, versao_estado = versao_estado + 1
+                   WHERE estudante_id = %s RETURNING *""",
+                (novo_nome, novo_email, verificado, novo_sal, novo_hash, agora, estudante_id),
+            ).fetchone()
+            if nome is not None:
+                conn.execute(
+                    "UPDATE app.estudantes SET nome = %s, atualizado_em = %s WHERE estudante_id = %s",
+                    (novo_nome, agora, estudante_id),
+                )
             return self._montar_conta(row)
 
     def _criar_sessao(self, conn, conta: ContaJornada, *, autenticada: bool, horas: float | None = None) -> SessaoJornada:
