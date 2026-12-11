@@ -88,6 +88,11 @@ PROMPT_TRANSCRICAO_AUDIO = (
     "Retorne apenas o texto falado, sem comentários, sem tradução e sem inventar palavras."
 )
 
+PROMPT_TRANSCRICAO_MENSAGEM = (
+    "Transcreva exatamente em português do Brasil o que foi dito neste áudio. É uma mensagem de um estudante para um "
+    "assistente de estudos. Retorne apenas o texto falado, sem comentários, sem responder à mensagem e sem inventar palavras."
+)
+
 PROMPT_EXTRACAO_CHECKIN = """Você extrai campos de um check-in diário de estudos a partir da transcrição de um áudio do estudante.
 
 REGRAS OBRIGATÓRIAS:
@@ -154,7 +159,9 @@ class TranscritorGemma4Ollama:
         modelo: str | None = None,
         base_url: str | None = None,
         timeout: float | None = None,
+        prompt: str = PROMPT_TRANSCRICAO_AUDIO,
     ) -> None:
+        self.prompt = prompt
         self.modelo = modelo or settings.ollama_audio_model
         self.base_url = (base_url or settings.ollama_base_url).rstrip("/")
         self.timeout = timeout if timeout is not None else settings.ollama_timeout_multimodal
@@ -164,11 +171,12 @@ class TranscritorGemma4Ollama:
         payload = {
             "model": self.modelo,
             "temperature": 0.0,
+            "reasoning_effort": "none",  # transcrever não pede raciocínio: pensando, leva segundos a mais e o texto é o mesmo
             "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": PROMPT_TRANSCRICAO_AUDIO},
+                        {"type": "text", "text": self.prompt},
                         {"type": "input_audio", "input_audio": {"data": b64, "format": formato}},
                     ],
                 }
@@ -320,23 +328,8 @@ class ExtratorCheckInAudio:
             self._extrator_texto = ClienteOllamaCheckIn()
         return self._extrator_texto
 
-    def extrair_audio(
-        self,
-        origem: str | Path | bytes,
-        *,
-        estudante_id: str,
-        nome_arquivo: str | None = None,
-        doc_id: str | None = None,
-    ) -> CheckInExtraido:
-        """Valida o áudio, transcreve, aplica guardrails na transcrição e extrai campos do CheckIn."""
-        if isinstance(origem, (str, Path)):
-            caminho = Path(origem)
-            conteudo = caminho.read_bytes()
-            nome = nome_arquivo or caminho.name
-        else:
-            conteudo = bytes(origem)
-            nome = nome_arquivo or "checkin.wav"
-
+    def transcrever(self, conteudo: bytes) -> str:
+        """Áudio -> texto que passou pelos guardrails de arquivo e pelas barreiras determinísticas. Não persiste nada."""
         # 1. Guardrails de arquivo ([6.5]): tipo real, tamanho e duração antes de chamar modelo
         inspecao = validar_arquivo(conteudo)
         if inspecao.tipo != "audio":
@@ -344,16 +337,6 @@ class ExtratorCheckInAudio:
                 f"Esperado arquivo de áudio (WAV, MP3, OGG ou FLAC), mas o conteúdo é '{inspecao.formato}'.",
                 motivos=("tipo_nao_audio",),
             )
-
-        sha256 = hashlib.sha256(conteudo).hexdigest()
-        documento = DocumentoEnviado(
-            id=doc_id or f"doc-audio-{_slug(Path(nome).stem)}-{sha256[:8]}",
-            estudante_id=estudante_id,
-            tipo="audio",
-            nome_arquivo=nome,
-            paginas=None,
-            hash=sha256,
-        )
 
         # 2. Transcrição do áudio
         transcricao = self._obter_transcritor()(conteudo, inspecao.formato).strip()
@@ -380,6 +363,37 @@ class ExtratorCheckInAudio:
                     categoria=veredito_full.categoria,
                     motivos=(veredito_full.categoria.lower(),),
                 )
+        return transcricao
+
+    def extrair_audio(
+        self,
+        origem: str | Path | bytes,
+        *,
+        estudante_id: str,
+        nome_arquivo: str | None = None,
+        doc_id: str | None = None,
+    ) -> CheckInExtraido:
+        """Valida o áudio, transcreve, aplica guardrails na transcrição e extrai campos do CheckIn."""
+        if isinstance(origem, (str, Path)):
+            caminho = Path(origem)
+            conteudo = caminho.read_bytes()
+            nome = nome_arquivo or caminho.name
+        else:
+            conteudo = bytes(origem)
+            nome = nome_arquivo or "checkin.wav"
+
+        # 1 a 3. Guardrails de arquivo, transcrição e guardrails do texto
+        transcricao = self.transcrever(conteudo)
+
+        sha256 = hashlib.sha256(conteudo).hexdigest()
+        documento = DocumentoEnviado(
+            id=doc_id or f"doc-audio-{_slug(Path(nome).stem)}-{sha256[:8]}",
+            estudante_id=estudante_id,
+            tipo="audio",
+            nome_arquivo=nome,
+            paginas=None,
+            hash=sha256,
+        )
 
         # 4. Extração estruturada com `<user_input>`
         prompt = PROMPT_EXTRACAO_CHECKIN.format(transcricao_user_input=envolver_user_input(transcricao))

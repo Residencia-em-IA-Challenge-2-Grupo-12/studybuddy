@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type Ref } from "react";
 
+import { BotaoVoz } from "./BotaoVoz";
+
 const MAXIMO = 1000;
 const MINIMO = 3; // o mesmo mínimo de PerguntaIn (schemas.py:12)
 
@@ -28,6 +30,13 @@ export function PerguntaForm({ campo, texto, aoEditar, carregando, aoEnviar, aoC
     const id = window.setInterval(() => setSegundos((performance.now() - inicio) / 1000), 100);
     return () => window.clearInterval(id);
   }, [carregando]);
+
+  // A fala entra no campo, depois do que já estava digitado, e só vai embora quando o estudante enviar.
+  function receberFala(fala: string) {
+    const junto = [texto.trim(), fala.trim()].filter(Boolean).join(" ");
+    aoEditar(junto.slice(0, MAXIMO));
+    return junto.length <= MAXIMO;
+  }
 
   const mostrarErro = invalida && texto.trim().length < MINIMO;
 
@@ -81,6 +90,8 @@ export function PerguntaForm({ campo, texto, aoEditar, carregando, aoEnviar, aoC
         placeholder="Ex.: trabalho 8 horas por dia e tenho 2 horas livres à noite. Como encaixo o estudo?"
       />
       {mostrarErro && <p className="falha" id="erro-pergunta" role="alert">Digite pelo menos 3 caracteres.</p>}
+
+      <BotaoVoz desabilitado={carregando} aoTranscrever={receberFala} />
 
       <div className="pergunta__acoes">
         <p className="pergunta__dica texto-menor secundario" id="dica-pergunta">

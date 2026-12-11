@@ -1,0 +1,39 @@
+name: Publicação na main
+
+# Roda so em PR para a main, para nao aparecer nos PRs da develop.
+# `edited` cobre o PR que teve a branch de destino trocada depois de aberto.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+# A protecao da main exige este job pelo `name`.
+jobs:
+  origem:
+    name: Origem (só a develop entra na main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: O PR vem da develop deste repositorio
+        env:
+          ORIGEM: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.head_ref }}
+          ESPERADA: ${{ github.repository }}:develop
+        run: |
+          echo "Origem: $ORIGEM"
+          if [ "$ORIGEM" != "$ESPERADA" ]; then
+            echo "::error::A main so recebe PR da develop. Abra este PR para a develop."
+            exit 1
+          fi
+      # O checkout traz o merge de teste do PR: HEAD^1 e a main e HEAD^2 e a develop
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: A main fica igual a develop depois do merge
+        run: |
+          if ! git diff --exit-code --stat HEAD^2 HEAD; then
+            echo "::error::A main tem mudancas que nao estao na develop (lista acima). Leve-as para a develop antes."
+            exit 1
+          fi
