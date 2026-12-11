@@ -9,6 +9,7 @@ import { urlEntrada } from "@/lib/destino";
 import { MODO } from "@/lib/modo";
 import { useSessao } from "@/modules/conta/SessaoProvider";
 
+import { AvisoCheckin } from "./AvisoCheckin";
 import "./app-shell.css";
 
 const icones = {
@@ -169,7 +170,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main className="pagina">
             <p role="status">{redirecionar ? "Entre para continuar." : "Verificando a sessão…"}</p>
           </main>
-        ) : children}
+        ) : (
+          <>
+            {!publica && <AvisoCheckin />}
+            {children}
+          </>
+        )}
       </div>
     </div>
   );

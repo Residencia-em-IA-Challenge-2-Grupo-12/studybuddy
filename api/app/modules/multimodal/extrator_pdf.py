@@ -41,7 +41,7 @@ from app.modules.agentes.contratos import (
 )
 
 from .datas import extrair_ano_semestre, normalizar_data
-from .estimativa import estimar_topico
+from .estimativa import estimar_topico, horas_do_trecho
 from .guardrails_arquivo import (
     ArquivoBloqueadoError,
     avaliar_injection,
@@ -512,6 +512,9 @@ class ExtratorPDF:
                 horas_inf = None
             if bruto.dificuldade is not None and "dificuldade" not in evidencias_validas:
                 dif_inf = None
+            # O modelo às vezes cita o trecho com as horas e deixa o número nulo: vale o que está escrito
+            if horas_inf is None and "horas_estimadas" in evidencias_validas:
+                horas_inf = horas_do_trecho(evidencias_validas["horas_estimadas"].trecho)
 
             est = estimar_topico(
                 bruto.disciplina,

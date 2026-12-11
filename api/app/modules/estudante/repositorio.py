@@ -24,7 +24,8 @@ from .modelos import (
 # Filhas antes de `estudantes`, por causa das chaves estrangeiras
 TABELAS_DO_ESTUDANTE = (
     "materiais", "metas_estudo", "checkins", "historico_estudo", "compromissos_fixos",
-    "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "eventos_produto", "estudantes",
+    "contextos_snapshot", "credenciais_agenda", "planos_confirmados", "eventos_produto",
+    "maestro_mensagens", "maestro_sessoes", "notificacoes", "estudantes",
 )
 
 

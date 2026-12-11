@@ -24,6 +24,9 @@ def _isolamento(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")
     # Guardrails ([4.8]) só com as regras: os testes que precisam do gatekeeper passam um classificador falso
     monkeypatch.setattr(settings, "guardrails_llm", False)
+    # Intenção pelas regras e sem agendador de fundo: os testes deles chamam as peças direto
+    monkeypatch.setattr(settings, "maestro_intencao_llm", False)
+    monkeypatch.setattr(settings, "maestro_agendador", False)
     # Conta ([8.2]): os testes anteriores à sessão usam X-Estudante-Id; os de conta religam a exigência
     monkeypatch.setattr(settings, "auth_obrigatoria", False)
     # Isola testes unitários do api/.env local do desenvolvedor

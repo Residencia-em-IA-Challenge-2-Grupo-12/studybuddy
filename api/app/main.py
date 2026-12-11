@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager, nullcontext
@@ -12,7 +13,7 @@ from app import erros
 from app.core import logs, rastreio
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
-from app.dependencias import obter_servico, resolver_servico
+from app.dependencias import get_repositorio_estudante, obter_servico, resolver_servico
 from app.infra import observabilidade, saude
 from app.modules.assistente.router import router as assistente_router
 from app.modules.conta.router import router as conta_router
@@ -22,6 +23,9 @@ from app.modules.conta.sessao import ESTUDANTE_PADRAO, token_do_header
 from app.modules.jornada.exclusao import resolver_recursos_exclusao
 from app.modules.jornada.router import registrar_erros, verificar_lgpd
 from app.modules.jornada.router import router as jornada_router
+from app.modules.maestro.agendador import AgendadorCheckin
+from app.modules.maestro.notificacoes import criar_repositorio_notificacoes
+from app.modules.maestro.router import router as maestro_router
 from app.modules.metricas.router import router as metricas_router
 from app.modules.multimodal.router import router as multimodal_router
 from app.modules.rag import repository as rag_repository
@@ -62,7 +66,15 @@ async def lifespan(app: FastAPI):
                 await to_thread.run_sync(_retomar_exclusoes, app, servico, abandon_on_cancel=True)
         else:
             await run_in_threadpool(_retomar_exclusoes, app, servico)
-    yield
+    agendador = None
+    if settings.maestro_agendador and settings.database_url.strip():
+        agendador = asyncio.create_task(
+            AgendadorCheckin(lambda: criar_repositorio_notificacoes(get_repositorio_estudante())).rodar())
+    try:
+        yield
+    finally:
+        if agendador is not None:
+            agendador.cancel()
 
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
@@ -94,7 +106,7 @@ async def com_request_id(request: Request, call_next):
                 sessao = await run_in_threadpool(resolver_sessao, bearer)
                 if serializar and sessao is not None and not servico.usa_postgres:
                     operacao = servico.operacao(sessao.conta.estudante_id)
-            elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta", "/metricas")):
+            elif caminho.startswith(("/fluxo/", "/multimodal/", "/assistente/", "/conta", "/metricas", "/maestro/", "/estudantes/")):
                 if not settings.auth_obrigatoria:
                     titular = (request.query_params.get("estudante_id") or request.headers.get("X-Estudante-Id")
                                or ESTUDANTE_PADRAO).strip() or ESTUDANTE_PADRAO
@@ -149,6 +161,7 @@ app.include_router(assistente_router)
 app.include_router(fluxo_router)
 app.include_router(conta_router)
 app.include_router(multimodal_router)
+app.include_router(maestro_router)
 app.include_router(metricas_router)
 app.include_router(jornada_router)
 registrar_erros(app)

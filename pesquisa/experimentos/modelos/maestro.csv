@@ -1,0 +1,11 @@
+rotulo,modelo,temperature,reasoning,format,resolucao_max,incluir_texto_pdf,n,json_valido,fidelidade,juiz,fidelidade_ministral,acuracia_intencao,acuracia_rota,diretiva_valida,exaustao_detectada,latencia_media_s,latencia_p95_s,tokens_s,ram_gb,vram_gb,ollama
+gemma3_12b,gemma3:12b,0.0,False,True,,False,48,1.0,,,,0.938,0.979,1.0,1.0,2.551,2.76,12.935,8.1,5.84,0.40.16
+gemma4_e4b,gemma4:e4b,0.0,False,True,,False,48,1.0,,,,1.0,1.0,1.0,1.0,0.206,0.24,155.744,0.35,0.35,0.40.16
+llama3.1_8b,llama3.1:8b,0.0,False,True,,False,48,1.0,,,,0.938,0.917,1.0,1.0,0.539,0.61,43.173,5.28,5.28,0.40.16
+phi4-mini,phi4-mini,0.0,False,True,,False,48,1.0,,,,0.729,0.833,1.0,1.0,0.347,0.37,76.715,3.1,3.1,0.40.16
+qwen3.5_4b,qwen3.5:4b,0.0,False,True,,False,48,1.0,,,,0.938,0.979,1.0,1.0,0.53,0.55,65.31,3.14,3.14,0.40.16
+qwen3_4b-q8_0,qwen3:4b-q8_0,0.0,False,True,,False,48,1.0,,,,0.938,0.833,1.0,0.25,0.453,0.49,50.819,5.05,5.05,0.40.16
+qwen3_4b-q8_0_sem_format,qwen3:4b-q8_0,0.0,False,False,,False,48,1.0,,,,0.938,0.833,1.0,0.25,0.455,0.5,50.677,5.05,5.05,0.40.16
+qwen3_4b-q8_0_t0.7,qwen3:4b-q8_0,0.7,False,True,,False,48,1.0,,,,0.958,0.854,1.0,0.25,0.454,0.5,50.71,5.05,5.05,0.40.16
+qwen3_4b-q8_0_think,qwen3:4b-q8_0,0.0,True,True,,False,48,1.0,,,,0.938,0.917,1.0,0.875,8.678,20.24,46.758,5.05,5.05,0.40.16
+qwen3_8b,qwen3:8b,0.0,False,True,,False,48,1.0,,,,0.958,0.979,1.0,0.875,0.566,0.62,41.821,5.59,5.59,0.40.16

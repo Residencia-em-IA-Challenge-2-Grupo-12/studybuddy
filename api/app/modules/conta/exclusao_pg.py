@@ -37,6 +37,9 @@ TABELAS_OPERACIONAIS_PG = (
     "app.credenciais_agenda",
     "app.planos_confirmados",
     "app.eventos_produto",
+    "app.maestro_mensagens",
+    "app.maestro_sessoes",
+    "app.notificacoes",
     "app.estudantes",
 )
 

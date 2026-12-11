@@ -32,7 +32,8 @@ CONSULTAS = Path(__file__).resolve().parent / "consultas.yaml"
 class Esteira:
     """Monta clientes, fontes e repositórios uma vez e expõe as duas etapas."""
 
-    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list, corte: float):
+    def __init__(self, cfg: config.Config, conexao, cliente: httpx.Client, temas: list, corte: float,
+                 so_tema: str | None = None):
         from ingestao import db
         from ingestao.fontes import doaj, europepmc, openalex, semanticscholar, unpaywall
         from ingestao.fontes.base import ClienteFonte
@@ -40,6 +41,7 @@ class Esteira:
         from ingestao.ritmo import Espacador
 
         self.cfg, self.conexao, self.temas, self.corte = cfg, conexao, temas, corte
+        self.so_tema = so_tema  # `--tema`: vale para a busca (temas) e para o download
         self.cliente = cliente
         self.fila = db.RepositorioCandidatos(conexao)
         self.bronze = db.RepositorioBronze(conexao)
@@ -123,7 +125,7 @@ class Esteira:
                 self.fila, self.bronze, ArmazemPdf(self.cfg.pdf_dir), self.cliente, execucao.run_id,
                 corte=self.corte, max_bytes=self.cfg.max_bytes, espacador=self.espacador,
                 pdf_da_pagina=self.leitor.pdf_da_pagina, copia_pelo_doi=self.copia_pelo_doi,
-                limite=limite, threads=self.cfg.threads,
+                limite=limite, threads=self.cfg.threads, tema=self.so_tema,
             )
             execucao.resumo = resumo.como_dict()
         print("  download:", json.dumps(execucao.resumo, ensure_ascii=False))
@@ -153,7 +155,7 @@ def _abrir(args: argparse.Namespace, cfg: config.Config):
             raise SystemExit(f"tema desconhecido: {args.tema}")
     corte = cfg.corte_relevancia if getattr(args, "corte", None) is None else args.corte
     cliente = httpx.Client(timeout=cfg.timeout, headers={"User-Agent": cfg.user_agent})
-    return conexao, cliente, Esteira(cfg, conexao, cliente, temas, corte)
+    return conexao, cliente, Esteira(cfg, conexao, cliente, temas, corte, getattr(args, "tema", None))
 
 
 def _buscar(args, cfg) -> int:

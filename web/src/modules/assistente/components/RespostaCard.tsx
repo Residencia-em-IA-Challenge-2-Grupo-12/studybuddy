@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 
 import { bloqueou } from "@/lib/veredito";
@@ -12,6 +13,8 @@ import { EstadoRecusa } from "./EstadoRecusa";
 import { FontesList } from "./FontesList";
 import { MetadadoResposta } from "./MetadadoResposta";
 
+
+const ROTAS_DO_PLANO = new Set(["planejar", "reajustar", "reducao_danos"]);
 
 type Props = {
   resposta: Resposta;
@@ -36,7 +39,7 @@ export function RespostaCard({ resposta, focar }: Props) {
     || (resposta.origem_fonte === "material_estudante" && !resposta.fontes.length);
   const fontes = semEvidencia || recusada ? [] : resposta.fontes;
   const citadas = citacoesDaResposta(verificacao?.citadas ?? [], fontes);
-  const origem = fontes.length ? resposta.origem_fonte : undefined;
+  const origem = fontes.length || resposta.origem_fonte === "cadastro_estudante" ? resposta.origem_fonte : undefined;
 
   return (
     <article className="resultado" aria-labelledby={idTitulo}>
@@ -62,6 +65,12 @@ export function RespostaCard({ resposta, focar }: Props) {
           <div className="prosa resultado__texto">
             <Markdown texto={numerarCitacoes(resposta.resposta, citadas)} links={false} />
           </div>
+
+          {ROTAS_DO_PLANO.has(resposta.diretiva?.rota ?? "") && (
+            <p className="texto-menor">
+              Para montar ou ajustar a sua semana, abra o <Link href="/plano">Planejamento</Link>.
+            </p>
+          )}
 
           {citadas.length > 0 ? (
             <section className="citadas" aria-labelledby={`${idTitulo}-citadas`}>

@@ -23,9 +23,17 @@ export function montarMaterial(campos: CamposMaterial, id: string): Material {
   };
 }
 
-/** "2026-12-04" -> "04/12", para a lista. */
+/** "2026-12-04" -> "04/12/2026", para a lista. */
 export function prazoCurto(prazo: string | null): string {
   if (!prazo) return "";
   const [ano, mes, dia] = prazo.split("-");
-  return ano && mes && dia ? `${dia}/${mes}` : prazo;
+  return ano && mes && dia ? `${dia}/${mes}/${ano}` : prazo;
+}
+
+/** Prazo antes de hoje, no fuso do navegador. */
+export function prazoVencido(prazo: string | null): boolean {
+  if (!prazo) return false;
+  const agora = new Date();
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return prazo < `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
 }

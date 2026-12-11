@@ -29,6 +29,8 @@ from app.modules.estudante.modelos import (
     RegistroHistoricoEstudo,
 )
 from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.maestro.service import registrar_plano
+from app.modules.maestro.sessao import RepositorioSessao
 from app.dependencias import (
     get_estudante_id,
     get_maestro,
@@ -36,6 +38,7 @@ from app.dependencias import (
     get_provedor_agenda,
     get_repositorio_contas,
     get_repositorio_estudante,
+    get_repositorio_sessao,
     get_repositorio_vetorial,
     obter_token,
     servico_da_requisicao,
@@ -515,14 +518,17 @@ def gerar_plano(
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
     jornada: ServicoJornada = Depends(servico_da_requisicao),
+    sessoes: RepositorioSessao = Depends(get_repositorio_sessao),
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
     _exigir_consentimento_plano(contas, estudante_id)
-    return service.gerar_plano(
+    plano = service.gerar_plano(
         repo, estudante_id, dados or PlanoIn(), maestro=maestro,
         provedor_agenda=provedor_agenda, jornada=jornada,
         token=token_do_header(request.headers.get("authorization")),
     )
+    registrar_plano(sessoes, estudante_id, plano)
+    return plano
 
 
 @router.post("/plano/recalcular", response_model=RecalculoOut)
@@ -535,14 +541,17 @@ def recalcular_plano(
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
     jornada: ServicoJornada = Depends(servico_da_requisicao),
+    sessoes: RepositorioSessao = Depends(get_repositorio_sessao),
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
     _exigir_consentimento_plano(contas, estudante_id)
-    return service.recalcular_plano(
+    revisao = service.recalcular_plano(
         repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
         provedor_agenda=provedor_agenda, jornada=jornada,
         token=token_do_header(request.headers.get("authorization")),
     )
+    registrar_plano(sessoes, estudante_id, revisao.plano)
+    return revisao
 
 
 # ---------------------------------------------------------------- Confirmação do plano

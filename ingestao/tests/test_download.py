@@ -127,3 +127,26 @@ def test_pagina_indisponivel_volta_para_a_fila_em_vez_de_rejeitar(tmp_path):
     resumo, _ = rodar(fila, {}, tmp_path, pdf_da_pagina=pagina_fora_do_ar)
     assert fila.linhas[1]["status"] == "pendente" and fila.linhas[1]["tentativas"] == 1
     assert resumo.rejeicoes == {"fonte_indisponivel (vai tentar de novo)": 1}
+
+
+def test_tema_do_comando_chega_ao_download(monkeypatch, tmp_path):
+    """`baixar --tema X` filtrava só a busca: o download revezava entre todos os temas."""
+    from argparse import Namespace
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from ingestao import cli, db
+
+    recebidos = []
+    monkeypatch.setattr(db, "conectar", lambda url: nullcontext())
+    monkeypatch.setattr(db, "migrar", lambda conexao: None)
+    monkeypatch.setattr(db, "obter_trava_download", lambda conexao: True)
+    monkeypatch.setattr(db, "soltar_trava_download", lambda conexao: None)
+    monkeypatch.setattr(db, "Execucao", lambda *a: nullcontext(SimpleNamespace(run_id="r", resumo=None)))
+    monkeypatch.setattr(cli.Esteira, "reconciliar", lambda self: None)
+    monkeypatch.setattr(download, "baixar_fila",
+                        lambda *a, tema=None, **kw: recebidos.append(tema) or SimpleNamespace(como_dict=dict))
+    cfg = cli.config.carregar()
+    for tema in ("humor", None):
+        cli._baixar(Namespace(tema=tema, consultas=cli.CONSULTAS, corte=None, limite=1), cfg)
+    assert recebidos == ["humor", None]

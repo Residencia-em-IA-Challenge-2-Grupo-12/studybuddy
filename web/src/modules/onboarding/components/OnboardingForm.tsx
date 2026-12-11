@@ -109,6 +109,11 @@ function segundos(hora: string) {
   return h * 3600 + m * 60 + s;
 }
 
+function duranteOSono(hora: string, dormir: string, acordar: string) {
+  const [h, inicio, fim] = [hora, dormir, acordar].map(segundos);
+  return inicio < fim ? h >= inicio && h < fim : h >= inicio || h < fim;
+}
+
 function lerRetornoOAuth(params: URLSearchParams): {
   passoInicial: number | null;
   retorno: RetornoOAuth;
@@ -501,6 +506,15 @@ export function OnboardingForm() {
       }
       if (segundos(horarios.inicio) >= segundos(horarios.fim)) {
         setErro("O início do expediente deve ser anterior ao fim.");
+        return;
+      }
+      const refeicoes = [
+        { nome: "almoço", hora: horarios.almoco }, { nome: "jantar", hora: horarios.jantar },
+        ...(horarios.incluirCafe && horarios.cafe ? [{ nome: "café", hora: horarios.cafe }] : []),
+      ];
+      const noSono = refeicoes.find(({ hora }) => duranteOSono(hora, horarios.dormir, horarios.acordar));
+      if (noSono) {
+        setErro(`O horário do ${noSono.nome} cai dentro do seu horário de sono.`);
         return;
       }
       if (salvandoPerfil) return;

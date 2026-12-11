@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ApiError, consultarSaude, ehCancelamento } from "@/lib/api";
 import { destinoInterno } from "@/lib/destino";
 import { MODO } from "@/lib/modo";
-import { consumirAvisoSessaoExpirada } from "@/lib/sessao";
+import { consumirAvisoSessaoExpirada, temSessao } from "@/lib/sessao";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { cadastrar, entrar, obterTermo } from "../service";
@@ -54,8 +55,12 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
       ? `/cadastro?volta=${encodeURIComponent(destino)}`
       : "/cadastro";
 
+  const router = useRouter();
+
   useEffect(() => {
     if (consumirAvisoSessaoExpirada()) setSessaoExpirada(true);
+    // Quem já está dentro não precisa do formulário. Só ao abrir a página: depois do envio, quem navega é o formulário.
+    else if (MODO === "real" && temSessao()) router.replace(destino);
   }, []);
 
   async function carregarTermo() {

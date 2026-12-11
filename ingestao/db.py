@@ -161,9 +161,10 @@ class RepositorioCandidatos:
             (corte, tema),
         ).fetchone()
 
-    def proximos(self, corte: float, limite: int | None, excluir_hosts: tuple[str, ...] = ()) -> list[tuple[int, Candidato]]:
+    def proximos(self, corte: float, limite: int | None, excluir_hosts: tuple[str, ...] = (),
+                 tema: str | None = None) -> list[tuple[int, Candidato]]:
         """Pendentes acima do corte, alternando entre os temas (o 1º de cada tema, depois o 2º...),
-        para um tema de notas altas não monopolizar o download."""
+        para um tema de notas altas não monopolizar o download. Com `tema`, só os dele."""
         linhas = self.conexao.execute(
             """
             SELECT id, fonte, source_url, doi, licenca, origem, metadados FROM (
@@ -171,11 +172,12 @@ class RepositorioCandidatos:
                 FROM bronze.candidatos
                 WHERE status = 'pendente' AND (relevancia >= %s OR origem = 'curada')
                   AND NOT (split_part(source_url, '/', 3) = ANY(%s))
+                  AND (%s::text IS NULL OR tema = %s)
             ) fila
             ORDER BY posicao, relevancia DESC NULLS FIRST, id
             LIMIT %s
             """,
-            (corte, list(excluir_hosts), limite),
+            (corte, list(excluir_hosts), tema, tema, limite),
         ).fetchall()
         return [(i, Candidato(f, u, d, lic, o, m)) for i, f, u, d, lic, o, m in linhas]
 

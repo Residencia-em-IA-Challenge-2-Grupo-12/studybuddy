@@ -9,7 +9,7 @@ import { MODO } from "@/lib/modo";
 import { BloqueioError } from "@/lib/veredito";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/EstadoBloqueio";
-import { confirmarPlano, obterPlanoConfirmadoAtual, podeConfirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
+import { confirmarPlano, obterPlanoVigente, podeConfirmarPlano, recalcularPlano } from "@/modules/fluxo/service";
 import type { RecalculoResposta } from "@/modules/fluxo/types";
 import { descreverProcessamentoPlano } from "@/modules/plano/processamento";
 import { segundaDaSemana } from "@/modules/plano/semana";
@@ -44,10 +44,7 @@ export function RecalculoCheckin({ dataReferencia }: { dataReferencia: string })
 
     void (async () => {
       try {
-        let planoAtual = await obterPlanoConfirmadoAtual(semanaInicio, controle.signal);
-        if (!planoAtual) {
-          planoAtual = await obterPlanoConfirmadoAtual(undefined, controle.signal);
-        }
+        const planoAtual = await obterPlanoVigente(semanaInicio, controle.signal);
         if (controle.signal.aborted) return;
 
         if (!planoAtual) {
@@ -68,7 +65,7 @@ export function RecalculoCheckin({ dataReferencia }: { dataReferencia: string })
           return;
         }
 
-        if (resultado.mudancas.length === 0) {
+        if (!resultado.mudou) {
           setProposta(resultado);
           setEstado("mantido");
         } else {

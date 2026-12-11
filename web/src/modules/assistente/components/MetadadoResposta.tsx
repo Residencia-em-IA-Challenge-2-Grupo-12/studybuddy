@@ -14,6 +14,7 @@ const NOMES: Record<Pipeline, string> = {
 const ORIGENS: Record<OrigemFonte, string> = {
   base_artigos: "base de artigos",
   material_estudante: "material do estudante",
+  cadastro_estudante: "seus materiais cadastrados",
   nenhuma: "sem consulta à base",
 };
 

@@ -7,14 +7,15 @@ Nenhuma consulta SQL direta: toda persistência passa exclusivamente por `Reposi
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
 from app.core.config import settings
 from app.modules.agentes.analysis import AgenteAnalysis
-from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
+from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, PropostaGrade, ProvedorAgenda
 from app.modules.agentes.research.agenda import AgendaLocal, ErroAgenda
 from app.infra.google_agenda import (
     GoogleCalendarProvedor,
@@ -85,6 +86,9 @@ def _segunda_da_semana(referencia: date | None = None) -> date:
 
 
 logger = logging.getLogger("studybuddy.fluxo")
+
+SEM_MUDANCA = "Nenhum bloco precisou mudar."
+PASSO_INICIO_MIN = 30  # o plano de hoje começa na próxima meia hora cheia
 
 MARGEM_EXPIRACAO = timedelta(seconds=60)  # renova um pouco antes, para o token não vencer no meio da leitura
 
@@ -216,10 +220,12 @@ def salvar_onboarding(
         provedor_agenda=provedor_agenda,
     )
     research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
+    # Sem persistir: o contexto leva um check-in neutro quando ainda não há um de verdade, e gravá-lo criaria um
+    # registro que o estudante não fez (ou trocaria o da segunda-feira). O perfil já foi salvo acima.
     return research.montar_contexto(
         estudante_id=estudante_id,
         semana_inicio=semana,
-        persistir=True,
+        persistir=False,
     )
 
 
@@ -629,7 +635,7 @@ def confirmar_plano(
             return anterior
 
     try:
-        salvo = _salvar_plano_local(repo, estudante_id, dados, provedor_agenda=provedor_agenda)
+        salvo, enviada = _salvar_plano_local(repo, estudante_id, dados, provedor_agenda=provedor_agenda)
     except Exception:
         if chave and registros:
             registros.remover_reserva(chave)
@@ -643,7 +649,8 @@ def confirmar_plano(
         if chave and registros:
             registros.salvar("confirmacao", chave, {"digest": digest, "resposta": resposta.model_dump(mode="json")}, substituir=True)
         if jornada is not None and registros is not None:
-            resposta = agenda_escrita.sincronizar_confirmacao(jornada, registros, salvo.proposta, dados, resposta, token=token)
+            resposta = agenda_escrita.sincronizar_confirmacao(
+                jornada, registros, enviada, dados, resposta, salva=salvo.proposta, token=token)
     if chave and registros:
         registros.salvar("confirmacao", chave, {"digest": digest, "resposta": resposta.model_dump(mode="json")}, substituir=True)
     return resposta
@@ -655,7 +662,8 @@ def _salvar_plano_local(
     dados: ConfirmarPlanoIn,
     *,
     provedor_agenda: ProvedorAgenda | None = None,
-) -> PlanoConfirmado:
+) -> tuple[PlanoConfirmado, PropostaGrade]:
+    """Devolve o plano gravado, com as sessões mantidas da semana, e a proposta que o estudante aprovou."""
     if dados.proposta is not None:
         proposta = dados.proposta.model_copy(update={"estudante_id": estudante_id})
     else:
@@ -678,7 +686,37 @@ def _salvar_plano_local(
 
     if dados.sincronizar_agenda:
         proposta = agenda_escrita.com_ocorrencias(proposta, estudante_id)
-    return repo.salvar_plano_confirmado(proposta)
+    # A prévia da agenda foi assinada sobre a proposta enviada, sem as sessões que o servidor mantém
+    completa = _manter_sessoes_passadas(repo, estudante_id, proposta, date.today())
+    if dados.sincronizar_agenda:
+        completa = agenda_escrita.com_ocorrencias(completa, estudante_id)
+    return repo.salvar_plano_confirmado(completa), proposta
+
+
+def _manter_sessoes_passadas(repo: RepositorioEstudante, estudante_id: str, proposta, hoje: date):
+    """Trocar o plano no meio da semana não apaga o que já passou nem a sessão que o estudante concluiu."""
+    if not _semana_corrente(proposta.semana_inicio, hoje):
+        return proposta
+    anterior = repo.obter_plano_confirmado(estudante_id, semana_inicio=proposta.semana_inicio)
+    if anterior is None:
+        return proposta
+    feitas = _ocorrencias_concluidas(repo, estudante_id)
+    ids = {b.id for b in proposta.blocos}
+    mantidos = [
+        b.model_copy(update={"id": f"{b.id}-ant"}) if b.id in ids else b
+        for b in anterior.proposta.blocos
+        if (b.dia < hoje or b.bloco_ocorrencia_id in feitas)
+        and not any(n.dia == b.dia and n.inicio < b.fim and b.inicio < n.fim for n in proposta.blocos)
+    ]
+    if not mantidos:
+        return proposta
+    return proposta.model_copy(
+        update={"blocos": sorted(mantidos + proposta.blocos, key=lambda b: (b.dia, b.inicio))})
+
+
+def _ocorrencias_concluidas(repo: RepositorioEstudante, estudante_id: str) -> set[str]:
+    return {s.bloco_ocorrencia_id for s in repo.listar_historico_estudo(estudante_id)
+            if s.concluido and s.bloco_ocorrencia_id}
 
 
 def obter_plano_confirmado(
@@ -757,20 +795,74 @@ def _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, *, toke
 
 
 def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
-                provedor_agenda: ProvedorAgenda | None = None, jornada: ServicoJornada | None = None,
-                token: str | None = None) -> PlanoOut:
-    hoje = date.today()
+                provedor_agenda: ProvedorAgenda | None = None, agora: datetime | None = None,
+                jornada: ServicoJornada | None = None, token: str | None = None) -> PlanoOut:
+    """Monta o plano da semana pelo Maestro. Não grava nada: confirmar é `POST /fluxo/confirmar`."""
+    agora = agora or datetime.now()
+    hoje = agora.date()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
+    filtrar = (lambda ctx: _de_agora_em_diante(ctx, agora)) if _semana_corrente(semana, hoje) else None
     agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, token=token)
-    r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje, pedido=dados.pedido)
+    r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje, pedido=dados.pedido,
+                  filtrar_contexto=filtrar)
     return agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)
+
+
+def _semana_corrente(semana: date, hoje: date) -> bool:
+    return semana <= hoje <= semana + timedelta(days=6)
+
+
+def _de_agora_em_diante(ctx: ContextoEstudante, agora: datetime) -> ContextoEstudante:
+    """Corta as janelas livres que já passaram: ninguém estuda na segunda-feira um plano pedido na quinta."""
+    livres = []
+    for janela in ctx.livres:
+        if janela.dia < agora.date():
+            continue
+        if janela.dia == agora.date():
+            minuto = math.ceil((agora.hour * 60 + agora.minute) / PASSO_INICIO_MIN) * PASSO_INICIO_MIN
+            if minuto >= 24 * 60 or time(minuto // 60, minuto % 60) >= janela.fim:
+                continue
+            janela = janela.model_copy(update={"inicio": max(janela.inicio, time(minuto // 60, minuto % 60))})
+        livres.append(janela)
+    return ctx.model_copy(update={"livres": livres})
+
+
+def _sem_horarios(ctx: ContextoEstudante, blocos: list) -> ContextoEstudante:
+    """Tira das janelas livres o horário de blocos que não podem receber outra sessão (adiados ou já concluídos)."""
+    livres = list(ctx.livres)
+    for b in blocos:
+        restantes = []
+        for janela in livres:
+            if janela.dia != b.dia or janela.fim <= b.inicio or b.fim <= janela.inicio:
+                restantes.append(janela)
+                continue
+            if janela.inicio < b.inicio:
+                restantes.append(janela.model_copy(update={"fim": b.inicio}))
+            if b.fim < janela.fim:
+                restantes.append(janela.model_copy(update={"inicio": b.fim}))
+        livres = restantes
+    return ctx.model_copy(update={"livres": livres})
+
+
+def _descontar_cumpridas(ctx: ContextoEstudante, cumpridas: list) -> ContextoEstudante:
+    """Tira de cada material o que já foi estudado nas sessões cumpridas; material concluído sai do contexto."""
+    feito: dict[str, int] = {}
+    for b in cumpridas:
+        feito[b.material_id] = feito.get(b.material_id, 0) + b.foco_min
+    materiais = []
+    for m in ctx.materiais:
+        horas = round(m.horas_estimadas - feito.get(m.id, 0) / 60, 2)
+        if horas > 0:
+            materiais.append(m.model_copy(update={"horas_estimadas": horas}))
+    return ctx.model_copy(update={"materiais": materiais})
 
 
 def _rotulo(b) -> str:
     return f"{b.disciplina} em {b.dia:%d/%m} às {b.inicio:%H:%M}"
 
 
-def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -> list[str]:
+def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva,
+                       titulos: dict[str, str] | None = None) -> list[str]:
     """O que mudou entre o plano confirmado e a proposta, e por quê, em frases curtas."""
     mudancas = []
     if diretiva is not None and diretiva.rota == "reducao_danos":
@@ -798,9 +890,9 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -
                         + "; ".join(_rotulo(b) for b in sorted(entrou, key=chave)[:5]) + ("…" if len(entrou) > 5 else ""))
     novos_fora = set(nova.fora_da_grade) - set(atual.fora_da_grade)
     if novos_fora:
-        mudancas.append(f"Ficaram para depois: {', '.join(sorted(novos_fora))}.")
+        mudancas.append(f"Ficaram para depois: {', '.join(sorted((titulos or {}).get(m, m) for m in novos_fora))}.")
     if not (saiu or entrou or novos_fora):
-        mudancas.append("Nenhum bloco precisou mudar.")
+        mudancas.append(SEM_MUDANCA)
     return mudancas
 
 
@@ -809,23 +901,41 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
                      jornada: ServicoJornada | None = None,
                      token: str | None = None) -> RecalculoOut:
     """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
-    hoje = hoje or date.today()
+    agora = None if hoje else datetime.now()
+    hoje = hoje or agora.date()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
     salvo = repo.obter_plano_confirmado(estudante_id, semana_inicio=semana)
     atual = salvo.proposta if salvo else None
 
-    filtrar = None
-    if dados.motivo == "sessoes_nao_cumpridas":
-        def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
-            return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
+    corrente = _semana_corrente(semana, hoje)
+    feitas = _ocorrencias_concluidas(repo, estudante_id) if atual else set()
+    blocos = atual.blocos if atual else []
+    # Sai da conta o que já passou e o que foi concluído hoje ou adiantado
+    encerrados = [b for b in blocos if b.dia < hoje or b.bloco_ocorrencia_id in feitas] if corrente else []
+    cumpridas = [b for b in encerrados if b.id not in dados.sessoes_nao_cumpridas]
+    # Adiar uma sessão que ainda vai acontecer precisa liberar o horário dela, senão a proposta volta igual
+    ocupados = [b for b in blocos if b.dia >= hoje and (b.id in dados.sessoes_nao_cumpridas or b in cumpridas)]
+
+    def filtrar(ctx):  # o que passou não volta, e o que já foi estudado não entra de novo
+        if corrente or dados.motivo == "sessoes_nao_cumpridas":
+            ctx = ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
+        ctx = _sem_horarios(ctx, ocupados)
+        if not corrente:
+            return ctx
+        if agora is not None:
+            ctx = _de_agora_em_diante(ctx, agora)
+        return _descontar_cumpridas(ctx, cumpridas)
 
     agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda, token=token)
     r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje,
                   rota="reajustar", filtrar_contexto=filtrar)
     plano = agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)
-    mudancas = descrever_mudancas(atual, r.proposta, motivo=dados.motivo,
-                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva)
-    return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual)
+    # Compara só o que ainda dá para mudar: sessão passada ou concluída não "saiu" do plano
+    comparavel = atual.model_copy(update={"blocos": [b for b in blocos if b not in encerrados]}) if encerrados else atual
+    titulos = {m.id: m.titulo for m in r.contexto.materiais} if r.contexto else {}
+    mudancas = descrever_mudancas(comparavel, r.proposta, motivo=dados.motivo,
+                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos)
+    return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual, mudou=SEM_MUDANCA not in mudancas)
 
 
 # ---------------------------------------------------------------- Histórico de sessões ([19.1])
@@ -848,9 +958,15 @@ def concluir_sessao(
     estudante_id: str,
     dados: SessaoConcluirIn,
 ) -> RegistroHistoricoEstudo:
-    """Registra uma sessão de estudo concluída em `app.historico_estudo`."""
+    """Registra uma sessão de estudo concluída em `app.historico_estudo`.
+
+    Concluir de novo o mesmo bloco (clique repetido, duas abas) atualiza o registro em vez de criar outro.
+    """
+    ocorrencia = (dados.bloco_ocorrencia_id or "").strip()
+    repetida = next((s.id for s in repo.listar_historico_estudo(estudante_id)
+                     if ocorrencia and s.bloco_ocorrencia_id == ocorrencia), None)
     sessao = RegistroHistoricoEstudo(
-        id=(dados.id or f"ses-{uuid4().hex[:8]}").strip(),
+        id=repetida or (dados.id or f"ses-{uuid4().hex[:8]}").strip(),
         estudante_id=estudante_id,
         material_id=dados.material_id.strip(),
         dia=dados.dia or date.today(),

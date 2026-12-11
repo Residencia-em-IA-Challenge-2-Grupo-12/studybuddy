@@ -76,6 +76,15 @@ export async function obterPlanoConfirmadoAtual(
   }
 }
 
+/** O plano desta semana ou, sem ele, o de uma semana que ainda vai começar. `/plano/confirmado` sem semana devolve o
+ *  último confirmado: confirmar a próxima semana na sexta escondia as sessões de hoje, e um plano antigo voltava. */
+export async function obterPlanoVigente(semanaAtual: string, signal?: AbortSignal): Promise<PlanoConfirmadoSalvo | null> {
+  const daSemana = await obterPlanoConfirmadoAtual(semanaAtual, signal);
+  if (daSemana) return daSemana;
+  const ultimo = await obterPlanoConfirmadoAtual(undefined, signal);
+  return ultimo && ultimo.semana_inicio > semanaAtual ? ultimo : null;
+}
+
 export function listarHistoricoSessoes(
   semanaInicio?: string,
   signal?: AbortSignal,

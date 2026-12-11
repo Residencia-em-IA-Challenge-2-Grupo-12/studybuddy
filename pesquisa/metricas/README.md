@@ -19,6 +19,7 @@ O RAG medido é o do notebook `rag_pipeline_semana2.ipynb`: o `recuperacao/noteb
 | `agentes/validation/` | Métricas do Validation Agent (regras determinísticas sobre fixtures `[0.2]`) e Guardrails (`[4.4]`–`[4.7]`) | parcial |
 | `agentes/multimodal/` | Métricas de extração multimodal (PDFs/imagens, `[6.1]`–`[6.3]`) e perguntas sobre material (`[6.4]`) sobre 24 docs/imagens + 12 perguntas | parcial |
 | `alucinacao/` | Checagens determinísticas de alucinação ([0.4], etapa A): números sem base no contexto e consistência com a grade, sobre as saídas salvas do Analysis (`python -m metricas.alucinacao.rodar`) | não |
+| `gold/` | Respostas da API (`/assistente`, pipelines `classico` e `agentes`) contra a camada ouro publicada: latência total e por agente, recusa/guardrails, tema certo no top-k, citações e LLM-juiz; ver `gold/README.md` | parcial |
 | `relevancia/` | Ferramenta de amostragem estratificada e rotulagem manual do filtro de relevância da ingestão (`amostrar.py`, `rotulagem.html`, `analisar.py`); ver `relevancia/README.md` | não (rotulagem humana) |
 | `relatorios/` | Saídas das execuções (CSV/JSON/MD), para comparar configurações. Ver `relatorios/LEIAME.md` (quais saídas usam o gabarito antigo de 20 perguntas) | não |
 

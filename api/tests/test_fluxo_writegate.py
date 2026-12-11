@@ -60,6 +60,7 @@ class _MaestroFake:
                 "mensagem": MensagemFinal(markdown="Plano pronto.", tom="direto", links=[]),
                 "iteracoes": 1,
                 "rastro": [],
+                "contexto": None,
             },
         )()
 
@@ -143,6 +144,15 @@ def ambiente(tmp_path, monkeypatch: pytest.MonkeyPatch):
             criado = {**(corpo or {}), "etag": f'"etag-{posts}"'}
             eventos_google.append(criado)
             return httpx.Response(200, json=criado)
+        existente = next((e for e in eventos_google if request.url.path.endswith(f"/events/{e['id']}")), None)
+        if existente is not None and request.method == "GET":
+            return httpx.Response(200, json=existente)
+        if existente is not None and request.method == "PATCH":
+            existente.update(corpo or {})
+            return httpx.Response(200, json=existente)
+        if existente is not None and request.method == "DELETE":
+            eventos_google.remove(existente)
+            return httpx.Response(204)
         return httpx.Response(404, json={})
 
     transporte = httpx.MockTransport(google_handler)
@@ -198,6 +208,7 @@ def ambiente(tmp_path, monkeypatch: pytest.MonkeyPatch):
                 "repo_est": repo_est,
                 "repo_jornada": repo_jornada,
                 "servico": servico,
+                "maestro": maestro,
                 "chamadas_google": chamadas_google,
                 "eventos_google": eventos_google,
                 "falhar_no_post": falhar_no_post,
@@ -579,3 +590,37 @@ def test_oauth_escrita_cookie_redirect_revogacao_e_lgpd(ambiente, caplog: pytest
     assert client.post("/conta/consentimento/revogar", headers=ambiente["headers"]).status_code == 200
     assert client.get("/fluxo/agenda/escrita/oauth-url", headers=ambiente["headers"]).status_code == 403
     assert client.post("/fluxo/agenda/calendarpit/conectar", headers=ambiente["headers"]).status_code == 403
+
+
+@pytest.mark.parametrize("primeiro_na_agenda", [True, False])
+def test_trocar_plano_no_meio_da_semana_sincroniza_e_preserva_sessao_passada(ambiente, monkeypatch, primeiro_na_agenda):
+    """As sessões que o servidor mantém não invalidam a prévia, não são apagadas da agenda nem criadas sem aprovação."""
+    class _Terca(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 8)
+
+    monkeypatch.setattr("app.modules.fluxo.service.date", _Terca)
+    _conectar_google_escrita(ambiente)
+    client: TestClient = ambiente["client"]
+
+    def planejar_e_confirmar(chave: str, sincronizar: bool) -> dict:
+        plano = client.post("/fluxo/plano", headers=ambiente["headers"], json={"semana_inicio": SEMANA.isoformat()}).json()
+        resp = client.post("/fluxo/confirmar", headers=ambiente["headers"], json={
+            "proposta": plano["proposta"], "client_request_id": chave,
+            "sincronizar_agenda": sincronizar, "aprovacao_humana_explicita": sincronizar,
+            "previa_agenda_id": plano["previa_agenda_id"], "digest_agenda": plano["digest_agenda"],
+        })
+        assert resp.status_code == 200
+        return resp.json()
+
+    planejar_e_confirmar("req-1", primeiro_na_agenda)
+    _, terca = _blocos_exemplo()
+    ambiente["maestro"]._blocos = [terca.model_copy(update={"id": "b1", "dia": date(2026, 12, 9)})]
+    resultado = planejar_e_confirmar("req-2", True)
+
+    assert resultado["sincronizacao_status"] == "sincronizado"
+    salvo = ambiente["repo_est"].obter_plano_confirmado(ambiente["estudante_id"], semana_inicio=SEMANA)
+    assert [b.dia.day for b in salvo.proposta.blocos] == [7, 9]
+    dias = sorted(e["start"]["dateTime"][:10] for e in ambiente["eventos_google"])
+    assert dias == (["2026-12-07", "2026-12-09"] if primeiro_na_agenda else ["2026-12-09"])

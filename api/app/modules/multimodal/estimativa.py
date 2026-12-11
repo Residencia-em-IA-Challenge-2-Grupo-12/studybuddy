@@ -7,10 +7,33 @@ como estimativa (para aviso ao estudante e `requer_confirmacao=True`).
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 
 from app.modules.agentes.contratos import CargaCognitiva
+
+_HORAS_DE_ESTUDO = re.compile(
+    r"(?<![\d:/.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:h|hs|hora|horas)\b(?!\s*[:\d])"
+    r"(?!\s*(?:por|/|ao|a cada)\s*(?:dia|semana|mes))",
+)
+
+
+def horas_do_trecho(trecho: str) -> float | None:
+    """Horas de estudo escritas no trecho ("6h de estudo", "4,5 horas").
+
+    Só responde quando há uma única duração e o texto fala de estudo ou estimativa: "aula das 14h às 16h" e
+    "carga horária 60h" não são horas de estudo do tópico.
+    """
+    texto = unicodedata.normalize("NFKD", trecho.lower()).encode("ascii", "ignore").decode()
+    if not re.search(r"\b(estud\w*|estimad\w*|estimativa|dedica\w*|prepar\w*)\b", texto):
+        return None
+    valores = {float(v.replace(",", ".")) for v in _HORAS_DE_ESTUDO.findall(texto)}
+    if len(valores) != 1:
+        return None
+    horas = valores.pop()
+    return horas if horas > 0 else None
+
 
 _PALAVRAS_BAIXA_CARGA = (
     "leitura",

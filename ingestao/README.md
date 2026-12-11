@@ -40,7 +40,7 @@ As migrações (`scripts/sql/bronze/`) são aplicadas sozinhas a cada comando; s
 | :-- | :-- |
 | `rotina` | busca, baixa e sincroniza aos poucos, para sempre (é o que o serviço do Docker executa) |
 | `buscar` | uma coleta de candidatos com a nota de relevância (`--max-paginas N`, `--tema ID`) |
-| `baixar` | baixa os pendentes mais relevantes (`--limite N`); só um download roda por vez no banco |
+| `baixar` | baixa os pendentes mais relevantes, revezando entre os temas (`--limite N`; `--tema ID` baixa só os daquele tema); só um download roda por vez no banco |
 | `reconciliar` | marca como baixado o que o Databricks já tem (por URL ou DOI) |
 | `sincronizar` | envia ao Databricks o que ainda não foi |
 | `relatorio` | acompanhamento por tema, rejeições, notas e execuções |

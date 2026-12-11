@@ -124,9 +124,21 @@ def _conflito(resposta: ConfirmarPlanoOut) -> ConfirmarPlanoOut:
     return resposta
 
 
+def _com_sessoes_mantidas(proposta: PropostaGrade, salva: PropostaGrade, previa: dict) -> PropostaGrade:
+    """Junta as sessões passadas ou concluídas que já estão na agenda, para a sincronização não apagar o evento delas.
+
+    As que nunca foram para a agenda ficam de fora: o estudante não aprovou criar esses eventos.
+    """
+    na_agenda = set(previa["blocos_anteriores"].values())
+    enviadas = {b.bloco_ocorrencia_id for b in proposta.blocos}
+    mantidas = [b for b in salva.blocos
+                if b.bloco_ocorrencia_id in na_agenda and b.bloco_ocorrencia_id not in enviadas]
+    return proposta.model_copy(update={"blocos": mantidas + proposta.blocos}) if mantidas else proposta
+
+
 def sincronizar_confirmacao(
     jornada: ServicoJornada, registros: RepositorioFluxoAgenda, proposta: PropostaGrade,
-    dados: ConfirmarPlanoIn, resposta: ConfirmarPlanoOut, *, token: str | None = None,
+    dados: ConfirmarPlanoIn, resposta: ConfirmarPlanoOut, *, salva: PropostaGrade, token: str | None = None,
 ) -> ConfirmarPlanoOut:
     estudante_id = proposta.estudante_id
     semana = proposta.semana_inicio
@@ -148,7 +160,7 @@ def sincronizar_confirmacao(
             resposta.sincronizacao_provedor = atual["provedor"]
             if any(previa[campo] != valor for campo, valor in atual.items()):
                 return _conflito(resposta)
-            claim = _sincronizar(jornada, estudante, agenda, proposta, previa)
+            claim = _sincronizar(jornada, estudante, agenda, _com_sessoes_mantidas(proposta, salva, previa), previa)
     except Exception:
         logger.exception("Não foi possível sincronizar o plano confirmado.")
         resposta.sincronizacao_status = "erro"

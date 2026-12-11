@@ -456,6 +456,7 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
       "Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa carga, pausas maiores e menos blocos por dia.",
     ],
     plano_atual: PROPOSTA.valida,
+    mudou: true,
     gravado: false,
   }),
   "POST /fluxo/confirmar": (corpo) => {

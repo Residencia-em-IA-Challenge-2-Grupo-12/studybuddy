@@ -93,6 +93,17 @@ def triagem():
 
 
 @lru_cache
+@rastreado("maestro")
+def maestro():
+    from app.modules.agentes.intencao import ESQUEMA_INTENCAO
+
+    return ProvedorLLM(settings).chat(
+        settings.ollama_maestro_model, formato=ESQUEMA_INTENCAO, timeout=settings.ollama_timeout_maestro,
+        max_tokens=60,
+    )
+
+
+@lru_cache
 @rastreado("analysis")
 def analysis(modelo: str | None = None):
     from app.modules.agentes.analysis.justificativa import ESQUEMA_JUSTIFICATIVA

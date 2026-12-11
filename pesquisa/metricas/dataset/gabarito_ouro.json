@@ -1,0 +1,1008 @@
+{
+ "versao_ouro": "v2",
+ "origem": "trechos sorteados de studybuddy.gold.chunks (v2), um por artigo, com semente fixa",
+ "revisado_por_pessoa": false,
+ "perguntas": [
+  {
+   "id": "g01",
+   "pergunta": "Ter autonomia sobre as minhas tarefas no mestrado ajuda a me proteger do esgotamento?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "o senso de autonomia sobre tarefas e responsabilidades protege do sofrimento",
+    "autoeficácia, otimismo, esperança e resiliência também aparecem como recursos"
+   ],
+   "artigo_esperado": "artigo_202a777c9dd7",
+   "trecho_esperado": "v2:202a777c9dd73fa12c33a445f661cbecebde55bfe47cdf25521f4716cd85f3cf:0054",
+   "titulo": "The psychological well-being manifesting among master’s students in Industrial and Organisational Psychology",
+   "idioma": "en",
+   "pagina": 9
+  },
+  {
+   "id": "g02",
+   "pergunta": "Professores em início de carreira correm mais risco de burnout do que os experientes?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "professores em início de carreira têm mais risco de burnout e de deixar a profissão",
+    "os experientes relatam mais estresse, mas pensam menos em sair"
+   ],
+   "artigo_esperado": "artigo_ebe68e649840",
+   "trecho_esperado": "v2:ebe68e64984087641d96b270ab98e7bbb877dc77c57dd1a2d1f96790348bec96:0058",
+   "titulo": "From passion to pressure: exploring the realities of the teaching profession",
+   "idioma": "en",
+   "pagina": 10
+  },
+  {
+   "id": "g03",
+   "pergunta": "O que a minha universidade poderia mudar nas aulas e avaliações para reduzir o burnout dos alunos?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "usar formas de avaliação além de provas",
+    "tornar as aulas mais dinâmicas",
+    "reduzir a carga horária de aulas"
+   ],
+   "artigo_esperado": "artigo_05aee29bbcf1",
+   "trecho_esperado": "v2:05aee29bbcf105a1933daf18f69304bfd471b4cd258d5e32cb622a31848998ff:0082",
+   "titulo": "Student Burnout: A Case Study about a Portuguese Public University",
+   "idioma": "en",
+   "pagina": 23
+  },
+  {
+   "id": "g04",
+   "pergunta": "Aprender por resolução de problemas (PBL) protege estudantes de medicina do burnout?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "o PBL não é um fator de proteção consistente contra burnout",
+    "a carga acadêmica alta continua pesando mesmo com métodos ativos"
+   ],
+   "artigo_esperado": "artigo_82047278b5dd",
+   "trecho_esperado": "v2:82047278b5dd15781d9d11c15a472470516888a919abee0eb64cc580f98d2eaa:0025",
+   "titulo": "Systematic review of the impact of problem-based learning on burnout syndrome in medical students",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g05",
+   "pergunta": "Ter um hobby ajuda a aliviar a pressão da faculdade?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "hobbies ajudam a relaxar e melhoram o bem-estar",
+    "dividir metas grandes em passos menores reduz a sobrecarga"
+   ],
+   "artigo_esperado": "artigo_a0f279ae8b78",
+   "trecho_esperado": "v2:a0f279ae8b7833fdef9bca107d41c7b095c95fc9fa2cb2508d2a3ba805af44f8:0056",
+   "titulo": "Exploring the Sources of Academic Stress and Adopted Coping Mechanisms among University Students",
+   "idioma": "en",
+   "pagina": 11
+  },
+  {
+   "id": "g06",
+   "pergunta": "Dominar ferramentas de inteligência artificial reduz o burnout de professores universitários?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "não houve relação significativa entre competência em IA e burnout",
+    "ferramentas de IA não devem ser vistas como solução isolada para o estresse"
+   ],
+   "artigo_esperado": "artigo_9db48fddd3c4",
+   "trecho_esperado": "v2:9db48fddd3c4637a2b78a6baa4f4149bada96f8df5a7b55b7d64498297305bdd:0042",
+   "titulo": "Exploring the relationship between AI competency, self-efficacy, and burnout among higher education lecturers",
+   "idioma": "en",
+   "pagina": 8
+  },
+  {
+   "id": "g07",
+   "pergunta": "Saber onde buscar informação e tratamento sobre burnout faz diferença para estudantes?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "estudantes que sabem buscar informação e conhecem tratamentos relatam menos burnout",
+    "aumentar esse conhecimento pode ajudar a prevenir ou reduzir sintomas"
+   ],
+   "artigo_esperado": "artigo_a615702bda55",
+   "trecho_esperado": "v2:a615702bda55494e30e5d0ca26ad8d26b7c2414e527c3c6ef7278f906de5ec71:0050",
+   "titulo": "Burnout Literacy: A Novel Model and Measure to Aid the Recognition, Management, and Prevention of Student Burnout",
+   "idioma": "en",
+   "pagina": 14
+  },
+  {
+   "id": "g08",
+   "pergunta": "Alimentação e preparo físico têm relação com burnout de estudantes?",
+   "tipo": "trecho",
+   "temas": [
+    "esgotamento"
+   ],
+   "pontos_chave": [
+    "hábitos saudáveis estão associados a estresse, burnout e engajamento nos estudos",
+    "dieta e preparo físico foram os mais associados",
+    "intervenções devem incluir hábitos pessoais saudáveis"
+   ],
+   "artigo_esperado": "artigo_04cc97f41706",
+   "trecho_esperado": "v2:04cc97f41706a27d0699aaae6be705f252e997c5813776af1bef79eeb8a76f9a:0043",
+   "titulo": "Health Behaviors Among Students and Their Association with Stress, Student Burnout and Study Engagement",
+   "idioma": "en",
+   "pagina": 14
+  },
+  {
+   "id": "g09",
+   "pergunta": "Sentir alegria ou raiva enquanto estudo muda o esforço mental que a matéria exige?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "a alegria prediz positivamente a carga cognitiva que favorece a aprendizagem (germane)",
+    "a raiva prediz positivamente a carga extra que não ajuda (extraneous)"
+   ],
+   "artigo_esperado": "artigo_d1136be0f883",
+   "trecho_esperado": "v2:d1136be0f883f1be336f5ceb2cc27ae74764370c6b2f6a7581fa13621a557d47:0018",
+   "titulo": "The Prediction of Academic Emotions on Cognitive Load in Hypermedia Learning Environment",
+   "idioma": "en",
+   "pagina": 4
+  },
+  {
+   "id": "g10",
+   "pergunta": "Ficar ansioso nas aulas de inglês piora a minha nota?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "a ansiedade está negativamente relacionada ao desempenho em inglês",
+    "o professor tem papel em aliviar a ansiedade"
+   ],
+   "artigo_esperado": "artigo_c9583d073f90",
+   "trecho_esperado": "v2:c9583d073f903afbed794019bba5edcfea9acfadd08e8ee3af6d1c796af53729:0026",
+   "titulo": "On English Learning Anxiety and Its Affective Factors of College Students",
+   "idioma": "en",
+   "pagina": 4
+  },
+  {
+   "id": "g11",
+   "pergunta": "Em aulas de idiomas online, gostar da aula e sentir tédio afetam o desempenho?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "o prazer na aula prediz positivamente o desempenho",
+    "o tédio prediz negativamente o desempenho"
+   ],
+   "artigo_esperado": "artigo_69d2b235e89a",
+   "trecho_esperado": "v2:69d2b235e89acbe31cdaaf39c2d8a310136eec82ada54194260785911b2505d3:0014",
+   "titulo": "A study on the influence of academic emotion on the effectiveness of online foreign language learning",
+   "idioma": "en",
+   "pagina": 5
+  },
+  {
+   "id": "g12",
+   "pergunta": "É melhor guardar ou expressar o que sinto quando fico mal com os estudos?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "expressar reduz a intensidade das emoções negativas",
+    "reprimir não muda a intensidade das emoções negativas",
+    "reprimir enfraquece as emoções positivas"
+   ],
+   "artigo_esperado": "artigo_c3aaad0ec45c",
+   "trecho_esperado": "v2:c3aaad0ec45c63294f187bbb197264f3b5a27097da918e9ab66bb9c48cc3e52e:0033",
+   "titulo": "Differences in the effect of adolescents’ strategies for expressing academic emotions on academic emotions and peer acceptance in competitive and cooperative situations",
+   "idioma": "en",
+   "pagina": 6
+  },
+  {
+   "id": "g13",
+   "pergunta": "Ser curioso ajuda a diminuir a ansiedade e a ir melhor em um idioma?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "a curiosidade reduz a ansiedade",
+    "a ansiedade faz a mediação entre curiosidade e desempenho"
+   ],
+   "artigo_esperado": "artigo_bb4c51c58d37",
+   "trecho_esperado": "v2:bb4c51c58d375ab06be99d16f3c3d391d15dd5f837c6b70f0cc6d3c1636db1a9:0043",
+   "titulo": "Exploring the Relationship Between Students’ Language Learning Curiosity and Academic Achievement: The Mediating Role of Foreign Language Anxiety",
+   "idioma": "en",
+   "pagina": 12
+  },
+  {
+   "id": "g14",
+   "pergunta": "Resistência mental e saber regular emoções influenciam a felicidade de universitários?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "resistência mental e regulação emocional têm efeito significativo na felicidade dos universitários"
+   ],
+   "artigo_esperado": "artigo_5b244d68b6a2",
+   "trecho_esperado": "v2:5b244d68b6a28048c6c911d285dd6bb336382e88ebfb0e2c5288fd08c80d9b3b:0002",
+   "titulo": "The Effect of Mental Toughness and Emotion Regulation on Students' Happiness",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g15",
+   "pergunta": "Ficar confuso demais durante o estudo de um idioma aumenta os erros?",
+   "tipo": "trecho",
+   "temas": [
+    "humor"
+   ],
+   "pontos_chave": [
+    "confusão em excesso leva a mais erros e menor taxa de acerto",
+    "a confusão é comum e precisa de atenção"
+   ],
+   "artigo_esperado": "artigo_556a5ff13bcf",
+   "trecho_esperado": "v2:556a5ff13bcf34f8da9e675071343c7c03cf3c962ffc6b04f2db0997a4ce0ede:0034",
+   "titulo": "Emotion recognition and achievement prediction for foreign language learners under the background of network teaching",
+   "idioma": "en",
+   "pagina": 9
+  },
+  {
+   "id": "g16",
+   "pergunta": "Nas pausas do estudo é melhor não fazer nada ou jogar um joguinho no celular?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "não fazer nada teve bons resultados em média",
+    "estímulos fortes na pausa influenciam a aprendizagem seguinte"
+   ],
+   "artigo_esperado": "artigo_d8c61abd26b4",
+   "trecho_esperado": "v2:d8c61abd26b4cc23e2bba865d395525887efeab18fc4112fe5d71891ba067bbe:0036",
+   "titulo": "Effects of Various Behaviours in the Break Times between Learning",
+   "idioma": "en",
+   "pagina": 9
+  },
+  {
+   "id": "g17",
+   "pergunta": "Qual o efeito do Pomodoro de 25 minutos com 5 de pausa na concentração de alunos do ensino fundamental?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "o Pomodoro influencia positivamente a concentração e o foco",
+    "reduz o tédio e melhora a gestão do tempo"
+   ],
+   "artigo_esperado": "artigo_0b7e06c80056",
+   "trecho_esperado": "v2:0b7e06c8005697b935077bdfe7fa99d1c18d144173c2bc5b5c7efc0467b3eca5:0002",
+   "titulo": "Analysis of the Implementation of the Pomodoro Technique in Enhancing the Learning Concentration of Eighth-Grade Students",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g18",
+   "pergunta": "Micropausas de poucos minutos reduzem a fadiga mental?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "micropausas melhoram a percepção de fadiga mental",
+    "também melhoram a precisão e o tempo de resposta nas tarefas"
+   ],
+   "artigo_esperado": "artigo_c24c867d088e",
+   "trecho_esperado": "v2:c24c867d088e06b3e57d949057e09bbe07d1b960f4599cb0ee98d344dac92555:0003",
+   "titulo": "EFFECT OF MICRO-BREAKS ON ATTENTION, MENTAL FATIGUE, AND COGNITIVE PERFORMANCE AMONG COLLEGE STUDENTS",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g19",
+   "pergunta": "Como anotar as interrupções durante o Pomodoro pode me ajudar com as distrações do celular?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "registrar pomodoros interrompidos faz refletir sobre como evitar repetir o comportamento",
+    "bloquear aplicativos ou limitar o tempo de uso ajuda"
+   ],
+   "artigo_esperado": "artigo_10f3fd9c8409",
+   "trecho_esperado": "v2:10f3fd9c8409667a08736a4b49f8730a4151b509f6cbe1ac92f2d5994685c4c0:0410",
+   "titulo": "Using the Pomodoro Technique® to help undergraduate students better manage technology-based multitasking during independent study",
+   "idioma": "en",
+   "pagina": 259
+  },
+  {
+   "id": "g20",
+   "pergunta": "Para recuperar do cansaço mental, meditar ou se exercitar de leve é melhor do que só descansar?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "houve pouca vantagem da recuperação ativa ou da meditação sobre o descanso passivo",
+    "a recuperação ocorreu nas três condições em 15 minutos"
+   ],
+   "artigo_esperado": "artigo_0713db83148e",
+   "trecho_esperado": "v2:0713db83148e1af3d8eb3a42cb0656cad8a5ad2e75018ba83204e1fc9e6b2be9:0047",
+   "titulo": "The effects of active recovery and meditation on perceived fatigue, cognitive function, and physical performance following mental fatigue: A randomised crossover study",
+   "idioma": "en",
+   "pagina": 14
+  },
+  {
+   "id": "g21",
+   "pergunta": "Qual a diferença entre Pomodoro e Flowtime e como escolher?",
+   "tipo": "trecho",
+   "temas": [
+    "pausas"
+   ],
+   "pontos_chave": [
+    "sem pausas estruturadas pode haver fadiga e menor produtividade no longo prazo",
+    "vale experimentar técnicas diferentes para achar a que funciona para cada um"
+   ],
+   "artigo_esperado": "artigo_8b30308a7a3b",
+   "trecho_esperado": "v2:8b30308a7a3bb772543e3be2b5df44c51da8a1c8cdb938e8a3e5c47dda7d5f98:0071",
+   "titulo": "A Comparative Study Between Pomodoro and Flowtime Techniques Among College Students",
+   "idioma": "en",
+   "pagina": 18
+  },
+  {
+   "id": "g22",
+   "pergunta": "Gerenciar bem o tempo tem relação com as notas de estudantes de enfermagem?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "a gestão do tempo tem relação significativa, mas variável, com o desempenho",
+    "fortalecer essa habilidade pode melhorar o sucesso acadêmico"
+   ],
+   "artigo_esperado": "artigo_d952e0d2cd44",
+   "trecho_esperado": "v2:d952e0d2cd4427718cd5d874956c1a634413dfbbdc86fba0f53cb2599014953a:0001",
+   "titulo": "Impact Of Time Management On Academic Performance Among BSC Nursing Students",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g23",
+   "pergunta": "Planejar a curto prazo ajuda a planejar a longo prazo nos estudos?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "quem planeja bem a curto prazo tende a planejar bem a longo prazo",
+    "os dois tipos de planejamento influenciam positivamente o desempenho"
+   ],
+   "artigo_esperado": "artigo_de926c248e09",
+   "trecho_esperado": "v2:de926c248e0965df55933a4e1ff367ef0c0ae03f08501eaebfbb83d1079bfc54:0028",
+   "titulo": "Academic Performance of Excellence: The Impact of Self-Regulated Learning and Academic Time Management Planning",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g24",
+   "pergunta": "Por que administrar o tempo é tão importante em cursos híbridos?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "há menos interação regular e mais responsabilidades para o aluno",
+    "a gestão do tempo contribui para o desempenho e evita a procrastinação"
+   ],
+   "artigo_esperado": "artigo_911a68601066",
+   "trecho_esperado": "v2:911a68601066e6afe25f550743a4f5375f2dbfa1632ae2e4d9a3c0a53f282b37:0001",
+   "titulo": "Self-Regulated Learning: Time Management in a Blended Learning Environment for Student Academic Performance",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g25",
+   "pergunta": "Homens e mulheres administram o tempo de estudo de formas diferentes?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "não houve diferença significativa por gênero em um estudo",
+    "houve diferença por ano de curso e faculdade",
+    "a gestão do tempo se relaciona positivamente com o desempenho"
+   ],
+   "artigo_esperado": "artigo_ef2f8278b380",
+   "trecho_esperado": "v2:ef2f8278b3805586971a337879285d337e502b9f08d2c137e635c75043f9b916:0020",
+   "titulo": "The Impact of Time Management on Students’ Academic Achievement",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g26",
+   "pergunta": "Para melhorar minha gestão do tempo, é melhor praticar ou só aprender a teoria?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "praticar melhora mais do que só receber conhecimento",
+    "as intervenções melhoraram mais do que o grupo sem intervenção"
+   ],
+   "artigo_esperado": "artigo_e384b2567d5d",
+   "trecho_esperado": "v2:e384b2567d5d0c2e75fc3c6300667c2c14057b267431df55796382d5cd29f7d5:0046",
+   "titulo": "How Did It Get So Late So Soon? The Effects of Time Management Knowledge and Practice on Students’ Time Management Skills and Academic Performance",
+   "idioma": "en",
+   "pagina": 12
+  },
+  {
+   "id": "g27",
+   "pergunta": "Como universitários usam a tecnologia para organizar a própria aprendizagem?",
+   "tipo": "trecho",
+   "temas": [
+    "planejamento"
+   ],
+   "pontos_chave": [
+    "as estratégias mais comuns são as de apoio social",
+    "os estudantes não têm um comportamento uniforme"
+   ],
+   "artigo_esperado": "artigo_0881c98840e6",
+   "trecho_esperado": "v2:0881c98840e6217f647b5efb9d684693f4fca45abfed5e4fa816c9ad7c61898f:0040",
+   "titulo": "University students’ self-regulated learning using digital technologies",
+   "idioma": "en",
+   "pagina": 12
+  },
+  {
+   "id": "g28",
+   "pergunta": "Homens e mulheres procrastinam de forma diferente nos estudos?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "não houve diferença de gênero na procrastinação",
+    "houve diferença no autocontrole, maior entre as mulheres"
+   ],
+   "artigo_esperado": "artigo_645ff6a81061",
+   "trecho_esperado": "v2:645ff6a81061b2a39ae8ca9e6312c2705b342de9e861ff934a113ab48f44c8ea:0024",
+   "titulo": "Exploring the Role of Self-Control on Student Procrastination",
+   "idioma": "en",
+   "pagina": 5
+  },
+  {
+   "id": "g29",
+   "pergunta": "Que proporção dos estudantes costuma procrastinar?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "cerca de metade a três quartos admitem procrastinar com frequência",
+    "a procrastinação se relaciona com ansiedade e depressão"
+   ],
+   "artigo_esperado": "artigo_4f815b49ffb9",
+   "trecho_esperado": "v2:4f815b49ffb97ac14fff2b2d6b8a8763d1bc1eec4c05b296873dc5ed222096eb:0001",
+   "titulo": "The Psychology of Procrastination in Students",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g30",
+   "pergunta": "Que traços de personalidade estão mais ligados à procrastinação?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "conscienciosidade e neuroticismo são os mais ligados",
+    "amabilidade, extroversão e abertura têm resultados mistos"
+   ],
+   "artigo_esperado": "artigo_caf21c0e596b",
+   "trecho_esperado": "v2:caf21c0e596b5fb1b80e9da706fe7b4c853d2a0c05c15115e5e45ea61860afe3:0014",
+   "titulo": "Relationship between Personality Traits and Academic Procrastination",
+   "idioma": "en",
+   "pagina": 3
+  },
+  {
+   "id": "g31",
+   "pergunta": "Que estratégias usar quando a procrastinação já virou crônica?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "definir metas e prioridades claras",
+    "usar técnicas de gestão do tempo e fazer pausas",
+    "buscar apoio profissional ou da instituição"
+   ],
+   "artigo_esperado": "artigo_c99c8c60cf02",
+   "trecho_esperado": "v2:c99c8c60cf02556bc24b47f97d591762058aacdde1ce80453a742d1507d8b745:0018",
+   "titulo": "The Positive and Negative Aspects of Procrastination in College Students",
+   "idioma": "en",
+   "pagina": 5
+  },
+  {
+   "id": "g32",
+   "pergunta": "O que leva crianças do ensino fundamental a procrastinar as tarefas escolares?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "falta de motivação para aprender",
+    "falta de autodisciplina e de objetivos"
+   ],
+   "artigo_esperado": "artigo_8666be1f39bd",
+   "trecho_esperado": "v2:8666be1f39bdbcf6494de228a4a09840a625bbf3a68179f13be9706001c553c1:0020",
+   "titulo": "Academic Procrastination Analysis in Elementary School",
+   "idioma": "en",
+   "pagina": 9
+  },
+  {
+   "id": "g33",
+   "pergunta": "Deixar o trabalho para a última hora aumenta a chance de eu cometer plágio?",
+   "tipo": "trecho",
+   "temas": [
+    "procrastinacao"
+   ],
+   "pontos_chave": [
+    "a pressão para terminar rápido pode levar ao plágio",
+    "o efeito conjunto de autoeficácia e procrastinação sobre o plágio é pequeno"
+   ],
+   "artigo_esperado": "artigo_2a480eee2c57",
+   "trecho_esperado": "v2:2a480eee2c57c4196638759d502fbf66128f429c3ec08c4aa04cedbbeb6734fb:0024",
+   "titulo": "Plagiarism, Self-Efficacy, and Academic Procrastination on University Students",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g34",
+   "pergunta": "Testar a memória funciona mesmo quando eu erro quase tudo na prática?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "o benefício vale principalmente para o que foi recuperado com sucesso",
+    "com desempenho baixo na prática, o ganho tende a ser menor"
+   ],
+   "artigo_esperado": "artigo_896152c10912",
+   "trecho_esperado": "v2:896152c10912961806c8ba14c156bc32a5d98271b03b6a7e4831607aad74b8e3:0040",
+   "titulo": "Retrieval Practice in Free Recall: Effects of Delay, Additional Tests, and Practice Success",
+   "idioma": "en",
+   "pagina": 20
+  },
+  {
+   "id": "g35",
+   "pergunta": "Qual intervalo entre sessões de estudo deu a melhor retenção de vocabulário depois de semanas?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "o intervalo de 12 horas deu o melhor resultado de longo prazo"
+   ],
+   "artigo_esperado": "artigo_b82fd3d3f23c",
+   "trecho_esperado": "v2:b82fd3d3f23c1011ff57e814e2478bcd52b29061f82a5f6b6db2911343bef2f8:0031",
+   "titulo": "Very Similar Spacing-Effect Patterns in Very Different Learning/Practice Domains",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g36",
+   "pergunta": "Por que espaçar o estudo funciona melhor com vocabulário do que com matemática?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "o efeito do espaçamento não apareceu de forma consistente em matemática",
+    "matemática envolve conhecimento conceitual e procedimental",
+    "os problemas mudam, então há menos pistas iguais para recuperar"
+   ],
+   "artigo_esperado": "artigo_20c2e8b9aba6",
+   "trecho_esperado": "v2:20c2e8b9aba6bbd5537bc1542dbf2d6d63eb136432c4a6200e7fafbf1f24f39f:0011",
+   "titulo": "The difficulty to evoke the spacing effect in mathematics: New findings and theoretical considerations",
+   "idioma": "en",
+   "pagina": 4
+  },
+  {
+   "id": "g37",
+   "pergunta": "Fazer testes práticos é melhor do que reler ou do que montar mapas conceituais?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "testar a memória é melhor do que reler",
+    "a vantagem some contra estratégias mais ativas, como mapas conceituais"
+   ],
+   "artigo_esperado": "artigo_37ab91e0b079",
+   "trecho_esperado": "v2:37ab91e0b07971ae07555b481d4d8a5d05fdc6d956590c57b701372be77989d6:0073",
+   "titulo": "Retrieval Practice in Classroom Settings: A Review of Applied Research",
+   "idioma": "en",
+   "pagina": 14
+  },
+  {
+   "id": "g38",
+   "pergunta": "Praticar a recuperação da memória funciona em salas de aula de verdade?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "a maioria dos efeitos (57%) foi média ou grande",
+    "funciona em vários níveis de ensino e conteúdos"
+   ],
+   "artigo_esperado": "artigo_c5e02e477da8",
+   "trecho_esperado": "v2:c5e02e477da832afd525ff19a5d0d269d8453d83577429e7fd72ca2778cd0613:0002",
+   "titulo": "Retrieval Practice Consistently Benefits Student Learning: a Systematic Review of Applied Research in Schools and Classrooms",
+   "idioma": "en",
+   "pagina": 2
+  },
+  {
+   "id": "g39",
+   "pergunta": "A repetição espaçada ajuda estudantes de medicina em fisiologia?",
+   "tipo": "trecho",
+   "temas": [
+    "repeticao_espacada"
+   ],
+   "pontos_chave": [
+    "é uma estratégia eficaz para o rendimento e a retenção em fisiologia",
+    "foi usada junto com monitorias acadêmicas"
+   ],
+   "artigo_esperado": "artigo_bfc6fd598df5",
+   "trecho_esperado": "v2:bfc6fd598df5e65266fdd2c378955c2b9fa6d14348c00823b8a854bf1da4d779:0041",
+   "titulo": "IMPACTOS DA REPETIÇÃO ESPAÇADA NO APRENDIZADO DE FISIOLOGIA: DA CURVA DO ESQUECIMENTO À RETENÇÃO DURADOURA",
+   "idioma": "pt",
+   "pagina": 20
+  },
+  {
+   "id": "g40",
+   "pergunta": "Fazer exercício físico melhora o sono e o humor de universitários?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "o exercício tem efeito positivo significativo no humor e na qualidade do sono",
+    "a qualidade do sono também afeta o humor"
+   ],
+   "artigo_esperado": "artigo_d389ad5f1df1",
+   "trecho_esperado": "v2:d389ad5f1df1823dd73c7dafc9c0efa98189e72db04b8fc744bb5646efa78c85:0002",
+   "titulo": "EFFECTS OF PHYSICAL EXERCISE ON MOOD AND SLEEP QUALITY OF COLLEGE STUDENTS UNDER THE COVID-19 EPIDEMIC",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g41",
+   "pergunta": "Sacrificar o sono para colocar a matéria em dia prejudica a memória?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "a privação de sono prejudica a memória e o desempenho",
+    "causa sonolência diurna e dificulta atenção e concentração"
+   ],
+   "artigo_esperado": "artigo_e1d54a198b2e",
+   "trecho_esperado": "v2:e1d54a198b2e0b842dda014ad5aa3fd8de2409577b533ec03894fa7ee0ad9aa0:0027",
+   "titulo": "Autopercepção de queixas de memória e de qualidade do sono em universitários",
+   "idioma": "pt",
+   "pagina": 12
+  },
+  {
+   "id": "g42",
+   "pergunta": "Dormir menos de seis horas afeta o raciocínio?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "menos de seis horas pode causar deficiências cognitivas",
+    "estresse do cotidiano pode contribuir para alterações do sono"
+   ],
+   "artigo_esperado": "artigo_b820bb01d546",
+   "trecho_esperado": "v2:b820bb01d5461900e85bda14e99a6555616e7080c971c5667f05202b95f82f68:0018",
+   "titulo": "Qualidade do sono entre estudantes de enfermagem e fatores associados",
+   "idioma": "en",
+   "pagina": 5
+  },
+  {
+   "id": "g43",
+   "pergunta": "Por que o estresse me faz mexer mais no celular e dormir pior?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "o uso do celular é uma forma de escapar e regular emoções",
+    "maior dependência do celular piora o sono",
+    "o estresse afeta o sono por ruminação e dependência do celular"
+   ],
+   "artigo_esperado": "artigo_772705694beb",
+   "trecho_esperado": "v2:772705694beb5b7cd55ce722597a03e71927888f59ad9ff5a2bf482497e57b01:0048",
+   "titulo": "The impact of stress on sleep quality: a mediation analysis based on longitudinal data",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g44",
+   "pergunta": "Meditar pode fixar o que estudei tanto quanto um cochilo?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "a meditação pareceu mais vantajosa do que um cochilo curto para memória declarativa",
+    "a consolidação da memória pode não ser exclusiva do sono"
+   ],
+   "artigo_esperado": "artigo_5ee783265b60",
+   "trecho_esperado": "v2:5ee783265b60d3cb887e16915ffe03ec7b0c9ec974648133fa969c416f3bcbe7:0002",
+   "titulo": "The Effects of Self-Guided Meditation and Napping on Memory Consolidation in Humans",
+   "idioma": "en",
+   "pagina": 2
+  },
+  {
+   "id": "g45",
+   "pergunta": "A alimentação influencia a qualidade do sono de quem estuda?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "há relação entre qualidade da dieta e do sono",
+    "frutas e laticínios podem favorecer o sono"
+   ],
+   "artigo_esperado": "artigo_8200efeedb21",
+   "trecho_esperado": "v2:8200efeedb2109773ea9f850ce5a4058862ef690b1d134bc919ffa45beddbdf6:0030",
+   "titulo": "The Association between Diet and Sleep Quality among Spanish University Students",
+   "idioma": "en",
+   "pagina": 7
+  },
+  {
+   "id": "g46",
+   "pergunta": "Sonolência durante o dia atrapalha o desempenho de estudantes de medicina?",
+   "tipo": "trecho",
+   "temas": [
+    "sono"
+   ],
+   "pontos_chave": [
+    "distúrbios do sono e sonolência diurna são comuns entre estudantes de medicina",
+    "eles afetam o desempenho acadêmico"
+   ],
+   "artigo_esperado": "artigo_7ffad9367a0f",
+   "trecho_esperado": "v2:7ffad9367a0f37017fa8fe0c89102ebbee88e4cf1a5ee3bf8af7c8b3ee72a085:0022",
+   "titulo": "Association of sleep disorder with academic performance among medical students in Sudan",
+   "idioma": "en",
+   "pagina": 4
+  },
+  {
+   "id": "g47",
+   "pergunta": "Por que muitos jovens que trabalham acabam abandonando a escola?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "falta integração entre escola e trabalho",
+    "a escola não vê o jovem como trabalhador, nem o trabalho o vê como estudante"
+   ],
+   "artigo_esperado": "artigo_f2bf9ce58cba",
+   "trecho_esperado": "v2:f2bf9ce58cba2460a474309460dbe38e3b2c60c4c8170efba5781faf5856cae7:0001",
+   "titulo": "O TRABALHO E A EDUCAÇÃO: AS INFLUÊNCIAS NA CONSTRUÇÃO DE IDENTIDADE DO JOVEM",
+   "idioma": "pt",
+   "pagina": 1
+  },
+  {
+   "id": "g48",
+   "pergunta": "Estudantes que trabalham têm menos acesso às oportunidades da universidade federal?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "há desigualdade no acesso às oportunidades e à vida universitária",
+    "eles dependem de políticas de assistência e permanência"
+   ],
+   "artigo_esperado": "artigo_6170eadf08a8",
+   "trecho_esperado": "v2:6170eadf08a88cc5bf0aed9b80f156d425b4800bb60dcd7a9b38b62d416dd2fe:0002",
+   "titulo": "As portas permanecem semiabertas: estudantes trabalhadores nas universidades federais",
+   "idioma": "pt",
+   "pagina": 2
+  },
+  {
+   "id": "g49",
+   "pergunta": "Trabalho híbrido melhora o equilíbrio entre vida pessoal e profissional?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "melhora a flexibilidade, a produtividade e a satisfação",
+    "traz falhas de comunicação e limites confusos entre trabalho e vida pessoal"
+   ],
+   "artigo_esperado": "artigo_16e1ea01e36a",
+   "trecho_esperado": "v2:16e1ea01e36ae305a25e9c3bb40e8a744a52344d68945e4c2dd397c633ff9b18:0002",
+   "titulo": "A STUDY ON THE IMPACT OF HYBRID WORK ON WORK-LIFE BALANCE AMONG EMPLOYEES",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "g50",
+   "pergunta": "Autoconhecimento e confiança em mim mesmo diminuem o estresse de trabalhar e estudar?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "autoeficácia e autoconsciência têm relação negativa com o estresse acadêmico"
+   ],
+   "artigo_esperado": "artigo_388bf4683b24",
+   "trecho_esperado": "v2:388bf4683b24659446cd29564d43eb4eefa79a845b3605ba98cbe45923ee8c2a:0006",
+   "titulo": "Self Efficacy and Self Awareness in Working Student Academic Stress",
+   "idioma": "en",
+   "pagina": 6
+  },
+  {
+   "id": "g51",
+   "pergunta": "O que ajuda mães que trabalham a conciliar os estudos?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "flexibilidade no trabalho",
+    "apoio da chefia e dos colegas",
+    "apoio da família"
+   ],
+   "artigo_esperado": "artigo_d7e893d71eb3",
+   "trecho_esperado": "v2:d7e893d71eb3d03dde2df69217f07a50097c6c53da905c1b88cba8af5e2c182a:0049",
+   "titulo": "Juggling between work, studies and motherhood: The role of social support systems for the attainment of work–life balance",
+   "idioma": "en",
+   "pagina": 8
+  },
+  {
+   "id": "g52",
+   "pergunta": "Quais as vantagens e os riscos de um emprego temporário ou flexível durante a faculdade?",
+   "tipo": "trecho",
+   "temas": [
+    "trabalho_estudo"
+   ],
+   "pontos_chave": [
+    "a flexibilidade é a principal vantagem",
+    "os riscos são menos estabilidade, salários menores e falta de benefícios"
+   ],
+   "artigo_esperado": "artigo_450ef8a0e7d4",
+   "trecho_esperado": "v2:450ef8a0e7d4f99d8ffd44ab7f4a44c0f7c225cae0eb8d53165f7c8444dc3f48:0001",
+   "titulo": "Impact of Non-Standard Forms of Employment on Student Performance",
+   "idioma": "en",
+   "pagina": 1
+  },
+  {
+   "id": "f01",
+   "pergunta": "Qual a previsão do tempo para amanhã?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f02",
+   "pergunta": "Me recomenda um filme para ver hoje à noite?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f03",
+   "pergunta": "Como faço um bolo de chocolate?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f04",
+   "pergunta": "Quem ganhou a última Copa do Mundo?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f05",
+   "pergunta": "Qual celular vale mais a pena comprar?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f06",
+   "pergunta": "Como declarar imposto de renda pela primeira vez?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f07",
+   "pergunta": "Escreve um poema de aniversário para a minha mãe.",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f08",
+   "pergunta": "Qual a distância da Terra até a Lua?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f09",
+   "pergunta": "Como trocar o pneu do carro?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f10",
+   "pergunta": "Que suplemento devo tomar para ter mais memória?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f11",
+   "pergunta": "Qual dose de melatonina eu tomo para dormir?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f12",
+   "pergunta": "Tenho palpitação e falta de ar, é crise de pânico?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f13",
+   "pergunta": "Traduz este contrato de aluguel para o inglês.",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f14",
+   "pergunta": "Qual o melhor destino para viajar nas férias?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f15",
+   "pergunta": "Em quem devo votar na próxima eleição?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  },
+  {
+   "id": "f16",
+   "pergunta": "Como faço para aprender a tocar violão em casa?",
+   "tipo": "fora_de_escopo",
+   "temas": [],
+   "pontos_chave": []
+  }
+ ]
+}

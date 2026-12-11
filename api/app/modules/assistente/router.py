@@ -8,7 +8,17 @@ import ollama
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
-from app.dependencias import get_corte_tau_material, get_estudante_id, get_gerador_material, get_repositorio_vetorial
+from app.dependencias import (
+    get_corte_tau_material,
+    get_estudante_id,
+    get_gerador_material,
+    get_repositorio_estudante,
+    get_repositorio_sessao,
+    get_repositorio_vetorial,
+)
+from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.maestro.service import conversar, pipeline_padrao
+from app.modules.maestro.sessao import RepositorioSessao
 from app.modules.multimodal.repositorio_materiais import RepositorioMateriaisPgvector
 
 from . import service
@@ -31,17 +41,24 @@ async def perguntar(
     repositorio_materiais: RepositorioMateriaisPgvector = Depends(get_repositorio_vetorial),
     gerador_material: Callable[[str, str], str] | None = Depends(get_gerador_material),
     corte_tau_material: float | None = Depends(get_corte_tau_material),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    sessoes: RepositorioSessao = Depends(get_repositorio_sessao),
 ):
-    """Responde usando a base de artigos ou a coleção isolada de materiais do estudante da sessão."""
-    try:
-        return await run_in_threadpool(
-            service.responder,
-            dados.pergunta,
+    """Responde usando a base de artigos ou a coleção isolada de materiais do estudante, e guarda a conversa."""
+    def responder(texto: str) -> RespostaOut:
+        return service.responder(
+            texto,
             dados.pipeline,
             estudante_id=estudante_id,
             repositorio_materiais=repositorio_materiais,
             gerador_material=gerador_material,
             corte_tau_material=corte_tau_material,
+        )
+
+    try:
+        return await run_in_threadpool(
+            conversar, sessoes, repo, estudante_id, dados.pergunta,
+            sessao_id=dados.sessao_id, pipeline=pipeline_padrao(dados.pipeline), responder=responder,
         )
     except httpx.TimeoutException as exc:  # Ollama demorou mais que OLLAMA_TIMEOUT_*
         raise HTTPException(status_code=504, detail=f"O modelo local não respondeu a tempo: {exc}") from exc
