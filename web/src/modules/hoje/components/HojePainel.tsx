@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, ehCancelamento } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import { BloqueioError } from "@/lib/veredito";
 import { useSessao } from "@/modules/conta/SessaoProvider";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
@@ -16,6 +17,7 @@ import {
   listarHistoricoSessoes,
   listarPrazosProximos,
   obterPlanoConfirmadoAtual,
+  obterPlanoVigente,
   obterUltimoCheckin,
   podeConfirmarPlano,
   recalcularPlano,
@@ -28,6 +30,7 @@ import type {
   RegistroHistoricoEstudo,
   UltimoCheckIn,
 } from "@/modules/fluxo/types";
+import { blocoConcluido, ocorrenciaDoBloco } from "@/modules/plano/ocorrencia";
 import { segundaDaSemana } from "@/modules/plano/semana";
 
 import "./hoje.css";
@@ -55,15 +58,6 @@ function minutosDoBloco(bloco: BlocoEstudo): number {
   const [hf, mf] = bloco.fim.split(":").map(Number);
   const diff = (hf * 60 + mf) - (hi * 60 + mi);
   return Number.isFinite(diff) && diff > 0 ? diff : Math.max(15, bloco.foco_min || 50);
-}
-
-function blocoConcluido(bloco: BlocoEstudo, historico: RegistroHistoricoEstudo[]): boolean {
-  return historico.some(
-    (item) =>
-      item.concluido &&
-      (item.bloco_ocorrencia_id === bloco.id ||
-        (item.bloco_ocorrencia_id === null && item.material_id === bloco.material_id && item.dia === bloco.dia)),
-  );
 }
 
 function dataCurta(iso: string): string {
@@ -147,7 +141,7 @@ export function HojePainel() {
     setErroGeral(undefined);
 
     const [resPlano, resHistorico, resPrazos, resCheckin] = await Promise.allSettled([
-      obterPlanoConfirmadoAtual(undefined, signal),
+      obterPlanoVigente(segundaDaSemana(hojeIsoLocal()), signal),
       listarHistoricoSessoes(undefined, signal),
       listarPrazosProximos(31, signal),
       obterUltimoCheckin(signal).catch((falha: unknown) => {
@@ -197,7 +191,9 @@ export function HojePainel() {
     () => blocosSemana.filter((bloco) => bloco.dia === hojeIso),
     [blocosSemana, hojeIso],
   );
-  const blocosVisiveis = blocosHoje.length > 0 ? blocosHoje : blocosSemana.slice(0, 6);
+  // As fixtures do modo mock têm data fixa: lá o plano inteiro aparece
+  const proximos = MODO === "mock" ? blocosSemana : blocosSemana.filter((bloco) => bloco.dia > hojeIso);
+  const blocosVisiveis = blocosHoje.length > 0 ? blocosHoje : proximos.slice(0, 6);
   const mostrandoSemana = blocosHoje.length === 0 && blocosSemana.length > 0;
 
   const progressoCiclo = useMemo(() => {
@@ -246,7 +242,7 @@ export function HojePainel() {
         dia: bloco.dia,
         minutos_estudados: duracao,
         planejado_min: duracao,
-        bloco_ocorrencia_id: bloco.id,
+        bloco_ocorrencia_id: ocorrenciaDoBloco(bloco),
         tecnica: bloco.tecnica,
         concluido: true,
       });
@@ -291,7 +287,11 @@ export function HojePainel() {
     setBloqueioAdiamento(undefined);
     try {
       const confirmacao = await confirmarPlano(propostaAdiamento.plano.proposta);
-      setPlano({
+      // O servidor mantém as sessões passadas e as concluídas: relê o plano como ficou gravado
+      const gravado = MODO === "real"
+        ? await obterPlanoConfirmadoAtual(confirmacao.semana_inicio).catch(() => null)
+        : null;
+      setPlano(gravado ?? {
         semana_inicio: confirmacao.semana_inicio,
         confirmado_em: confirmacao.confirmado_em,
         proposta: propostaAdiamento.plano.proposta,
@@ -414,7 +414,12 @@ export function HojePainel() {
               </>
             ) : (
               <>
-                {mostrandoSemana && (
+                {mostrandoSemana && blocosVisiveis.length === 0 && (
+                  <p className="secundario">
+                    Não há mais sessões até o fim desta semana. <Link href="/plano">Planejar a próxima semana</Link>
+                  </p>
+                )}
+                {mostrandoSemana && blocosVisiveis.length > 0 && (
                   <p className="texto-menor secundario">
                     Nenhuma sessão agendada exatamente para hoje ({dataCurta(hojeIso)}). Exibindo as próximas sessões do plano da semana de {dataCurta(plano.semana_inicio)}:
                   </p>

@@ -60,7 +60,7 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
   useEffect(() => {
     if (consumirAvisoSessaoExpirada()) setSessaoExpirada(true);
     // Quem já está dentro não precisa do formulário. Só ao abrir a página: depois do envio, quem navega é o formulário.
-    else if (MODO === "real" && temSessao()) router.replace(destinoInterno(volta, "/"));
+    else if (MODO === "real" && temSessao()) router.replace(destino);
   }, []);
 
   async function carregarTermo() {

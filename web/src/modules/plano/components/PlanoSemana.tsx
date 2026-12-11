@@ -34,7 +34,9 @@ import { consultarPerfil, type PerfilSalvo } from "@/modules/onboarding/service"
 
 import { numerarCitacoes } from "@/modules/assistente/referencias";
 
+import { fontesCitadas } from "../fontes";
 import { Markdown } from "../Markdown";
+import { blocoConcluido } from "../ocorrencia";
 import { descreverProcessamentoPlano } from "../processamento";
 import { lerPropostaPendente, limparPropostaPendente, salvarPropostaPendente } from "../propostaPendente";
 import { deslocar, segundaDaSemana } from "../semana";
@@ -57,29 +59,11 @@ function rotulo(data: string) {
   return dataDia.format(new Date(data + "T00:00:00Z"));
 }
 
-/** Fontes dos blocos que a mensagem do mentor cita, na ordem em que aparecem no texto. */
-function fontesCitadas(plano?: PlanoResposta): string[] {
-  const texto = plano?.mensagem?.markdown.toLowerCase() ?? "";
-  const fontes = new Set(plano?.proposta?.blocos.flatMap((bloco) => bloco.fontes ?? []));
-  return [...fontes]
-    .filter((fonte) => texto.includes(fonte.toLowerCase()))
-    .sort((a, b) => texto.indexOf(a.toLowerCase()) - texto.indexOf(b.toLowerCase()));
-}
-
 function minutosIntervalo(inicio: string, fim: string): number {
   const [hi, mi] = inicio.split(":").map(Number);
   const [hf, mf] = fim.split(":").map(Number);
   const diff = (hf * 60 + mf) - (hi * 60 + mi);
   return Number.isFinite(diff) && diff > 0 ? diff : 0;
-}
-
-function blocoConcluido(bloco: BlocoEstudo, historico: RegistroHistoricoEstudo[]): boolean {
-  return historico.some(
-    (item) =>
-      item.concluido &&
-      (item.bloco_ocorrencia_id === bloco.id ||
-        (item.bloco_ocorrencia_id === null && item.material_id === bloco.material_id && item.dia === bloco.dia)),
-  );
 }
 
 function formatarHoras(horas: number): string {

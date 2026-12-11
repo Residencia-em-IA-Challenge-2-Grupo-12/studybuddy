@@ -372,6 +372,7 @@ class RecalculoOut(BaseModel):
     plano: PlanoOut
     mudancas: list[str]
     plano_atual: PropostaGrade | None = None
+    mudou: bool = True  # False: a proposta tem os mesmos blocos do plano confirmado
     gravado: Literal[False] = False
 
 

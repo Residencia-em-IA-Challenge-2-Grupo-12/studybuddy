@@ -9,6 +9,7 @@ import { BloqueioError } from "@/lib/veredito";
 import { PerguntaForm } from "@/modules/assistente/components/PerguntaForm";
 import { PipelineToggle } from "@/modules/assistente/components/PipelineToggle";
 import { RespostaCard } from "@/modules/assistente/components/RespostaCard";
+import { numerarCitacoes } from "@/modules/assistente/referencias";
 import { abrirConversa, obterInfo, perguntar, retomarConversa } from "@/modules/assistente/service";
 import type { Pipeline, Resposta } from "@/modules/assistente/types";
 import { salvarCompromisso } from "@/modules/compromissos/service";
@@ -17,6 +18,7 @@ import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/Esta
 import { carregarPlano, podeConfirmarPlano } from "@/modules/fluxo/service";
 import type { PlanoResposta } from "@/modules/fluxo/types";
 import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
+import { fontesCitadas } from "@/modules/plano/fontes";
 import { Markdown } from "@/modules/plano/Markdown";
 import { salvarPropostaPendente } from "@/modules/plano/propostaPendente";
 import "@/modules/assistente/assistente.css";
@@ -408,7 +410,9 @@ export default function AssistentePage() {
                 {turno.estado === "plano" && (
                   <article className="conversa__plano-card">
                     <h2>Proposta de planejamento gerada</h2>
-                    {turno.plano.mensagem && <Markdown texto={turno.plano.mensagem.markdown} />}
+                    {turno.plano.mensagem && (
+                      <Markdown texto={numerarCitacoes(turno.plano.mensagem.markdown, fontesCitadas(turno.plano))} />
+                    )}
                     {turno.plano.proposta ? (
                       <>
                         <p className="texto-menor secundario">

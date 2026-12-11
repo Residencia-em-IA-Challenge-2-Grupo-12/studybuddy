@@ -16,7 +16,7 @@ from app.modules.agentes.validation import AgenteValidation
 from app.modules.estudante.modelos import HorarioSono, RegistroCheckIn
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
 from app.modules.fluxo import service
-from app.modules.fluxo.schemas import ConfirmarPlanoIn, EntradaOnboardingIn, PlanoIn, RecalcularIn, RefeicoesIn
+from app.modules.fluxo.schemas import ConfirmarPlanoIn, EntradaOnboardingIn, PlanoIn, RecalcularIn, RefeicoesIn, SessaoConcluirIn
 from app.modules.multimodal.estimativa import horas_do_trecho
 
 SEGUNDA = date(2026, 11, 30)
@@ -104,6 +104,52 @@ def test_trocar_o_plano_no_meio_da_semana_mantem_as_sessoes_passadas():
     passadas = [(b.dia, b.inicio) for b in atual.blocos if b.dia < QUINTA]
     assert [(b.dia, b.inicio) for b in juntas.blocos if b.dia < QUINTA] == passadas
     assert len({b.id for b in juntas.blocos}) == len(juntas.blocos)
+
+
+def _concluir(repo, bloco):
+    return service.concluir_sessao(repo, EST, SessaoConcluirIn(
+        material_id=bloco.material_id, dia=bloco.dia, minutos_estudados=bloco.foco_min, planejado_min=bloco.foco_min,
+        bloco_ocorrencia_id=bloco.bloco_ocorrencia_id))
+
+
+def test_adiar_uma_sessao_futura_libera_o_horario_dela():
+    repo = _repo(horas=6)
+    adiada = next(b for b in _plano_confirmado(repo).blocos if b.dia >= QUINTA)
+    out = service.recalcular_plano(
+        repo, EST, RecalcularIn(motivo="sessoes_nao_cumpridas", sessoes_nao_cumpridas=[adiada.id], semana_inicio=SEGUNDA),
+        maestro=_maestro(), hoje=QUINTA)
+    assert out.mudou
+    assert not any(b.dia == adiada.dia and b.inicio < adiada.fim and adiada.inicio < b.fim
+                   for b in out.plano.proposta.blocos)
+
+
+def test_sessao_concluida_hoje_continua_no_plano_depois_do_recalculo():
+    repo = _repo(horas=12)
+    atual = _plano_confirmado(repo)
+    feita = next(b for b in atual.blocos if b.dia == QUINTA)
+    _concluir(repo, feita)
+    out = service.recalcular_plano(repo, EST, RecalcularIn(motivo="checkin", semana_inicio=SEGUNDA),
+                                   maestro=_maestro(), hoje=QUINTA)
+    nova = out.plano.proposta
+    assert feita.bloco_ocorrencia_id not in {b.bloco_ocorrencia_id for b in nova.blocos}
+    juntas = service._manter_sessoes_passadas(repo, EST, nova, QUINTA).blocos
+    assert feita.bloco_ocorrencia_id in {b.bloco_ocorrencia_id for b in juntas}
+    assert juntas == sorted(juntas, key=lambda b: (b.dia, b.inicio))
+
+
+def test_recalculo_sem_diferenca_avisa_que_nada_mudou():
+    repo = _repo(horas=6)
+    _plano_confirmado(repo)
+    out = service.recalcular_plano(repo, EST, RecalcularIn(motivo="checkin", semana_inicio=SEGUNDA),
+                                   maestro=_maestro(), hoje=SEGUNDA)
+    assert out.mudou is False
+
+
+def test_concluir_o_mesmo_bloco_duas_vezes_nao_duplica_o_historico():
+    repo = _repo()
+    bloco = _plano_confirmado(repo).blocos[0]
+    assert _concluir(repo, bloco).id == _concluir(repo, bloco).id
+    assert len(repo.listar_historico_estudo(EST)) == 1
 
 
 def test_refeicao_dentro_do_sono_e_recusada():
