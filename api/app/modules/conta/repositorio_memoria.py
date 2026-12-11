@@ -162,7 +162,7 @@ class RepositorioContasMemoria:
                 email_verificado=conta_atual.email_verificado,
                 deletando_em=conta_atual.deletando_em,
                 consentimento_revogado_em=revogado_em,
-                lgpd_pendente=True,
+                lgpd_pendente=conta_atual.lgpd_pendente,
                 tem_senha=hash_atual is not None,
             )
             self._contas[estudante_id] = (nova, hash_atual)

@@ -33,13 +33,15 @@ def preparar_fixture(persona: str, semana: date, cliente: dict | None = None) ->
     return agenda | {"events": eventos, "clients": [cliente] if cliente else []}
 
 
-def semear(origem: str, fixture: dict) -> None:
+def semear(origem: str, fixture: dict, *, permitir_remoto: bool = False) -> None:
     url = urlsplit(origem)
     if (
         url.scheme not in ("http", "https") or not url.hostname or url.username is not None
         or url.path not in ("", "/") or url.query or url.fragment
     ):
         raise ValueError("Informe a origem HTTP(S) do CalendarPit, sem caminho ou credenciais.")
+    if url.scheme == "http" and url.hostname not in {"127.0.0.1", "localhost", "::1", "calendarpit"} and not permitir_remoto:
+        raise ValueError("HTTP remoto exige --permitir-remoto.")
     conectar = HTTPSConnection if url.scheme == "https" else HTTPConnection
     conn = conectar(url.hostname, port=url.port, timeout=10)
     try:
@@ -60,21 +62,22 @@ def main() -> None:
     argumentos.add_argument("--persona", choices=("ana", "bruno"), required=True)
     argumentos.add_argument("--semana-inicio", type=date.fromisoformat, default=hoje - timedelta(days=hoje.weekday()))
     argumentos.add_argument("--client-id", default=os.getenv("CALENDARPIT_CLIENT_ID"))
-    argumentos.add_argument("--client-secret", default=os.getenv("CALENDARPIT_CLIENT_SECRET"))
+    argumentos.add_argument("--permitir-remoto", action="store_true", help="Permite uma origem HTTP remota.")
     argumentos.add_argument("--redirect-uri", default=os.getenv("CALENDARPIT_REDIRECT_URI"))
     args = argumentos.parse_args()
     if args.semana_inicio.weekday() != 0:
         argumentos.error("--semana-inicio deve ser uma segunda-feira.")
-    credenciais = (args.client_id, args.client_secret, args.redirect_uri)
+    client_secret = os.getenv("CALENDARPIT_CLIENT_SECRET")
+    credenciais = (args.client_id, client_secret, args.redirect_uri)
     if any(credenciais) and not all(credenciais):
         argumentos.error("Informe client ID, secret e redirect URI juntos.")
     cliente = (
-        {"id": args.client_id, "secret": args.client_secret, "redirectUris": [args.redirect_uri]}
+        {"id": args.client_id, "secret": client_secret, "redirectUris": [args.redirect_uri]}
         if all(credenciais) else None
     )
     try:
         fixture = preparar_fixture(args.persona, args.semana_inicio, cliente)
-        semear(args.origem, fixture)
+        semear(args.origem, fixture, permitir_remoto=args.permitir_remoto)
     except (OSError, ValueError) as erro:
         if isinstance(erro, OSError):
             argumentos.exit(1, "Não foi possível conectar ao CalendarPit.\n")

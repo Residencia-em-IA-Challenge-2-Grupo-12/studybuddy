@@ -272,7 +272,7 @@ def google_callback(
             RedirectResponse(f"{destino}/entrar?erro_google=falha", status_code=303)
             if destino else JSONResponse({"detail": str(erro)}, status_code=400)
         )
-    return _limpar_estado(resposta, request, _COOKIE_GOOGLE)
+    return _limpar_estado(resposta, request, _COOKIE_GOOGLE, _CALLBACK_GOOGLE)
 
 
 @router.post("/google/trocar")

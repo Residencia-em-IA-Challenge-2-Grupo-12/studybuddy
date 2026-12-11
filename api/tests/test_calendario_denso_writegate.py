@@ -21,6 +21,7 @@ from app.modules.agentes.contratos import Janela, Material
 from app.modules.agentes.research.agente import AgenteResearch
 from app.modules.agentes.validation import AgenteValidation
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
+from app.modules.fluxo import service as fluxo_service
 from app.modules.jornada import service as jornada_service
 from app.modules.jornada.estado import Estudante
 from app.modules.jornada.integracao_agenda import observar_agenda
@@ -125,6 +126,12 @@ def test_planejamento_respeita_ocupacao_e_os_casos_limite(persona, tamanho):
 
 @pytest.fixture
 def fluxo_denso(monkeypatch):
+    class DataFixture(date):
+        @classmethod
+        def today(cls):
+            return SEMANA
+
+    monkeypatch.setattr(fluxo_service, "date", DataFixture)
     calendario = CalendarioDenso("bruno")
     repositorio = RepositorioJornadaSQLite(":memory:")
     estudantes = RepositorioEstudanteMemoria()

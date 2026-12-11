@@ -93,7 +93,10 @@ def test_google_pendente_consentimento_reautenticacao_e_exclusao(ambiente_conta_
     cliente.headers["Authorization"] = f"Bearer {primeira['token']}"
     conta = cliente.get("/conta/eu").json()
     assert not conta["tem_senha"] and conta["lgpd_pendente"]
-    for rota in ("/fluxo/perfil", "/assistente/mensagem", "/multimodal/extrair"):
+    for rota in (
+        "/fluxo/perfil", "/assistente/mensagem", "/multimodal/extrair",
+        "/maestro/sessoes/atual", f"/estudantes/{titular}/notificacoes",
+    ):
         bloqueada = cliente.get(rota)
         assert bloqueada.status_code == 403
         assert bloqueada.json()["erro"]["codigo"] == "CONSENTIMENTO_LGPD_PENDENTE"

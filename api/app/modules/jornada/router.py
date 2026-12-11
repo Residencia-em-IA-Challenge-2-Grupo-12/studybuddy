@@ -35,6 +35,8 @@ _ROTAS_LGPD_PENDENTE = frozenset({
 })
 _COOKIE_LOGIN = "sb_oauth_login_state"
 _COOKIE_AGENDA = "sb_oauth_agenda_state"
+_CALLBACK_LOGIN = f"{PREFIXO}/auth/google/callback"
+_CALLBACK_AGENDA = f"{PREFIXO}/agenda/google/callback"
 
 Servico = Annotated[ServicoJornada, Depends(servico_da_requisicao)]
 IdPath = Annotated[s.Identificador, Path()]
@@ -59,7 +61,7 @@ def login(entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
 @router.get("/auth/google/iniciar")
 def google_iniciar(request: Request, response: Response, servico: Servico) -> s.GoogleIniciarOut:
     url = servico.google_auth.iniciar_login(cliente=_origem_cliente(request))
-    return _guardar_estado(request, response, servico, _COOKIE_LOGIN, f"{PREFIXO}/auth/google/callback", url)
+    return _guardar_estado(request, response, servico, _COOKIE_LOGIN, _CALLBACK_LOGIN, url)
 
 
 @router.get("/auth/google/callback", response_model=s.GoogleCodigoOut)
@@ -78,7 +80,7 @@ def google_callback(
             resposta = JSONResponse(s.GoogleCodigoOut(codigo=codigo).model_dump())
     except ErroGoogleOAuth as erro:
         resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
-    return _limpar_estado(resposta, request, _COOKIE_LOGIN)
+    return _limpar_estado(resposta, request, _COOKIE_LOGIN, _CALLBACK_LOGIN)
 
 
 @router.post("/auth/google/trocar")
@@ -97,7 +99,7 @@ def agenda_google_iniciar(
     request: Request, response: Response, token: Token, _estudante: Titular, servico: Servico,
 ) -> s.GoogleIniciarOut:
     url = servico.google_auth.iniciar_agenda_rw(token)
-    return _guardar_estado(request, response, servico, _COOKIE_AGENDA, f"{PREFIXO}/agenda/google/callback", url)
+    return _guardar_estado(request, response, servico, _COOKIE_AGENDA, _CALLBACK_AGENDA, url)
 
 
 @router.get("/agenda/google/callback", response_model=s.ConexaoAgendaOut)
@@ -112,7 +114,7 @@ def agenda_google_callback(
         resposta = JSONResponse(s.ConexaoAgendaOut(provedor_agenda="google_calendar").model_dump())
     except ErroGoogleOAuth as erro:
         resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
-    return _limpar_estado(resposta, request, _COOKIE_AGENDA)
+    return _limpar_estado(resposta, request, _COOKIE_AGENDA, _CALLBACK_AGENDA)
 
 
 @router.post("/agenda/calendarpit/conectar")
@@ -301,7 +303,7 @@ def verificar_lgpd(request: Request) -> Response | None:
         sessao is not None and not sessao.conta.consentiu_lgpd
         and caminho not in _ROTAS_LGPD_PENDENTE
         and not caminho.startswith("/api/v1/auth/")
-        and caminho.startswith(("/api/v1/", "/fluxo/", "/multimodal/", "/assistente/"))
+        and caminho.startswith(("/api/v1/", "/fluxo/", "/multimodal/", "/assistente/", "/maestro/", "/estudantes/"))
     ):
         return _responder_erro(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
     return None

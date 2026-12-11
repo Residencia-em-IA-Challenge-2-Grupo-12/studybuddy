@@ -82,10 +82,13 @@ class RepositorioContasJornada:
 
     @staticmethod
     def _adaptar(conta: ContaJornada) -> Conta:
+        # A revogação também marca a Jornada como pendente para impedir novas operações.
+        revogou_termo_aceito = conta.consentimento_revogado_em and conta.lgpd_aceito_em
         return Conta(
             conta.estudante_id, conta.email, conta.nome, conta.lgpd_versao or "", conta.lgpd_aceito_em or "",
             conta.criado_em, conta.senha_sal, conta.google_sub, conta.email_verificado, conta.deletando_em,
-            conta.consentimento_revogado_em, conta.lgpd_pendente, tem_senha=conta.senha_hash is not None,
+            conta.consentimento_revogado_em, conta.lgpd_pendente and not revogou_termo_aceito,
+            tem_senha=conta.senha_hash is not None,
         )
 
     @staticmethod

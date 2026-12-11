@@ -280,6 +280,7 @@ def test_revogar_consentimento_via_repositorio_jornada_bloqueia_plano(monkeypatc
 
             rev = client.post("/conta/consentimento/revogar", headers=h)
             assert rev.status_code == 200 and rev.json()["consentimento_ativo"] is False
+            assert rev.json()["lgpd_pendente"] is False
 
             assert client.post("/fluxo/plano", headers=h, json={}).status_code == 403
             assert client.post("/fluxo/plano/recalcular", headers=h, json={}).status_code == 403

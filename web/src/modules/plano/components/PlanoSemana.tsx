@@ -279,6 +279,8 @@ function Semana({
   ocupada,
   setOcupada,
   aoAtualizarMeta,
+  resultadoConfirmacao,
+  setResultadoConfirmacao,
   aoSairRevisao,
 }: {
   inicio: string;
@@ -294,6 +296,8 @@ function Semana({
   ocupada: boolean;
   setOcupada: (valor: boolean) => void;
   aoAtualizarMeta: (disciplina: string, delta: number, metaExistente?: MetaEstudo, baseHoras?: number) => Promise<void>;
+  resultadoConfirmacao: ConfirmacaoPlanoResposta | undefined;
+  setResultadoConfirmacao: (valor: ConfirmacaoPlanoResposta | undefined) => void;
   aoSairRevisao: () => void;
 }) {
   const router = useRouter();
@@ -310,7 +314,6 @@ function Semana({
   const [bloqueio, setBloqueio] = useState<BloqueioError>();
   const [aviso, setAviso] = useState("");
   const [sincronizarAgenda, setSincronizarAgenda] = useState(false);
-  const [resultadoConfirmacao, setResultadoConfirmacao] = useState<ConfirmacaoPlanoResposta>();
   const [perdidas, setPerdidas] = useState<string[]>([]);
   const [blocoMotivo, setBlocoMotivo] = useState<BlocoEstudo | null>(null);
   const [salvandoMeta, setSalvandoMeta] = useState<string | null>(null);
@@ -1050,6 +1053,7 @@ export function PlanoSemana() {
   const router = useRouter();
   const [atual] = useState(() => segundaDaSemana(hojeLocal()));
   const [inicio, setInicio] = useState(atual);
+  const [resultadoConfirmacao, setResultadoConfirmacao] = useState<ConfirmacaoPlanoResposta>();
   const [modoRevisao, setModoRevisao] = useState(false);
   const [ocupada, setOcupada] = useState(false);
 
@@ -1060,6 +1064,10 @@ export function PlanoSemana() {
   const [metas, setMetas] = useState<MetaEstudo[]>([]);
   const [prazos, setPrazos] = useState<PrazoItem[]>([]);
   const [agendaEscrita, setAgendaEscrita] = useState<AgendaEscritaStatus | null>(null);
+
+  useEffect(() => {
+    setResultadoConfirmacao(undefined);
+  }, [inicio]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1181,6 +1189,8 @@ export function PlanoSemana() {
         ocupada={ocupada}
         setOcupada={setOcupada}
         aoAtualizarMeta={aoAtualizarMeta}
+        resultadoConfirmacao={resultadoConfirmacao}
+        setResultadoConfirmacao={setResultadoConfirmacao}
         aoSairRevisao={aoSairRevisao}
       />
     </>

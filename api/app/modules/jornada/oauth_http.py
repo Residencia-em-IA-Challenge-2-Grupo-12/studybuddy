@@ -28,8 +28,8 @@ def _verificar_estado(request: Request, servico: ServicoJornada, cookie: str, st
         raise FalhaJornada(403, "OAUTH_ESTADO_INVALIDO", "Inicie a autorização neste navegador.")
 
 
-def _limpar_estado(resposta: Response, request: Request, cookie: str) -> Response:
-    resposta.delete_cookie(cookie, path=request.url.path, httponly=True, samesite="lax", secure=request.url.scheme == "https")
+def _limpar_estado(resposta: Response, request: Request, cookie: str, caminho_callback: str) -> Response:
+    resposta.delete_cookie(cookie, path=caminho_callback, httponly=True, samesite="lax", secure=request.url.scheme == "https")
     resposta.headers["Cache-Control"] = "no-store"
     resposta.headers["Referrer-Policy"] = "no-referrer"
     return resposta
