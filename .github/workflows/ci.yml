@@ -156,7 +156,7 @@ jobs:
   # `always()` e necessario: sem ele, um job que falha deixa este como "skipped", que o GitHub aceita como aprovado.
   # Job novo entra aqui no `needs`.
   # A protecao exige os checks pelo `name`: renomear um job exigido trava os PRs ate a protecao ser atualizada.
-  completo:
+  pronto-para-merge:
     name: Pronto para merge
     if: always()
     needs: [backend, ingestao, pesquisa, frontend]
