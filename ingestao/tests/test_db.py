@@ -134,6 +134,8 @@ def test_fila_alterna_entre_temas_e_exclui_hosts(conexao):
         fila.salvar_notas([(i, nota) for i, _ in fila.sem_nota(tema)])
     urls = [c.source_url for _, c in fila.proximos(0.5, 4, excluir_hosts=("europepmc.org",))]
     assert urls == ["https://a/sono0", "https://a/humor0", "https://a/sono1", "https://a/humor1"]
+    so_humor = [c.source_url for _, c in fila.proximos(0.5, 4, excluir_hosts=("europepmc.org",), tema="humor")]
+    assert so_humor == ["https://a/humor0", "https://a/humor1"]
 
 
 def test_marcar_ja_coletados_por_url_ou_doi(conexao):

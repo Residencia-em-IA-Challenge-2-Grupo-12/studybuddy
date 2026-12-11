@@ -36,6 +36,7 @@ source_modules =
     app.modules.fluxo.service
     app.modules.multimodal.service
     app.modules.assistente.service
+    app.modules.maestro.service
     app.modules.metricas.service
     app.modules.jornada.service
     app.modules.jornada.exclusao
@@ -44,6 +45,7 @@ forbidden_modules =
     app.modules.fluxo.router
     app.modules.multimodal.router
     app.modules.assistente.router
+    app.modules.maestro.router
     app.modules.metricas.router
     app.modules.jornada.router
 
@@ -55,6 +57,7 @@ modules =
     app.modules.fluxo.router
     app.modules.multimodal.router
     app.modules.assistente.router
+    app.modules.maestro.router
     app.modules.metricas.router
     app.modules.jornada.router
 

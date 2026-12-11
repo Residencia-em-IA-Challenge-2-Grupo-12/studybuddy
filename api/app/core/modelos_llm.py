@@ -36,6 +36,10 @@ def triagem():
     return _impl().triagem()
 
 
+def maestro():
+    return _impl().maestro()
+
+
 def analysis(modelo: str | None = None):
     return _impl().analysis(modelo)
 

@@ -35,7 +35,7 @@ HOSTS_BLOQUEADOS = ("europepmc.org", "pmc.ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.g
 
 class FilaDownload(Protocol):
     def proximos(self, corte: float, limite: int | None,
-                 excluir_hosts: tuple[str, ...] = ()) -> list[tuple[int, Candidato]]: ...
+                 excluir_hosts: tuple[str, ...] = (), tema: str | None = None) -> list[tuple[int, Candidato]]: ...
     def marcar(self, candidato_id: int, status: str, motivo: str | None = None) -> None: ...
 
 
@@ -81,10 +81,12 @@ def baixar_fila(
     limite: int | None = None,
     threads: int = 8,
     log=print,
+    tema: str | None = None,
 ) -> Resumo:
     resumo = Resumo()
     # sem como achar outra cópia, os candidatos de servidores bloqueados esperam na fila
-    pendentes = fila.proximos(corte, limite, excluir_hosts=() if copia_pelo_doi else HOSTS_BLOQUEADOS)
+    pendentes = fila.proximos(corte, limite, excluir_hosts=() if copia_pelo_doi else HOSTS_BLOQUEADOS,
+                              tema=tema)
     log(f"  {len(pendentes)} candidatos na fila")
     executor = ThreadPoolExecutor(max_workers=threads)
     try:

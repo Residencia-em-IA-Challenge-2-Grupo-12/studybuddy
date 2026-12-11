@@ -66,6 +66,7 @@ export type BlocoEstudo = {
   pausa_min: number;
   justificativa?: string;
   fontes?: string[];
+  bloco_ocorrencia_id?: string | null;
 };
 
 export type PropostaGrade = {
@@ -143,6 +144,8 @@ export type RecalculoResposta = {
   plano: PlanoResposta;
   mudancas: string[];
   plano_atual: PropostaGrade | null;
+  /** false: a proposta tem os mesmos blocos do plano confirmado. */
+  mudou: boolean;
   gravado: false;
 };
 

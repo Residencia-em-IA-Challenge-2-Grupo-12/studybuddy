@@ -1,0 +1,833 @@
+{
+ "nome": "ouro-teste-v2",
+ "versao_ouro": "v2",
+ "tau": 0.9641,
+ "publicacao": {
+  "versao_publicacao": "v2",
+  "colecao": "artigos_v2",
+  "embedding_model": "bge-m3",
+  "metrica_distancia": "l2_quadrado",
+  "tau": 0.9641,
+  "chunk_size": 1400,
+  "chunk_overlap": 200,
+  "versao_chunker": "sentence-section-v2",
+  "total_docs": 160,
+  "total_chunks": 6391
+ },
+ "total_artigos": 160,
+ "total_trechos": 6391,
+ "colunas": "versao_publicacao, chunk_id, content_sha256, artigo_id, secao_id, secao, pagina, ordem_chunk, texto, licenca, tema, titulo, ano, doi, url, idioma, fonte, autores, revista, versao_chunker, metadados, embedding, criado_em",
+ "artigos": {
+  "04cc97f41706a27d0699aaae6be705f252e997c5813776af1bef79eeb8a76f9a": {
+   "tema": "esgotamento",
+   "trechos": 46,
+   "hash": "2c4a0631bf3505f811c482071fb03c99"
+  },
+  "05aee29bbcf105a1933daf18f69304bfd471b4cd258d5e32cb622a31848998ff": {
+   "tema": "esgotamento",
+   "trechos": 219,
+   "hash": "97f6eb683b8dc5cedd7a113d5bd4f884"
+  },
+  "0713db83148e1af3d8eb3a42cb0656cad8a5ad2e75018ba83204e1fc9e6b2be9": {
+   "tema": "pausas",
+   "trechos": 62,
+   "hash": "76f33e26c8257b0673f0b9ce3aef2ff8"
+  },
+  "07a332303ca1175760a9384e3dd1b92db6b79907597b419ea6415ebf5104945a": {
+   "tema": "sono",
+   "trechos": 18,
+   "hash": "aebfb96fcdca8e962258c213e78decd1"
+  },
+  "0881c98840e6217f647b5efb9d684693f4fca45abfed5e4fa816c9ad7c61898f": {
+   "tema": "planejamento",
+   "trechos": 46,
+   "hash": "428bd79b653d5d9567af0acd09fe0dd1"
+  },
+  "0b7e06c8005697b935077bdfe7fa99d1c18d144173c2bc5b5c7efc0467b3eca5": {
+   "tema": "pausas",
+   "trechos": 22,
+   "hash": "b4caa6200abe74f02f2f19f0f3e294ae"
+  },
+  "0ba1727b2c75d86d489580d92e747a8966edb066eba7dd350486fc9f996325e7": {
+   "tema": "esgotamento",
+   "trechos": 31,
+   "hash": "09a5de8ac6713efcdfa5a742555fdd8a"
+  },
+  "0e8df562c67db5d182623d7d86076e0c3934ae5eda1314091beffab37857393b": {
+   "tema": "repeticao_espacada",
+   "trechos": 25,
+   "hash": "c190461af5d90f66a96d118a893bda9f"
+  },
+  "0efec63aea3e25f95a119028cdad326bace104b26fe87d605efad879f7010939": {
+   "tema": "humor",
+   "trechos": 15,
+   "hash": "b1cda53f68e45843c83c7508e9ca6101"
+  },
+  "10f3fd9c8409667a08736a4b49f8730a4151b509f6cbe1ac92f2d5994685c4c0": {
+   "tema": "pausas",
+   "trechos": 422,
+   "hash": "980f84033afcf4f12be65d293c6412b1"
+  },
+  "1175ca9a7f67e3cd9008dceee67bc8a571ce1173c6392574fb807bee6fbd81dc": {
+   "tema": "sono",
+   "trechos": 30,
+   "hash": "a003c9342e9be5699e81a8e46b5ce3cd"
+  },
+  "15cd5be1bcc3ab737f8abe74b961c7b36841064c00b06e380f5d95e477045966": {
+   "tema": "procrastinacao",
+   "trechos": 48,
+   "hash": "9776dde87b38542ea720f668153a5298"
+  },
+  "16e1ea01e36ae305a25e9c3bb40e8a744a52344d68945e4c2dd397c633ff9b18": {
+   "tema": "trabalho_estudo",
+   "trechos": 15,
+   "hash": "7e8237e2bada178868b4f20eb6384725"
+  },
+  "1745205ddb289fdfc5c33cb9ecd232657a843770721b9be49c68366d53c8558c": {
+   "tema": "planejamento",
+   "trechos": 25,
+   "hash": "e47d14cd9e9cf1985a95432a47e0f551"
+  },
+  "1b530c78186c733f807ba60025d92b3f706b50210153952166e479c258655c6d": {
+   "tema": "trabalho_estudo",
+   "trechos": 39,
+   "hash": "fda3f3c9155c63c6dfc3458cb50d30c3"
+  },
+  "202a777c9dd73fa12c33a445f661cbecebde55bfe47cdf25521f4716cd85f3cf": {
+   "tema": "esgotamento",
+   "trechos": 59,
+   "hash": "b4b7c03f071bbeac371829b2686f6225"
+  },
+  "20c2e8b9aba6bbd5537bc1542dbf2d6d63eb136432c4a6200e7fafbf1f24f39f": {
+   "tema": "repeticao_espacada",
+   "trechos": 24,
+   "hash": "318ca878925cd07cff18b015dbd2027a"
+  },
+  "221ca6affb05a741bcbe8c59e61c69a2f1e835835181c229bcd54d4382b27123": {
+   "tema": "pausas",
+   "trechos": 24,
+   "hash": "4f67ef1d1b3efd1fbbf49065bf76012c"
+  },
+  "2a480eee2c57c4196638759d502fbf66128f429c3ec08c4aa04cedbbeb6734fb": {
+   "tema": "procrastinacao",
+   "trechos": 30,
+   "hash": "0ec3eda02e440d9ad701351e0e63d0b3"
+  },
+  "3254f97b1935188ae08560dba0b89f07b680d1c1f0cf8c93798acf34539aff73": {
+   "tema": "procrastinacao",
+   "trechos": 30,
+   "hash": "3adaf073df0b4f78750ec9f321dbcc4b"
+  },
+  "340c28fb81068aae03b743dbd92d1189b9aa309fc055af28e91cf231893ab9be": {
+   "tema": "sono",
+   "trechos": 29,
+   "hash": "b6be98229bb5c0e178967713a5be9a9c"
+  },
+  "37ab91e0b07971ae07555b481d4d8a5d05fdc6d956590c57b701372be77989d6": {
+   "tema": "repeticao_espacada",
+   "trechos": 73,
+   "hash": "81834c0e18985e108472e2bc6929e60a"
+  },
+  "3816ec1bfe719433f53b9420782c97bdfaa76b5c7ca58069e6ea0417ef945ef5": {
+   "tema": "esgotamento",
+   "trechos": 69,
+   "hash": "2f8ae887a794eed48b361675a06a3a11"
+  },
+  "388bf4683b24659446cd29564d43eb4eefa79a845b3605ba98cbe45923ee8c2a": {
+   "tema": "trabalho_estudo",
+   "trechos": 50,
+   "hash": "ce28ad645d484c4187fd5e8703f5ab78"
+  },
+  "3a127ec02bf17b2e6cc59ccbe9ef2552379a58cf49461a0dbbae2a44ab7cf9b5": {
+   "tema": "repeticao_espacada",
+   "trechos": 37,
+   "hash": "dce8d59b68fa9014ba4d5965c7ae5e26"
+  },
+  "3f20c5ee550eea5659414d02b3523b3335cf7a95a6e00ca04be9f2869d20d5f2": {
+   "tema": "humor",
+   "trechos": 54,
+   "hash": "b471694825c4736123f175a4b33fd62f"
+  },
+  "3f2fb8d57445fb5680f229c156aa726a038fa39373d89771f41c88f77c1ffb00": {
+   "tema": "repeticao_espacada",
+   "trechos": 31,
+   "hash": "1e731eb64135eee23ce8ad7d230be175"
+  },
+  "400535161ee235dcaae7f9acccf1cb0562580a1e800e7ebf7625c004f3c00379": {
+   "tema": "pausas",
+   "trechos": 35,
+   "hash": "3e2e4e8874f109c80b61a1a2511ffdb8"
+  },
+  "402032a93d4cef882cb2cdbba78e1a8c8ec0554d6d13cb4c7ea6a23445aa8742": {
+   "tema": "procrastinacao",
+   "trechos": 25,
+   "hash": "7041a893bd45b08de83588d1d2da318a"
+  },
+  "402d40518d4979f36e6ef90da1ce169cb0c461a941d63f966981d3d17e703d65": {
+   "tema": "sono",
+   "trechos": 19,
+   "hash": "6c2f26369e50110282ed5bbb55b29c22"
+  },
+  "429eb73ccfb6c1fbff26e4f4aa8ef68ca81e5e0bfe3056798af659adab56f362": {
+   "tema": "procrastinacao",
+   "trechos": 31,
+   "hash": "1c622bef2f29becf3b9ac61a75af8c6e"
+  },
+  "43717b184f19d7d2f1b02c7589b2641c69e01cddbffcf4116fde7c79e7237b8d": {
+   "tema": "repeticao_espacada",
+   "trechos": 36,
+   "hash": "d795c99c74f6948eaaa2d3efa727f836"
+  },
+  "44bac7d3542b213b303c537091918961d8ecfbf027c84cd651c23654d7c9eabc": {
+   "tema": "procrastinacao",
+   "trechos": 65,
+   "hash": "a83c8ce6c16219cee31ba3ea7da84dd2"
+  },
+  "450ef8a0e7d4f99d8ffd44ab7f4a44c0f7c225cae0eb8d53165f7c8444dc3f48": {
+   "tema": "trabalho_estudo",
+   "trechos": 18,
+   "hash": "3190ea86945c1e0d23dc5afa66098f53"
+  },
+  "45bc361d945e6cd93c7daff8cb6361aa371e8cd2950b00636189f45c10dfd18f": {
+   "tema": "sono",
+   "trechos": 16,
+   "hash": "43e7344497f1f9670fdb0b11bb114cb3"
+  },
+  "47ed080f9f8bd3b410215010b5862cf480494196cb5c92fd329f032e59abea3b": {
+   "tema": "trabalho_estudo",
+   "trechos": 26,
+   "hash": "2e9550f4f023f12b4e80787857ff12a8"
+  },
+  "49b8c7413e8c210ee43ad7f8cf1d9a1567c24b2cf30895fb6af0ff382d633925": {
+   "tema": "pausas",
+   "trechos": 33,
+   "hash": "1b1dcb9e1e1e37f5aaf302353f945183"
+  },
+  "4c31ff367c00194a8a402fd2b080188ae7c708ae5e30d14f99a4bb3f76fc341e": {
+   "tema": "humor",
+   "trechos": 72,
+   "hash": "82c7372920349729840d901dc5848ecf"
+  },
+  "4f2aa4d4f0712a5a9cceaacdfb95e652fc0b7c59cb8f17481a9944303c3392cb": {
+   "tema": "pausas",
+   "trechos": 23,
+   "hash": "5036266c4eb045b9d8a8cd34082a86a1"
+  },
+  "4f815b49ffb97ac14fff2b2d6b8a8763d1bc1eec4c05b296873dc5ed222096eb": {
+   "tema": "procrastinacao",
+   "trechos": 27,
+   "hash": "e1513d30927c98e383a7102f6d60588d"
+  },
+  "52f47e641215688bc09dd937ede8a971a12e98d7845205544b6c0d80d98b303c": {
+   "tema": "planejamento",
+   "trechos": 9,
+   "hash": "dc3014f0b269fbf293d1485f4168791d"
+  },
+  "5303aff3b270288c78189df6e863328ec1c63f1496e96127b72b61a133e71fbe": {
+   "tema": "esgotamento",
+   "trechos": 43,
+   "hash": "8553978f2af133a46c65de8f36c35c9b"
+  },
+  "535431414228126328e8bc8469280ae55023fc929c2756af9fcbf99197575649": {
+   "tema": "sono",
+   "trechos": 38,
+   "hash": "a28ea4a191e90b72a79b0d858afa12ea"
+  },
+  "556a5ff13bcf34f8da9e675071343c7c03cf3c962ffc6b04f2db0997a4ce0ede": {
+   "tema": "humor",
+   "trechos": 37,
+   "hash": "b8be501b119fd7c0532d785e6c344313"
+  },
+  "55a1366ebd0c7957656e41fc34a3b4261e29b75910faf5693f537a9a30a11914": {
+   "tema": "pausas",
+   "trechos": 35,
+   "hash": "29a0d640c21dd71aa4dad86b4c667578"
+  },
+  "5960f6d0b609c1f65e1d0081f48adaa81e4f3c2e71767d2339867178b649e272": {
+   "tema": "planejamento",
+   "trechos": 24,
+   "hash": "00e4fafec5c647993998069c45c104f4"
+  },
+  "5b244d68b6a28048c6c911d285dd6bb336382e88ebfb0e2c5288fd08c80d9b3b": {
+   "tema": "humor",
+   "trechos": 22,
+   "hash": "c0e856fa8d4a0e1756ee04defc6d7bb5"
+  },
+  "5df8881a603e36025527d55d734249faeb4b9291dd279ef0c820a22b38c98b9d": {
+   "tema": "pausas",
+   "trechos": 4,
+   "hash": "c1235ca691d6eab2b05f4464b676ecee"
+  },
+  "5ee783265b60d3cb887e16915ffe03ec7b0c9ec974648133fa969c416f3bcbe7": {
+   "tema": "sono",
+   "trechos": 122,
+   "hash": "78c829404e089c0b7e43304a6a50ef61"
+  },
+  "5fb5d35759e42605d030dde03f8e44ab1069d4e71134668364e103413f2df761": {
+   "tema": "planejamento",
+   "trechos": 25,
+   "hash": "eecf2cb09488b19688891265bce021c0"
+  },
+  "6170eadf08a88cc5bf0aed9b80f156d425b4800bb60dcd7a9b38b62d416dd2fe": {
+   "tema": "trabalho_estudo",
+   "trechos": 45,
+   "hash": "9cf399002cbed53e09f782b0c680ec1c"
+  },
+  "645ff6a81061b2a39ae8ca9e6312c2705b342de9e861ff934a113ab48f44c8ea": {
+   "tema": "procrastinacao",
+   "trechos": 25,
+   "hash": "a07b1bbd1227caf2e800040f2ee6be69"
+  },
+  "6770783b4e8dedc76bce79ce4642cf473bf0906701092b09d87e5b8db95b329e": {
+   "tema": "sono",
+   "trechos": 52,
+   "hash": "c16218a0a04f9d739d0cae5320a052a1"
+  },
+  "69d2b235e89acbe31cdaaf39c2d8a310136eec82ada54194260785911b2505d3": {
+   "tema": "humor",
+   "trechos": 16,
+   "hash": "2247d14fab203d5fad44f30a6fa10b8a"
+  },
+  "6d7483b4767e1c9b5ec096ed738a90cb2e68b0c2e77de610913651c4ca1a340f": {
+   "tema": "trabalho_estudo",
+   "trechos": 23,
+   "hash": "3d0995d64550f9c3cba6e77a3ca26ebe"
+  },
+  "6f68c3f6529406731b09e74c35d813f5657361d88f7f4841bb4bb8b1919d632a": {
+   "tema": "planejamento",
+   "trechos": 38,
+   "hash": "2e63b70fe6eae78347b0566a71758d4c"
+  },
+  "70ac8f59e2677ef38d43f83a6953ca4aee8c37dd0c7b6692697f5747c451aebd": {
+   "tema": "pausas",
+   "trechos": 7,
+   "hash": "52e3f81ebe436ab40af2f91ec84b22a7"
+  },
+  "74635d39902047c091258414800b53605fafea712dee2bcfc251f4db160d7eb5": {
+   "tema": "trabalho_estudo",
+   "trechos": 96,
+   "hash": "634630ce55f64f228647b9965cea87a5"
+  },
+  "74a9f84506dda066b0a7d3ce833f7ef9c44b9d1c257f1599257087ca9b127f9d": {
+   "tema": "procrastinacao",
+   "trechos": 47,
+   "hash": "086262b2356e0e65be531e28589247c6"
+  },
+  "753e71bb6794a6ed42e9b4902741ab12b6015608d01838fd6fc78de0e85f5df2": {
+   "tema": "repeticao_espacada",
+   "trechos": 90,
+   "hash": "5db75e9fc4f0e2c58da1b8a3a876bb64"
+  },
+  "772705694beb5b7cd55ce722597a03e71927888f59ad9ff5a2bf482497e57b01": {
+   "tema": "sono",
+   "trechos": 58,
+   "hash": "9e2333895523d219d6af12bd6e99810f"
+  },
+  "7879e45859b9e01092c5fbbab9feb3faa25fb2d23c2b8bc802d81d505ff2b2f3": {
+   "tema": "humor",
+   "trechos": 15,
+   "hash": "8765a625c981e6c7102fa458619367c6"
+  },
+  "79facf527fea345c5290e7a3ec6bf2413639f7629042d72610bfe7ab013f0405": {
+   "tema": "repeticao_espacada",
+   "trechos": 19,
+   "hash": "b54afa2f375b1474268d4c47fe1a24f6"
+  },
+  "7c382df422ac7859bd2d46747c0b42ef0fa6839e2f5095fff95029fe65464958": {
+   "tema": "humor",
+   "trechos": 22,
+   "hash": "059bdfed5f6b56d756829173b54155d3"
+  },
+  "7ffad9367a0f37017fa8fe0c89102ebbee88e4cf1a5ee3bf8af7c8b3ee72a085": {
+   "tema": "sono",
+   "trechos": 26,
+   "hash": "c2091b50159245cdf9a0dec83ec37071"
+  },
+  "8176c27cd58a42dc2c457a548972ae21d90ddd0915655e768fb1e889f86e7ca9": {
+   "tema": "procrastinacao",
+   "trechos": 35,
+   "hash": "c438f0e5fd1f220402e66bed17c68c98"
+  },
+  "81a8c74f672dcfe13d0c47e1c8cbfd51bf38422f16d23e7b7f739c125d71f543": {
+   "tema": "esgotamento",
+   "trechos": 44,
+   "hash": "21252f52d36f9ebcb00f9328c05e8605"
+  },
+  "8200efeedb2109773ea9f850ce5a4058862ef690b1d134bc919ffa45beddbdf6": {
+   "tema": "sono",
+   "trechos": 32,
+   "hash": "b04ae16361b9c37ae65e2d2dc899b884"
+  },
+  "82047278b5dd15781d9d11c15a472470516888a919abee0eb64cc580f98d2eaa": {
+   "tema": "esgotamento",
+   "trechos": 28,
+   "hash": "6845946f38acbc421ad9ef1f529ada1b"
+  },
+  "835b56a74293b6d67da8167614957a3a0a42465dc4a924ec592fe88e39a76ac0": {
+   "tema": "planejamento",
+   "trechos": 24,
+   "hash": "9ab6a22a5dd157ec03c3b52f0f9ab56d"
+  },
+  "84b9f8955457cbe2e161a0aebad81aad053c22ad14ff6e72879948ca13e3d34b": {
+   "tema": "pausas",
+   "trechos": 28,
+   "hash": "f9811dafd975ee35f806b1e2c179c063"
+  },
+  "856839010a4a55174190576acf1e0649d94cb39904036ef0d505ad498e77c0b7": {
+   "tema": "esgotamento",
+   "trechos": 47,
+   "hash": "0492fab755a929fa75ecec6f54630bc7"
+  },
+  "8666be1f39bdbcf6494de228a4a09840a625bbf3a68179f13be9706001c553c1": {
+   "tema": "procrastinacao",
+   "trechos": 20,
+   "hash": "756ecdc3777c49cd3b5bba500e6723f9"
+  },
+  "896152c10912961806c8ba14c156bc32a5d98271b03b6a7e4831607aad74b8e3": {
+   "tema": "repeticao_espacada",
+   "trechos": 45,
+   "hash": "a72f99cff7f72dde69e8c9a639095ac7"
+  },
+  "8a7b6097b9ec12b5c330f67d10c98e4332198a0ae1e2e91d22852d8501a83fcc": {
+   "tema": "pausas",
+   "trechos": 11,
+   "hash": "4300a24a07451779ea2fe9432862ee59"
+  },
+  "8b30308a7a3bb772543e3be2b5df44c51da8a1c8cdb938e8a3e5c47dda7d5f98": {
+   "tema": "pausas",
+   "trechos": 73,
+   "hash": "863b62d20bfa73f9cbad7957daeaa8b0"
+  },
+  "8be32fb5760e3fd97944dae704f0e103297aecf9480064043762b04df1a09c8c": {
+   "tema": "trabalho_estudo",
+   "trechos": 14,
+   "hash": "636b61d339d275a12a7bbcfb3ef96668"
+  },
+  "8e57ccc49d9f73e29eebbad3f22ef9bef8a26c86e5690748cd6034f5546ed111": {
+   "tema": "esgotamento",
+   "trechos": 76,
+   "hash": "1bc8d70bab03e7eef54304a880860be4"
+  },
+  "9032399dc159ff78be9021ae1ce7c277431d90eecb5fb4cd273ceb020a8ec709": {
+   "tema": "repeticao_espacada",
+   "trechos": 16,
+   "hash": "f4e6d10c8c70c87926a5e416e46a5230"
+  },
+  "911a68601066e6afe25f550743a4f5375f2dbfa1632ae2e4d9a3c0a53f282b37": {
+   "tema": "planejamento",
+   "trechos": 34,
+   "hash": "28c2cda83373b1af502f73d684b01ede"
+  },
+  "920a33cb0c6d76d93373ff8bed83d4ef323c23962b4a435c4e0387a5bd921856": {
+   "tema": "trabalho_estudo",
+   "trechos": 19,
+   "hash": "2d6c05cefed0504cb342c491f93f2d61"
+  },
+  "92e553d7b68ba6a78ccd2b55ecb0253a5ca9715fd82187640cb32ce420eca6ff": {
+   "tema": "trabalho_estudo",
+   "trechos": 19,
+   "hash": "69d4117f88abbe818b8fa885d22e1f23"
+  },
+  "948b68fa36964f67e15908ef25993f81ea9043a77a0501abfae108a0c2d2618e": {
+   "tema": "procrastinacao",
+   "trechos": 27,
+   "hash": "4acbe9308bbf59b67696c92aa4c39ac4"
+  },
+  "949c6496d642ee28d0cee7a1592ca7497c49aa034dfb77371b193ca2f2affb26": {
+   "tema": "procrastinacao",
+   "trechos": 96,
+   "hash": "60116e9903057e9b01774ae138c6209e"
+  },
+  "94aef37f8e63e31f720363cae1a974c032c048f223546171927aedf7a3128739": {
+   "tema": "humor",
+   "trechos": 10,
+   "hash": "cc656bf5c9fd849d33d5cc30e46f302e"
+  },
+  "95b3fb962cbe0ee549cfc21fc6152afc1d3aa50bc01cfd195b4f3b5b90b210e7": {
+   "tema": "repeticao_espacada",
+   "trechos": 33,
+   "hash": "524a7ff2105e5dd964615ef281dbdbff"
+  },
+  "95c493a8a42597147e78343698c55b4de5efd3897d17c33d28531082ffadd602": {
+   "tema": "trabalho_estudo",
+   "trechos": 42,
+   "hash": "8822e608bffaec15f99cc0009ec14a69"
+  },
+  "982291ef090629bb0b3066b2bcf6175131430e4aca914716f40c394d8a0a87a2": {
+   "tema": "planejamento",
+   "trechos": 58,
+   "hash": "90021a18fdb7d17e8955835dff895e84"
+  },
+  "9b541286d196e85fa4f31e01e301afcb07b0fafd051f71a5a3b19405843aea3d": {
+   "tema": "sono",
+   "trechos": 46,
+   "hash": "620dbf98c83b1ec68d170bb00ac4ea43"
+  },
+  "9bc9e8d94198a7814825926db10b9d469c885224d0a4eb1f1d41e472c97aad33": {
+   "tema": "humor",
+   "trechos": 44,
+   "hash": "26005350bf04216deb686cf2fad3be74"
+  },
+  "9cfda96b89becf361b1c6edf2380374f45edbc427d75d84b028e3dd2e55cc408": {
+   "tema": "sono",
+   "trechos": 15,
+   "hash": "23c826fa6cd67c072840c3264a37cc22"
+  },
+  "9da90e3d34cc0f972bdec506bd25feaa1d488300283830a55933c412f9a8d872": {
+   "tema": "pausas",
+   "trechos": 47,
+   "hash": "1c6900f287899ea6673765d132906450"
+  },
+  "9db48fddd3c4637a2b78a6baa4f4149bada96f8df5a7b55b7d64498297305bdd": {
+   "tema": "esgotamento",
+   "trechos": 48,
+   "hash": "9741cb1d6b2a06aa5a885daab15a7241"
+  },
+  "9f4e9ff279c5756538615f352fe10e117e7bd6e9ba15adf5bd4297e05140fd04": {
+   "tema": "sono",
+   "trechos": 20,
+   "hash": "809f74512cd3001dfc90b090831c0540"
+  },
+  "9fb9829282ae59e80ae809cc4e14088afcadd4d617dcd7d887c60b7ce24cb72e": {
+   "tema": "trabalho_estudo",
+   "trechos": 29,
+   "hash": "890a46530e908988407bbd3187a17ad6"
+  },
+  "a0f279ae8b7833fdef9bca107d41c7b095c95fc9fa2cb2508d2a3ba805af44f8": {
+   "tema": "esgotamento",
+   "trechos": 63,
+   "hash": "785e0f74e8defe55e6bb2a1b0f230931"
+  },
+  "a33de82d6610e8f92bf28e9200e63bbd185db78dae77c71c90774ff9a7a64806": {
+   "tema": "sono",
+   "trechos": 30,
+   "hash": "e26930a8034db52f84fe964ce8b96432"
+  },
+  "a59ba985c2c57d676eab27e7221b4f00d8bfed42c4e2bc046f266c7683a5ef14": {
+   "tema": "planejamento",
+   "trechos": 30,
+   "hash": "2639014adb35353c59a85a2152df8919"
+  },
+  "a615702bda55494e30e5d0ca26ad8d26b7c2414e527c3c6ef7278f906de5ec71": {
+   "tema": "esgotamento",
+   "trechos": 59,
+   "hash": "be98cf0d8292b7d8a462292a8e3fa6d6"
+  },
+  "a9c5276f408917bdfb4f813b8a56f8a8aefc165c6d541cb7cd6a6d8f638e3ff5": {
+   "tema": "trabalho_estudo",
+   "trechos": 15,
+   "hash": "a2a8972cc88567e8706ead2c258c4269"
+  },
+  "ab3fb32e8796dd3ae098c62433778412ae00a5323c7b001b0473ef4cfe4a24c4": {
+   "tema": "trabalho_estudo",
+   "trechos": 14,
+   "hash": "d81948c6bc561aed4d8e016279313c35"
+  },
+  "ac063f7aa764cecd422c5cbab210a0adc207aba15559ce64f9918a6378054776": {
+   "tema": "esgotamento",
+   "trechos": 30,
+   "hash": "a64d7c28bd94ac2041a88faf0d250b3a"
+  },
+  "b820bb01d5461900e85bda14e99a6555616e7080c971c5667f05202b95f82f68": {
+   "tema": "sono",
+   "trechos": 20,
+   "hash": "a0d064cc4fad60e867ca9648c7d0c944"
+  },
+  "b82fd3d3f23c1011ff57e814e2478bcd52b29061f82a5f6b6db2911343bef2f8": {
+   "tema": "repeticao_espacada",
+   "trechos": 44,
+   "hash": "3d4966a0a9ff2c735bc9de1db30cbfb8"
+  },
+  "ba8b14d4eec331b8ab4e80a85ce57f2416b72ccea212afce22a016fd27dbe799": {
+   "tema": "sono",
+   "trechos": 33,
+   "hash": "cb1208526c2b5e6af0aec9a901cc430f"
+  },
+  "bb4c51c58d375ab06be99d16f3c3d391d15dd5f837c6b70f0cc6d3c1636db1a9": {
+   "tema": "humor",
+   "trechos": 46,
+   "hash": "a777ecdda3d30dbc3ed375abaca6cb7f"
+  },
+  "bd0cfc08bfece21a17cb242b8153621a6cfb5dd436feefc3f22d95719fabe230": {
+   "tema": "humor",
+   "trechos": 52,
+   "hash": "4d63e4ed97b94999a47dfdf70c66c1de"
+  },
+  "bfc6fd598df5e65266fdd2c378955c2b9fa6d14348c00823b8a854bf1da4d779": {
+   "tema": "repeticao_espacada",
+   "trechos": 41,
+   "hash": "81d3560ee8932d327d2ab9c2709b77bf"
+  },
+  "c0082bd869c2e2dea7c63ecb206e1c73b340a0688139be5307889a4696a99dbb": {
+   "tema": "esgotamento",
+   "trechos": 25,
+   "hash": "494f90da2f2cdba80715edfd88e755eb"
+  },
+  "c1bfc7b90f04517e2052ad27318797cbae8fa30355e0d3c6c6867ba0b21f39b9": {
+   "tema": "esgotamento",
+   "trechos": 58,
+   "hash": "1db883bce88da79c7333295695266d2a"
+  },
+  "c24c867d088e06b3e57d949057e09bbe07d1b960f4599cb0ee98d344dac92555": {
+   "tema": "pausas",
+   "trechos": 18,
+   "hash": "f72b76734cdf9dcb4e514ea323da10d7"
+  },
+  "c2bd9400f55ebb8b260423f528bca2b88d7f7b72417f8c20eddcb717aca380c6": {
+   "tema": "planejamento",
+   "trechos": 36,
+   "hash": "3b14e5bc219556e25e96bebc2adef0ae"
+  },
+  "c2beab016a9f2f0b8da14151186c4280a39c5ea0fc9a0fd71ecbe39856616d6e": {
+   "tema": "trabalho_estudo",
+   "trechos": 77,
+   "hash": "0860a8a6497efc095755fe72e4bcc4de"
+  },
+  "c3aaad0ec45c63294f187bbb197264f3b5a27097da918e9ab66bb9c48cc3e52e": {
+   "tema": "humor",
+   "trechos": 55,
+   "hash": "ea81ed55481117f75b48a66b10b372db"
+  },
+  "c50582c2608115ca411886cf6f2d0da12a91e1e4a8c82d4e69a1d47f20986ae7": {
+   "tema": "humor",
+   "trechos": 20,
+   "hash": "e4ab0af8790ea18e2f1146dfb3830f59"
+  },
+  "c5e02e477da832afd525ff19a5d0d269d8453d83577429e7fd72ca2778cd0613": {
+   "tema": "repeticao_espacada",
+   "trechos": 68,
+   "hash": "6d431f0a918023fb2e8724430808e8c8"
+  },
+  "c68d88d10bc8cbb7660b801871eef70f511de49cb4185dcf404ec4cea1132f9b": {
+   "tema": "planejamento",
+   "trechos": 64,
+   "hash": "f7a5254a22bf31d25066662f175616be"
+  },
+  "c6ff722c4daafa6fb701228284e5b4c68bbfd8b072a519e46c0c5581e50059d2": {
+   "tema": "esgotamento",
+   "trechos": 50,
+   "hash": "93468e38c3ad97570382973a212b50a3"
+  },
+  "c8d71eca7f3f3f076c50dd1c990e26da6270307f3ba3262db42e21635acc6bab": {
+   "tema": "pausas",
+   "trechos": 13,
+   "hash": "744b47deb8b2e4786ed444ec809f43cd"
+  },
+  "c9583d073f903afbed794019bba5edcfea9acfadd08e8ee3af6d1c796af53729": {
+   "tema": "humor",
+   "trechos": 27,
+   "hash": "cfdf2e7028fef34b684b585c6267c00f"
+  },
+  "c99c8c60cf02556bc24b47f97d591762058aacdde1ce80453a742d1507d8b745": {
+   "tema": "procrastinacao",
+   "trechos": 19,
+   "hash": "b6b2811afe78c5ccb05a196377021dae"
+  },
+  "caf21c0e596b5fb1b80e9da706fe7b4c853d2a0c05c15115e5e45ea61860afe3": {
+   "tema": "procrastinacao",
+   "trechos": 18,
+   "hash": "cd1d20f90d76aa40c15d49f382da46ae"
+  },
+  "cbe8f79a530357c327054a5497c3b4600d8e5a6942492bca869055e3dece352e": {
+   "tema": "trabalho_estudo",
+   "trechos": 59,
+   "hash": "2ba03cb1206a8fd0ed3617bc523fea55"
+  },
+  "cd56f54956c948285b0dddc7423ff7dc75ed7e28e7e0b709e32e57e559fe336d": {
+   "tema": "humor",
+   "trechos": 26,
+   "hash": "d4101b1007a99fc27056daed499baf79"
+  },
+  "d1136be0f883f1be336f5ceb2cc27ae74764370c6b2f6a7581fa13621a557d47": {
+   "tema": "humor",
+   "trechos": 23,
+   "hash": "cd8b869c020e87b36c6f8425fe18a127"
+  },
+  "d190dd6b8aad583566caa632a73eb09acc5d48b340ecd71621c0e0bea96dc1a7": {
+   "tema": "pausas",
+   "trechos": 9,
+   "hash": "0d42e2ad1500b5b1061549be983db57a"
+  },
+  "d34d7c9c3378fa04dd2697f4c680204e1bb4e141291a22f417c4b3a69e8d5510": {
+   "tema": "esgotamento",
+   "trechos": 61,
+   "hash": "bc7405e3a9a32f6d496dee93551dbc46"
+  },
+  "d389ad5f1df1823dd73c7dafc9c0efa98189e72db04b8fc744bb5646efa78c85": {
+   "tema": "sono",
+   "trechos": 21,
+   "hash": "fb0e238caba5c98c57dbdc27fb04d453"
+  },
+  "d544e863a170b77099aef2e5ae1160f57ebcd9f03e6355d1b1b6a4108325ab68": {
+   "tema": "esgotamento",
+   "trechos": 37,
+   "hash": "e1943286af835941c37ca12a43470754"
+  },
+  "d67e44c6a7076e75af20c64d3e7af53fb2ec48023927c87bdf71e14161b54ccb": {
+   "tema": "repeticao_espacada",
+   "trechos": 27,
+   "hash": "61b3fe4f6aa57494ff5e890600b5e062"
+  },
+  "d6a22ff0000d5bcb78de1c1d32a86aa6287e03e421d4dd2366137b07bc31b63d": {
+   "tema": "pausas",
+   "trechos": 38,
+   "hash": "836b9c5b549c2e0626aa624aed9a61b5"
+  },
+  "d7e893d71eb3d03dde2df69217f07a50097c6c53da905c1b88cba8af5e2c182a": {
+   "tema": "trabalho_estudo",
+   "trechos": 51,
+   "hash": "9f691e19b743aaa97f3fd99454ac344e"
+  },
+  "d8c61abd26b4cc23e2bba865d395525887efeab18fc4112fe5d71891ba067bbe": {
+   "tema": "pausas",
+   "trechos": 37,
+   "hash": "accbd7c7a5f7ddad7d8bc91a31a7dc75"
+  },
+  "d952e0d2cd4427718cd5d874956c1a634413dfbbdc86fba0f53cb2599014953a": {
+   "tema": "planejamento",
+   "trechos": 18,
+   "hash": "74d2d66762f6b370b683e898bfeb51cd"
+  },
+  "d9bc25de1f65b243cc6d4e7cd81da8d569500843eb86887405f9217d0489999e": {
+   "tema": "trabalho_estudo",
+   "trechos": 27,
+   "hash": "9d49510008ce1313b7df93d49e9ff67e"
+  },
+  "de401e4c9b57ca3a57976b24c117c5825e0e4fa791ae77cc2b091b8bba14ac73": {
+   "tema": "repeticao_espacada",
+   "trechos": 18,
+   "hash": "074ae678192dfe553e10d7e6464904ff"
+  },
+  "de926c248e0965df55933a4e1ff367ef0c0ae03f08501eaebfbb83d1079bfc54": {
+   "tema": "planejamento",
+   "trechos": 36,
+   "hash": "e3cb6e1d15bf52718c36fd4cf1a56ca9"
+  },
+  "e026c757c66360abba8f11300a1fa2d96522d33cd7fcc240ae52e70d711313f2": {
+   "tema": "procrastinacao",
+   "trechos": 21,
+   "hash": "7ed818a9f3a8b694af8f3370fb5f570c"
+  },
+  "e1d54a198b2e0b842dda014ad5aa3fd8de2409577b533ec03894fa7ee0ad9aa0": {
+   "tema": "sono",
+   "trechos": 29,
+   "hash": "57363fc704520dcdb364c124174a9b8f"
+  },
+  "e1dc1a1e224e9ec7ce2a1524c16a8ce260f89d54bd6c9b361859f569eb8cb142": {
+   "tema": "planejamento",
+   "trechos": 3,
+   "hash": "b6c56e1d949a0672afccb0773d5b40af"
+  },
+  "e339571f1f99c9ee967e4bec0ddcb49e19ed4ba171e1f590f86eb4ba4a4dab82": {
+   "tema": "procrastinacao",
+   "trechos": 13,
+   "hash": "5a385e4973ef872e54a6d9a9a9c7c78c"
+  },
+  "e384b2567d5d0c2e75fc3c6300667c2c14057b267431df55796382d5cd29f7d5": {
+   "tema": "planejamento",
+   "trechos": 62,
+   "hash": "dd320d90f6b86405a9e3623438c0da7b"
+  },
+  "e6d73df7acd796a45d865065093b1c664b7c2c4989e8458455ac12d0fa33dcd6": {
+   "tema": "pausas",
+   "trechos": 85,
+   "hash": "706af47d9ee49542047f5b5c7d3182bc"
+  },
+  "e79b224393baf46ef14e0c0f13f921cdbb2c5144a3bb48fc55a499a987978be9": {
+   "tema": "procrastinacao",
+   "trechos": 28,
+   "hash": "c03e47761f270392c0a2f2d304054a62"
+  },
+  "e8e88a73d81578ae9be9322bb10715270643630dbcfb69fbd3f6c56e7ab9039f": {
+   "tema": "planejamento",
+   "trechos": 33,
+   "hash": "4b99b50854bad9f674bb2c6ea96f0133"
+  },
+  "e8eb0c053e85e25a686bf9005e066cf3aeaa7aa293fced929d443a9936071a7f": {
+   "tema": "repeticao_espacada",
+   "trechos": 26,
+   "hash": "252e0aa155dedc8807730752c8b3d035"
+  },
+  "e9ff03a9647047c5263d950190a66c87f8ac38bcfffeb6fc5f9ec3f09288641b": {
+   "tema": "planejamento",
+   "trechos": 19,
+   "hash": "44bab6dc9a63c2ee5a9c616fc37fa685"
+  },
+  "ea343842acc4449d238030cda03e7c658bdf008587874f7485582a847e00bc91": {
+   "tema": "sono",
+   "trechos": 65,
+   "hash": "cb36908cf20f553390b52fddb2e1132f"
+  },
+  "ea49968e81cad6481cbcdbd3bd23aed200eb330ab6e06511e7173da029c58b1b": {
+   "tema": "planejamento",
+   "trechos": 49,
+   "hash": "bb521eee420ff0e7e2f7f7b5fb983480"
+  },
+  "ebe68e64984087641d96b270ab98e7bbb877dc77c57dd1a2d1f96790348bec96": {
+   "tema": "esgotamento",
+   "trechos": 80,
+   "hash": "fb12e9acaf09b904ef6f6dad73d9a1c3"
+  },
+  "ec851b03410ee767184e9615641e9a04a55d22771600e8938c910cc0f2e20038": {
+   "tema": "repeticao_espacada",
+   "trechos": 48,
+   "hash": "a24a5623b1f0f4697ba72b0cc7b5b39a"
+  },
+  "ece80c2da1511fb59e480a9162af22edbe494188617a1420156fd51f1d7504f0": {
+   "tema": "humor",
+   "trechos": 15,
+   "hash": "c670ead9384c0260ad6235b69a7c4d64"
+  },
+  "ef2f8278b3805586971a337879285d337e502b9f08d2c137e635c75043f9b916": {
+   "tema": "planejamento",
+   "trechos": 22,
+   "hash": "d3e1560c2ebc25aec0989c65fb067397"
+  },
+  "f2036aecbdfea8106eeef5e3d97c55c2b88c7fa9edaa4972eddc8a4193ac9798": {
+   "tema": "humor",
+   "trechos": 17,
+   "hash": "79092a38a64025192062a04dd1211269"
+  },
+  "f2bf9ce58cba2460a474309460dbe38e3b2c60c4c8170efba5781faf5856cae7": {
+   "tema": "trabalho_estudo",
+   "trechos": 20,
+   "hash": "054748e76f941e183544eaf65970df32"
+  },
+  "f4b79276869338e8cf862fd69efc8f4ccecdea2e42a7df05f1f00690cf11e34c": {
+   "tema": "repeticao_espacada",
+   "trechos": 48,
+   "hash": "98774c22ec60ab412fe481db7c8417ea"
+  },
+  "f8ab42dde997115f8deeb8c3d2facff96161d86438350e5c34322a9e263fa70c": {
+   "tema": "procrastinacao",
+   "trechos": 65,
+   "hash": "c7a92d54a2c8e20e28a700f0c2b98564"
+  },
+  "f9b35be43e3d88861b0b296790ebbc895fbc37affdfeb5bbff9704784a8442cc": {
+   "tema": "humor",
+   "trechos": 48,
+   "hash": "f395ad433582645a74687f1c1279595b"
+  },
+  "fa0ef06b1ade743d91ffe43e38c86b7b4aaff80dc551258aa3d71138f66f406f": {
+   "tema": "procrastinacao",
+   "trechos": 23,
+   "hash": "f6a0295b31bc7de36faa2f6b9815dc42"
+  },
+  "fbe215c8d66be6f528fa4482386d1cf08f4948e90487d717077f0c6faa92d515": {
+   "tema": "repeticao_espacada",
+   "trechos": 42,
+   "hash": "08e40b59205eb2224efc61690eb430c1"
+  }
+ },
+ "origem": "ouro-teste-v1",
+ "cotas": {
+  "humor": 20,
+  "sono": 20,
+  "esgotamento": 20,
+  "pausas": 20,
+  "procrastinacao": 20,
+  "repeticao_espacada": 20,
+  "trabalho_estudo": 20,
+  "planejamento": 20
+ }
+}

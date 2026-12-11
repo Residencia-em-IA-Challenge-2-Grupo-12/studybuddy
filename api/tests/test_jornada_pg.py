@@ -836,6 +836,13 @@ def test_crud_http_e_with_check_com_login_nobypassrls(pg, monkeypatch, calendarp
 
 def semear_dados_legados(pg, eid, material_id):
     with pg.conectar() as conn, conn.transaction():
+        conn.execute("INSERT INTO app.maestro_sessoes (estudante_id, sessao_id) VALUES (%s, 's1')", (eid,))
+        conn.execute("""INSERT INTO app.maestro_mensagens (estudante_id, sessao_id, papel, texto)
+                        VALUES (%s, 's1', 'estudante', 'Como estudar?')""", (eid,))
+        conn.execute(
+            """INSERT INTO app.notificacoes (estudante_id, notificacao_id, tipo, data_referencia, intencao, mensagem)
+               VALUES (%s, 'n1', 'checkin_matinal', %s, 'check-in', 'Bom dia')""", (eid, SEMANA),
+        )
         conn.execute(
             """INSERT INTO app.metas_estudo (estudante_id, id, titulo, horas_semanais_meta)
                VALUES (%s, 'meta', 'Estudar', 1)""", (eid,),

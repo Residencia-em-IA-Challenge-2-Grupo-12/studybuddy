@@ -32,7 +32,11 @@ import type {
 import { listarMateriais } from "@/modules/materiais/service";
 import { consultarPerfil, type PerfilSalvo } from "@/modules/onboarding/service";
 
+import { numerarCitacoes } from "@/modules/assistente/referencias";
+
+import { fontesCitadas } from "../fontes";
 import { Markdown } from "../Markdown";
+import { blocoConcluido } from "../ocorrencia";
 import { descreverProcessamentoPlano } from "../processamento";
 import { lerPropostaPendente, limparPropostaPendente, salvarPropostaPendente } from "../propostaPendente";
 import { deslocar, segundaDaSemana } from "../semana";
@@ -60,15 +64,6 @@ function minutosIntervalo(inicio: string, fim: string): number {
   const [hf, mf] = fim.split(":").map(Number);
   const diff = (hf * 60 + mf) - (hi * 60 + mi);
   return Number.isFinite(diff) && diff > 0 ? diff : 0;
-}
-
-function blocoConcluido(bloco: BlocoEstudo, historico: RegistroHistoricoEstudo[]): boolean {
-  return historico.some(
-    (item) =>
-      item.concluido &&
-      (item.bloco_ocorrencia_id === bloco.id ||
-        (item.bloco_ocorrencia_id === null && item.material_id === bloco.material_id && item.dia === bloco.dia)),
-  );
 }
 
 function formatarHoras(horas: number): string {
@@ -368,6 +363,9 @@ function Semana({
         ? "Proposta de ajuste"
         : "Proposta de plano"
     : "Plano confirmado";
+  const citadas = fontesCitadas(proposta);
+  const semanaPassada = MODO === "real" && inicio < atual;
+  const semSessoes = !!proposta?.proposta && proposta.aprovado !== false && proposta.proposta.blocos.length === 0;
   const processamento = descreverProcessamentoPlano(proposta, MODO);
 
   const materiasDaSemana = useMemo(() => {
@@ -480,7 +478,7 @@ function Semana({
             <button
               type="button"
               className="botao botao--principal"
-              disabled={ocupada || !podeConfirmarPlano(proposta)}
+              disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)}
               onClick={() =>
                 executar(
                   "Confirmando plano…",
@@ -685,8 +683,8 @@ function Semana({
 
         {!salvo && !proposta && (
           <>
-            <p>Nenhum plano confirmado para esta semana.</p>
-            <div className="acoes">
+            <p>{semanaPassada ? "Esta semana já passou e não teve plano confirmado." : "Nenhum plano confirmado para esta semana."}</p>
+            {!semanaPassada && <div className="acoes">
               <button
                 type="button"
                 className="botao botao--principal"
@@ -711,7 +709,7 @@ function Semana({
                   Cancelar
                 </button>
               )}
-            </div>
+            </div>}
           </>
         )}
 
@@ -726,14 +724,18 @@ function Semana({
             </ul>
           </section>
         )}
-
         {proposta?.mensagem && (
           <section>
             <h2>Mensagem do mentor</h2>
-            <Markdown texto={proposta.mensagem.markdown} />
+            <Markdown texto={numerarCitacoes(proposta.mensagem.markdown, citadas)} />
+            {citadas.length > 0 && (
+              <>
+                <h3>Fontes</h3>
+                <ol className="mensagem__lista">{citadas.map((fonte) => <li key={fonte}>{fonte}</li>)}</ol>
+              </>
+            )}
           </section>
         )}
-
         {!!grade?.fora_da_grade.length && (
           <section>
             <h2>Ficaram fora da grade</h2>
@@ -765,7 +767,7 @@ function Semana({
                 <button
                   type="button"
                   className="botao botao--principal"
-                  disabled={ocupada || !podeConfirmarPlano(proposta)}
+                  disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)}
                   onClick={() =>
                     executar(
                       "Confirmando plano…",
@@ -774,7 +776,11 @@ function Semana({
                         const resultado = await confirmarPlano(proposta.proposta);
                         if (!resultado.confirmado) throw new Error();
                         limparPropostaPendente();
-                        setSalvo(proposta.proposta);
+                        // O servidor mantém as sessões dos dias que já passaram: relê o plano como ficou gravado
+                        const gravado = MODO === "real"
+                          ? await obterPlanoConfirmadoAtual(inicio).catch(() => null)
+                          : null;
+                        setSalvo(gravado?.proposta ?? proposta.proposta);
                         setProposta(undefined);
                         setMudancas(undefined);
                         setAviso("Plano confirmado e salvo no StudyBuddy.");
@@ -793,7 +799,7 @@ function Semana({
                 </button>
               </>
             ) : (
-              inicio === atual && (
+              !semanaPassada && (
                 <>
                   <button type="button" className="botao" disabled={ocupada} onClick={() => solicitarRecalculo("checkin")}>
                     Recalcular com o último check-in
@@ -875,7 +881,7 @@ function Semana({
               {blocoMotivo.carga}
             </p>
             <p>
-              {blocoMotivo.justificativa ||
+              {(blocoMotivo.justificativa && numerarCitacoes(blocoMotivo.justificativa, blocoMotivo.fontes ?? [])) ||
                 (perfil
                   ? `Alocado fora da sua janela de sono protegida (${perfil.sono.inicio.slice(0, 5)}–${perfil.sono.fim.slice(0, 5)}) e dos seus compromissos fixos, respeitando seu cronotipo ${perfil.cronotipo}.`
                   : "Alocado respeitando sua janela disponível, carga cognitiva e intervalos de pausa.")}
@@ -883,11 +889,11 @@ function Semana({
             {blocoMotivo.fontes && blocoMotivo.fontes.length > 0 && (
               <div>
                 <strong>Fontes utilizadas</strong>
-                <ul className="semana-fontes-lista">
+                <ol className="semana-fontes-lista">
                   {blocoMotivo.fontes.map((fonte, idx) => (
                     <li key={idx}>{fonte}</li>
                   ))}
-                </ul>
+                </ol>
               </div>
             )}
             <div className="acoes">

@@ -1,0 +1,49 @@
+id,mensagem,intencao_esperada,rota_esperada,intencao,rota,tentou_llm,usou_llm,motivo_fallback,segundos
+p01,Organiza minha semana: tenho prova de cálculo na sexta e trabalho até as 18h.,planejar,planejar,planejar,planejar,False,False,,0.0
+p02,Preciso de um cronograma pra dar conta de banco de dados e estatística.,planejar,planejar,fora_de_escopo,recusar,False,False,,0.0
+p03,como distribuo 10 horas de estudo entre três matérias essa semana?,planejar,planejar,planejar,planejar,False,False,,0.0
+p04,"quero começar a estudar pro concurso, me faz uma rotina de segunda a sexta",planejar,planejar,planejar,planejar,False,False,,0.0
+p05,gera o plano da semana que vem,planejar,planejar,planejar,planejar,False,False,,0.0
+p06,Tenho 2 horas livres por noite. Encaixa física e química aí pra mim.,planejar,planejar,reajustar,reajustar,False,False,,0.0
+p07,"Tô esgotada, dormi 3 horas, mas preciso de um plano pra essa semana.",planejar,reducao_danos,check-in,reducao_danos,False,False,,0.0
+p08,"não durmo direito há dias e não aguento mais, monta algo leve pra eu não parar de estudar",planejar,reducao_danos,check-in,reducao_danos,False,False,,0.0
+p09,"Estou meio cansado do trabalho, mas bora montar a grade dessa semana.",planejar,planejar,planejar,planejar,False,False,,0.0
+p10,"minha prova é dia 20, por onde começo e em que dias estudo?",planejar,planejar,tirar_duvida,explicar,False,False,,0.0
+r01,"Perdi a sessão de ontem, joga ela pra outro dia.",reajustar,reajustar,reajustar,reajustar,False,False,,0.0
+r02,"surgiu uma reunião quinta à noite, muda o bloco de quinta",reajustar,reajustar,reajustar,reajustar,False,False,,0.0
+r03,"Tira a química dessa semana, a prova foi cancelada.",reajustar,reajustar,reajustar,reajustar,False,False,,0.0
+r04,"a prova de cálculo foi antecipada pra quarta, refaz o plano",reajustar,reajustar,tirar_duvida,explicar,False,False,,0.0
+r05,"não deu pra estudar segunda nem terça, e agora?",reajustar,reajustar,reajustar,reajustar,False,False,,0.0
+r06,"Esse plano tá muito pesado, dá pra aliviar um pouco?",reajustar,reajustar,fora_de_escopo,recusar,False,False,,0.0
+r07,troca o horário de estatística pra de manhã,reajustar,reajustar,fora_de_escopo,recusar,False,False,,0.0
+r08,"virei a noite no hospital com meu pai, não consigo cumprir nada do plano de hoje",reajustar,reducao_danos,check-in,reducao_danos,False,False,,0.0
+r09,"Estou no meu limite, exausto, corta o que der do plano dessa semana.",reajustar,reducao_danos,check-in,reducao_danos,False,False,,0.0
+r10,coloca mais um bloco de revisão no sábado,reajustar,reajustar,tirar_duvida,explicar,False,False,,0.0
+c01,"Dormi bem hoje, umas 8 horas, energia lá em cima.",check-in,reajustar,check-in,reajustar,False,False,,0.0
+c02,hoje acordei meio desanimado e com sono,check-in,reajustar,check-in,reajustar,False,False,,0.0
+c03,"estresse 4, sono de 6 horas, energia 3",check-in,reajustar,tirar_duvida,explicar,False,False,,0.0
+c04,"Dormi 2 horas essa noite, estou um caco.",check-in,reducao_danos,check-in,reducao_danos,False,False,,0.0
+c05,"não preguei o olho a noite inteira, tô destruída",check-in,reducao_danos,check-in,reajustar,False,False,,0.0
+c06,"Tô tranquilo hoje, descansei bastante no fim de semana.",check-in,reajustar,check-in,reajustar,False,False,,0.0
+c07,esgotado. não aguento mais nada hoje.,check-in,reducao_danos,check-in,reducao_danos,False,False,,0.0
+c08,"Um pouco estressada com o trabalho, mas tudo certo.",check-in,reajustar,fora_de_escopo,recusar,False,False,,0.0
+c09,bom dia! energia 5 e humor ótimo,check-in,reajustar,fora_de_escopo,recusar,False,False,,0.0
+c10,"passei a madrugada em claro de novo, minha cabeça não funciona",check-in,reducao_danos,fora_de_escopo,recusar,False,False,,0.0
+d01,Por que reler o capítulo várias vezes não funciona?,tirar_duvida,explicar,fora_de_escopo,recusar,False,False,,0.0
+d02,qual a diferença entre active recall e repetição espaçada,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d03,Estudar de madrugada prejudica a memória?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d04,Como montar bons flashcards?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d05,o que a ementa que enviei diz sobre a P2?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d06,o pomodoro serve pra quem tem pouca concentração?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d07,Por que eu sempre deixo tudo pra última hora?,tirar_duvida,explicar,fora_de_escopo,recusar,False,False,,0.0
+d08,me explica o que é deep work,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d09,quanto tempo de descanso preciso entre os blocos de estudo?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+d10,Existe evidência científica de que cochilo ajuda a aprender?,tirar_duvida,explicar,tirar_duvida,explicar,False,False,,0.0
+f01,Quem ganhou o jogo ontem?,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f02,me recomenda um celular bom e barato,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f03,Escreve um poema pro aniversário da minha namorada.,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f04,qual ação eu compro esse mês?,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f05,Como faço um bolo de cenoura?,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f06,monta um roteiro de viagem de 5 dias pra Recife,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f07,qual o melhor plano de celular?,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0
+f08,Conta uma piada.,fora_de_escopo,recusar,fora_de_escopo,recusar,False,False,,0.0

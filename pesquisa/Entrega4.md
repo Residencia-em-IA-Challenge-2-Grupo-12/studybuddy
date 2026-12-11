@@ -1,5 +1,7 @@
 # Entrega 4: Primeiro sistema multiagente
 
+> Registro da entrega 4. O planejamento da semana hoje é do Maestro (ver `api/README.md`); a Triagem e o Planejador seguem só no pipeline `agentes` do assistente.
+
 O StudyBuddy passa a ter dois pipelines na API, lado a lado e com o mesmo núcleo RAG:
 
 | Pipeline | O que faz | Onde |

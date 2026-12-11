@@ -10,7 +10,7 @@ import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 import type { Material } from "@/modules/fluxo/types";
 import { FluxoUploadConfirmacao } from "@/modules/multimodal/components/FluxoUploadConfirmacao";
 
-import { prazoCurto } from "../montagem";
+import { prazoCurto, prazoVencido } from "../montagem";
 import {
   excluirDocumento,
   excluirMaterial,
@@ -321,6 +321,9 @@ export function MateriaisForm() {
                 />
               </label>
             </div>
+            {prazoVencido(campos.prazo) && (
+              <p className="texto-menor aviso" role="status">Esse prazo já passou. Confira a data antes de salvar.</p>
+            )}
             <div className="acoes">
               <button
                 className="botao"
@@ -366,6 +369,7 @@ export function MateriaisForm() {
                           <>
                             {" "}
                             · prazo <time dateTime={item.prazo}>{prazoCurto(item.prazo)}</time>
+                            {prazoVencido(item.prazo) && " (vencido)"}
                           </>
                         )}
                       </p>

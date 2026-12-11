@@ -14,6 +14,7 @@ type Props = {
 const TITULO_ORIGEM: Record<OrigemFonte, string> = {
   base_artigos: "Fontes consultadas (base de artigos)",
   material_estudante: "Fontes consultadas (material do estudante)",
+  cadastro_estudante: "Cadastro",
   nenhuma: "Fontes consultadas",
 };
 

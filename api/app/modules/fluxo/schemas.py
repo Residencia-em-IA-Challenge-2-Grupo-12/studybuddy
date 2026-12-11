@@ -40,6 +40,12 @@ class RefeicoesIn(BaseModel):
         )
 
 
+def _durante_o_sono(hora: time, sono: HorarioSono) -> bool:
+    if sono.inicio < sono.fim:
+        return sono.inicio <= hora < sono.fim
+    return hora >= sono.inicio or hora < sono.fim
+
+
 class EntradaOnboardingIn(BaseModel):
     """Entrada da tela de onboarding (`POST /fluxo/contexto`)."""
 
@@ -60,6 +66,12 @@ class EntradaOnboardingIn(BaseModel):
             raise ValueError("sono.inicio e sono.fim não podem ser iguais")
         if self.expediente_inicio >= self.expediente_fim:
             raise ValueError("expediente_inicio deve ser anterior a expediente_fim")
+        refeicoes = [("almoço", self.refeicoes.almoco), ("jantar", self.refeicoes.jantar)]
+        if self.refeicoes.incluir_cafe and self.refeicoes.cafe is not None:
+            refeicoes.append(("café", self.refeicoes.cafe))
+        for nome, hora in refeicoes:
+            if _durante_o_sono(hora, self.sono):
+                raise ValueError(f"o horário do {nome} cai dentro do horário de sono")
         return self
 
 
@@ -360,6 +372,7 @@ class RecalculoOut(BaseModel):
     plano: PlanoOut
     mudancas: list[str]
     plano_atual: PropostaGrade | None = None
+    mudou: bool = True  # False: a proposta tem os mesmos blocos do plano confirmado
     gravado: Literal[False] = False
 
 

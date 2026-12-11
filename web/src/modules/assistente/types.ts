@@ -2,7 +2,7 @@
  *  (api/app/modules/assistente/schemas.py), sem camada de tradução. */
 
 export type Pipeline = "classico" | "agentes";
-export type OrigemFonte = "base_artigos" | "material_estudante" | "nenhuma";
+export type OrigemFonte = "base_artigos" | "material_estudante" | "cadastro_estudante" | "nenhuma";
 
 /** Uma linha do rastro. `detalhe` pode conter quebras de linha (orquestrador.py:54-56). */
 export type Evento = {
@@ -75,6 +75,15 @@ export type Resposta = {
   veredito?: Veredito | null;
   latencia_s: number;
   rastro: Evento[];
+  /** Sessão em que a resposta foi guardada e o que o Maestro entendeu da pergunta. */
+  sessao_id?: string | null;
+  diretiva?: { intencao: string; rota: string } | null;
+};
+
+/** Conversa guardada no servidor (`GET /maestro/sessoes/atual`). */
+export type SessaoConversa = {
+  sessao_id: string;
+  mensagens: { papel: "estudante" | "maestro"; texto: string; dados: unknown }[];
 };
 
 export type Info = {

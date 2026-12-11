@@ -22,7 +22,8 @@ Toda a persistência do projeto fica concentrada em **dois bancos**:
 
 As respostas vêm de RAG sobre o pgvector com embeddings `bge-m3` e modelos locais via Ollama. Há dois pipelines
 de resposta: `classico` (busca, porteiro de distância, geração e verificador de citações) e `agentes`
-(Triagem, Planejador e verificador). O backend é FastAPI (`api/`) e o frontend é Next.js (`web/`).
+(Triagem, Planejador e verificador). O plano da semana é montado pelo Maestro: guardrails, Research, loop entre
+Analysis e Validation e Communication. Ele também guarda a conversa e dispara o check-in da manhã. O backend é FastAPI (`api/`) e o frontend é Next.js (`web/`).
 
 Com `DATABASE_URL` preenchida, `/conta/*` e `/api/v1/*` compartilham a mesma persistência no
 PostgreSQL. Rode as migrações com o papel mantenedor `studybuddy`. O Compose usa o papel
@@ -67,6 +68,8 @@ cd web && npx tsc --noEmit && npm run build
 
 ## Mais detalhes
 - [Execução e implantação](https://residencia-em-ia-challenge-2-grupo-12.github.io/documentacao/plataforma/execucao/): passo a passo completo e problemas comuns
+- [Arquitetura](https://residencia-em-ia-challenge-2-grupo-12.github.io/documentacao/plataforma/arquitetura/): fluxo, agentes, donos dos contratos, decisões e como rodar cada modo
+- [pesquisa/metricas/relatorios/](pesquisa/metricas/relatorios/): relatórios de métricas por agente e o consolidado
 - [conhecimento.md](conhecimento.md): visão geral do projeto, contratos e fluxo
 - [documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/Challenge2-documentation): planos, relatórios e a arquitetura medalhão ficam no repositório de documentação
 - [ingestao/README.md](ingestao/README.md): esteira de ingestão
