@@ -1,3 +1,28 @@
+import type {
+  AgendaEscritaStatus,
+  Material,
+  PlanoConfirmadoSalvo,
+  RegistroHistoricoEstudo,
+} from "@/modules/fluxo/types";
+
+export type { AgendaEscritaStatus };
+
+export type ExportacaoConta = {
+  conta: Conta;
+  perfil: Record<string, unknown> | null;
+  materiais: Material[];
+  compromissos: Record<string, unknown>[];
+  metas: Record<string, unknown>[];
+  checkins: Record<string, unknown>[];
+  historico_estudo: RegistroHistoricoEstudo[];
+  planos_confirmados: PlanoConfirmadoSalvo[];
+  agenda: {
+    leitura_conectada: boolean;
+    escrita_conectada: boolean;
+    provedor_escrita: "nenhum" | "google_calendar" | "calendarpit";
+  };
+};
+
 export type Termo = { versao: string; texto: string };
 
 export type Conta = {

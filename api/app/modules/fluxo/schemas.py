@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import StrictBool, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.agentes.contratos import (
     CargaCognitiva,
@@ -287,6 +287,15 @@ class AgendaStatusOut(BaseModel):
     origem: Literal["banco", "env", "nenhuma"] = "nenhuma"
 
 
+class AgendaEscritaStatusOut(BaseModel):
+    """Status público da conexão de escrita com agenda externa (Google Calendar ou CalendarPit)."""
+
+    escrita_conectada: bool = False
+    provedor_escrita: Literal["nenhum", "google_calendar", "calendarpit"] = "nenhum"
+    calendarpit_disponivel: bool = False
+    calendar_id: str = ""
+
+
 class AgendaConectarIn(BaseModel):
     """Armazena credencial OAuth somente leitura no banco local do estudante (`POST /fluxo/agenda/conectar`)."""
 
@@ -305,23 +314,40 @@ class AgendaConectarIn(BaseModel):
 
 
 class ConfirmarPlanoIn(BaseModel):
-    """Confirmação de plano semanal (`POST /fluxo/confirmar`) — salvo exclusivamente no produto."""
+    """Confirmação de plano semanal (`POST /fluxo/confirmar`) com sincronização opcional da agenda."""
 
     model_config = ConfigDict(extra="forbid")
 
     proposta: PropostaGrade | None = None
     semana_inicio: date | None = None
+    sincronizar_agenda: StrictBool = False
+    aprovacao_humana_explicita: StrictBool = False
+    client_request_id: str | None = Field(default=None, min_length=1, max_length=128)
+    previa_agenda_id: str | None = Field(default=None, min_length=1, max_length=128)
+    digest_agenda: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def exigir_chave_sincronizacao(self) -> "ConfirmarPlanoIn":
+        if self.sincronizar_agenda and self.client_request_id is None:
+            raise ValueError("client_request_id é obrigatório para sincronizar a agenda.")
+        return self
 
 
 class ConfirmarPlanoOut(BaseModel):
-    """Retorno da confirmação do plano no produto (ADR-0007: zero escrita no Google Calendar)."""
+    """Retorno da confirmação do plano com escrita opcional via WriteGate (ADR-0008)."""
 
     confirmado: bool = True
-    destino: Literal["produto"] = "produto"
-    escrito_no_google_calendar: Literal[False] = False
+    destino: Literal["produto", "produto_e_agenda"] = "produto"
+    escrito_no_google_calendar: bool = False
     semana_inicio: date
     blocos_salvos: int = Field(ge=0)
     confirmado_em: str
+    sincronizacao_status: Literal["nao_solicitada", "sincronizado", "conflito_versao", "falha_parcial", "erro"] = "nao_solicitada"
+    sincronizacao_provedor: Literal["nenhum", "google_calendar", "calendarpit"] = "nenhum"
+    sincronizacao_claim_id: str | None = None
+    sincronizacao_etag_verificado: bool = False
+    sincronizacao_mensagem: str | None = None
+    acoes_aprovadas: int = 0
 
 
 # ---------------------------------------------------------------- Plano pelo Maestro ([8.6]) e recálculo ([8.7])
@@ -353,6 +379,8 @@ class PlanoOut(BaseModel):
     mensagem: MensagemFinal | None = None
     iteracoes: int = 0
     rastro: list[EventoRastroOut] = []
+    previa_agenda_id: str | None = None
+    digest_agenda: str | None = None
 
 
 class RecalcularIn(BaseModel):

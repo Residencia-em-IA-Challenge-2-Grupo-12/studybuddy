@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from datetime import timedelta
 
 from . import seguranca
@@ -111,6 +112,19 @@ class RepositorioContasMemoria:
                 lgpd_pendente=conta_atual.lgpd_pendente,
             )
             self._contas[estudante_id] = (nova, novo_hash)
+            return nova
+
+    def aceitar_consentimento(self, estudante_id: str, versao: str) -> Conta:
+        with self._trava:
+            atual = self._contas.get(estudante_id)
+            if atual is None:
+                raise ContaIndisponivelError("Conta indisponível.")
+            conta, senha_hash = atual
+            nova = replace(
+                conta, termo_versao=versao, consentido_em=agora().isoformat(),
+                consentimento_revogado_em=None, lgpd_pendente=False,
+            )
+            self._contas[estudante_id] = nova, senha_hash
             return nova
 
     def revogar_consentimento(self, estudante_id: str) -> Conta:

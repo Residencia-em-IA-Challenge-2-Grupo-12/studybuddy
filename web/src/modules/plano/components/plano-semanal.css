@@ -195,6 +195,47 @@
 .semana-dia summary { cursor: pointer; }
 .semana-feedback { display: grid; gap: 1rem; margin-block: 1rem; }
 
+.semana-confirmar-bloco {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.semana-sync-aceite {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.semana-sync-aceite input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  accent-color: var(--acento-escuro);
+  flex: none;
+}
+
+.semana-sync-banner {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--linha-forte);
+  background: var(--superficie-2);
+}
+
+.semana-sync-banner--ok {
+  border-color: var(--sucesso);
+  background: var(--sucesso-fundo);
+}
+
+.semana-sync-banner--alerta {
+  border-color: var(--erro);
+  background: var(--erro-fundo);
+}
+
 @media screen and (max-width: 980px) {
   .semana-grade, .semana-paineis { grid-template-columns: 1fr; }
   .semana-dia + .semana-dia { border-top: 1px solid var(--linha); padding-top: .45rem; }

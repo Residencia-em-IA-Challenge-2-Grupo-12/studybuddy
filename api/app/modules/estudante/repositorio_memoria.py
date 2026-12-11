@@ -194,7 +194,7 @@ class RepositorioEstudanteMemoria:
             ordenados = self._checkins_ordenados(estudante_id)
             return ordenados[0] if ordenados else None
 
-    def listar_checkins(self, estudante_id: str, limite: int = 30) -> list[RegistroCheckIn]:
+    def listar_checkins(self, estudante_id: str, limite: int | None = 30) -> list[RegistroCheckIn]:
         with self._trava:
             return self._checkins_ordenados(estudante_id)[:limite]
 

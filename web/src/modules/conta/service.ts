@@ -1,11 +1,19 @@
 import { ApiError, api } from "@/lib/api";
 import { limparSessao, salvarSessao, type Sessao } from "@/lib/sessao";
 
+import {
+  conectarCalendarPitAgenda,
+  desconectarAgendaEscrita,
+  obterStatusAgendaEscrita,
+  obterUrlOAuthAgendaEscrita,
+} from "@/modules/fluxo/service";
 import type {
+  AgendaEscritaStatus,
   AgendaStatusResumo,
   AtualizarPerfilPayload,
   Conta,
   Exclusao,
+  ExportacaoConta,
   PlanoConfirmadoResumo,
   PreferenciasNotificacao,
   Termo,
@@ -58,11 +66,12 @@ export const atualizarPerfil = (dados: AtualizarPerfilPayload) =>
 export const revogarConsentimento = () =>
   api<Conta>("/conta/consentimento/revogar", json("POST"));
 
-export async function excluirConta(senha: string): Promise<Exclusao> {
-  const r = await api<Exclusao>("/conta", json("DELETE", { senha }));
-  limparSessao();
-  return r;
-}
+export const aceitarConsentimento = (termo_versao: string) =>
+  api<Conta>("/conta/consentimento/aceitar", json("POST", { termo_versao }));
+
+export const exportarDados = () => api<ExportacaoConta>("/conta/exportacao");
+
+export const excluirConta = (senha: string) => api<Exclusao>("/conta", json("DELETE", { senha }));
 
 export async function obterPlanoConfirmadoResumo(signal?: AbortSignal): Promise<PlanoConfirmadoResumo | null> {
   try {
@@ -75,6 +84,17 @@ export async function obterPlanoConfirmadoResumo(signal?: AbortSignal): Promise<
 
 export const obterStatusAgendaConta = (signal?: AbortSignal) =>
   api<AgendaStatusResumo>("/fluxo/agenda/status", { signal });
+
+export const obterStatusAgendaEscritaConta = (signal?: AbortSignal) =>
+  obterStatusAgendaEscrita(signal);
+
+export const iniciarOAuthAgendaEscritaConta = (signal?: AbortSignal) =>
+  obterUrlOAuthAgendaEscrita("conta", signal);
+
+export const conectarCalendarPitConta = (): Promise<AgendaEscritaStatus> =>
+  conectarCalendarPitAgenda();
+
+export const desconectarAgendaEscritaConta = () => desconectarAgendaEscrita();
 
 export function iniciaisDaConta(conta: Pick<Conta, "nome" | "email"> | null | undefined): string {
   if (!conta) return "ST";

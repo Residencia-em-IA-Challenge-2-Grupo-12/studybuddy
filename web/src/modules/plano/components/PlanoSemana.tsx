@@ -16,12 +16,16 @@ import {
   listarHistoricoSessoes,
   listarPrazosProximos,
   obterPlanoConfirmadoAtual,
+  obterStatusAgendaEscrita,
   obterUltimoCheckin,
   podeConfirmarPlano,
   recalcularPlano,
 } from "@/modules/fluxo/service";
 import type {
+  AgendaEscritaStatus,
   BlocoEstudo,
+  ConfirmacaoPlanoPayload,
+  ConfirmacaoPlanoResposta,
   Material,
   PlanoResposta,
   PrazoItem,
@@ -38,6 +42,7 @@ import { fontesCitadas } from "../fontes";
 import { Markdown } from "../Markdown";
 import { blocoConcluido } from "../ocorrencia";
 import { descreverProcessamentoPlano } from "../processamento";
+import { gerarIdRequisicao } from "@/lib/gerarIdRequisicao";
 import { lerPropostaPendente, limparPropostaPendente, salvarPropostaPendente } from "../propostaPendente";
 import { deslocar, segundaDaSemana } from "../semana";
 import { atualizarMeta, criarMeta, listarMetas, type MetaEstudo } from "../service";
@@ -174,6 +179,92 @@ function Grade({
   );
 }
 
+function nomeProvedorAgenda(provedor?: string): string {
+  if (provedor === "calendarpit") return "CalendarPit";
+  if (provedor === "google_calendar") return "Google Calendar";
+  return "agenda externa";
+}
+
+function StatusSincronizacaoBanner({
+  resultado,
+  ocupada,
+  aoRecalcular,
+}: {
+  resultado: ConfirmacaoPlanoResposta;
+  ocupada: boolean;
+  aoRecalcular: () => void;
+}) {
+  const status = resultado.sincronizacao_status ?? "nao_solicitada";
+  const provedor = nomeProvedorAgenda(resultado.sincronizacao_provedor);
+
+  if (status === "sincronizado") {
+    return (
+      <div className="semana-sync-banner semana-sync-banner--ok" role="status">
+        <strong>Plano confirmado e sincronizado com {provedor}</strong>
+        <p className="texto-menor">
+          {resultado.sincronizacao_mensagem ||
+            `${resultado.blocos_salvos} bloco(s) salvo(s) no StudyBuddy e ${resultado.acoes_aprovadas ?? resultado.blocos_salvos} ação(ões) sincronizada(s) na agenda.`}
+        </p>
+      </div>
+    );
+  }
+
+  if (status === "conflito_versao") {
+    return (
+      <div className="semana-sync-banner semana-sync-banner--alerta" role="alert">
+        <strong>Plano salvo no StudyBuddy — conflito de versão na agenda ({provedor})</strong>
+        <p className="texto-menor">
+          {resultado.sincronizacao_mensagem ||
+            "A agenda externa mudou após a prévia. Nenhum evento foi sobrescrito. Recalcule para atualizar a prévia antes de sincronizar."}
+        </p>
+        <div className="acoes">
+          <button type="button" className="botao" disabled={ocupada} onClick={aoRecalcular}>
+            Recalcular com agenda atualizada
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "falha_parcial") {
+    return (
+      <div className="semana-sync-banner semana-sync-banner--alerta" role="alert">
+        <strong>Plano salvo no StudyBuddy — falha parcial na sincronização ({provedor})</strong>
+        <p className="texto-menor">
+          {resultado.sincronizacao_mensagem ||
+            "Seu plano local foi salvo, mas apenas parte dos blocos foi escrita na agenda. Recalcule antes de tentar sincronizar novamente."}
+        </p>
+        <div className="acoes">
+          <button type="button" className="botao" disabled={ocupada} onClick={aoRecalcular}>
+            Recalcular e atualizar prévia
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "erro") {
+    return (
+      <div className="semana-sync-banner semana-sync-banner--alerta" role="alert">
+        <strong>Plano salvo no StudyBuddy — erro ao sincronizar com {provedor}</strong>
+        <p className="texto-menor">
+          {resultado.sincronizacao_mensagem ||
+            "Seu plano semanal continua salvo normalmente no StudyBuddy e disponível para impressão A4."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="semana-sync-banner semana-sync-banner--info" role="status">
+      <strong>Plano confirmado e salvo no StudyBuddy</strong>
+      <p className="texto-menor">
+        {resultado.blocos_salvos} bloco(s) salvo(s) apenas no produto (sincronização com agenda externa não solicitada).
+      </p>
+    </div>
+  );
+}
+
 function Semana({
   inicio,
   atual,
@@ -184,6 +275,7 @@ function Semana({
   ultimoCheckin,
   metas,
   prazos,
+  agendaEscrita,
   ocupada,
   setOcupada,
   aoAtualizarMeta,
@@ -198,6 +290,7 @@ function Semana({
   ultimoCheckin: UltimoCheckIn | null;
   metas: MetaEstudo[];
   prazos: PrazoItem[];
+  agendaEscrita: AgendaEscritaStatus | null;
   ocupada: boolean;
   setOcupada: (valor: boolean) => void;
   aoAtualizarMeta: (disciplina: string, delta: number, metaExistente?: MetaEstudo, baseHoras?: number) => Promise<void>;
@@ -216,6 +309,8 @@ function Semana({
   const [mensagemPadraoErro, setMensagemPadraoErro] = useState("");
   const [bloqueio, setBloqueio] = useState<BloqueioError>();
   const [aviso, setAviso] = useState("");
+  const [sincronizarAgenda, setSincronizarAgenda] = useState(false);
+  const [resultadoConfirmacao, setResultadoConfirmacao] = useState<ConfirmacaoPlanoResposta>();
   const [perdidas, setPerdidas] = useState<string[]>([]);
   const [blocoMotivo, setBlocoMotivo] = useState<BlocoEstudo | null>(null);
   const [salvandoMeta, setSalvandoMeta] = useState<string | null>(null);
@@ -337,16 +432,61 @@ function Semana({
     return executar(
       "Recalculando…",
       async (signal) => {
+        setResultadoConfirmacao(undefined);
         const revisao = await recalcularPlano(motivo, motivo === "checkin" ? [] : perdidas, inicio, signal);
         if (!revisao.plano_atual) throw new Error();
         setSalvo(revisao.plano_atual);
         setProposta(revisao.plano);
         setMudancas(revisao.mudancas);
         setPerdidas([]);
+        setSincronizarAgenda(false);
         salvarPropostaPendente({ plano: revisao.plano, mudancas: revisao.mudancas, origem: "recalculo" });
       },
       "Não foi possível recalcular. O plano confirmado continua valendo.",
       true,
+    );
+  }
+
+  function confirmarPropostaAtual() {
+    return executar(
+      "Confirmando plano…",
+      async () => {
+        if (!proposta?.proposta) return;
+        const desejaSincronizar = Boolean(agendaEscrita?.escrita_conectada && sincronizarAgenda);
+        const carga: ConfirmacaoPlanoPayload = desejaSincronizar
+          ? {
+              proposta: proposta.proposta,
+              sincronizar_agenda: true,
+              aprovacao_humana_explicita: true,
+              client_request_id: gerarIdRequisicao(),
+              previa_agenda_id: proposta.previa_agenda_id ?? undefined,
+              digest_agenda: proposta.digest_agenda ?? undefined,
+            }
+          : {
+              proposta: proposta.proposta,
+              sincronizar_agenda: false,
+              aprovacao_humana_explicita: false,
+              client_request_id: gerarIdRequisicao(),
+            };
+        const resultado = await confirmarPlano(carga);
+        if (!resultado.confirmado) throw new Error("Plano não confirmado");
+        limparPropostaPendente();
+        if (modoRevisao && !desejaSincronizar) {
+          router.push("/hoje?plano=confirmado");
+          return;
+        }
+        if (modoRevisao) {
+          aoSairRevisao();
+        }
+        // O servidor mantém as sessões dos dias que já passaram: relê o plano como ficou gravado
+        const gravado = MODO === "real" ? await obterPlanoConfirmadoAtual(inicio).catch(() => null) : null;
+        setSalvo(gravado?.proposta ?? proposta.proposta);
+        setProposta(undefined);
+        setMudancas(undefined);
+        setSincronizarAgenda(false);
+        setResultadoConfirmacao(resultado);
+      },
+      "Não foi possível confirmar o plano. A proposta continua disponível para tentar novamente.",
     );
   }
 
@@ -432,6 +572,7 @@ function Semana({
     limparPropostaPendente();
     setProposta(undefined);
     setMudancas(undefined);
+    setSincronizarAgenda(false);
     setErro(undefined);
     setBloqueio(undefined);
     if (modoRevisao) {
@@ -464,6 +605,21 @@ function Semana({
 
   const temConteudoGrade = Boolean(grade) || compromissos.length > 0;
 
+  const opcaoSincronizacao =
+    agendaEscrita?.escrita_conectada && proposta ? (
+      <label className="semana-sync-aceite">
+        <input
+          type="checkbox"
+          checked={sincronizarAgenda}
+          disabled={ocupada || !podeConfirmarPlano(proposta)}
+          onChange={(evento) => setSincronizarAgenda(evento.currentTarget.checked)}
+        />
+        <span>
+          Sincronizar também na minha agenda ({nomeProvedorAgenda(agendaEscrita.provedor_escrita)}) com minha aprovação explícita
+        </span>
+      </label>
+    ) : null;
+
   return (
     <>
       {modoRevisao && proposta && (
@@ -471,27 +627,16 @@ function Semana({
           <div>
             <strong>Modo revisão de plano</strong>
             <p className="texto-menor">
-              Revise os blocos abaixo antes de confirmar. O plano é salvo apenas no StudyBuddy — nunca escrevemos no seu Google Calendar (ADR-0007).
+              Revise os blocos abaixo antes de confirmar. O plano é salvo no StudyBuddy e só será enviado à agenda externa se você marcar a sincronização.
             </p>
+            {opcaoSincronizacao}
           </div>
           <div className="acoes">
             <button
               type="button"
               className="botao botao--principal"
               disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)}
-              onClick={() =>
-                executar(
-                  "Confirmando plano…",
-                  async () => {
-                    if (!proposta.proposta) return;
-                    const resultado = await confirmarPlano(proposta.proposta);
-                    if (!resultado.confirmado) throw new Error("Plano não confirmado");
-                    limparPropostaPendente();
-                    router.push("/hoje?plano=confirmado");
-                  },
-                  "Não foi possível confirmar o plano. A proposta continua disponível para tentar novamente.",
-                )
-              }
+              onClick={() => { void confirmarPropostaAtual(); }}
             >
               Confirmar plano
             </button>
@@ -693,8 +838,10 @@ function Semana({
                   executar(
                     "Gerando proposta…",
                     async (signal) => {
+                      setResultadoConfirmacao(undefined);
                       const gerada = await carregarPlano(inicio, signal);
                       setProposta(gerada);
+                      setSincronizarAgenda(false);
                       salvarPropostaPendente({ plano: gerada, origem: "plano" });
                     },
                     "Não foi possível gerar o plano. Confira sua conexão e a disponibilidade dos serviços e tente novamente.",
@@ -761,44 +908,27 @@ function Semana({
         )}
 
         {(salvo || proposta) && !modoRevisao && (
-          <div className="acoes">
-            {proposta ? (
-              <>
-                <button
-                  type="button"
-                  className="botao botao--principal"
-                  disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)}
-                  onClick={() =>
-                    executar(
-                      "Confirmando plano…",
-                      async () => {
-                        if (!proposta.proposta) return;
-                        const resultado = await confirmarPlano(proposta.proposta);
-                        if (!resultado.confirmado) throw new Error();
-                        limparPropostaPendente();
-                        // O servidor mantém as sessões dos dias que já passaram: relê o plano como ficou gravado
-                        const gravado = MODO === "real"
-                          ? await obterPlanoConfirmadoAtual(inicio).catch(() => null)
-                          : null;
-                        setSalvo(gravado?.proposta ?? proposta.proposta);
-                        setProposta(undefined);
-                        setMudancas(undefined);
-                        setAviso("Plano confirmado e salvo no StudyBuddy.");
-                      },
-                      "Não foi possível confirmar o plano. A proposta continua disponível para tentar novamente.",
-                    )
-                  }
-                >
-                  Confirmar plano
-                </button>
-                <button type="button" className="botao" disabled={ocupada} onClick={solicitarAlteracoes}>
-                  Solicitar alterações
-                </button>
-                <button type="button" className="botao" disabled={ocupada} onClick={descartarProposta}>
-                  {salvo ? "Cancelar" : "Descartar proposta"}
-                </button>
-              </>
-            ) : (
+          <div className="semana-confirmar-bloco">
+            {proposta && opcaoSincronizacao}
+            <div className="acoes">
+              {proposta ? (
+                <>
+                  <button
+                    type="button"
+                    className="botao botao--principal"
+                    disabled={ocupada || semSessoes || !podeConfirmarPlano(proposta)}
+                    onClick={() => { void confirmarPropostaAtual(); }}
+                  >
+                    Confirmar plano
+                  </button>
+                  <button type="button" className="botao" disabled={ocupada} onClick={solicitarAlteracoes}>
+                    Solicitar alterações
+                  </button>
+                  <button type="button" className="botao" disabled={ocupada} onClick={descartarProposta}>
+                    {salvo ? "Cancelar" : "Descartar proposta"}
+                  </button>
+                </>
+              ) : (
               !semanaPassada && (
                 <>
                   <button type="button" className="botao" disabled={ocupada} onClick={() => solicitarRecalculo("checkin")}>
@@ -812,6 +942,7 @@ function Semana({
                 </>
               )
             )}
+            </div>
           </div>
         )}
 
@@ -852,6 +983,13 @@ function Semana({
         )}
 
         {acao && <p role="status">{acao}</p>}
+        {resultadoConfirmacao && (
+          <StatusSincronizacaoBanner
+            resultado={resultadoConfirmacao}
+            ocupada={ocupada}
+            aoRecalcular={() => { void solicitarRecalculo("checkin"); }}
+          />
+        )}
         {aviso && <p role="status">{aviso}</p>}
         {erro !== undefined && (
           <AvisoErro
@@ -921,6 +1059,7 @@ export function PlanoSemana() {
   const [ultimoCheckin, setUltimoCheckin] = useState<UltimoCheckIn | null>(null);
   const [metas, setMetas] = useState<MetaEstudo[]>([]);
   const [prazos, setPrazos] = useState<PrazoItem[]>([]);
+  const [agendaEscrita, setAgendaEscrita] = useState<AgendaEscritaStatus | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -942,7 +1081,8 @@ export function PlanoSemana() {
       }),
       listarMetas(controle.signal),
       listarPrazosProximos(31, controle.signal),
-    ]).then(([resMat, resComp, resPerfil, resCheckin, resMetas, resPrazos]) => {
+      obterStatusAgendaEscrita(controle.signal).catch(() => null),
+    ]).then(([resMat, resComp, resPerfil, resCheckin, resMetas, resPrazos, resEscrita]) => {
       if (controle.signal.aborted) return;
       if (resMat.status === "fulfilled") setMateriais(resMat.value);
       if (resComp.status === "fulfilled") setCompromissos(resComp.value);
@@ -950,6 +1090,7 @@ export function PlanoSemana() {
       if (resCheckin.status === "fulfilled") setUltimoCheckin(resCheckin.value);
       if (resMetas.status === "fulfilled") setMetas(resMetas.value);
       if (resPrazos.status === "fulfilled") setPrazos(resPrazos.value);
+      if (resEscrita.status === "fulfilled") setAgendaEscrita(resEscrita.value);
     });
 
     return () => controle.abort();
@@ -1036,6 +1177,7 @@ export function PlanoSemana() {
         ultimoCheckin={ultimoCheckin}
         metas={metas}
         prazos={prazos}
+        agendaEscrita={agendaEscrita}
         ocupada={ocupada}
         setOcupada={setOcupada}
         aoAtualizarMeta={aoAtualizarMeta}

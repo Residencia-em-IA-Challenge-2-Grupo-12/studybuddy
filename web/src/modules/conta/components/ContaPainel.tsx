@@ -4,18 +4,28 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ApiError, ehCancelamento } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { useSessao } from "../SessaoProvider";
 import {
+  conectarCalendarPitConta,
+  desconectarAgendaEscritaConta,
+  iniciarOAuthAgendaEscritaConta,
   lerPreferenciasNotificacao,
   obterPlanoConfirmadoResumo,
   obterStatusAgendaConta,
+  obterStatusAgendaEscritaConta,
   sair,
   salvarPreferenciasNotificacao,
 } from "../service";
-import type { AgendaStatusResumo, PlanoConfirmadoResumo, PreferenciasNotificacao } from "../types";
+import type {
+  AgendaEscritaStatus,
+  AgendaStatusResumo,
+  PlanoConfirmadoResumo,
+  PreferenciasNotificacao,
+} from "../types";
 
 import "./conta.css";
 
@@ -38,6 +48,11 @@ export function ContaPainel() {
   const [erroAgenda, setErroAgenda] = useState<unknown>();
   const [carregandoAgenda, setCarregandoAgenda] = useState(true);
 
+  const [agendaEscrita, setAgendaEscrita] = useState<AgendaEscritaStatus | null>(null);
+  const [erroAgendaEscrita, setErroAgendaEscrita] = useState<unknown>();
+  const [acaoAgendaEscrita, setAcaoAgendaEscrita] = useState<"google" | "calendarpit" | "desconectar" | null>(null);
+  const [avisoAgendaEscrita, setAvisoAgendaEscrita] = useState<string | null>(null);
+
   const [permissaoNotif, setPermissaoNotif] = useState<PermissaoNotificacao>("indisponivel");
   const [prefsNotif, setPrefsNotif] = useState<PreferenciasNotificacao>(() => lerPreferenciasNotificacao());
   const [avisoNotif, setAvisoNotif] = useState<string | null>(null);
@@ -50,10 +65,12 @@ export function ContaPainel() {
     setCarregandoAgenda(true);
     setErroPlano(undefined);
     setErroAgenda(undefined);
+    setErroAgendaEscrita(undefined);
 
-    const [resPlano, resAgenda] = await Promise.allSettled([
+    const [resPlano, resAgenda, resEscrita] = await Promise.allSettled([
       obterPlanoConfirmadoResumo(signal),
       obterStatusAgendaConta(signal),
+      obterStatusAgendaEscritaConta(signal),
     ]);
     if (signal?.aborted) return;
 
@@ -69,16 +86,94 @@ export function ContaPainel() {
     } else if (!ehCancelamento(resAgenda.reason)) {
       setErroAgenda(resAgenda.reason);
     }
+    if (resEscrita.status === "fulfilled") {
+      setAgendaEscrita(resEscrita.value);
+    } else if (!ehCancelamento(resEscrita.reason)) {
+      setErroAgendaEscrita(resEscrita.reason);
+    }
     setCarregandoAgenda(false);
   }
 
   useEffect(() => {
     setPermissaoNotif(lerPermissaoNotificacao());
     setPrefsNotif(lerPreferenciasNotificacao());
+    const params = new URLSearchParams(window.location.search);
+    const retornoEscrita = params.get("agenda_escrita");
+    if (retornoEscrita === "conectada") {
+      setAvisoAgendaEscrita("Agenda de escrita conectada com sucesso.");
+    } else if (retornoEscrita === "negada") {
+      setAvisoAgendaEscrita("A autorização de escrita no Google Calendar foi negada ou cancelada.");
+    } else if (retornoEscrita === "falha") {
+      setAvisoAgendaEscrita("Não foi possível concluir a autorização de escrita no Google Calendar.");
+    }
     const controle = new AbortController();
     void carregarResumo(controle.signal);
     return () => controle.abort();
   }, []);
+
+  async function conectarGoogleEscrita() {
+    if (acaoAgendaEscrita) return;
+    setAcaoAgendaEscrita("google");
+    setErroAgendaEscrita(undefined);
+    setAvisoAgendaEscrita(null);
+    try {
+      const autorizacao = await iniciarOAuthAgendaEscritaConta();
+      if (!autorizacao.configurado || !autorizacao.url) {
+        setAvisoAgendaEscrita(
+          MODO === "mock"
+            ? "Modo mock ativo: o fluxo OAuth de escrita opera apenas com a API real configurada."
+            : "A autorização de escrita com o Google Calendar não está configurada neste ambiente.",
+        );
+        return;
+      }
+      const destino = new URL(autorizacao.url);
+      if (destino.origin !== "https://accounts.google.com") {
+        throw new Error("Origem de autorização inválida");
+      }
+      window.location.assign(destino.href);
+    } catch (falha) {
+      setErroAgendaEscrita(falha);
+    } finally {
+      setAcaoAgendaEscrita(null);
+    }
+  }
+
+  async function conectarCalendarPit() {
+    if (acaoAgendaEscrita) return;
+    setAcaoAgendaEscrita("calendarpit");
+    setErroAgendaEscrita(undefined);
+    setAvisoAgendaEscrita(null);
+    try {
+      const atualizado = await conectarCalendarPitConta();
+      setAgendaEscrita(atualizado);
+      setAvisoAgendaEscrita("CalendarPit conectado para escrita na agenda.");
+    } catch (falha) {
+      setErroAgendaEscrita(falha);
+    } finally {
+      setAcaoAgendaEscrita(null);
+    }
+  }
+
+  async function desconectarEscrita() {
+    if (acaoAgendaEscrita) return;
+    setAcaoAgendaEscrita("desconectar");
+    setErroAgendaEscrita(undefined);
+    setAvisoAgendaEscrita(null);
+    try {
+      await desconectarAgendaEscritaConta();
+      setAgendaEscrita((atual) => ({
+        escrita_conectada: false,
+        provedor_escrita: "nenhum",
+        calendarpit_disponivel: atual?.calendarpit_disponivel ?? false,
+        calendar_id: "",
+      }));
+      setAvisoAgendaEscrita("Conexão de escrita da agenda removida.");
+    } catch (falha) {
+      setErroAgendaEscrita(falha);
+    } finally {
+      setAcaoAgendaEscrita(null);
+    }
+  }
 
   async function pedirPermissaoNotificacao() {
     if (typeof window === "undefined" || typeof Notification === "undefined") {
@@ -189,27 +284,97 @@ export function ContaPainel() {
       </section>
 
       <section className="conta-cartao" aria-labelledby="conta-agenda" aria-busy={carregandoAgenda}>
-        <h2 id="conta-agenda">Google Calendar (somente leitura)</h2>
+        <h2 id="conta-agenda">Agenda e sincronização</h2>
         {carregandoAgenda ? (
           <p role="status">Verificando conexão da agenda…</p>
-        ) : erroAgenda !== undefined ? (
-          <AvisoErro
-            titulo="Não foi possível consultar o status da agenda"
-            erro={erroAgenda}
-            mensagem="Tente novamente em instantes."
-            tentarNovamente={() => { void carregarResumo(); }}
-          />
-        ) : agenda?.conectada ? (
-          <>
-            <p>
-              Agenda conectada em modo somente leitura (<code>{agenda.calendar_id}</code>). O StudyBuddy nunca cria ou altera eventos no seu Google Calendar.
-            </p>
-            <Link className="botao" href="/onboarding">Gerenciar conexão no onboarding</Link>
-          </>
         ) : (
           <>
-            <p className="secundario">Google Calendar não conectado. Seus compromissos podem ser cadastrados manualmente ou conectados em modo somente leitura.</p>
-            <Link className="botao" href="/onboarding">Conectar no onboarding</Link>
+            {erroAgenda !== undefined ? (
+              <AvisoErro
+                titulo="Não foi possível consultar o status da agenda (somente leitura)"
+                erro={erroAgenda}
+                mensagem="Tente novamente em instantes."
+                tentarNovamente={() => { void carregarResumo(); }}
+              />
+            ) : agenda?.conectada ? (
+              <>
+                <p>
+                  Leitura conectada no Google Calendar (<code>{agenda.calendar_id}</code>).
+                </p>
+                <Link className="botao" href="/onboarding?passo=3">Gerenciar leitura no onboarding</Link>
+              </>
+            ) : (
+              <>
+                <p className="secundario">
+                  Google Calendar (somente leitura) não conectado. Você pode conectar para importar compromissos ocupados.
+                </p>
+                <Link className="botao" href="/onboarding?passo=3">Conectar leitura no onboarding</Link>
+              </>
+            )}
+
+            <hr className="conta-separador" />
+
+            <h3>Escrita na agenda (opcional · ADR-0008)</h3>
+            {erroAgendaEscrita !== undefined && (
+              <AvisoErro
+                titulo="Não foi possível atualizar a conexão de escrita da agenda"
+                erro={erroAgendaEscrita}
+                mensagem="Verifique a configuração ou tente novamente em instantes."
+              />
+            )}
+            {avisoAgendaEscrita && (
+              <p className="texto-menor" role="status">{avisoAgendaEscrita}</p>
+            )}
+            {agendaEscrita?.escrita_conectada ? (
+              <>
+                <p>
+                  Escrita conectada via{" "}
+                  <strong>
+                    {agendaEscrita.provedor_escrita === "calendarpit" ? "CalendarPit" : "Google Calendar"}
+                  </strong>
+                  {agendaEscrita.calendar_id ? (
+                    <>
+                      {" "}(<code>{agendaEscrita.calendar_id}</code>)
+                    </>
+                  ) : null}
+                  . A gravação só acontece quando você aprovar explicitamente ao confirmar um plano.
+                </p>
+                <button
+                  type="button"
+                  className="botao"
+                  disabled={Boolean(acaoAgendaEscrita)}
+                  onClick={() => { void desconectarEscrita(); }}
+                >
+                  {acaoAgendaEscrita === "desconectar" ? "Desconectando…" : "Desconectar escrita da agenda"}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="secundario">
+                  Nenhuma agenda autorizada para escrita. Quando conectada, você poderá optar por sincronizar blocos ao confirmar o plano.
+                </p>
+                <div className="acoes">
+                  <button
+                    type="button"
+                    className="botao"
+                    disabled={Boolean(acaoAgendaEscrita) || consentimentoRevogado}
+                    onClick={() => { void conectarGoogleEscrita(); }}
+                  >
+                    {acaoAgendaEscrita === "google" ? "Abrindo autorização…" : "Conectar Google Calendar (escrita)"}
+                  </button>
+                  {agendaEscrita?.calendarpit_disponivel && (
+                    <button
+                      type="button"
+                      className="botao"
+                      disabled={Boolean(acaoAgendaEscrita) || consentimentoRevogado}
+                      onClick={() => { void conectarCalendarPit(); }}
+                    >
+                      {acaoAgendaEscrita === "calendarpit" ? "Conectando CalendarPit…" : "Conectar CalendarPit"}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
       </section>

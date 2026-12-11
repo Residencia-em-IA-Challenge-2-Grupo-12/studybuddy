@@ -592,12 +592,11 @@ class ServicoJornada:
                     self.google_auth.revogar_credencial_agenda(credencial)
                 else:
                     credencial = self.repositorio.apagar_credencial_escrita(estudante.id)
+                    self.google_auth.revogar_credencial_agenda(credencial)
         except WriteGateError:
             raise FalhaJornada(409, "AGENDA_OCUPADA", "Há uma operação em andamento na agenda.") from None
-        if not self.usa_postgres:
-            self.google_auth.revogar_credencial_agenda(credencial)
 
-    def cliente_agenda(self, estudante: Estudante, *, trava_pg_ativa: bool = False) -> ClaimedCalendar | None:
+    def cliente_agenda(self, estudante: Estudante, *, trava_pg_ativa: bool = False, renovar_token: bool = True) -> ClaimedCalendar | None:
         repo = self.repositorio
         credencial = repo.obter_credencial_escrita(estudante.id)
         if credencial is None:
@@ -607,9 +606,13 @@ class ServicoJornada:
             return (credencial.provedor == "google_calendar" and credencial.expira_em is not None
                     and credencial.expira_em <= repo.agora() + _MARGEM_RENOVACAO_TOKEN)
 
-        if renovar(credencial):
+        if renovar_token and renovar(credencial):
             try:
-                with self.mutacao_agenda(estudante.id, trava_pg_ativa=trava_pg_ativa):
+                trava = (
+                    nullcontext() if self.write_gate.escrita_ativa_nesta_thread(estudante.id)
+                    else self.mutacao_agenda(estudante.id, trava_pg_ativa=trava_pg_ativa)
+                )
+                with trava:
                     credencial = repo.obter_credencial_escrita(estudante.id)
                     if credencial is not None and renovar(credencial):
                         antes = repo.obter_conta(estudante.id) if self.usa_postgres else None

@@ -67,6 +67,7 @@ class RepositorioContas(Protocol):
         email: str | None = None,
         senha_hash: str | None = None,
     ) -> Conta: ...
+    def aceitar_consentimento(self, estudante_id: str, versao: str) -> Conta: ...
     def revogar_consentimento(self, estudante_id: str) -> Conta: ...
 
 
@@ -165,6 +166,9 @@ class RepositorioContasJornada:
                 estudante_id, nome=nome, email=email, senha_hash=senha_hash,
             )
         return self._adaptar(conta)
+
+    def aceitar_consentimento(self, estudante_id: str, versao: str) -> Conta:
+        return self._adaptar(self.jornada.aceitar_lgpd(estudante_id, versao))
 
     def revogar_consentimento(self, estudante_id: str) -> Conta:
         return self._adaptar(self.jornada.revogar_lgpd(estudante_id))

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import Condition
+from threading import Condition, local
 from typing import Literal, TypeVar
 
 FaseWriteGate = Literal["open", "draining", "closed"]
@@ -25,11 +25,15 @@ class EstadoWriteGate:
 class WriteGate:
     def __init__(self):
         self._condicao = Condition()
+        self._titulares = local()
         self._estados: dict[str, EstadoWriteGate] = {}
 
     def snapshot(self, estudante_id: str) -> EstadoWriteGate:
         with self._condicao:
             return self._estados.get(estudante_id, EstadoWriteGate())
+
+    def escrita_ativa_nesta_thread(self, estudante_id: str) -> bool:
+        return estudante_id in getattr(self._titulares, "ids", ())
 
     @contextmanager
     def escrita(self, estudante_id: str) -> Iterator[None]:
@@ -40,9 +44,12 @@ class WriteGate:
             if estado.active:
                 raise WriteGateError("Já há uma escrita em andamento para este estudante.")
             self._estados[estudante_id] = EstadoWriteGate("open", True)
+        ids = getattr(self._titulares, "ids", frozenset())
+        self._titulares.ids = ids | {estudante_id}
         try:
             yield
         finally:
+            self._titulares.ids = ids
             with self._condicao:
                 fase = self._estados[estudante_id].phase
                 if fase == "open":

@@ -77,6 +77,37 @@ const SESSAO_MOCK = {
   expira_em: "2099-01-01T00:00:00+00:00",
 };
 
+let contaMock = {
+  estudante_id: SESSAO_MOCK.estudante_id,
+  email: "estudante@exemplo.org",
+  nome: "Estudante",
+  termo_versao: "2026-12-v1",
+  consentido_em: "2026-12-06T12:00:00+00:00",
+  consentimento_ativo: true,
+  consentimento_revogado_em: null as string | null,
+};
+
+let agendaEscritaMock: {
+  escrita_conectada: boolean;
+  provedor_escrita: "nenhum" | "google_calendar" | "calendarpit";
+  calendarpit_disponivel: boolean;
+  calendar_id: string;
+} = {
+  escrita_conectada: false,
+  provedor_escrita: "nenhum",
+  calendarpit_disponivel: true,
+  calendar_id: "",
+};
+
+function atualizarContaMock(corpo?: Record<string, unknown>) {
+  contaMock = {
+    ...contaMock,
+    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : contaMock.email,
+    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : contaMock.nome,
+  };
+  return contaMock;
+}
+
 export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unknown> = {
   "GET /health": () => ({ status: "mock", ollama: "mock", indice: { existe: true } }),
   // Conta ([8.2], [8.3]): no mock qualquer e-mail entra; nada sai do navegador.
@@ -87,41 +118,31 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   "POST /conta/cadastro": () => SESSAO_MOCK,
   "POST /conta/login": () => SESSAO_MOCK,
   "POST /conta/sair": () => ({}),
-  "GET /conta/eu": () => ({
-    estudante_id: "est_mock",
-    email: "estudante@exemplo.org",
-    nome: "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "PUT /conta/eu": (corpo) => ({
-    estudante_id: "est_mock",
-    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : "estudante@exemplo.org",
-    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "PATCH /conta/eu": (corpo) => ({
-    estudante_id: "est_mock",
-    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : "estudante@exemplo.org",
-    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "POST /conta/consentimento/revogar": () => ({
-    estudante_id: "est_mock",
-    email: "estudante@exemplo.org",
-    nome: "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: false,
-    consentimento_revogado_em: new Date().toISOString(),
+  "GET /conta/eu": () => contaMock,
+  "PUT /conta/eu": (corpo) => atualizarContaMock(corpo),
+  "PATCH /conta/eu": (corpo) => atualizarContaMock(corpo),
+  "POST /conta/consentimento/revogar": () => {
+    contaMock = { ...contaMock, consentimento_ativo: false, consentimento_revogado_em: new Date().toISOString() };
+    return contaMock;
+  },
+  "POST /conta/consentimento/aceitar": () => {
+    contaMock = { ...contaMock, consentimento_ativo: true, consentimento_revogado_em: null, consentido_em: new Date().toISOString() };
+    return contaMock;
+  },
+  "GET /conta/exportacao": () => ({
+    conta: contaMock,
+    perfil: ROTAS_MOCK["GET /fluxo/perfil"](),
+    materiais: ROTAS_MOCK["GET /fluxo/materiais"](),
+    compromissos: ROTAS_MOCK["GET /fluxo/compromissos"](),
+    metas: ROTAS_MOCK["GET /fluxo/metas"](),
+    checkins: [],
+    historico_estudo: ROTAS_MOCK["GET /fluxo/historico"](),
+    planos_confirmados: [ROTAS_MOCK["GET /fluxo/plano/confirmado"]()],
+    agenda: {
+      leitura_conectada: false,
+      escrita_conectada: agendaEscritaMock.escrita_conectada,
+      provedor_escrita: agendaEscritaMock.provedor_escrita,
+    },
   }),
   "DELETE /conta": () => ({
     excluida: true,
@@ -373,6 +394,34 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     configurado: false,
   }),
   "DELETE /fluxo/agenda": () => ({}),
+  "GET /fluxo/agenda/escrita/status": () => ({ ...agendaEscritaMock }),
+  "GET /fluxo/agenda/escrita/oauth-url": () => ({
+    url: null,
+    escopo: "https://www.googleapis.com/auth/calendar.events",
+    configurado: false,
+  }),
+  "POST /fluxo/agenda/calendarpit/conectar": (corpo) => {
+    const usuario =
+      typeof corpo?.estudante_sintetico === "string" && corpo.estudante_sintetico.trim()
+        ? corpo.estudante_sintetico.trim()
+        : "est_mock";
+    agendaEscritaMock = {
+      escrita_conectada: true,
+      provedor_escrita: "calendarpit",
+      calendarpit_disponivel: true,
+      calendar_id: `${usuario}-calendar`,
+    };
+    return { ...agendaEscritaMock };
+  },
+  "DELETE /fluxo/agenda/escrita": () => {
+    agendaEscritaMock = {
+      escrita_conectada: false,
+      provedor_escrita: "nenhum",
+      calendarpit_disponivel: true,
+      calendar_id: "",
+    };
+    return {};
+  },
   // As três fixtures de cronotipo existem: o mock devolve a que combina com a escolha.
   "POST /fluxo/contexto": (corpo) => {
     const cronotipo = corpo?.cronotipo as Cronotipo | undefined;
@@ -392,9 +441,17 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   }),
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
-  "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
+  "POST /fluxo/plano": () => ({
+    ...(CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
+    previa_agenda_id: agendaEscritaMock.escrita_conectada ? "previa_mock_1" : null,
+    digest_agenda: agendaEscritaMock.escrita_conectada ? "0".repeat(64) : null,
+  }),
   "POST /fluxo/plano/recalcular": () => ({
-    plano: CENARIOS.reducao_danos(),
+    plano: {
+      ...CENARIOS.reducao_danos(),
+      previa_agenda_id: agendaEscritaMock.escrita_conectada ? "previa_mock_recalc" : null,
+      digest_agenda: agendaEscritaMock.escrita_conectada ? "0".repeat(64) : null,
+    },
     mudancas: [
       "Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa carga, pausas maiores e menos blocos por dia.",
     ],
@@ -404,13 +461,26 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   }),
   "POST /fluxo/confirmar": (corpo) => {
     const proposta = (corpo?.proposta as { semana_inicio?: string; blocos?: unknown[] } | undefined) ?? PROPOSTA.valida;
+    const blocosSalvos = Array.isArray(proposta.blocos) ? proposta.blocos.length : PROPOSTA.valida.blocos.length;
+    const sincronizar = Boolean(corpo?.sincronizar_agenda && corpo?.aprovacao_humana_explicita);
+    const sincronizado = sincronizar && agendaEscritaMock.escrita_conectada;
     return {
       confirmado: true,
-      destino: "produto",
-      escrito_no_google_calendar: false,
+      destino: sincronizado ? "produto_e_agenda" : "produto",
+      escrito_no_google_calendar: sincronizado && agendaEscritaMock.provedor_escrita === "google_calendar",
       semana_inicio: proposta.semana_inicio ?? PROPOSTA.valida.semana_inicio,
-      blocos_salvos: Array.isArray(proposta.blocos) ? proposta.blocos.length : PROPOSTA.valida.blocos.length,
+      blocos_salvos: blocosSalvos,
       confirmado_em: new Date().toISOString(),
+      sincronizacao_status: sincronizado ? "sincronizado" : sincronizar ? "conflito_versao" : "nao_solicitada",
+      sincronizacao_provedor: sincronizado ? agendaEscritaMock.provedor_escrita : "nenhum",
+      sincronizacao_claim_id: sincronizado ? "claim_mock_1" : null,
+      sincronizacao_etag_verificado: sincronizado,
+      sincronizacao_mensagem: sincronizado
+        ? "Plano sincronizado com a agenda."
+        : sincronizar
+          ? "Nenhuma agenda conectada para sincronização."
+          : null,
+      acoes_aprovadas: sincronizado ? blocosSalvos : 0,
     };
   },
 };

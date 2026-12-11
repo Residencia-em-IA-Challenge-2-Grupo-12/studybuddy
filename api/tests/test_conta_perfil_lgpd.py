@@ -357,3 +357,107 @@ def test_integracao_pg_real_editar_perfil_e_revogar_consentimento(monkeypatch: p
             assert maestro.chamadas == 0
     finally:
         app.dependency_overrides.pop(get_maestro, None)
+
+
+def test_exportacao_canonica_sem_credenciais_e_reaceite(ambiente_conta):
+    from datetime import date
+
+    from app.modules.agentes.contratos import CheckIn, Material, PropostaGrade
+    from app.modules.estudante.modelos import (
+        CompromissoFixo, CredencialAgenda, MetaEstudo, PerfilEstudante,
+        RegistroCheckIn, RegistroHistoricoEstudo,
+    )
+
+    client, repo, _, _ = ambiente_conta
+    sessao = _cadastrar(client)
+    outra = _cadastrar(client, "bia@exemplo.org", "Bia")
+    estudante = sessao["estudante_id"]
+    headers = _auth(sessao["token"])
+    dia = date(2026, 12, 7)
+    repo.salvar_perfil(PerfilEstudante(estudante_id=estudante, nome="Ana"))
+    material = Material(id="mat", titulo="Cálculo", disciplina="Matemática", horas_estimadas=2, prazo=dia, carga="alta", dificuldade=3)
+    repo.salvar_materiais(estudante, [material])
+    repo.salvar_materiais(outra["estudante_id"], [material.model_copy(update={"id": "alheio"})])
+    repo.salvar_compromisso(CompromissoFixo(
+        id="aula", estudante_id=estudante, titulo="Aula", dias_semana=[0], inicio="08:00", fim="09:00",
+    ))
+    repo.salvar_meta(MetaEstudo(id="meta", estudante_id=estudante, titulo="Estudar", horas_semanais_meta=2))
+    repo.registrar_checkin(RegistroCheckIn(
+        estudante_id=estudante, data_referencia=dia, indice_capacidade=0.7,
+        checkin=CheckIn(energia=4, horas_sono=8, estresse=2),
+    ))
+    repo.registrar_sessao_estudo(RegistroHistoricoEstudo(
+        id="sessao-estudo", estudante_id=estudante, material_id="mat", dia=dia, minutos_estudados=20,
+    ))
+    proposta = PropostaGrade.model_validate_json(
+        (API_DIR / "tests/fixtures/proposta/valida.json").read_text(),
+    )
+    repo.salvar_plano_confirmado(proposta.model_copy(update={"estudante_id": estudante}))
+    repo.salvar_credencial_agenda(CredencialAgenda(
+        estudante_id=estudante, access_token="leitura-segredo", refresh_token="renovacao-segredo",
+    ))
+
+    assert client.get("/conta/exportacao").status_code == 401
+    assert client.post("/conta/consentimento/revogar", headers=headers).status_code == 200
+    resposta = client.get("/conta/exportacao", headers=headers)
+    assert resposta.status_code == 200
+    assert resposta.headers["Cache-Control"] == "no-store"
+    dados = resposta.json()
+    assert dados["conta"]["consentimento_ativo"] is False
+    assert dados["perfil"]["nome"] == "Ana"
+    assert [m["id"] for m in dados["materiais"]] == ["mat"]
+    for campo in ("compromissos", "metas", "checkins", "historico_estudo", "planos_confirmados"):
+        assert len(dados[campo]) == 1
+    assert dados["agenda"] == {
+        "leitura_conectada": True, "escrita_conectada": False, "provedor_escrita": "nenhum",
+    }
+    for segredo in ("senha_hash", "senha_sal", "access_token", "refresh_token", sessao["token"],
+                    "leitura-segredo", "renovacao-segredo"):
+        assert segredo not in resposta.text
+
+    reaceite = "/conta/consentimento/aceitar"
+    assert client.post(reaceite, headers=headers, json={"termo_versao": "antigo"}).status_code == 409
+    atual = client.post(reaceite, headers=headers, json={"termo_versao": TERMO_VERSAO})
+    assert atual.status_code == 200
+    assert atual.json()["consentimento_ativo"] is True
+    assert atual.json()["consentimento_revogado_em"] is None
+
+
+def test_exportacao_inclui_mais_de_365_checkins(ambiente_conta):
+    from datetime import date, timedelta
+
+    from app.modules.agentes.contratos import CheckIn
+    from app.modules.estudante.modelos import RegistroCheckIn
+
+    client, repo, _, _ = ambiente_conta
+    sessao = _cadastrar(client)
+    datas = [date(2025, 12, 7) - timedelta(days=i) for i in range(370)]
+    for dia in datas:
+        repo.registrar_checkin(RegistroCheckIn(
+            estudante_id=sessao["estudante_id"], data_referencia=dia, indice_capacidade=0.7,
+            checkin=CheckIn(energia=4, horas_sono=8, estresse=2),
+        ))
+
+    resposta = client.get("/conta/exportacao", headers=_auth(sessao["token"]))
+    assert resposta.status_code == 200
+    assert [registro["data_referencia"] for registro in resposta.json()["checkins"]] == [
+        dia.isoformat() for dia in datas
+    ]
+
+
+def test_aceitar_consentimento_ativo_preserva_data(ambiente_conta, monkeypatch):
+    from datetime import timedelta
+
+    from app.modules.conta import repositorio_memoria
+
+    client, _, _, _ = ambiente_conta
+    sessao = _cadastrar(client)
+    headers = _auth(sessao["token"])
+    original = client.get("/conta/eu", headers=headers).json()["consentido_em"]
+    assert original
+
+    nova_data = repositorio_memoria.agora() + timedelta(seconds=1)
+    monkeypatch.setattr(repositorio_memoria, "agora", lambda: nova_data)
+    resposta = client.post("/conta/consentimento/aceitar", headers=headers, json={"termo_versao": TERMO_VERSAO})
+    assert resposta.status_code == 200
+    assert resposta.json()["consentido_em"] == original

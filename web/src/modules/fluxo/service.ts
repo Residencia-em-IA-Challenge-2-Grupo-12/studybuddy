@@ -2,8 +2,11 @@ import { ApiError, api } from "@/lib/api";
 import { exigirPermitido } from "@/lib/veredito";
 
 import type {
+  AgendaEscritaStatus,
+  AutorizacaoAgendaEscrita,
   CheckIn,
   CheckInRegistrado,
+  ConfirmacaoPlanoPayload,
   ConfirmacaoPlanoResposta,
   ContextoEstudante,
   EntradaOnboarding,
@@ -134,7 +137,35 @@ export async function recalcularPlano(
   return resultado;
 }
 
-export async function confirmarPlano(proposta?: PropostaGrade): Promise<ConfirmacaoPlanoResposta> {
-  const carga = proposta ? { proposta } : {};
+function ehPropostaGrade(
+  valor: PropostaGrade | ConfirmacaoPlanoPayload,
+): valor is PropostaGrade {
+  return "blocos" in valor && Array.isArray(valor.blocos);
+}
+
+export async function confirmarPlano(
+  entrada?: PropostaGrade | ConfirmacaoPlanoPayload,
+): Promise<ConfirmacaoPlanoResposta> {
+  const carga = entrada ? (ehPropostaGrade(entrada) ? { proposta: entrada } : entrada) : {};
   return exigirPermitido(await api<ConfirmacaoPlanoResposta>("/fluxo/confirmar", corpo(carga)));
 }
+
+export const obterStatusAgendaEscrita = (signal?: AbortSignal) =>
+  api<AgendaEscritaStatus>("/fluxo/agenda/escrita/status", { signal });
+
+export const obterUrlOAuthAgendaEscrita = (
+  origem: "conta" | "onboarding",
+  signal?: AbortSignal,
+) => {
+  const params = new URLSearchParams({ origem });
+  return api<AutorizacaoAgendaEscrita>(`/fluxo/agenda/escrita/oauth-url?${params}`, {
+    credentials: "include",
+    signal,
+  });
+};
+
+export const conectarCalendarPitAgenda = (dados: { estudante_sintetico?: string } = {}) =>
+  api<AgendaEscritaStatus>("/fluxo/agenda/calendarpit/conectar", corpo(dados));
+
+export const desconectarAgendaEscrita = () =>
+  api<void>("/fluxo/agenda/escrita", { method: "DELETE" });

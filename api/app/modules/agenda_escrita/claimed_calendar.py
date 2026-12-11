@@ -106,9 +106,20 @@ class ClaimedCalendar:
     def calendar_id(self) -> str:
         return self._calendar_id
 
+    @property
+    def provedor(self) -> ProvedorEscrita:
+        return self._provedor
+
+    def usa_token(self, access_token: SecretStr) -> bool:
+        return self._token == access_token
+
     @contextmanager
     def lote_escrita(self):
-        with self._gate.escrita(self._estudante_id):
+        trava = (
+            nullcontext() if self._gate.escrita_ativa_nesta_thread(self._estudante_id)
+            else self._gate.escrita(self._estudante_id)
+        )
+        with trava:
             self._lote.ativo = True
             try:
                 yield

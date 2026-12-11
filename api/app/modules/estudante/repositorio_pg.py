@@ -454,17 +454,18 @@ class RepositorioEstudantePg:
                 fadiga=row["fadiga"],
             )
 
-    def listar_checkins(self, estudante_id: str, limite: int = 30) -> list[RegistroCheckIn]:
+    def listar_checkins(self, estudante_id: str, limite: int | None = 30) -> list[RegistroCheckIn]:
         with self._leitura(estudante_id) as conn:
-            rows = conn.execute(
-                """
+            consulta = """
                 SELECT * FROM app.checkins
                 WHERE estudante_id = %s
                 ORDER BY data_referencia DESC, id DESC
-                LIMIT %s
-                """,
-                (estudante_id, limite),
-            ).fetchall()
+            """
+            parametros = (estudante_id,)
+            if limite is not None:
+                consulta += " LIMIT %s"
+                parametros = (estudante_id, limite)
+            rows = conn.execute(consulta, parametros).fetchall()
             return [
                 RegistroCheckIn(
                     estudante_id=r["estudante_id"],

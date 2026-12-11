@@ -288,6 +288,7 @@ _PREPARAR_DADOS = (
     "INSERT INTO jornada_conversas VALUES (?, 'conversa')",
     "INSERT INTO jornada_turnos VALUES (?, 'turno', 'conversa', '{}', '{}')",
     "INSERT INTO jornada_exclusoes_materiais_pendentes VALUES (?, 'material_pendente')",
+    "INSERT INTO fluxo_agenda_registros VALUES (?, 'previa', 'chave', '{}')",
 )
 
 

@@ -8,7 +8,7 @@ import hmac
 import secrets
 from datetime import timedelta
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
 from google.auth import exceptions as google_errors
@@ -139,13 +139,18 @@ class GoogleAuth:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.")
         return conta.estudante_id
 
-    def iniciar_agenda_rw(self, token_sessao: str) -> str:
+    def iniciar_agenda_rw(self, token_sessao: str, *, fluxo: bool = False) -> str:
         estudante_id = self._estudante_consentido(token_sessao)
         escopo = self._config.google_calendar_rw_escopo
+        redirect = self._config.google_calendar_rw_redirect_uri
+        if fluxo:
+            escopo = f"{_ESCOPO_CALENDAR}.events"
+            partes = urlsplit(self._config.google_calendar_fluxo_rw_redirect_uri or redirect)
+            redirect = urlunsplit(partes._replace(path="/fluxo/agenda/escrita/oauth-callback"))
         if escopo not in _ESCOPOS_ESCRITA:
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
-            "agenda_google_rw", self._config.google_calendar_rw_redirect_uri, escopo,
+            "agenda_google_rw", redirect, escopo,
             estudante_id=estudante_id, token_sessao=token_sessao,
         )
 
@@ -220,11 +225,13 @@ class GoogleAuth:
             raise ErroGoogleOAuth("Código de troca inválido, expirado ou já consumido.")
         return sessao
 
-    def callback_agenda_rw(self, *, state: str, code: str, token_sessao: str) -> None:
+    def callback_agenda_rw(self, *, state: str, code: str, token_sessao: str, fluxo: bool = False) -> None:
         estudante_id = self._estudante_consentido(token_sessao)
         estado, tokens = self._trocar_google(
             state, code, "agenda_google_rw", estudante_id=estudante_id, token_sessao=token_sessao,
         )
+        if fluxo and estado.escopos != f"{_ESCOPO_CALENDAR}.events":
+            raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         credencial = self._credencial_rw(tokens, estudante_id, estado.escopos, exigir_refresh=True)
         try:
             self._repo.salvar_credencial_escrita(credencial, token_sessao=token_sessao)
@@ -268,6 +275,7 @@ class GoogleAuth:
             "grant_type": "refresh_token", "refresh_token": anterior.refresh_token.get_secret_value(),
         })
         tokens.setdefault("scope", anterior.escopo)
+        tokens.setdefault("refresh_token", anterior.refresh_token.get_secret_value())
         nova = self._credencial_rw(tokens, anterior.estudante_id, escopo)
         if isinstance(self._repo, RepositorioJornadaPostgres):
             renovada = self._repo.renovar_credencial_escrita(anterior, nova, token_sessao=token_sessao)

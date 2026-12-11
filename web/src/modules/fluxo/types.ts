@@ -136,6 +136,8 @@ export type PlanoResposta = {
   iteracoes?: number;
   diretiva?: { intencao: string; rota: string; iteracao: number } | null;
   rastro?: EventoRastro[];
+  previa_agenda_id?: string | null;
+  digest_agenda?: string | null;
 };
 
 /** Resposta de `POST /fluxo/plano/recalcular` ([8.7]): uma proposta, nunca gravada. Aceitar é confirmar
@@ -149,14 +151,52 @@ export type RecalculoResposta = {
   gravado: false;
 };
 
-/** Retorno da confirmação do plano no produto (`POST /fluxo/confirmar`, ADR-0007). */
+export type ProvedorEscritaAgenda = "nenhum" | "google_calendar" | "calendarpit";
+
+export type StatusSincronizacaoAgenda =
+  | "nao_solicitada"
+  | "sincronizado"
+  | "conflito_versao"
+  | "falha_parcial"
+  | "erro";
+
+export type AgendaEscritaStatus = {
+  escrita_conectada: boolean;
+  provedor_escrita: ProvedorEscritaAgenda;
+  calendarpit_disponivel: boolean;
+  calendar_id: string;
+};
+
+export type AutorizacaoAgendaEscrita = {
+  url: string | null;
+  escopo: string;
+  configurado: boolean;
+};
+
+export type ConfirmacaoPlanoPayload = {
+  proposta?: PropostaGrade;
+  semana_inicio?: string;
+  sincronizar_agenda?: boolean;
+  aprovacao_humana_explicita?: boolean;
+  client_request_id?: string;
+  previa_agenda_id?: string | null;
+  digest_agenda?: string | null;
+};
+
+/** Retorno da confirmação do plano no produto e, quando autorizado, na agenda (ADR-0008). */
 export type ConfirmacaoPlanoResposta = {
   confirmado: boolean;
-  destino: "produto";
-  escrito_no_google_calendar: false;
+  destino: "produto" | "produto_e_agenda";
+  escrito_no_google_calendar: boolean;
   semana_inicio: string;
   blocos_salvos: number;
   confirmado_em: string;
+  sincronizacao_status?: StatusSincronizacaoAgenda;
+  sincronizacao_provedor?: ProvedorEscritaAgenda;
+  sincronizacao_claim_id?: string | null;
+  sincronizacao_etag_verificado?: boolean;
+  sincronizacao_mensagem?: string | null;
+  acoes_aprovadas?: number;
 };
 
 /** Registro de sessão de estudo concluída (`GET /fluxo/historico`, `POST /fluxo/sessoes/concluir`). */

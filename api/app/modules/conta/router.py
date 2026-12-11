@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
-from app.dependencias import get_estudante_id, get_repositorio_contas, recursos_exclusao, servico_da_requisicao
+from app.dependencias import (
+    get_estudante_id, get_repositorio_contas, get_repositorio_estudante, recursos_exclusao, servico_da_requisicao,
+)
+from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import service
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
+    AceitarConsentimentoIn,
     AtualizarPerfilIn,
+    ExportacaoContaOut,
     CadastroIn,
     ContaOut,
     ExclusaoIn,
@@ -121,6 +126,36 @@ def atualizar_perfil_patch(
 ):
     """Atualiza parcialmente nome, e-mail e, opcionalmente, senha da conta autenticada ([19.0])."""
     return _atualizar_perfil(dados, estudante_id, contas)
+
+
+@router.get("/exportacao", response_model=ExportacaoContaOut)
+def exportar(
+    response: Response,
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+    repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    try:
+        dados = service.exportar_dados(contas, repo, jornada, estudante_id)
+    except service.ContaNaoEncontrada:
+        raise HTTPException(404, detail="Conta não encontrada.") from None
+    response.headers["Cache-Control"] = "no-store"
+    return dados
+
+
+@router.post("/consentimento/aceitar", response_model=ContaOut)
+def aceitar_consentimento(
+    dados: AceitarConsentimentoIn,
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+):
+    try:
+        return _conta_out(service.aceitar_consentimento(contas, estudante_id, dados.termo_versao))
+    except service.ContaNaoEncontrada:
+        raise HTTPException(404, detail="Conta não encontrada.") from None
+    except service.TermoDesatualizado:
+        raise HTTPException(409, detail="O termo mudou. Leia e aceite a versão atual.") from None
 
 
 @router.post("/consentimento/revogar", response_model=ContaOut)

@@ -17,11 +17,16 @@ import type { Cronotipo } from "@/modules/fluxo/types";
 import {
   ESCOPO_GOOGLE_CALENDAR_LEITURA,
   atualizarPerfilOnboarding,
+  conectarCalendarPitOnboarding,
   consultarAgenda,
+  consultarAgendaEscrita,
   consultarPerfil,
   desconectarAgenda,
+  desconectarAgendaEscritaOnboarding,
   obterAutorizacao,
+  obterAutorizacaoEscrita,
   type Agenda,
+  type AgendaEscritaStatus,
   type PerfilSalvo,
 } from "../service";
 import "./onboarding.css";
@@ -48,6 +53,7 @@ const padrao = {
 type Horarios = typeof padrao;
 type Rascunho = { cronotipo: Cronotipo; horarios: Horarios };
 type RetornoOAuth = "conectado" | "negado" | "falha" | "indisponivel" | null;
+type RetornoEscrita = "conectada" | "negada" | "falha" | null;
 
 function horaCurta(valor: string | null | undefined, fallback = ""): string {
   if (!valor) return fallback;
@@ -108,9 +114,14 @@ function duranteOSono(hora: string, dormir: string, acordar: string) {
   return inicio < fim ? h >= inicio && h < fim : h >= inicio || h < fim;
 }
 
-function lerRetornoOAuth(params: URLSearchParams): { passoInicial: number | null; retorno: RetornoOAuth } {
+function lerRetornoOAuth(params: URLSearchParams): {
+  passoInicial: number | null;
+  retorno: RetornoOAuth;
+  retornoEscrita: RetornoEscrita;
+} {
   const calendar = params.get("calendar");
   const agendaLegada = params.get("agenda");
+  const agendaEscritaParam = params.get("agenda_escrita");
   const passoParam = params.get("passo");
 
   let retorno: RetornoOAuth = null;
@@ -124,12 +135,17 @@ function lerRetornoOAuth(params: URLSearchParams): { passoInicial: number | null
     retorno = "indisponivel";
   }
 
-  if (passoParam === "3" || retorno !== null) {
-    return { passoInicial: 2, retorno };
+  let retornoEscrita: RetornoEscrita = null;
+  if (agendaEscritaParam === "conectada" || agendaEscritaParam === "negada" || agendaEscritaParam === "falha") {
+    retornoEscrita = agendaEscritaParam;
   }
-  if (passoParam === "2") return { passoInicial: 1, retorno };
-  if (passoParam === "1") return { passoInicial: 0, retorno };
-  return { passoInicial: null, retorno };
+
+  if (passoParam === "3" || retorno !== null || retornoEscrita !== null) {
+    return { passoInicial: 2, retorno, retornoEscrita };
+  }
+  if (passoParam === "2") return { passoInicial: 1, retorno, retornoEscrita };
+  if (passoParam === "1") return { passoInicial: 0, retorno, retornoEscrita };
+  return { passoInicial: null, retorno, retornoEscrita };
 }
 
 const mensagensRetorno: Record<Exclude<RetornoOAuth, null | "conectado">, string> = {
@@ -157,12 +173,17 @@ export function OnboardingForm() {
   const [preenchimentoManual, setPreenchimentoManual] = useState(false);
 
   const [agenda, setAgenda] = useState<Agenda>();
+  const [agendaEscrita, setAgendaEscrita] = useState<AgendaEscritaStatus | null>(null);
   const [oauthConfigurado, setOauthConfigurado] = useState<boolean>();
   const [agendaNoPerfil, setAgendaNoPerfil] = useState(false);
   const [consultandoAgenda, setConsultandoAgenda] = useState(false);
-  const [acaoAgenda, setAcaoAgenda] = useState<"conectar" | "desconectar">();
+  const [acaoAgenda, setAcaoAgenda] = useState<
+    "conectar" | "desconectar" | "conectar_escrita" | "calendarpit" | "desconectar_escrita"
+  >();
   const [avisoAgenda, setAvisoAgenda] = useState("");
+  const [avisoEscrita, setAvisoEscrita] = useState("");
   const [erroAgenda, setErroAgenda] = useState<unknown>();
+  const [erroEscrita, setErroEscrita] = useState<unknown>();
   const [retornoOAuth, setRetornoOAuth] = useState<RetornoOAuth>(null);
 
   const [salvandoPerfil, setSalvandoPerfil] = useState(false);
@@ -174,18 +195,26 @@ export function OnboardingForm() {
   useEffect(() => {
     const controle = new AbortController();
     const url = new URL(window.location.href);
-    const { passoInicial, retorno } = lerRetornoOAuth(url.searchParams);
-    const rascunho = retorno ? recuperarRascunho() : null;
+    const { passoInicial, retorno, retornoEscrita } = lerRetornoOAuth(url.searchParams);
+    const rascunho = retorno || retornoEscrita ? recuperarRascunho() : null;
     setRetornoOAuth(retorno);
+    if (retornoEscrita === "conectada") {
+      setAvisoEscrita("Agenda autorizada para escrita.");
+    } else if (retornoEscrita === "negada") {
+      setAvisoEscrita("A autorização de escrita no Google Calendar foi negada ou cancelada.");
+    } else if (retornoEscrita === "falha") {
+      setAvisoEscrita("Não foi possível concluir a autorização de escrita no Google Calendar.");
+    }
 
     void (async () => {
       try {
-        const [resPerfil, resAgenda] = await Promise.allSettled([
+        const [resPerfil, resAgenda, resEscrita] = await Promise.allSettled([
           consultarPerfil(controle.signal).catch((falha: unknown) => {
             if (falha instanceof ApiError && falha.status === 404) return undefined;
             throw falha;
           }),
           consultarAgenda(controle.signal),
+          consultarAgendaEscrita(controle.signal),
         ]);
         if (controle.signal.aborted) return;
 
@@ -194,11 +223,15 @@ export function OnboardingForm() {
         }
         const perfil = resPerfil.value;
         const estadoAgenda = resAgenda.status === "fulfilled" ? resAgenda.value : undefined;
+        const estadoEscrita = resEscrita.status === "fulfilled" ? resEscrita.value : undefined;
 
         if (estadoAgenda) {
           setAgenda(estadoAgenda);
         } else if (resAgenda.status === "rejected" && !ehCancelamento(resAgenda.reason)) {
           setErroAgenda(resAgenda.reason);
+        }
+        if (estadoEscrita) {
+          setAgendaEscrita(estadoEscrita);
         }
 
         if (perfil) {
@@ -251,10 +284,12 @@ export function OnboardingForm() {
     Promise.all([
       consultarAgenda(controle.signal),
       obterAutorizacao(controle.signal, conta?.email),
+      consultarAgendaEscrita(controle.signal).catch(() => null),
     ])
-      .then(([estado, autorizacao]) => {
+      .then(([estado, autorizacao, estadoEscrita]) => {
         if (controle.signal.aborted) return;
         setAgenda(estado);
+        if (estadoEscrita) setAgendaEscrita(estadoEscrita);
         const escopoValido = !autorizacao.escopo || autorizacao.escopo === ESCOPO_GOOGLE_CALENDAR_LEITURA;
         setOauthConfigurado(autorizacao.configurado && Boolean(autorizacao.url) && escopoValido);
         if (retornoOAuth === "conectado") {
@@ -375,6 +410,82 @@ export function OnboardingForm() {
       setAvisoAgenda("Google Calendar desconectado.");
     } catch (falha) {
       setErroAgenda(falha);
+    } finally {
+      setAcaoAgenda(undefined);
+    }
+  }
+
+  function salvarRascunhoOAuth() {
+    if (!cronotipo) return;
+    const chave = chaveRascunho();
+    if (!chave) return;
+    try {
+      sessionStorage.setItem(chave, JSON.stringify({ cronotipo, horarios }));
+    } catch {
+      // Rascunho local opcional; o perfil já foi persistido na API.
+    }
+  }
+
+  async function conectarEscritaGoogle() {
+    if (acaoAgenda) return;
+    setAcaoAgenda("conectar_escrita");
+    setErroEscrita(undefined);
+    setAvisoEscrita("");
+    try {
+      const autorizacao = await obterAutorizacaoEscrita();
+      if (!autorizacao.configurado || !autorizacao.url) {
+        setAvisoEscrita(
+          MODO === "mock"
+            ? "Modo mock ativo: o fluxo OAuth de escrita opera apenas com a API real configurada."
+            : "A autorização de escrita com o Google Calendar não está configurada neste ambiente.",
+        );
+        return;
+      }
+      const destino = new URL(autorizacao.url);
+      if (destino.origin !== "https://accounts.google.com") {
+        throw new Error("Origem de autorização inválida");
+      }
+      salvarRascunhoOAuth();
+      window.location.assign(destino.href);
+    } catch (falha) {
+      setErroEscrita(falha);
+    } finally {
+      setAcaoAgenda(undefined);
+    }
+  }
+
+  async function conectarCalendarPit() {
+    if (acaoAgenda) return;
+    setAcaoAgenda("calendarpit");
+    setErroEscrita(undefined);
+    setAvisoEscrita("");
+    try {
+      const atualizado = await conectarCalendarPitOnboarding();
+      setAgendaEscrita(atualizado);
+      setAvisoEscrita("CalendarPit conectado para escrita na agenda.");
+    } catch (falha) {
+      setErroEscrita(falha);
+    } finally {
+      setAcaoAgenda(undefined);
+    }
+  }
+
+  async function desconectarEscrita() {
+    if (acaoAgenda) return;
+    setAcaoAgenda("desconectar_escrita");
+    setErroEscrita(undefined);
+    setAvisoEscrita("");
+    try {
+      await desconectarAgendaEscritaOnboarding();
+      setAgendaEscrita((atual) => ({
+        escrita_conectada: false,
+        provedor_escrita: "nenhum",
+        calendarpit_disponivel: atual?.calendarpit_disponivel ?? false,
+        calendar_id: "",
+      }));
+      setAvisoEscrita("Conexão de escrita da agenda removida.");
+    } catch (falha) {
+      setErroEscrita(falha);
     } finally {
       setAcaoAgenda(undefined);
     }
@@ -593,7 +704,7 @@ export function OnboardingForm() {
 
           <strong>Acesso somente leitura (<code>calendar.readonly</code>)</strong>
           <p className="secundario">
-            A conexão é opcional. O StudyBuddy lê seus eventos apenas para evitar conflitos de horário e nunca cria ou edita eventos na sua agenda.
+            A conexão é opcional. Na conexão somente leitura, o StudyBuddy consulta seus eventos para evitar conflitos de horário. Caso queira que planos confirmados sejam sincronizados na sua agenda, autorize a escrita separadamente abaixo.
           </p>
 
           {MODO === "mock" ? (
@@ -669,6 +780,68 @@ export function OnboardingForm() {
               </button>
             ) : null
           )}
+
+          <hr className="conta-separador" />
+
+          <strong>Escrita na agenda (opcional · ADR-0008)</strong>
+          <p className="secundario">
+            Autorize a escrita apenas se quiser sincronizar blocos quando você confirmar um plano explicitamente.
+          </p>
+          {agendaEscrita?.escrita_conectada ? (
+            <p role="status">
+              Escrita conectada via{" "}
+              <strong>{agendaEscrita.provedor_escrita === "calendarpit" ? "CalendarPit" : "Google Calendar"}</strong>
+              {agendaEscrita.calendar_id ? (
+                <>
+                  {" "}(<code>{agendaEscrita.calendar_id}</code>)
+                </>
+              ) : null}
+              .
+            </p>
+          ) : (
+            <p className="texto-menor secundario">Nenhuma agenda conectada para escrita.</p>
+          )}
+          {avisoEscrita && <p role="status">{avisoEscrita}</p>}
+          {erroEscrita !== undefined && (
+            <AvisoErro
+              titulo="Não foi possível atualizar a conexão de escrita da agenda"
+              erro={erroEscrita}
+              mensagem="Verifique a configuração ou tente novamente."
+            />
+          )}
+          {!consultandoAgenda && (
+            agendaEscrita?.escrita_conectada ? (
+              <button
+                className="botao"
+                type="button"
+                disabled={ocupado}
+                onClick={() => { void desconectarEscrita(); }}
+              >
+                {acaoAgenda === "desconectar_escrita" ? "Desconectando…" : "Desconectar escrita da agenda"}
+              </button>
+            ) : (
+              <div className="acoes">
+                <button
+                  className="botao"
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => { void conectarEscritaGoogle(); }}
+                >
+                  {acaoAgenda === "conectar_escrita" ? "Abrindo autorização…" : "Conectar Google Calendar (escrita)"}
+                </button>
+                {agendaEscrita?.calendarpit_disponivel && (
+                  <button
+                    className="botao"
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => { void conectarCalendarPit(); }}
+                  >
+                    {acaoAgenda === "calendarpit" ? "Conectando CalendarPit…" : "Conectar CalendarPit"}
+                  </button>
+                )}
+              </div>
+            )
+          )}
         </section>
       )}
 
@@ -697,7 +870,7 @@ export function OnboardingForm() {
               Pular por agora
             </button>
           </>
-        ) : agenda?.conectada ? (
+        ) : agenda?.conectada || agendaEscrita?.escrita_conectada ? (
           <>
             <button
               className="botao botao--principal"
