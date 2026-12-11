@@ -1,5 +1,5 @@
+import { ApiError, api } from "@/lib/api";
 import { exigirPermitido } from "@/lib/veredito";
-import { api } from "@/lib/api";
 
 import type {
   CheckIn,
@@ -9,9 +9,13 @@ import type {
   EntradaOnboarding,
   EscalasCheckIn,
   Material,
+  PlanoConfirmadoSalvo,
   PlanoResposta,
+  PrazoItem,
   PropostaGrade,
   RecalculoResposta,
+  RegistroHistoricoEstudo,
+  SessaoConcluirPayload,
   UltimoCheckIn,
 } from "./types";
 
@@ -49,9 +53,43 @@ export function obterUltimoCheckin(signal?: AbortSignal): Promise<UltimoCheckIn>
 
 export function obterPlanoConfirmado(semanaInicio: string, signal?: AbortSignal) {
   const parametros = new URLSearchParams({ semana_inicio: semanaInicio });
-  return api<{ semana_inicio: string; proposta: PropostaGrade; confirmado_em: string }>(
+  return api<PlanoConfirmadoSalvo>(
     `/fluxo/plano/confirmado?${parametros}`, { signal },
   );
+}
+
+export async function obterPlanoConfirmadoAtual(
+  semanaInicio?: string,
+  signal?: AbortSignal,
+): Promise<PlanoConfirmadoSalvo | null> {
+  const caminho = semanaInicio
+    ? `/fluxo/plano/confirmado?${new URLSearchParams({ semana_inicio: semanaInicio })}`
+    : "/fluxo/plano/confirmado";
+  try {
+    return await api<PlanoConfirmadoSalvo>(caminho, { signal });
+  } catch (falha) {
+    if (falha instanceof ApiError && falha.status === 404) return null;
+    throw falha;
+  }
+}
+
+export function listarHistoricoSessoes(
+  semanaInicio?: string,
+  signal?: AbortSignal,
+): Promise<RegistroHistoricoEstudo[]> {
+  const caminho = semanaInicio
+    ? `/fluxo/historico?${new URLSearchParams({ semana_inicio: semanaInicio })}`
+    : "/fluxo/historico";
+  return api<RegistroHistoricoEstudo[]>(caminho, { signal });
+}
+
+export function concluirSessao(dados: SessaoConcluirPayload): Promise<RegistroHistoricoEstudo> {
+  return api<RegistroHistoricoEstudo>("/fluxo/sessoes/concluir", corpo(dados));
+}
+
+export function listarPrazosProximos(dias = 31, signal?: AbortSignal): Promise<PrazoItem[]> {
+  const parametros = new URLSearchParams({ dias: String(dias) });
+  return api<PrazoItem[]>(`/fluxo/prazos/proximos?${parametros}`, { signal });
 }
 
 export async function enviarMateriais(materiais: Material[]): Promise<Material[]> {

@@ -155,3 +155,47 @@ export type ConfirmacaoPlanoResposta = {
   blocos_salvos: number;
   confirmado_em: string;
 };
+
+/** Registro de sessão de estudo concluída (`GET /fluxo/historico`, `POST /fluxo/sessoes/concluir`). */
+export type RegistroHistoricoEstudo = {
+  id: string;
+  estudante_id?: string;
+  material_id: string;
+  dia: string;
+  minutos_estudados: number;
+  planejado_min: number | null;
+  bloco_ocorrencia_id: string | null;
+  tecnica: string;
+  concluido: boolean;
+};
+
+export type SessaoConcluirPayload = {
+  id?: string;
+  material_id: string;
+  dia?: string;
+  minutos_estudados: number;
+  planejado_min?: number;
+  bloco_ocorrencia_id?: string;
+  tecnica?: string;
+  concluido?: boolean;
+};
+
+/** Prazo próximo de material ou meta (`GET /fluxo/prazos/proximos`). */
+export type PrazoItem = {
+  id: string;
+  origem: "material" | "meta";
+  titulo: string;
+  disciplina: string | null;
+  prazo: string;
+  dias_restantes: number;
+  dificuldade: number | null;
+  carga: CargaCognitiva | null;
+  horas_estimadas: number | null;
+};
+
+export type PlanoConfirmadoSalvo = {
+  estudante_id?: string;
+  semana_inicio: string;
+  proposta: PropostaGrade;
+  confirmado_em: string;
+};

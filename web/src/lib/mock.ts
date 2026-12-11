@@ -134,6 +134,69 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     proposta: PROPOSTA.valida,
     confirmado_em: new Date().toISOString(),
   }),
+  "GET /fluxo/historico": () => [],
+  "POST /fluxo/sessoes/concluir": (corpo) => ({
+    id: typeof corpo?.id === "string" ? corpo.id : `hist_${Date.now()}`,
+    estudante_id: "est_mock",
+    material_id: typeof corpo?.material_id === "string" ? corpo.material_id : "mat_mock",
+    dia: typeof corpo?.dia === "string" ? corpo.dia : new Date().toISOString().slice(0, 10),
+    minutos_estudados: typeof corpo?.minutos_estudados === "number" ? corpo.minutos_estudados : 50,
+    planejado_min: typeof corpo?.planejado_min === "number" ? corpo.planejado_min : 50,
+    bloco_ocorrencia_id: typeof corpo?.bloco_ocorrencia_id === "string" ? corpo.bloco_ocorrencia_id : null,
+    tecnica: typeof corpo?.tecnica === "string" ? corpo.tecnica : "",
+    concluido: corpo?.concluido !== false,
+  }),
+  "GET /fluxo/prazos/proximos": () => {
+    const hoje = new Date();
+    const somarDias = (d: number) => {
+      const alvo = new Date(hoje.getTime() + d * 86400000);
+      return alvo.toISOString().slice(0, 10);
+    };
+    return [
+      {
+        id: "mat_calc",
+        origem: "material",
+        titulo: "Lista de Integrais",
+        disciplina: "Cálculo I",
+        prazo: somarDias(2),
+        dias_restantes: 2,
+        dificuldade: 4,
+        carga: "alta",
+        horas_estimadas: 3,
+      },
+      {
+        id: "mat_ed",
+        origem: "material",
+        titulo: "Árvores Binárias",
+        disciplina: "Estruturas de Dados",
+        prazo: somarDias(5),
+        dias_restantes: 5,
+        dificuldade: 3,
+        carga: "alta",
+        horas_estimadas: 2.5,
+      },
+    ];
+  },
+  "GET /fluxo/checkin/ultimo": () => ({
+    estudante_id: "est_mock",
+    data_referencia: new Date().toISOString().slice(0, 10),
+    checkin: CONTEXTO.matutino.checkin,
+    indice_capacidade: CONTEXTO.matutino.indice_capacidade,
+    humor: 4,
+    qualidade_sono: 4,
+    fadiga: 2,
+  }),
+  "POST /multimodal/checkin-audio": () => ({
+    transcricao: "Dormi sete horas e meia, minha energia está em quatro e o estresse em dois.",
+    energia: 4,
+    estresse: 2,
+    horas_sono: 7.5,
+    campos_faltantes: [],
+    evidencias: {},
+    requer_confirmacao: true,
+    avisos: [],
+    veredito: { permitido: true, categoria: "OK", motivos: [], resposta_bloqueio: null },
+  }),
   "GET /fluxo/perfil": () => ({
     estudante_id: "est_mock",
     nome: "Estudante",
@@ -181,7 +244,15 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   // Check-in e materiais ecoam o que a tela enviou: quem normaliza é o backend, não a tela.
   // O check-in devolvido preenche só os campos do contrato (energia, horas_sono, estresse); o que
   // faltar vem de contexto.checkin, em vez de ser descartado.
-  "POST /fluxo/checkin": (corpo) => ({ ...CONTEXTO.matutino.checkin, ...(corpo ?? {}) }),
+  "POST /fluxo/checkin": (corpo) => ({
+    ...CONTEXTO.matutino.checkin,
+    ...(corpo ?? {}),
+    indice_capacidade: CONTEXTO.matutino.indice_capacidade,
+    data_referencia: new Date().toISOString().slice(0, 10),
+    humor: typeof corpo?.humor === "number" ? corpo.humor : null,
+    qualidade_sono: typeof corpo?.qualidade_sono === "number" ? corpo.qualidade_sono : null,
+    fadiga: typeof corpo?.fadiga === "number" ? corpo.fadiga : null,
+  }),
   "POST /fluxo/materiais": (corpo) =>
     Array.isArray(corpo?.materiais) ? corpo.materiais : CONTEXTO.matutino.materiais,
   "POST /fluxo/plano": () => (CENARIOS[cenarioAtual()] ?? CENARIOS.valida)(),
@@ -222,7 +293,7 @@ export function respostaMock(
   corpo?: BodyInit | null,
 ): { encontrada: boolean; corpo?: unknown } {
   // Cenário de bloqueio: todo passo do fluxo responde como o guardrail responderia.
-  if (caminho.startsWith("/fluxo/")) {
+  if (caminho.startsWith("/fluxo/") || caminho.startsWith("/multimodal/checkin-audio")) {
     const cenario = cenarioAtual();
     if (cenario === "bloqueio") return { encontrada: true, corpo: BLOQUEIO_INJECAO };
     if (cenario === "bloqueio_clinico") return { encontrada: true, corpo: BLOQUEIO_CLINICO };
