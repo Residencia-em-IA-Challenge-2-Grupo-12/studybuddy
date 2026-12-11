@@ -15,7 +15,7 @@ from uuid import uuid4
 from app.core.config import settings
 from app.modules.agentes.analysis import AgenteAnalysis
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, ProvedorAgenda
-from app.modules.agentes.research.agenda import ErroAgenda
+from app.modules.agentes.research.agenda import AgendaLocal, ErroAgenda
 from app.infra.google_agenda import (
     GoogleCalendarProvedor,
     montar_url_oauth_google,
@@ -44,9 +44,15 @@ from app.modules.agentes.research.circadiano import (
     mapear_escalas_para_checkin,
 )
 
-from . import estado_oauth
+from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.jornada.repositorio_fluxo_agenda import RepositorioFluxoAgenda
+from app.modules.jornada.schemas import ConectarCalendarPitIn
+from app.modules.jornada.service import FalhaJornada, ServicoJornada
+
+from . import agenda_escrita, estado_oauth
 from .schemas import (
     AgendaConectarIn,
+    AgendaEscritaStatusOut,
     AgendaOAuthUrlOut,
     AgendaStatusOut,
     CheckInIn,
@@ -521,6 +527,27 @@ def obter_status_agenda(repo: RepositorioEstudante, estudante_id: str) -> Agenda
     )
 
 
+def conectar_calendarpit(jornada: ServicoJornada, estudante_id: str, token: str, dados: ConectarCalendarPitIn) -> None:
+    if not settings.calendarpit_origin.strip():
+        raise FalhaJornada(503, "CALENDARPIT_DESABILITADO", "CalendarPit está desabilitado.")
+    estudante = jornada.carregar_titular(estudante_id, token)
+    jornada.conectar_calendarpit(estudante, dados, token)
+
+
+def desconectar_agenda_escrita(jornada: ServicoJornada, estudante_id: str, token: str) -> None:
+    jornada.desconectar_agenda(jornada.carregar_titular(estudante_id, token))
+
+
+def obter_status_agenda_escrita(estudante_id: str, jornada: ServicoJornada) -> AgendaEscritaStatusOut:
+    escrita = jornada.repositorio.obter_credencial_escrita(estudante_id)
+    return AgendaEscritaStatusOut(
+        escrita_conectada=escrita is not None,
+        provedor_escrita=escrita.provedor if escrita else "nenhum",
+        calendarpit_disponivel=bool(settings.calendarpit_origin.strip()),
+        calendar_id=escrita.calendar_id if escrita else "",
+    )
+
+
 def conectar_agenda_somente_leitura(
     repo: RepositorioEstudante,
     estudante_id: str,
@@ -583,15 +610,52 @@ def finalizar_oauth_agenda(
     )
 
 
-# ---------------------------------------------------------------- Confirmação local do plano (ADR-0007)
+# ---------------------------------------------------------------- Confirmação do plano
 def confirmar_plano(
+    repo: RepositorioEstudante, estudante_id: str, dados: ConfirmarPlanoIn, *,
+    provedor_agenda: ProvedorAgenda | None = None, jornada: ServicoJornada | None = None,
+    token: str | None = None,
+) -> ConfirmarPlanoOut:
+    if dados.sincronizar_agenda and dados.aprovacao_humana_explicita is not True:
+        raise FalhaJornada(422, "APROVACAO_OBRIGATORIA", "Confirme explicitamente a escrita na agenda.")
+    registros = RepositorioFluxoAgenda(jornada.repositorio, estudante_id) if jornada is not None else None
+    chave = dados.client_request_id
+    if chave and registros:
+        try:
+            digest, anterior = agenda_escrita.reservar_confirmacao(registros, dados)
+        except ContaIndisponivelError:
+            raise FalhaJornada(403, "CONTA_INDISPONIVEL", "Conta ativa e consentimento LGPD obrigatórios.") from None
+        if anterior is not None:
+            return anterior
+
+    try:
+        salvo = _salvar_plano_local(repo, estudante_id, dados, provedor_agenda=provedor_agenda)
+    except Exception:
+        if chave and registros:
+            registros.remover_reserva(chave)
+        raise
+    resposta = ConfirmarPlanoOut(
+        semana_inicio=salvo.semana_inicio, blocos_salvos=len(salvo.proposta.blocos), confirmado_em=salvo.confirmado_em,
+    )
+    if dados.sincronizar_agenda:
+        resposta.sincronizacao_status = "erro"
+        resposta.sincronizacao_mensagem = "O plano foi salvo. Não foi possível sincronizar a agenda."
+        if chave and registros:
+            registros.salvar("confirmacao", chave, {"digest": digest, "resposta": resposta.model_dump(mode="json")}, substituir=True)
+        if jornada is not None and registros is not None:
+            resposta = agenda_escrita.sincronizar_confirmacao(jornada, registros, salvo.proposta, dados, resposta, token=token)
+    if chave and registros:
+        registros.salvar("confirmacao", chave, {"digest": digest, "resposta": resposta.model_dump(mode="json")}, substituir=True)
+    return resposta
+
+
+def _salvar_plano_local(
     repo: RepositorioEstudante,
     estudante_id: str,
     dados: ConfirmarPlanoIn,
     *,
     provedor_agenda: ProvedorAgenda | None = None,
-) -> ConfirmarPlanoOut:
-    """Salva o plano semanal confirmado exclusivamente no produto — nunca grava no Google Calendar."""
+) -> PlanoConfirmado:
     if dados.proposta is not None:
         proposta = dados.proposta.model_copy(update={"estudante_id": estudante_id})
     else:
@@ -612,15 +676,9 @@ def confirmar_plano(
         )
         proposta = AgenteAnalysis().propor(ctx)
 
-    salvo = repo.salvar_plano_confirmado(proposta)
-    return ConfirmarPlanoOut(
-        confirmado=True,
-        destino="produto",
-        escrito_no_google_calendar=False,
-        semana_inicio=salvo.semana_inicio,
-        blocos_salvos=len(salvo.proposta.blocos),
-        confirmado_em=salvo.confirmado_em,
-    )
+    if dados.sincronizar_agenda:
+        proposta = agenda_escrita.com_ocorrencias(proposta, estudante_id)
+    return repo.salvar_plano_confirmado(proposta)
 
 
 def obter_plano_confirmado(
@@ -680,13 +738,31 @@ def _logar_rastro(r) -> None:
                                 "blocos": len(proposta.blocos) if proposta is not None else 0})
 
 
+def _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda):
+    ocupados, observacao = agenda_escrita.observar_previa(jornada, estudante_id, semana)
+    if observacao is None:
+        return provedor_agenda, None
+    perfil = repo.obter_perfil(estudante_id) or PerfilEstudante(estudante_id=estudante_id)
+    dias = dias_da_semana(semana, num_dias=7)
+    return AgendaLocal(
+        ocupados=ocupados,
+        expediente_estudo=(perfil.expediente_inicio, perfil.expediente_fim),
+        sono=expandir_janelas_sono(dias, perfil.sono.inicio, perfil.sono.fim),
+        refeicoes=expandir_janelas_refeicoes(
+            dias, almoco=perfil.refeicoes.almoco, jantar=perfil.refeicoes.jantar,
+            cafe=perfil.refeicoes.cafe if perfil.refeicoes.incluir_cafe else None,
+            duracao_min=perfil.refeicoes.duracao_min,
+        ),
+    ), observacao
+
+
 def gerar_plano(repo: RepositorioEstudante, estudante_id: str, dados: PlanoIn, *, maestro,
-                provedor_agenda: ProvedorAgenda | None = None) -> PlanoOut:
-    """Monta o plano da semana pelo Maestro. Não grava nada: confirmar é `POST /fluxo/confirmar`."""
+                provedor_agenda: ProvedorAgenda | None = None, jornada: ServicoJornada | None = None) -> PlanoOut:
     hoje = date.today()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
-    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje, pedido=dados.pedido)
-    return _plano_out(r)
+    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda)
+    r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje, pedido=dados.pedido)
+    return agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)
 
 
 def _rotulo(b) -> str:
@@ -728,7 +804,8 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva) -
 
 
 def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: RecalcularIn, *, maestro,
-                     provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None) -> RecalculoOut:
+                     provedor_agenda: ProvedorAgenda | None = None, hoje: date | None = None,
+                     jornada: ServicoJornada | None = None) -> RecalculoOut:
     """Proposta de novo plano; o confirmado só muda se o estudante confirmar a proposta depois."""
     hoje = hoje or date.today()
     semana = dados.semana_inicio or _segunda_da_semana(hoje)
@@ -740,9 +817,10 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
         def filtrar(ctx):  # o que passou não volta: só os dias de hoje em diante
             return ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
 
-    r = _executar(repo, estudante_id, semana, maestro, provedor_agenda, hoje=hoje,
+    agenda, observacao = _agenda_previa(repo, estudante_id, semana, jornada, provedor_agenda)
+    r = _executar(repo, estudante_id, semana, maestro, agenda, hoje=hoje,
                   rota="reajustar", filtrar_contexto=filtrar)
-    plano = _plano_out(r)
+    plano = agenda_escrita.registrar_previa(jornada, estudante_id, _plano_out(r), observacao)
     mudancas = descrever_mudancas(atual, r.proposta, motivo=dados.motivo,
                                   n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva)
     return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual)

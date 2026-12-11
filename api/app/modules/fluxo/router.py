@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.core import cifra
 from app.core.config import settings
@@ -17,6 +17,9 @@ from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorA
 from app.modules.agentes.research.agenda import ErroAgenda
 from app.modules.conta import service as conta_service
 from app.modules.conta.repositorio import RepositorioContas
+from app.modules.conta.sessao import token_do_header
+from app.modules.jornada.schemas import ConectarCalendarPitIn
+from app.modules.jornada.service import FalhaJornada, ServicoJornada
 from app.modules.estudante.modelos import (
     CompromissoFixo,
     MetaEstudo,
@@ -34,11 +37,14 @@ from app.dependencias import (
     get_repositorio_contas,
     get_repositorio_estudante,
     get_repositorio_vetorial,
+    obter_token,
+    servico_da_requisicao,
 )
 
-from . import estado_oauth, service
+from . import estado_oauth, oauth_escrita, service
 from .schemas import (
     AgendaConectarIn,
+    AgendaEscritaStatusOut,
     AgendaOAuthUrlOut,
     AgendaStatusOut,
     CheckInIn,
@@ -369,8 +375,100 @@ def status_agenda(
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
 ):
-    """Consulta o status da integração somente leitura com o Google Calendar (sem expor tokens)."""
+    """Status da conexão somente leitura (`calendar.readonly`) — nunca expõe tokens (RNF09)."""
     return service.obter_status_agenda(repo, estudante_id)
+
+
+@router.get("/agenda/escrita/status", response_model=AgendaEscritaStatusOut)
+def status_agenda_escrita(
+    estudante_id: str = Depends(get_estudante_id),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    """Status da conexão de escrita (Google Calendar `calendar.events` ou CalendarPit)."""
+    return service.obter_status_agenda_escrita(estudante_id, jornada)
+
+
+_CABECALHOS_OAUTH = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+@router.get("/agenda/escrita/oauth-url", response_model=AgendaOAuthUrlOut)
+def obter_url_escrita(
+    response: Response,
+    origem: oauth_escrita.Origem = "conta",
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+    token: str = Depends(obter_token),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    _exigir_consentimento_plano(contas, estudante_id)
+    url, cookie, seguro = oauth_escrita.iniciar(jornada, token, origem)
+    response.set_cookie(oauth_escrita.COOKIE, cookie, max_age=600, path=oauth_escrita.CAMINHO_CALLBACK,
+                        httponly=True, secure=seguro, samesite="lax")
+    response.headers.update(_CABECALHOS_OAUTH)
+    return AgendaOAuthUrlOut(url=url, escopo=oauth_escrita.ESCOPO, configurado=True)
+
+
+@router.get("/agenda/escrita/oauth-callback", response_model=AgendaEscritaStatusOut)
+def callback_oauth_escrita(
+    request: Request,
+    state: str | None = Query(default=None, max_length=128),
+    code: str | None = Query(default=None, max_length=4096),
+    error: str | None = Query(default=None, max_length=200),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    origem: oauth_escrita.Origem = "conta"
+    cookie_valido = False
+    try:
+        token, origem = oauth_escrita.validar_cookie(state, request.cookies.get(oauth_escrita.COOKIE))
+        cookie_valido = True
+        if error:
+            raise FalhaJornada(400, "GOOGLE_OAUTH", "Autorização de escrita negada ou cancelada.")
+        if not state or not code:
+            raise FalhaJornada(400, "GOOGLE_OAUTH", "Autorização de escrita cancelada.")
+        estudante_id = oauth_escrita.finalizar(jornada, token, state, code)
+        dados = service.obter_status_agenda_escrita(estudante_id, jornada)
+        resposta = JSONResponse(dados.model_dump())
+        resultado = "conectada"
+    except FalhaJornada as erro:
+        resposta = JSONResponse({"detail": str(erro)}, status_code=erro.status)
+        resultado = "negada" if cookie_valido and error == "access_denied" else "falha"
+
+    frontend = settings.frontend_url.strip().rstrip("/")
+    partes = urlsplit(frontend)
+    if (
+        "text/html" in request.headers.get("accept", "") and frontend in settings.cors_origins
+        and partes.scheme in ("http", "https") and partes.hostname
+        and not (partes.username or partes.password or partes.path or partes.query or partes.fragment)
+    ):
+        destino = "/onboarding?passo=3&" if origem == "onboarding" else "/conta?"
+        resposta = RedirectResponse(f"{frontend}{destino}agenda_escrita={resultado}", status_code=303)
+    resposta.delete_cookie(oauth_escrita.COOKIE, path=oauth_escrita.CAMINHO_CALLBACK,
+                           httponly=True, secure=request.url.scheme == "https", samesite="lax")
+    resposta.headers.update(_CABECALHOS_OAUTH)
+    return resposta
+
+
+@router.post("/agenda/calendarpit/conectar", response_model=AgendaEscritaStatusOut)
+def conectar_calendarpit(
+    dados: ConectarCalendarPitIn | None = None,
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+    token: str = Depends(obter_token),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    _exigir_consentimento_plano(contas, estudante_id)
+    service.conectar_calendarpit(jornada, estudante_id, token, dados or ConectarCalendarPitIn())
+    return service.obter_status_agenda_escrita(estudante_id, jornada)
+
+
+@router.delete("/agenda/escrita", status_code=204)
+def desconectar_agenda_escrita(
+    estudante_id: str = Depends(get_estudante_id),
+    token: str = Depends(obter_token),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
+):
+    service.desconectar_agenda_escrita(jornada, estudante_id, token)
+    return Response(status_code=204)
 
 
 @router.post("/agenda/conectar", response_model=AgendaStatusOut)
@@ -415,10 +513,11 @@ def gerar_plano(
     contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
     _exigir_consentimento_plano(contas, estudante_id)
-    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
+    return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda, jornada=jornada)
 
 
 @router.post("/plano/recalcular", response_model=RecalculoOut)
@@ -429,24 +528,30 @@ def recalcular_plano(
     contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
     _exigir_consentimento_plano(contas, estudante_id)
     return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
-                                    provedor_agenda=provedor_agenda)
+                                    provedor_agenda=provedor_agenda, jornada=jornada)
 
 
-# ---------------------------------------------------------------- Confirmação do plano (só no produto)
+# ---------------------------------------------------------------- Confirmação do plano
 @router.post("/confirmar", response_model=ConfirmarPlanoOut)
 def confirmar_plano(
+    request: Request,
     dados: ConfirmarPlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
+    jornada: ServicoJornada = Depends(servico_da_requisicao),
 ):
-    """Confirma e salva o plano semanal apenas no produto; nenhuma escrita é enviada ao Google Calendar."""
-    carga = dados or ConfirmarPlanoIn()
-    return service.confirmar_plano(repo, estudante_id, carga, provedor_agenda=provedor_agenda)
+    _exigir_consentimento_plano(contas, estudante_id)
+    return service.confirmar_plano(
+        repo, estudante_id, dados or ConfirmarPlanoIn(), provedor_agenda=provedor_agenda,
+        jornada=jornada, token=token_do_header(request.headers.get("authorization")),
+    )
 
 
 @router.get("/plano/confirmado", response_model=PlanoConfirmado)

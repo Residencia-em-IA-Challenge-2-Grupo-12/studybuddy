@@ -213,3 +213,11 @@ CREATE TABLE IF NOT EXISTS jornada_claims_escrita (
     atualizado_em TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS jornada_claims_estudante ON jornada_claims_escrita(estudante_id);
+
+CREATE TABLE IF NOT EXISTS fluxo_agenda_registros (
+    estudante_id TEXT NOT NULL REFERENCES jornada_contas(estudante_id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('previa', 'confirmacao')),
+    chave TEXT NOT NULL,
+    dados TEXT NOT NULL,
+    PRIMARY KEY (estudante_id, tipo, chave)
+);

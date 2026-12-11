@@ -35,7 +35,7 @@ class _OcultarConsultaCallbackOAuth(logging.Filter):
         args = record.args
         if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
             caminho = args[2].partition("?")[0]
-            if caminho.rstrip("/").endswith("/fluxo/agenda/callback"):
+            if caminho.rstrip("/").endswith(("/fluxo/agenda/callback", "/fluxo/agenda/escrita/oauth-callback")):
                 record.args = (*args[:2], caminho, *args[3:])
         return True
 

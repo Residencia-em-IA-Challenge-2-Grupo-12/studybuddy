@@ -1,5 +1,13 @@
 import { api } from "@/lib/api";
-import type { Cronotipo, EntradaOnboarding } from "@/modules/fluxo/types";
+import {
+  conectarCalendarPitAgenda,
+  desconectarAgendaEscrita,
+  obterStatusAgendaEscrita,
+  obterUrlOAuthAgendaEscrita,
+} from "@/modules/fluxo/service";
+import type { AgendaEscritaStatus, Cronotipo, EntradaOnboarding } from "@/modules/fluxo/types";
+
+export type { AgendaEscritaStatus };
 
 export const ESCOPO_GOOGLE_CALENDAR_LEITURA = "https://www.googleapis.com/auth/calendar.readonly";
 
@@ -63,3 +71,12 @@ export const obterAutorizacao = (signal?: AbortSignal, loginHint?: string) => {
 };
 
 export const desconectarAgenda = () => api<void>("/fluxo/agenda", { method: "DELETE" });
+
+export const consultarAgendaEscrita = (signal?: AbortSignal) => obterStatusAgendaEscrita(signal);
+
+export const obterAutorizacaoEscrita = (signal?: AbortSignal) =>
+  obterUrlOAuthAgendaEscrita("onboarding", signal);
+
+export const conectarCalendarPitOnboarding = () => conectarCalendarPitAgenda();
+
+export const desconectarAgendaEscritaOnboarding = () => desconectarAgendaEscrita();

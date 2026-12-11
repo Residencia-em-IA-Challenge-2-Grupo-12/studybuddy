@@ -1,4 +1,11 @@
-import type { Material, PlanoConfirmadoSalvo, RegistroHistoricoEstudo } from "@/modules/fluxo/types";
+import type {
+  AgendaEscritaStatus,
+  Material,
+  PlanoConfirmadoSalvo,
+  RegistroHistoricoEstudo,
+} from "@/modules/fluxo/types";
+
+export type { AgendaEscritaStatus };
 
 export type ExportacaoConta = {
   conta: Conta;

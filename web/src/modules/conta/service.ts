@@ -1,7 +1,14 @@
 import { ApiError, api } from "@/lib/api";
 import { limparSessao, salvarSessao, type Sessao } from "@/lib/sessao";
 
+import {
+  conectarCalendarPitAgenda,
+  desconectarAgendaEscrita,
+  obterStatusAgendaEscrita,
+  obterUrlOAuthAgendaEscrita,
+} from "@/modules/fluxo/service";
 import type {
+  AgendaEscritaStatus,
   AgendaStatusResumo,
   AtualizarPerfilPayload,
   Conta,
@@ -77,6 +84,17 @@ export async function obterPlanoConfirmadoResumo(signal?: AbortSignal): Promise<
 
 export const obterStatusAgendaConta = (signal?: AbortSignal) =>
   api<AgendaStatusResumo>("/fluxo/agenda/status", { signal });
+
+export const obterStatusAgendaEscritaConta = (signal?: AbortSignal) =>
+  obterStatusAgendaEscrita(signal);
+
+export const iniciarOAuthAgendaEscritaConta = (signal?: AbortSignal) =>
+  obterUrlOAuthAgendaEscrita("conta", signal);
+
+export const conectarCalendarPitConta = (): Promise<AgendaEscritaStatus> =>
+  conectarCalendarPitAgenda();
+
+export const desconectarAgendaEscritaConta = () => desconectarAgendaEscrita();
 
 export function iniciaisDaConta(conta: Pick<Conta, "nome" | "email"> | null | undefined): string {
   if (!conta) return "ST";

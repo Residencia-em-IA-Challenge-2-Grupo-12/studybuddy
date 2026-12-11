@@ -119,6 +119,7 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str = ""
     google_oauth_frontend_url: str = ""
     google_calendar_rw_redirect_uri: str = ""
+    google_calendar_fluxo_rw_redirect_uri: str = ""
     google_calendar_rw_escopo: str = "https://www.googleapis.com/auth/calendar.events"
     calendarpit_origin: str = ""
     calendarpit_estudante_sintetico: str = ""
