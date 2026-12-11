@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.analysis.alocacao import avisos_alocacao, deficit_por_material
 from app.modules.agentes.analysis.invariantes import todas
-from app.modules.agentes.analysis.janelas import disponivel, hora, minutos, por_dia as janelas_por_dia, sobrepoe
+from app.modules.agentes.analysis.janelas import contido, disponivel, hora, minutos, por_dia as janelas_por_dia, subtrair
 from app.modules.agentes.analysis.tecnicas import TECNICA_PADRAO
 from app.modules.agentes.contratos import BlocoEstudo, PropostaGrade, gerar_bloco_ocorrencia_id
 from .ritmo import ciclo
@@ -33,10 +33,15 @@ class PlanoLLM(BaseModel):
     blocos: list[Atribuicao] = Field(max_length=256)
 
 
+CP_SAT = ("cp_sat_base", "cp_sat_priorizado")
+TEMPO_SOLVER_S = 5
+TEMPO_DETERMINISTICO = 0.12
+
+
 def disponibilidade(nome):
-    if nome not in {"heuristica", "cp_sat", "llm_nulo", "llm_live"}:
+    if nome not in {"heuristica", *CP_SAT, "llm_nulo", "llm_live"}:
         raise ValueError(f"Planejador desconhecido: {nome}")
-    if nome == "cp_sat" and find_spec("ortools") is None:
+    if nome in CP_SAT and find_spec("ortools") is None:
         return "OR-Tools não está instalado no interpretador atual"
     if nome == "llm_live":
         return "Requer provedor com consultar(esquema, instrucao, dados)"
@@ -144,26 +149,41 @@ class PlanejadorExperimental:
         por_material = defaultdict(list)
         intervalos = defaultdict(list)
         vales = janelas_por_dia(ctx.vales)
+        picos = janelas_por_dia(ctx.picos)
+        materiais = {m.id: m for m in ctx.materiais}
+        fixo = restricoes is not None and restricoes.duracao_bloco_min is not None
         for dia, livres in disponivel(ctx).items():
             if not ctx.semana_inicio <= dia < ctx.semana_inicio + timedelta(days=7):
                 continue
             for m in ctx.materiais:
                 if (m.prazo and dia >= m.prazo) or (reducao and m.carga != "baixa"):
                     continue
-                f = min(foco, math.ceil(m.horas_estimadas * 60))
-                # Com duração fixa, foco menor não corresponde ao ciclo contratado.
-                if restricoes and restricoes.duracao_bloco_min is not None and f != foco:
-                    continue
-                for ini, fim in livres:
-                    for inicio in range(ini, min(fim - f - pausa, 1439 - f - pausa) + 1, 15):
-                        if m.carga == "alta" and sobrepoe((inicio, inicio + f + pausa), vales.get(dia, [])):
-                            continue
-                        x = modelo.NewBoolVar(f"x{len(candidatos)}")
-                        a = Atribuicao(material_id=m.id, dia=dia, inicio=hora(inicio), foco_min=f, pausa_min=pausa)
-                        candidatos.append((a, x))
-                        por_dia[dia].append((a, x))
-                        por_material[m.id].append((a, x))
-                        intervalos[dia].append(modelo.NewOptionalIntervalVar(inicio, f + pausa, inicio + f + pausa, x, f"i{len(candidatos)}"))
+                demanda = math.ceil(m.horas_estimadas * 60)
+                trechos = subtrair(livres, vales.get(dia, [])) if m.carga == "alta" else livres
+                for ini, fim in trechos:
+                    fim = min(fim, 1439)
+                    principal = min(foco, demanda, fim - ini - pausa)
+                    if principal <= 0 or (fixo and principal != foco):
+                        continue
+                    tamanhos = {principal}
+                    if not fixo and (resto := demanda % principal):
+                        tamanhos.add(resto)
+                    for f in sorted(tamanhos, reverse=True):
+                        reserva = f + pausa
+                        ultimo = fim - reserva
+                        inicios = set(range(ini, ultimo + 1, reserva))
+                        inicios.update(range(ultimo, ini - 1, -reserva))
+                        for a, b in picos.get(dia, []):
+                            inicios.update(i for i in (a, b - f) if ini <= i <= ultimo)
+                        if ini <= 420 <= ultimo:
+                            inicios.add(420)
+                        for inicio in sorted(inicios):
+                            x = modelo.NewBoolVar(f"x{len(candidatos)}")
+                            a = Atribuicao(material_id=m.id, dia=dia, inicio=hora(inicio), foco_min=f, pausa_min=pausa)
+                            candidatos.append((a, x))
+                            por_dia[dia].append((a, x))
+                            por_material[m.id].append((a, x))
+                            intervalos[dia].append(modelo.NewOptionalFixedSizeIntervalVar(inicio, reserva, x, f"i{len(candidatos)}"))
         for dia, itens in por_dia.items():
             modelo.AddNoOverlap(intervalos[dia])
             modelo.Add(sum(a.foco_min * x for a, x in itens) <= limites.carga_max_diaria_min)
@@ -173,16 +193,49 @@ class PlanejadorExperimental:
             modelo.Add(sum(a.foco_min * x for a, x in por_material[m.id]) <= math.ceil(m.horas_estimadas * 60))
         if restricoes and restricoes.teto_semanal_min is not None:
             modelo.Add(sum((a.foco_min + a.pausa_min) * x for a, x in candidatos) <= restricoes.teto_semanal_min)
-        modelo.Maximize(sum(a.foco_min * x for a, x in candidatos))
+        minutos_alocados = sum(a.foco_min * x for a, x in candidatos)
+        objetivo = minutos_alocados
+        if self.nome == "cp_sat_priorizado":
+            confortaveis = {a.material_id for a, _ in candidatos if 7 <= a.inicio.hour < 21}
+            circadiano = []
+            for a, x in candidatos:
+                ini = minutos(a.inicio)
+                alta_em_pico = materiais[a.material_id].carga == "alta" and contido(
+                    (ini, ini + a.foco_min), picos.get(a.dia, []))
+                extremo = a.material_id in confortaveis and not 7 <= a.inicio.hour < 21
+                circadiano.append((int(alta_em_pico) - int(extremo)) * x)
+            cobertos = []
+            urgencia = []
+            for mid, itens in por_material.items():
+                if not itens:
+                    continue
+                presente = modelo.NewBoolVar(f"coberto_{mid}")
+                modelo.AddMaxEquality(presente, [x for _, x in itens])
+                cobertos.append(presente)
+                prazo = materiais[mid].prazo
+                peso = max(0, 8 - (prazo - ctx.semana_inicio).days) if prazo else 0
+                urgencia.extend(peso * a.foco_min * x for a, x in itens)
+            total_demanda = sum(math.ceil(m.horas_estimadas * 60) for m in ctx.materiais)
+            limite_foco = min(total_demanda, sum(limites.carga_max_diaria_min for _ in por_dia))
+            # Cada bloco tem ao menos um minuto. Estes limites dominam toda variação dos níveis inferiores.
+            peso_cobertura = 2 * limite_foco + 1
+            peso_urgencia = (len(cobertos) + 1) * peso_cobertura
+            peso_foco = (8 * limite_foco + 1) * peso_urgencia
+            objetivo = peso_foco * minutos_alocados + peso_urgencia * sum(urgencia)
+            objetivo += peso_cobertura * sum(cobertos) + sum(circadiano)
+        modelo.Maximize(objetivo)
         solver = cp_model.CpSolver()
         solver.parameters.num_search_workers = 1
         solver.parameters.random_seed = 0
-        solver.parameters.max_time_in_seconds = 5
+        solver.parameters.max_time_in_seconds = TEMPO_SOLVER_S
+        solver.parameters.max_deterministic_time = TEMPO_DETERMINISTICO
         status = solver.Solve(modelo)
-        registro.update(status_solver=solver.StatusName(status), candidatos=len(candidatos))
+        registro.update(status_solver=solver.StatusName(status), candidatos=len(candidatos),
+                        tempo_solver_s=TEMPO_SOLVER_S, tempo_deterministico=TEMPO_DETERMINISTICO,
+                        num_search_workers=1, random_seed=0)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             raise RuntimeError(f"CP-SAT sem solução: {solver.StatusName(status)}")
-        return [a for a, x in candidatos if solver.Value(x)]
+        return sorted((a for a, x in candidatos if solver.Value(x)), key=lambda a: (a.dia, a.inicio))
 
     def reajustar(self, proposta, violacoes, ctx):
         self.revisao = {"anterior": proposta.model_dump(mode="json"), "violacoes": [v.model_dump(mode="json") for v in violacoes]}
@@ -197,7 +250,7 @@ def criar_planejador(nome, provedor=None):
     motivo = disponibilidade(nome)
     if nome == "heuristica":
         return AgenteAnalysis()
-    if nome == "cp_sat" and motivo:
+    if nome in CP_SAT and motivo:
         raise RuntimeError(motivo)
     if nome == "llm_live" and (provedor is None or not callable(getattr(provedor, "consultar", None))):
         raise ValueError(motivo)

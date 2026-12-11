@@ -73,7 +73,8 @@ class AgenteAnalysisExperimento:
         Config("qwen3.5:9b", formato=False),         # JSON só pedido no prompt, sem o JSON Schema
     ]
 
-    def __init__(self):
+    def __init__(self, *, busca_offline=False):
+        self.busca_offline = busca_offline
         self._casos: list[Caso] | None = None
 
     def casos(self) -> list[Caso]:
@@ -87,6 +88,15 @@ class AgenteAnalysisExperimento:
                     for p in sorted(FIXTURES.glob("*.json"))]
         fadiga = next(c for n, c, _ in cenarios if n == "fadiga")
         cenarios.append(("fadiga_reducao", fadiga, DiretivaMaestro(intencao="dia leve", rota="reducao_danos")))
+        if self.busca_offline:
+            from .research import _buscador_deterministico_offline
+
+            busca = _buscador_deterministico_offline()
+
+            def buscar(consulta):
+                return [doc for doc, _ in busca(consulta, j.K_TRECHOS)]
+        else:
+            buscar = j._buscar_padrao
         cache: dict[str, list[Document]] = {}
         casos = []
         for nome, ctx, diretiva in cenarios:
@@ -97,7 +107,9 @@ class AgenteAnalysisExperimento:
                 m = materiais[mid]
                 blocos = [b for b in proposta.blocos if b.material_id == mid]
                 consulta = j.consulta(m)
-                trechos = cache.setdefault(consulta, j._buscar_padrao(consulta))
+                if consulta not in cache:
+                    cache[consulta] = buscar(consulta)
+                trechos = cache[consulta]
                 prompt = j.montar_prompt(m, blocos, ctx, trechos, estado)
                 casos.append(Caso(
                     id=f"{nome}/{mid}", prompt=prompt, contexto=contexto_do_juiz(prompt, trechos),

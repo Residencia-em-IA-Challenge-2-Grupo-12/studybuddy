@@ -36,6 +36,8 @@ class ResultadoExperimentoMaestro:
     primeira_proposta_aceitavel: bool
     decisoes: list[dict] = field(default_factory=list)
     proposta_inicial: PropostaGrade | None = None
+    comunicacao: dict = field(default_factory=dict)
+    registros_workspace: list[dict] = field(default_factory=list)
 
 
 class OrquestradorExperimento(Protocol):
@@ -70,6 +72,11 @@ class Bancada:
         self.degradou = False
         self.llm = 0
         self.decisoes = []
+        self.erro_execucao = None
+        self.worker_lancado = False
+        self.comunicador = None
+        self.comunicacao = {}
+        self.registros_workspace = []
 
     def contar(self, porta):
         self.chamadas[porta] += 1
@@ -92,6 +99,9 @@ class Bancada:
     def propor(self, ctx, diretiva, *, restricoes=None):
         self.contar("propor")
         proposta = self.analysis.propor(ctx, diretiva, restricoes=restricoes or self.restricoes)
+        return self.publicar_proposta(proposta, ctx)
+
+    def publicar_proposta(self, proposta, ctx):
         proposta = self.plantar_conflito(proposta, ctx)
         if self.primeira is None:
             self.primeira = proposta
@@ -134,6 +144,9 @@ class Bancada:
 
     def montar_mensagem(self, grade, checkin=None, evidencias=None):
         self.contar("communication")
+        if self.comunicador is not None:
+            return self.comunicador.montar(grade, checkin, self.comunicacao)
+        self.comunicacao.update(origem="offline", bruto=None)
         return mensagem_padrao(grade, ResultadoValidacao(status="APROVADO"))
 
     def integridade(self, proposta, ctx):

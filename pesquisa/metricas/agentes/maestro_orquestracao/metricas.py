@@ -48,14 +48,12 @@ def rastreavel(nome, saida):
         ticks = [p["tick"] for p in t]
         return (ticks == sorted(ticks) and t[-1]["no"] == "BudgetGuard"
                 and t[-1]["status"] in ("SUCCESS", "FAILURE"))
-    if nome == "M4-Sandbox":
-        ferramentas = {"ler", "planejar", "validar", "reajustar", "reduzir", "entregar", "encerrar"}
+    if nome.startswith("M4-Workspace-"):
         if t[0].get("ferramenta") != "guardrails" or [p.get("passo") for p in t] != list(range(len(t))):
             return False
         if t[0].get("evento") == "bloqueado":
             return len(t) == 1 and not saida.decisoes
-        return (all(p.get("ferramenta") in ferramentas for p in t[1:])
-                and t[-1]["ferramenta"] in ("entregar", "encerrar"))
+        return t[-1].get("ferramenta") in ("finalizar_entrega", "encerrar_inviavel") and t[-1]["evento"] == "ok"
     atual = EstadoMaestro.GUARDA
     for p in t:
         if p["origem"] != atual.name:
@@ -88,6 +86,7 @@ def registrar(nome, caso, saida):
         falhas_recuperadas=saida.falhas_recuperadas, erro=saida.erro,
         chamadas_skills=chamadas, chamadas_llm=saida.chamadas_llm, decisoes=saida.decisoes,
         latencia_ms=round(saida.latencia_ms, 4), passos=len(saida.traco_controle),
+        comunicacao=saida.comunicacao, falhas_brutas=caso.falhas,
         rastreavel=rastreavel(nome, saida), traco=saida.traco_controle,
     )
 

@@ -311,16 +311,58 @@ def escrever_relatorio(resumo: dict, registros: list[dict], destino: Path) -> No
         fh.write("\n".join(linhas))
 
 
-def main() -> None:
+def rodar_perfil(perfil, cenarios, grade, evidencias, repeticoes, saida, orcamento):
+    from .perfil import PerfilChat, SAIDAS, executar_jsonl, provedor_perfil, vincular_communication
+
+    provedor = provedor_perfil(perfil)
+    chat = PerfilChat(provedor, modelo=provedor.config.ollama_communication_model)
+    documentos = [Document(page_content=e.trecho, metadata={"source": e.fonte}) for e in evidencias]
+
+    def executar(par):
+        cenario, repeticao = par
+        registro = dict(cenario=cenario["id"], repeticao=repeticao, tom_esperado=cenario["tom_esperado"])
+        inicio = time.perf_counter()
+        try:
+            with vincular_communication(chat):
+                mensagem = communication.montar_mensagem(grade, CheckIn(**cenario["checkin"]), evidencias)
+            bruto = chat.ultima["bruto"]
+            validacao_bruta = avaliar_saida(bruto, bruto, grade, documentos)
+            validacao_entrega = avaliar_saida(mensagem.markdown, bruto, grade, documentos)
+            registro.update(tom_gerado=mensagem.tom, markdown=mensagem.markdown,
+                            metricas_brutas=validacao_bruta, metricas_entregues=validacao_entrega)
+        except Exception as exc:
+            registro["erro"] = type(exc).__name__
+        return {**chat.ultima, **registro, "latencia_total_s": round(time.perf_counter() - inicio, 3),
+                "erro_bruto": chat.ultima.get("erro_bruto") or registro.get("erro")}
+
+    casos = [(c, r) for c in cenarios for r in range(1, repeticoes + 1)]
+    arquivo = (saida or SAIDAS) / f"communication_{perfil}.jsonl"
+    try:
+        registros, novas = executar_jsonl(arquivo, casos, executar, orcamento=orcamento or len(casos),
+                                          chave=lambda par: f"{par[0]['id']}:{par[1]}")
+    finally:
+        chat.fechar()
+    print(json.dumps({"arquivo": str(arquivo), "casos": len(registros), "novas_chamadas": novas,
+                      "falhas_brutas": sum(bool(r.get("erro_bruto")) for r in registros)}, ensure_ascii=False))
+    return registros
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--modelos", default=",".join(MODELOS_PADRAO),
                     help="lista separada por vírgula (padrão: %(default)s)")
-    ap.add_argument("--cenarios", type=int, help="só os N primeiros cenários (teste rápido)")
-    ap.add_argument("--saida", type=Path, default=Path(__file__).parent)
+    ap.add_argument("--cenarios", "--limite", type=int, help="só os N primeiros cenários (teste rápido)")
+    ap.add_argument("--saida", type=Path)
     ap.add_argument("--semente", type=int, default=42, help="embaralhamento da leitura cega")
     ap.add_argument("--repeticoes", type=int, default=3,
                     help="execuções por modelo x cenário, para mediana e p95 (padrão: %(default)s)")
-    args = ap.parse_args()
+    ap.add_argument("--perfil")
+    ap.add_argument("--orcamento-chamadas", type=int)
+    args = ap.parse_args(argv)
+    if any(n is not None and n < 1 for n in (args.cenarios, args.repeticoes, args.orcamento_chamadas)):
+        ap.error("limite, repetições e orçamento devem ser positivos")
+    if not args.perfil and args.orcamento_chamadas is not None:
+        ap.error("--orcamento-chamadas acompanha --perfil")
 
     modelos = [m.strip() for m in args.modelos.split(",") if m.strip()]
     cenarios = json.loads(CENARIOS.read_text(encoding="utf-8"))
@@ -334,7 +376,11 @@ def main() -> None:
             raise SystemExit(f"{cenario['id']}: fixture espera {cenario['tom_esperado']}, "
                              f"a regra escolhe {esperado}")
 
-    saida = args.saida
+    if args.perfil:
+        return rodar_perfil(args.perfil, cenarios, grade, evidencias, args.repeticoes, args.saida,
+                            args.orcamento_chamadas)
+
+    saida = args.saida or Path(__file__).parent
     saida.mkdir(parents=True, exist_ok=True)
     registros = []
     for nome in modelos:

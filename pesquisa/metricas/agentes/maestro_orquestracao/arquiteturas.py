@@ -35,10 +35,12 @@ class Experimento:
         primeira = b.aceitavel(b.primeira)
         status = b.primeira_validacao.status if b.primeira_validacao else None
         bruto = bool(status == "APROVADO" and primeira and "research" not in b.falhas
-                     and not any(d["erro"] for d in b.decisoes if d["fase"] in ("diretiva", "agente")))
+                     and not any(d["erro"] for d in b.decisoes if d["fase"] in ("diretiva", "workspace"))
+                     and (not self.nome.startswith("M4-") or final))
         return ResultadoExperimentoMaestro(
             r, traco, dict(b.chamadas), bruto, final, b.degradou, b.falhas if final else [],
-            b.llm, latencia, erro, status, primeira, b.decisoes, b.primeira,
+            b.llm, latencia, erro or b.erro_execucao, status, primeira, b.decisoes, b.primeira,
+            b.comunicacao, b.registros_workspace,
         )
 
 

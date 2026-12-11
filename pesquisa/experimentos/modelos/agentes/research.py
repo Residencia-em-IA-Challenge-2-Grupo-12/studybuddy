@@ -126,7 +126,8 @@ class AgenteResearchExperimento:
         Config("qwen3.5:9b", formato=False),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, *, busca_offline=False) -> None:
+        self.busca_offline = busca_offline
         self._casos: list[Caso] | None = None
 
     def casos(self) -> list[Caso]:
@@ -135,6 +136,8 @@ class AgenteResearchExperimento:
         return self._casos
 
     def _obter_buscador(self):
+        if self.busca_offline:
+            return _buscador_deterministico_offline()
         try:
             from app.modules.rag import repository as rag_repo
 

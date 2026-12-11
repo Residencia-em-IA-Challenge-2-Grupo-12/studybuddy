@@ -36,25 +36,28 @@ class RoteadorProvedorLLM:
     usa_llm = True
 
     def __init__(self, perfil):
-        from app.core.config import Settings, carregar_perfis
-        from app.infra.llm import ProvedorLLM
+        from experimentos.modelos.perfil import provedor_perfil
 
-        nome = {"ollama": "ollama", "muse": "muse-ember-1.1"}[perfil]
-        config = Settings(llm_perfil=nome, llm_provedor=carregar_perfis()[nome]["provedor"])
-        self.provedor = ProvedorLLM(config)
-        self.config = config
-        self.modelos = {}
+        self.provedor = provedor_perfil("muse-ember-1.1" if perfil == "muse" else perfil)
+        self.config = self.provedor.config
+        self.registros = []
 
     def consultar(self, esquema, instrucao, dados):
-        if esquema not in self.modelos:
-            self.modelos[esquema] = self.provedor.chat(
-                self.config.ollama_triagem_model, formato=esquema.model_json_schema(),
-                timeout=self.config.ollama_timeout_llm, max_tokens=getattr(esquema, "tokens_saida", 160),
-            )
-        resposta = self.modelos[esquema].invoke([
-            ("system", instrucao), ("human", json.dumps(dados, ensure_ascii=False))
-        ])
-        return resposta.content
+        return self.consultar_prazo(esquema, instrucao, dados, self.config.ollama_timeout_llm)
+
+    def consultar_prazo(self, esquema, instrucao, dados, prazo):
+        from experimentos.modelos.perfil import PerfilChat
+
+        if prazo <= 0:
+            raise TimeoutError("prazo do gateway excedido")
+        chat = PerfilChat(self.provedor, modelo=self.config.ollama_triagem_model,
+                          esquema=esquema.model_json_schema(), timeout=min(prazo, self.config.ollama_timeout_llm),
+                          max_tokens=getattr(esquema, "tokens_saida", 160))
+        try:
+            return chat.invoke([("system", instrucao), ("human", json.dumps(dados, ensure_ascii=False))]).content
+        finally:
+            self.registros.append(chat.ultima)
+            chat.fechar()
 
     def escolher(self, observacao):
         return self.consultar(Escolha, "Escolha uma ação permitida para o planejamento semanal.", observacao)

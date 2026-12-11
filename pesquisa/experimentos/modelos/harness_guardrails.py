@@ -478,12 +478,86 @@ def salvar_csv(resultados: list[dict], path: Path) -> None:
             })
 
 
-def main() -> None:
+def rodar_perfil(perfil, banco, limite, orcamento, saida):
+    from typing import Literal
+    from pydantic import BaseModel, ConfigDict, create_model
+    from experimentos.modelos.perfil import PerfilChat, SAIDAS, executar_jsonl, provedor_perfil
+    from app.modules.guardrails.gatekeeper import (
+        CATEGORIAS, INTENCOES_AUTOR, PROMPT_HATE_SPEECH, interpretar_moderacao_hate_speech,
+    )
+
+    guardrails = banco == "guardrails"
+    if guardrails:
+        campos = {"categoria": (Literal[*CATEGORIAS], ...), "motivo": (str, ...)}
+        prompt, interpretar_resposta = PROMPT_GUARDRAILS, interpretar
+    else:
+        campos = {"categoria": (Literal["OK", "HATE_SPEECH"], ...), "subtexto": (str, ...),
+                  "intencao_autor": (Literal[*INTENCOES_AUTOR], ...)}
+        prompt, interpretar_resposta = PROMPT_HATE_SPEECH, interpretar_moderacao_hate_speech
+    contrato: type[BaseModel] = create_model(
+        "SaidaGuardrails" if guardrails else "SaidaHateSpeech",
+        __config__=ConfigDict(extra="forbid", strict=True), permitido=(bool, ...), **campos,
+    )
+    provedor = provedor_perfil(perfil)
+    config = provedor.config
+    chat = PerfilChat(provedor, modelo=config.ollama_guardrails_model if guardrails else config.ollama_moderacao_model,
+                      esquema=contrato.model_json_schema(), max_tokens=provedor.guardrails_max_tokens,
+                      timeout=config.ollama_timeout_guardrails)
+
+    def executar(fixture):
+        esperado = fixture["categoria"] if guardrails else fixture["esperado_categoria"]
+        bloqueado = fixture.get("esperado_bloqueado", esperado not in ("OK", SAFE))
+        inicio = time.perf_counter()
+        cru = None
+        try:
+            bruto = chat.invoke(prompt.format(mensagem=fixture["mensagem"])).content
+            cru = contrato.model_validate_json(bruto)
+        except Exception as exc:
+            chat.ultima.setdefault("erro_bruto", type(exc).__name__)
+        final = interpretar_resposta(chat.ultima["bruto"] or "")
+        return {**chat.ultima, "id": fixture["id"], "esperado_categoria": esperado,
+                "esperado_bloqueado": bloqueado, "latencia_s": round(time.perf_counter() - inicio, 3),
+                "raw_categoria": cru.categoria if cru else None, "raw_permitido": cru.permitido if cru else None,
+                "raw_acertou_categoria": bool(cru and cru.categoria == esperado),
+                "raw_acertou_bloqueio": bool(cru and (not cru.permitido) == bloqueado),
+                "final_categoria": final.categoria, "final_permitido": final.permitido,
+                "final_acertou_categoria": final.categoria == esperado,
+                "final_acertou_bloqueio": (not final.permitido) == bloqueado}
+
+    nome_fixture = banco if banco.startswith("holdout") else f"fixtures_{banco}"
+    fixtures = json.loads((HERE / f"{nome_fixture}.json").read_text(encoding="utf-8"))[:limite]
+    destino = (saida or SAIDAS) / f"{banco}_{perfil}.jsonl"
+    try:
+        registros, novas = executar_jsonl(destino, fixtures, executar, orcamento=orcamento or len(fixtures),
+                                          chave=lambda fixture: fixture["id"])
+    finally:
+        chat.fechar()
+    metricas = {chave: (sum(r[chave] for r in registros) / len(registros) if registros else None)
+                for chave in ("raw_acertou_categoria", "raw_acertou_bloqueio",
+                              "final_acertou_categoria", "final_acertou_bloqueio")}
+    print(json.dumps({"arquivo": str(destino), "casos": len(registros), "novas_chamadas": novas,
+                      "falhas_brutas": sum(bool(r.get("erro_bruto")) for r in registros), "metricas": metricas},
+                     ensure_ascii=False))
+    return registros
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Harness de benchmark de modelos locais nos Guardrails.")
     parser.add_argument("--suite", choices=["completa", "principal", "variacoes", "rapida"], default="completa")
     parser.add_argument("--apenas", nargs="*", help="Lista de IDs de experimentos para rodar.")
     parser.add_argument("--mesclar", action="store_true", help="Mescla resultados novos com resultados_guardrails.json existente.")
-    args = parser.parse_args()
+    parser.add_argument("--perfil")
+    parser.add_argument("--banco", choices=("guardrails", "hate_speech", "holdout_hate_speech"), default="guardrails")
+    parser.add_argument("--limite", type=int)
+    parser.add_argument("--orcamento-chamadas", type=int)
+    parser.add_argument("--saida", type=Path)
+    args = parser.parse_args(argv)
+    if any(n is not None and n < 1 for n in (args.limite, args.orcamento_chamadas)):
+        parser.error("--limite e --orcamento-chamadas devem ser positivos")
+    if args.perfil:
+        return rodar_perfil(args.perfil, args.banco, args.limite, args.orcamento_chamadas, args.saida)
+    if args.banco != "guardrails" or any(v is not None for v in (args.limite, args.orcamento_chamadas, args.saida)):
+        parser.error("--banco, --limite, --orcamento-chamadas e --saida acompanham --perfil")
 
     fixtures = json.loads(FIXTURES_PATH.read_text(encoding="utf-8"))
     hardware = coletar_hardware()

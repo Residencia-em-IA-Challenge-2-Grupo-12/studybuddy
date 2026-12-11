@@ -9,7 +9,7 @@ A sonda não exercita HTTP, Postgres, Google Agenda, modelos externos, uploads, 
 Para executar, com as dependências da API instaladas:
 
 ```bash
-PYTHONPATH=pesquisa python -m pytest -q pesquisa/metricas/agentes/maestro/test_jornada.py
+PYTHONPATH=pesquisa python -m pytest -q pesquisa/metricas/agentes/maestro_orquestracao/test_jornada.py
 ```
 
 Nesta fase a entrada preparada é equivalente para os cinco controladores. O adaptador fornece diretamente o contexto, as restrições e a rota recebidos do serviço. Uma asserção verifica zero chamadas a Guardrails e Research nessa entrada. Os testes do pedido textual continuam exercitando as duas portas na ordem normal.

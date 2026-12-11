@@ -95,13 +95,12 @@ def test_teto_inclui_pausa(entrada):
     assert not f.propor(ctx, diretiva, restricoes=RestricoesPlanejamento(teto_semanal_min=20)).blocos
 
 
-def test_cp_sat_restricoes_e_alternativas(entrada):
-    if disponibilidade("cp_sat"):
-        pytest.skip("OR-Tools não instalado")
+@pytest.mark.parametrize("nome", ["cp_sat_base", "cp_sat_priorizado"])
+def test_cp_sat_restricoes_e_alternativas(entrada, nome):
     ctx, diretiva, _ = entrada
     outro = ctx.materiais[0].model_copy(update={"id": "outro", "horas_estimadas": 25 / 60})
     ctx = ctx.model_copy(update={"materiais": [outro], "ocupados": [Janela(dia=ctx.semana_inicio, inicio=time(8), fim=time(8, 30))]})
-    f = criar_planejador("cp_sat")
+    f = criar_planejador(nome)
     p = f.propor(ctx, diretiva, restricoes=RestricoesPlanejamento(teto_semanal_min=30))
     assert len(p.blocos) == 1 and p.blocos[0].inicio >= time(8, 30)
     assert p.blocos[0].material_id == "outro" and p.deficit_min == 0
@@ -110,9 +109,9 @@ def test_cp_sat_restricoes_e_alternativas(entrada):
 
 
 def test_disponibilidade():
-    if disponibilidade("cp_sat"):
+    if disponibilidade("cp_sat_base"):
         with pytest.raises(RuntimeError, match="OR-Tools"):
-            criar_planejador("cp_sat")
+            criar_planejador("cp_sat_base")
     with pytest.raises(ValueError):
         criar_planejador("llm_live")
     with pytest.raises(ValueError):
@@ -125,3 +124,28 @@ def test_estimativa_de_demanda_e_metrica_comum_e_nao_veto_exclusivo_do_modelo(en
     f = criar_planejador("llm_live", Provedor(resposta()))
     p = f.propor(ctx, diretiva, restricoes=restricoes)
     assert p.blocos[0].foco_min == 25  # demanda de 15; só 15 receberão crédito
+
+
+def test_cp_sat_priorizado_desempata_por_prazo_cobertura_e_pico(entrada):
+    from datetime import timedelta
+
+    ctx, diretiva, _ = entrada
+    dia = ctx.semana_inicio
+    urgente = dia + timedelta(days=1)
+    referencia = ctx.materiais[0]
+    ctx = ctx.model_copy(update={
+        "livres": [Janela(dia=dia, inicio=time(6), fim=time(7)),
+                   Janela(dia=dia, inicio=time(8), fim=time(9))],
+        "picos": [Janela(dia=dia, inicio=time(8), fim=time(9))],
+        "materiais": [
+            referencia.model_copy(update={"id": "a", "carga": "alta", "horas_estimadas": 50 / 60, "prazo": urgente}),
+            referencia.model_copy(update={"id": "b", "carga": "alta", "horas_estimadas": 25 / 60, "prazo": urgente}),
+            referencia.model_copy(update={"id": "c", "carga": "alta", "horas_estimadas": 25 / 60,
+                                          "prazo": urgente + timedelta(days=1)}),
+        ],
+    })
+    restricoes = RestricoesPlanejamento(teto_semanal_min=60)
+    p = criar_planejador("cp_sat_priorizado").propor(ctx, diretiva, restricoes=restricoes)
+    assert sum(b.foco_min for b in p.blocos) == 50
+    assert {b.material_id for b in p.blocos} == {"a", "b"}
+    assert all(b.inicio.hour == 8 for b in p.blocos)

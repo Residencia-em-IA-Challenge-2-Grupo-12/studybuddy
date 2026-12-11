@@ -116,6 +116,9 @@ def _agentes() -> dict[str, Callable[[], Agente]]:
         disponiveis["research"] = AgenteResearchExperimento
     except ImportError:
         pass
+    from .agentes.maestro_intencao_snapshot import AgenteMaestroIntencaoSnapshot
+
+    disponiveis["maestro_intencao_snapshot"] = AgenteMaestroIntencaoSnapshot
     return disponiveis
 
 
@@ -522,7 +525,41 @@ def resumir(agente: Agente) -> tuple[Path, Path]:
 
 
 # ---------------------------------------------------------------- CLI
-def main() -> None:
+def rodar_perfil(agente, casos, perfil, saida, orcamento, *, refazer=False, formato=True):
+    from .perfil import PerfilChat, SAIDAS, executar_jsonl, provedor_perfil
+
+    provedor = provedor_perfil(perfil)
+    esquema = agente.contrato.model_json_schema() if formato else None
+    modelos_por_papel = {"analysis": provedor.config.ollama_analysis_model, "research": provedor.config.ollama_research_model,
+              "maestro_intencao_snapshot": provedor.config.ollama_triagem_model}
+    chat = PerfilChat(provedor, modelo=modelos_por_papel[agente.nome], esquema=esquema)
+    def executar(caso):
+        inicio = time.perf_counter()
+        objeto = None
+        try:
+            bruto = chat.invoke(caso.prompt).content
+            objeto = agente.contrato.model_validate_json(bruto)
+        except Exception as exc:
+            chat.ultima.setdefault("erro_bruto", type(exc).__name__)
+        return {**chat.ultima, "caso": caso.id, "segundos": round(time.perf_counter() - inicio, 3),
+                "json_valido": objeto is not None, "metricas": agente.avaliar(caso, objeto),
+                "resposta": agente.resposta(objeto) if objeto else ""}
+
+    destino = (saida or SAIDAS) / f"{agente.nome}_{perfil}{'' if formato else '_sem_format'}.jsonl"
+    try:
+        registros, novas = executar_jsonl(destino, casos, executar, orcamento=orcamento,
+                                          chave=lambda caso: caso.id, refazer=refazer)
+    finally:
+        chat.fechar()
+    resumo = {nome: _media([r["metricas"][nome] for r in registros if r["metricas"][nome] is not None])
+              for nome in agente.metricas()}
+    print(json.dumps({"arquivo": str(destino), "casos": len(registros), "novas_chamadas": novas,
+                      "falhas_brutas": sum(bool(r.get("erro_bruto")) for r in registros), "metricas": resumo},
+                     ensure_ascii=False))
+    return registros
+
+
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("agente", choices=sorted(_agentes()))
     p.add_argument("--modelos", nargs="*", help="sem isto, roda as configurações padrão do agente")
@@ -540,10 +577,24 @@ def main() -> None:
     p.add_argument("--juiz-unico", help="com --juiz: calibração com este juiz para todos (grava em fidelidade_<nome>)")
     p.add_argument("--resumo", action="store_true", help="só refaz o CSV e o Markdown")
     p.add_argument("--reavaliar", action="store_true", help="recalcula as métricas do agente sobre as saídas salvas")
-    a = p.parse_args()
+    p.add_argument("--perfil")
+    p.add_argument("--orcamento-chamadas", type=int)
+    p.add_argument("--saida", type=Path)
+    a = p.parse_args(argv)
+    if any(n is not None and n < 1 for n in (a.limite, a.orcamento_chamadas)):
+        p.error("--limite e --orcamento-chamadas devem ser positivos")
+    if not a.perfil and (a.orcamento_chamadas is not None or a.saida):
+        p.error("--orcamento-chamadas e --saida acompanham --perfil")
 
-    agente = _agentes()[a.agente]()
+    fabrica = _agentes()[a.agente]
+    agente = fabrica(busca_offline=True) if a.perfil and a.agente in {"analysis", "research"} else fabrica()
     casos = agente.casos()[: a.limite] if a.limite else agente.casos()
+    if a.perfil:
+        if a.agente == "multimodal" or any((a.modelos, a.juiz, a.reavaliar, a.resumo, a.pull, a.rotulo,
+                                          a.temperature, a.reasoning, a.resolucao_max, a.com_texto_pdf)):
+            p.error("--perfil usa os benchmarks de texto e as configurações do perfil")
+        return rodar_perfil(agente, casos, a.perfil, a.saida, a.orcamento_chamadas or len(casos),
+                            refazer=a.refazer, formato=not a.sem_format)
     if a.reavaliar:
         reavaliar(agente, casos)
     elif a.juiz:

@@ -1,0 +1,9 @@
+# Comunicação e avaliação cega
+
+A execução offline usa a redação padrão do Maestro. `--comunicacao-live` chama `AgenteCommunication` via `communication.montar_mensagem` e injeta o modelo de `ProvedorLLM` enquanto a chamada real roda. O relatório preserva a abertura bruta, o erro bruto, o uso de tokens e a origem da entrega. Em falha, entrega a mensagem padrão aprovada pelo fluxo. A grade auditada fornece o horário e a disciplina usados para renderizar o plano.
+
+O runner exporta `saidas_locais/pacotes_juiz_cego.jsonl`. Cada amostra tem um ID aleatório opaco, a solicitação, o check-in, a grade, a justificativa associada e o texto. A ordem é aleatória. O exportador remove os identificadores conhecidos do controlador, do modelo e do estudante, e mascara referências de caminho ou URL no texto. O arquivo `saidas_locais/mapa_cego.json` guarda a arquitetura, a ferramenta, o perfil e a fase para consolidar os resultados depois da avaliação. Com `--saida`, os dois arquivos são gerados na pasta indicada. O avaliador recebe somente o JSONL selecionado e devolve notas por `amostra_id`.
+
+Para uma revisão independente com `gpt-6.1-terra`, pontue qualidade global, clareza, empatia e fidelidade da justificativa de 1 a 5. Use o check-in e a grade anexados como referência. Fidelidade fica ausente quando o texto não contém uma justificativa avaliável. Registre em uma frase qual fato da amostra sustenta cada nota de fidelidade. A consolidação no host separa a abertura bruta da mensagem após a renderização e o verificador. As taxas de falha ficam no relatório de origem, inclusive quando a resposta bruta não contém texto para enviar ao juiz.
+
+O módulo `juiz.py` mantém seus três modos. `sem_juiz` mede a entrega sem nota. `juiz_nulo` retorna uma constante como controle. `juiz_live` consulta o perfil indicado e tem quatro âncoras sintéticas para calibração. A aprovação de calendário permanece no host. [Métricas](METRICAS.md)

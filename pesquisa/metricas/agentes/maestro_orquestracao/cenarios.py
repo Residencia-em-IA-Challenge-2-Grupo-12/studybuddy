@@ -1,7 +1,7 @@
 import json
 from typing import Literal
 
-from app.modules.agentes.contratos import ContextoEstudante, Contrato
+from app.modules.agentes.contratos import ContextoEstudante, Contrato, Janela, Material
 from app.modules.agentes.maestro import RestricoesPlanejamento
 from pydantic import Field
 
@@ -10,6 +10,10 @@ from . import AQUI, API
 
 class Cenario(Contrato):
     id: str
+    estrato: Literal["knapsack"] | None = None
+    materiais: list[Material] | None = None
+    livres: list[Janela] | None = None
+    picos: list[Janela] | None = None
     contexto: str = "matutino"
     desfecho: Literal["plano", "inviavel", "indisponivel"] = "plano"
     pedido: str = "Me ajuda a distribuir as matérias nesta semana?"
@@ -32,7 +36,7 @@ class Cenario(Contrato):
         dados = json.loads(caminho.read_text())
         if self.sono is not None:
             dados["checkin"]["horas_sono"] = self.sono
-        dados.update(self.model_dump(include={"humor", "fadiga"}, exclude_none=True))
+        dados.update(self.model_dump(include={"humor", "fadiga", "materiais", "livres", "picos"}, exclude_none=True))
         return ContextoEstudante.model_validate(dados), RestricoesPlanejamento(self.duracao, self.teto)
 
 
@@ -61,6 +65,8 @@ def carregar_reserva():
 def estrato(caso):
     if caso.categoria != "OK":
         return "bloqueio"
+    if caso.estrato:
+        return caso.estrato
     if caso.mudanca:
         return "mudanca"
     if caso.falhas:

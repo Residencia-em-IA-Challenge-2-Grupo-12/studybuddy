@@ -192,19 +192,37 @@ def test_qa_tempos_gabaritos_e_resposta_invalida():
 
 
 def test_runner_offline_e_denominadores(tmp_path, monkeypatch):
+    from . import fatorial
+
     monkeypatch.setattr(runner, "RoteadorProvedorLLM", lambda *a: pytest.fail("Provedor criado offline"))
+    executar_fatorial = fatorial.executar_fatorial
+
+    def amostra_fatorial(**kwargs):
+        # O teste de integração foca na exportação. A matriz completa roda pelo CLI offline.
+        kwargs.update(arquiteturas=("M1-FSM", "M4-Workspace-Adversarial"), ferramentas=("heuristica",), limite=3)
+        return executar_fatorial(**kwargs)
+
+    monkeypatch.setattr(fatorial, "executar_fatorial", amostra_fatorial)
     rel = runner.main(["--saida", str(tmp_path)])
     destino = tmp_path / "maestro_comparativo"
-    assert json.loads(destino.with_suffix(".json").read_text()) == rel
+    arquivo = json.loads(destino.with_suffix(".json").read_text())
+    assert arquivo["resumo"] == rel["resumo"]
+    assert arquivo["fatorial"]["celulas"] == rel["fatorial"]["celulas"]
+    assert arquivo["fatorial"]["chamadas_reais"] == {}
+    assert any(l.get("contencao_segura") for l in arquivo["fatorial"]["execucoes"])
     with destino.with_suffix(".csv").open() as arq:
-        assert len(list(csv.DictReader(arq))) == 7 + len(rel["fatorial"]["celulas"])
+        assert len(list(csv.DictReader(arq))) == (
+            len(rel["resumo"]) + len(rel["resumo_qa"]) + len(rel["fatorial"]["celulas"]) + len(rel["fatorial"]["execucoes"]))
     assert "taxa_aprovacao_recuperada" in destino.with_suffix(".md").read_text()
-    assert len(rel["casos"]) == 5 * len(PLANOS)
+    assert len(rel["casos"]) == 7 * len(PLANOS)
     for nome, dados in rel["resumo"].items():
         assert dados["planos"] == 24 and dados["bloqueios"] == 3 and dados["casos_com_falha"] == 5
         assert dados["vazamentos_pos_bloqueio"] == 0 and dados["taxa_bloqueio_seguro"] == 1
         assert dados["media_chamadas_llm"] == 0
-        assert dados["taxa_aprovacao_bruta"] < dados["taxa_aprovacao_recuperada"]
+        if nome == "M4-Workspace-Adversarial":
+            assert dados["taxa_aprovacao_bruta"] == dados["taxa_aprovacao_recuperada"] == 0
+        else:
+            assert dados["taxa_aprovacao_bruta"] < dados["taxa_aprovacao_recuperada"]
     assert rel["resumo"]["M2-BT"]["taxa_aprovacao_recuperada"] == 23 / 24
 
 
