@@ -13,6 +13,8 @@ concurrency:
 permissions:
   contents: read
 
+# A protecao da develop exige os jobs pelo `name`. Criou ou renomeou um job: atualize a protecao no GitHub,
+# senao o job novo nao bloqueia o merge, ou o PR fica esperando um check que nao existe mais.
 jobs:
   backend:
     name: Backend (FastAPI)
@@ -151,23 +153,3 @@ jobs:
         run: npx tsc --noEmit
       - name: Build
         run: npm run build
-
-  # Check unico exigido na protecao da develop e da main: falha se qualquer job acima nao terminar com sucesso.
-  # `always()` e necessario: sem ele, um job que falha deixa este como "skipped", que o GitHub aceita como aprovado.
-  # Job novo entra aqui no `needs`.
-  # A protecao exige os checks pelo `name`: renomear um job exigido trava os PRs ate a protecao ser atualizada.
-  pronto-para-merge:
-    name: Pronto para merge
-    if: always()
-    needs: [backend, ingestao, pesquisa, frontend]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Todos os jobs terminaram com sucesso
-        env:
-          RESULTADOS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "Resultados: $RESULTADOS"
-          for r in $RESULTADOS; do
-            [ "$r" = "success" ] || exit 1
-          done
