@@ -2,7 +2,7 @@
 
     DATABASE_URL=postgresql://... OLLAMA_BASE_URL=http://localhost:11434 \\
       python -m experimentos.modelos.diversidade.gold                 # gera as respostas (retoma de onde parou)
-    python -m experimentos.modelos.diversidade.gold --tabela [--juiz] # resume em gold.json e gold.md
+    python -m experimentos.modelos.diversidade.gold --tabela [--juiz 3] # resume em gold.json e gold.md
 
 Cada configuração roda em um processo próprio, porque a API guarda o cliente do modelo em cache. O banco precisa ter a
 versão da ouro publicada em `rag.chunks` e ativa em `rag.publicacao_ativa`.
@@ -51,7 +51,16 @@ def gerar(nomes: list[str], limite: int | None) -> None:
         subprocess.run([sys.executable, "-c", codigo], cwd=PESQUISA, env=ambiente, check=True)
 
 
-def tabela(nomes: list[str], com_juiz: bool) -> None:
+def amostra_do_juiz(linhas: list[dict], por_tema: int) -> list[str]:
+    """As primeiras `por_tema` perguntas de cada tema, com pontos-chave: as mesmas para todas as configurações."""
+    por: dict[str, list[str]] = {}
+    for l in linhas:
+        if not l["fora_de_escopo"] and l["pontos_chave"]:
+            por.setdefault(l["temas"][0], []).append(l["id"])
+    return [ids[i] for i in range(por_tema) for ids in por.values() if i < len(ids)]
+
+
+def tabela(nomes: list[str], juiz_por_tema: int) -> None:
     from metricas.gold.avaliar import julgar
     from metricas.gold.metricas import avaliar_linha, resumir
 
@@ -64,15 +73,20 @@ def tabela(nomes: list[str], com_juiz: bool) -> None:
               ("Citou artigo do tema certo", "citou_tema_certo", 1),
               ("Citações removidas por resposta", "citacoes_removidas_media", 0),
               ("Fidelidade aos trechos (juiz)", "fidelidade", 1), ("Completude (juiz)", "completude", 1),
+              ("Respostas julgadas", "julgadas", 0),
               ("Erros", "erros", 0)]
+    todas = {n: [json.loads(l) for l in respostas(n).read_text(encoding="utf-8").splitlines() if l]
+             for n in nomes if respostas(n).exists()}
+    caches = {n: respostas(n).with_name(f"{n}_juiz.json") for n in todas}
+    # Uma pergunta por vez em todas as configurações: se o tempo acabar, a comparação parcial continua justa.
+    for id_ in amostra_do_juiz(next(iter(todas.values())), juiz_por_tema) if juiz_por_tema else []:
+        for nome, linhas in todas.items():
+            julgar([l for l in linhas if l["id"] == id_], caches[nome], relevancia=False)
     resumos = {}
-    for nome in nomes:
-        if not respostas(nome).exists():
-            continue
-        linhas = [json.loads(l) for l in respostas(nome).read_text(encoding="utf-8").splitlines() if l]
-        cache = respostas(nome).with_name(f"{nome}_juiz.json")
-        notas = julgar(linhas, cache) if com_juiz or cache.exists() else {}
+    for nome, linhas in todas.items():
+        notas = julgar([], caches[nome]) if caches[nome].exists() else {}
         resumos[nome] = resumir([avaliar_linha(l) for l in linhas], notas)["agentes"]
+        resumos[nome]["julgadas"] = sum(n.get("fidelidade") is not None for n in notas.values())
     (PASTA / "gold.json").write_text(json.dumps(resumos, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def valor(v, pct):
@@ -89,7 +103,7 @@ def main() -> None:
     ap.add_argument("--configs", nargs="*", default=list(CONFIGS), choices=list(CONFIGS))
     ap.add_argument("--limite", type=int)
     ap.add_argument("--tabela", action="store_true")
-    ap.add_argument("--juiz", action="store_true")
+    ap.add_argument("--juiz", type=int, default=0, metavar="N", help="julga N perguntas por tema com o gemma3:12b")
     args = ap.parse_args()
     if args.tabela:
         tabela(args.configs, args.juiz)

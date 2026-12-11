@@ -18,7 +18,7 @@ from pathlib import Path
 from metricas.gold.metricas import avaliar_linha, recusou, resumir
 
 RELATORIOS = Path(__file__).resolve().parents[1] / "relatorios"
-MAX_CONTEXTO = 12000  # caracteres de trechos passados ao juiz (os da 1ª busca primeiro)
+MAX_CONTEXTO = 20000  # caracteres: cabem os 14 trechos que uma resposta costuma usar (até 18 mil)
 
 
 def _contexto(linha: dict) -> str:
@@ -31,11 +31,14 @@ def _contexto(linha: dict) -> str:
     return "\n\n".join(partes)[:MAX_CONTEXTO]
 
 
-def julgar(linhas: list[dict], cache: Path) -> dict[tuple[str, str], dict]:
+JANELA_JUIZ = 10240  # os trechos da ouro passam dos 4096 padrão do Ollama, que cortaria o texto sem avisar
+
+
+def julgar(linhas: list[dict], cache: Path, relevancia: bool = True) -> dict[tuple[str, str], dict]:
     from metricas.geracao.juiz import Juiz
 
     notas = json.loads(cache.read_text()) if cache.exists() else {}
-    juiz = Juiz()
+    juiz = Juiz(janela=JANELA_JUIZ)
     for linha in linhas:
         chave = f"{linha['id']}|{linha['pipeline']}"
         resposta = linha.get("resposta") or ""
@@ -48,8 +51,9 @@ def julgar(linhas: list[dict], cache: Path) -> dict[tuple[str, str], dict]:
             fid = juiz.fidelidade(_contexto(linha), resposta)
             nota["fidelidade"] = sum(a["sustentada"] for a in fid) / len(fid) if fid else None
             nota["nao_sustentadas"] = [a["afirmacao"] for a in fid if not a["sustentada"]][:5]
-            rel = juiz.relevancia(linha["pergunta"], resposta)
-            nota["relevancia"] = sum(a["relevante"] for a in rel) / len(rel) if rel else None
+            if relevancia:
+                rel = juiz.relevancia(linha["pergunta"], resposta)
+                nota["relevancia"] = sum(a["relevante"] for a in rel) / len(rel) if rel else None
             if linha.get("pontos_chave"):
                 cob = juiz.completude(resposta, linha["pontos_chave"])
                 nota["completude"] = sum(cob) / len(cob)
