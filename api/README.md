@@ -56,6 +56,20 @@ Docs: http://localhost:8000/docs
 - `app/modules/agentes/` → pipeline multiagente (`triagem.py`, `planejador.py`, `orquestrador.py`), contratos (`contratos.py`) e validação determinística da grade (`validation.py`).
 - `app/modules/guardrails/` → barreiras de entrada e o gatekeeper com LLM (`gatekeeper.py`).
 - `app/modules/assistente/` → rotas `GET /assistente/info` e `POST /assistente/perguntar`.
+- `app/modules/maestro/` → sessão da conversa (`GET /maestro/sessoes/atual`, `POST /maestro/sessoes`), notificações (`GET /estudantes/{id}/notificacoes`, `POST /estudantes/{id}/notificacoes/{notificacao_id}/lida`) e o agendador do check-in matinal, uma tarefa do próprio processo da API. Tabelas em `scripts/sql/app/006_maestro.sql`.
+
+## Maestro
+O plano da semana (`POST /fluxo/plano`) passa por guardrails → Research → Analysis ↔ Validation (até `MAESTRO_MAX_REAJUSTES`) → Communication. A ordem e o limite são código (`agentes/maestro.py`).
+
+A mensagem do estudante é classificada em intenção e rota por `agentes/intencao.py`, com `OLLAMA_MAESTRO_MODEL`. JSON inválido ou modelo fora do ar caem nas regras do mesmo arquivo. A classificação só orienta o fluxo; quem bloqueia são os guardrails.
+
+| Variável | Padrão | O que faz |
+| :-- | :-- | :-- |
+| `OLLAMA_MAESTRO_MODEL` | ver `config.py` | Modelo do classificador (escolha em `pesquisa/experimentos/modelos/maestro_escolha.md`) |
+| `MAESTRO_INTENCAO_LLM` | `true` | `false` classifica só pelas regras |
+| `MAESTRO_AGENDADOR` | `true` | `false` desliga o check-in matinal (só roda com `DATABASE_URL`) |
+| `MAESTRO_LLM` | `true` | `false` monta o plano sem nenhum LLM |
+| `MAESTRO_MAX_REAJUSTES` | `3` | Voltas do loop Analysis ↔ Validation |
 
 O pipeline padrão vem de `PIPELINE` (`classico` ou `agentes`); o corpo do `POST` pode sobrescrever.
 Precisa do Ollama com `bge-m3` e `qwen3:8b`. Detalhes em `pesquisa/Entrega4.md`.
@@ -76,7 +90,7 @@ Precisa do Ollama com `bge-m3` e `qwen3:8b`. Detalhes em `pesquisa/Entrega4.md`.
 Fixtures de exemplo ficam em `tests/fixtures/<contrato>/`, e `tests/test_contratos.py` valida todas. `esquema(Modelo)` gera o JSON Schema para o `format` do Ollama.
 
 ## Guardrails e Validation
-Nem tudo abaixo está ligado ao endpoint: hoje `POST /assistente/perguntar` aplica só o filtro de injection (`guardrails/injection.py`), o porteiro, o pipeline e o verificador de citações. `AgenteGuardrails`, `HATE_SPEECH`, o limite clínico e o Validation existem como módulos com testes, mas não são chamados por esse endpoint.
+`POST /assistente/perguntar` e `POST /fluxo/plano` (quando há pedido escrito) passam pelo pipeline completo de `guardrails/pipeline.py`: regras primeiro, gatekeeper com LLM depois. O Validation roda dentro do loop do Maestro.
 
 Camadas determinísticas por regra, sem LLM:
 
