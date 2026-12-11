@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { urlEntrada } from "@/lib/destino";
 import { MODO } from "@/lib/modo";
-import { assinarSessao, temSessao } from "@/lib/sessao";
+import { useSessao } from "@/modules/conta/SessaoProvider";
 
 import "./app-shell.css";
 
@@ -22,14 +22,15 @@ const icones = {
 };
 
 const destinos = [
-  { nome: "Check-in", curto: "Check-in", icone: "hoje", href: "/check-in" },
+  { nome: "Hoje", curto: "Hoje", icone: "hoje", href: "/hoje" },
   { nome: "Planejamento", curto: "Plano", icone: "plano", href: "/plano" },
   { nome: "Materiais", curto: "Materiais", icone: "materiais", href: "/materiais" },
   { nome: "Compromissos", curto: "Agenda", icone: "agenda", href: "/compromissos" },
-  { nome: "Assistente", curto: "Assistente", icone: "assistente", href: "/" },
+  { nome: "Assistente", curto: "Assistente", icone: "assistente", href: "/assistente" },
 ] as const;
 
 const atalhos = [
+  { href: "/check-in", nome: "Check-in" },
   { href: "/onboarding", nome: "Onboarding" },
   { href: "/upload", nome: "Enviar material" },
   { href: "/conta", nome: "Conta" },
@@ -69,20 +70,22 @@ function Tema() {
 
 function Marca({ publica }: { publica: boolean }) {
   return (
-    <Link className="shell__marca" href={publica ? "/entrar" : "/"} aria-label="StudyBuddy">
+    <Link className="shell__marca" href={publica ? "/entrar" : "/hoje"} aria-label="StudyBuddy">
       <Image className="shell__claro" src="/marca/logo-horizontal-claro.png" alt="" width={185} height={46} unoptimized />
       <Image className="shell__escuro" src="/marca/logo-horizontal-escuro.png" alt="" width={185} height={46} unoptimized />
     </Link>
   );
 }
 
-const sessaoNoServidor = () => undefined;
+function rotaAtiva(caminho: string, href: string): boolean {
+  return caminho === href || caminho.startsWith(`${href}/`);
+}
 
 function Atalhos({ caminho }: { caminho: string }) {
   return (
     <nav aria-label="Jornada e conta">
       {atalhos.map(({ href, nome }) => (
-        <Link key={href} href={href} aria-current={caminho === href ? "page" : undefined}>{nome}</Link>
+        <Link key={href} href={href} aria-current={rotaAtiva(caminho, href) ? "page" : undefined}>{nome}</Link>
       ))}
     </nav>
   );
@@ -91,10 +94,10 @@ function Atalhos({ caminho }: { caminho: string }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const caminho = usePathname();
   const router = useRouter();
-  const publica = caminho === "/entrar";
-  const sessao = useSyncExternalStore(assinarSessao, temSessao, sessaoNoServidor);
+  const publica = caminho === "/entrar" || caminho === "/cadastro";
+  const { autenticado, conta, iniciais } = useSessao();
   const verificarSessao = !publica && MODO === "real";
-  const redirecionar = verificarSessao && sessao === false;
+  const redirecionar = verificarSessao && autenticado === false;
 
   useEffect(() => {
     if (redirecionar) {
@@ -115,18 +118,33 @@ export function AppShell({ children }: { children: ReactNode }) {
           <>
             <nav className="shell__nav" aria-label="Principal">
               {destinos.map((item) => (
-                <Link key={item.nome} href={item.href} aria-current={caminho === item.href ? "page" : undefined}>
+                <Link key={item.nome} href={item.href} aria-current={rotaAtiva(caminho, item.href) ? "page" : undefined}>
                   <Icone nome={item.icone} />
                   <span className="shell__rotulo-longo">{item.nome}</span>
                   <span className="shell__rotulo-curto">{item.curto}</span>
                 </Link>
               ))}
             </nav>
-            <div className="shell__atalhos-desktop"><Atalhos caminho={caminho} /></div>
+            <div className="shell__atalhos-desktop">
+              <Atalhos caminho={caminho} />
+              {conta && (
+                <Link
+                  href="/conta"
+                  className="shell__estudante"
+                  aria-current={rotaAtiva(caminho, "/conta") ? "page" : undefined}
+                >
+                  <span className="shell__avatar" aria-hidden="true">{iniciais}</span>
+                  <span className="shell__estudante-dados">
+                    <strong>{conta.nome.trim() || "Estudante"}</strong>
+                    <span>{conta.email}</span>
+                  </span>
+                </Link>
+              )}
+            </div>
             <details
               key={caminho}
               className="shell__atalhos"
-              data-ativo={atalhos.some(({ href }) => href === caminho) || undefined}
+              data-ativo={atalhos.some(({ href }) => rotaAtiva(caminho, href)) || undefined}
             >
               <summary>Mais</summary>
               <Atalhos caminho={caminho} />
@@ -145,7 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
-        {verificarSessao && sessao !== true ? (
+        {verificarSessao && autenticado !== true ? (
           <main className="pagina">
             <p role="status">{redirecionar ? "Entre para continuar." : "Verificando a sessão…"}</p>
           </main>

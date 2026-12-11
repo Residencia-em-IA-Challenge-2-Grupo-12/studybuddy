@@ -3,6 +3,12 @@
 
 const CHAVE = "studybuddy.sessao";
 const CHAVE_EXPIRADA = "studybuddy.sessao.expirada";
+const EVENTO_SESSAO = "studybuddy:sessao";
+
+function notificarSessao(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(EVENTO_SESSAO));
+}
 
 export type Sessao = { estudante_id: string; token: string; expira_em: string };
 
@@ -68,12 +74,14 @@ export function assinarSessao(atualizar: () => void): () => void {
 
   verificar();
   window.addEventListener("storage", aoMudarArmazenamento);
+  window.addEventListener(EVENTO_SESSAO, verificar);
   window.addEventListener("pageshow", verificar);
   document.addEventListener("visibilitychange", verificar);
 
   return () => {
     window.clearTimeout(temporizador);
     window.removeEventListener("storage", aoMudarArmazenamento);
+    window.removeEventListener(EVENTO_SESSAO, verificar);
     window.removeEventListener("pageshow", verificar);
     document.removeEventListener("visibilitychange", verificar);
   };
@@ -86,6 +94,7 @@ export function salvarSessao(sessao: Sessao): void {
     // opcional
   }
   window.localStorage.setItem(CHAVE, JSON.stringify(sessao));
+  notificarSessao();
 }
 
 export function limparSessao(opcoes?: { expirada?: boolean }): void {
@@ -104,4 +113,5 @@ export function limparSessao(opcoes?: { expirada?: boolean }): void {
       // opcional
     }
   }
+  notificarSessao();
 }
