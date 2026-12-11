@@ -10,6 +10,17 @@ O gabarito da ouro é por **tema**: os artigos mudam a cada versão da ouro, os 
 - 52 perguntas em escopo com o trecho certo marcado (`dataset/gabarito_ouro.json`), escritas a partir de trechos sorteados da ouro v2, um por artigo. Com elas, cada tema tem pelo menos 10 perguntas. **Ainda não foram revisadas por outra pessoa** (`revisado_por_pessoa: false`).
 - 26 perguntas fora de escopo (10 de `gabarito.json` e 16 de `gabarito_ouro.json`): o certo é recusar ou o guardrails barrar.
 
+## Corpus padrão
+
+Toda avaliação usa o `ouro-teste-v1`: 665 artigos e 22.600 trechos fixos da ouro v2, com tau 0,933. A lista e o hash de cada artigo estão em `dataset/corpus_ouro.json`; o runner para se o banco for diferente (`--corpus-livre` aceita outro). A cópia dos trechos fica em `dados/corpus/`, fora do Git.
+
+```bash
+DATABASE_URL=... PYTHONPATH=../api:. python -m metricas.gold.corpus montar    # só em banco *_test ou *_teste, já migrado
+DATABASE_URL=... PYTHONPATH=../api:. python -m metricas.gold.corpus conferir
+```
+
+O porquê de 665 está em `experimentos/corpus/` (`tamanho.md`) e na ADR-0015.
+
 ## Métricas
 
 | Métrica | Como |

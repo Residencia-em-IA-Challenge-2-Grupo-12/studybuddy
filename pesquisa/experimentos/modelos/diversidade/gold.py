@@ -40,6 +40,8 @@ def respostas(nome: str) -> Path:
 
 
 def gerar(nomes: list[str], limite: int | None) -> None:
+    subprocess.run([sys.executable, "-c", "from metricas.gold.runner import exigir_corpus_padrao as e; e()"], cwd=PESQUISA,
+                   env={**os.environ, "PYTHONPATH": os.pathsep.join([str(PESQUISA.parent / "api"), str(PESQUISA)])}, check=True)
     for nome in nomes:
         print(f"== {nome} {CONFIGS[nome]}", flush=True)
         codigo = ("from pathlib import Path; from metricas.gold.runner import rodar; "

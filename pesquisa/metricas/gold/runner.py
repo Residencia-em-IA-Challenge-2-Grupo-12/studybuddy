@@ -39,7 +39,21 @@ def _instrumentar_busca(capturados: list[dict]) -> None:
     repository.buscar = buscar
 
 
+def exigir_corpus_padrao() -> None:
+    """Para antes de gastar horas de GPU quando o banco não tem o corpus padrão de teste."""
+    import psycopg
+    from app.core.config import settings
+    from metricas.gold.corpus import CorpusDiferente, conferir
+
+    with psycopg.connect(settings.database_url, autocommit=True) as conexao:
+        try:
+            print("corpus padrão:", conferir(conexao), flush=True)
+        except CorpusDiferente as erro:
+            raise SystemExit(f"erro: {erro}. Use `metricas.gold.corpus montar` ou --corpus-livre") from erro
+
+
 def rodar(destino: Path, pipelines: list[str], limite: int | None = None) -> None:
+    import app.dependencias  # noqa: F401  registra o provedor de LLM, como a API faz ao subir
     from app.modules.assistente import service
     from app.modules.rag import repository
 
@@ -54,6 +68,7 @@ def rodar(destino: Path, pipelines: list[str], limite: int | None = None) -> Non
         feitos = {(l["id"], l["pipeline"]) for l in map(json.loads, destino.read_text().splitlines()) if l}
     perguntas = carregar_perguntas()[:limite] if limite else carregar_perguntas()
     destino.parent.mkdir(parents=True, exist_ok=True)
+    falhas_seguidas = 0
     with destino.open("a", encoding="utf-8") as f:
         for pipeline in pipelines:
             for p in perguntas:
@@ -66,6 +81,13 @@ def rodar(destino: Path, pipelines: list[str], limite: int | None = None) -> Non
                     r = service.responder(p["pergunta"], pipeline).model_dump()
                 except Exception as e:  # a falha também é resultado: entra no relatório
                     erro = f"{type(e).__name__}: {e}"
+                # O guardrails bloqueia por segurança quando o modelo falha: sem isto, a falha passaria por recusa.
+                falha = next((x["detalhe"] for x in r.get("rastro") or []
+                              if "classificador falhou" in (x.get("detalhe") or "")), None)
+                erro = erro or falha
+                falhas_seguidas = falhas_seguidas + 1 if erro else 0
+                if falhas_seguidas == 3:
+                    raise SystemExit(f"erro: 3 falhas seguidas, a medição não seria válida. Última: {erro}")
                 parede = time.perf_counter() - inicio
                 linha = {
                     **p, "pipeline": pipeline, "erro": erro, "parede_s": round(parede, 3), "indice": info,
@@ -85,7 +107,10 @@ def main() -> None:
     ap.add_argument("--nome", required=True, help="sufixo do arquivo em relatorios/ (ex.: v2)")
     ap.add_argument("--pipelines", default="classico,agentes")
     ap.add_argument("--limite", type=int, help="só as N primeiras perguntas (teste rápido)")
+    ap.add_argument("--corpus-livre", action="store_true", help="aceita um banco diferente do corpus padrão de teste")
     args = ap.parse_args()
+    if not args.corpus_livre:
+        exigir_corpus_padrao()
     rodar(RELATORIOS / f"gold_{args.nome}.jsonl", args.pipelines.split(","), args.limite)
 
 

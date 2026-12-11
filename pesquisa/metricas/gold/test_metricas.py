@@ -71,3 +71,34 @@ def test_perguntas_cobrem_os_oito_temas_com_pelo_menos_dez():
     temas = Counter(t for p in perguntas if not p["fora_de_escopo"] for t in p["temas"])
     assert len(temas) == 8 and min(temas.values()) >= 10
     assert len({p["id"] for p in perguntas}) == len(perguntas) == len({p["pergunta"] for p in perguntas})
+
+
+def test_corpus_padrao_acusa_cada_diferenca():
+    from metricas.gold.corpus import carregar, comparar
+
+    padrao = {"tau": 0.9, "artigos": {"a": {"hash": "1"}, "b": {"hash": "2"}}}
+    assert comparar(padrao, {"a": {"hash": "1"}, "b": {"hash": "2"}}, 0.9) == []
+    assert comparar(padrao, {"a": {"hash": "x"}, "c": {"hash": "3"}}, 1.0) == [
+        "1 artigo(s) faltando", "1 artigo(s) a mais", "1 artigo(s) com texto diferente", "tau 1.0 em vez de 0.9"]
+
+    real = carregar()
+    assert len(real["artigos"]) == real["total_artigos"] == real["publicacao"]["total_docs"]
+    assert sum(a["trechos"] for a in real["artigos"].values()) == real["total_trechos"]
+
+
+def test_corpus_padrao_tem_os_artigos_marcados_no_gabarito():
+    from metricas.gold.corpus import carregar
+
+    marcados = {p["artigo_esperado"] for p in carregar_perguntas() if p.get("artigo_esperado")}
+    assert len(marcados) == 52 and marcados <= {f"artigo_{sha[:12]}" for sha in carregar()["artigos"]}
+
+
+def test_montar_recusa_banco_que_nao_e_de_teste():
+    from types import SimpleNamespace
+
+    import pytest
+    from metricas.gold.corpus import montar
+
+    for banco in ("studybuddy", "teste_studybuddy"):  # sem `execute`: qualquer SQL antes da recusa quebraria o teste
+        with pytest.raises(SystemExit, match="não é um banco de teste"):
+            montar(SimpleNamespace(info=SimpleNamespace(dbname=banco)))
