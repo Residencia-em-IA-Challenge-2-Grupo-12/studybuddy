@@ -11,7 +11,7 @@ import { EstadoBloqueio, causaDoBloqueio } from "@/modules/fluxo/components/Esta
 
 import { transcreverFala } from "../service";
 
-const MAXIMO_S = 30; // o modelo de áudio só ouve os primeiros 30 s
+const MAXIMO_S = 60; // uma fala dessas enche quase todo o campo de texto
 
 type Gravacao = {
   controle: AbortController;
