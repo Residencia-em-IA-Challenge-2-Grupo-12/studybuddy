@@ -36,6 +36,10 @@ infraestrutura repositorio.py/repository.py, app/infra/   Postgres/pgvector, Oll
 - **Portas do domínio** ficam em `app/core/` (`modelos_llm.py`, `busca_cientifica.py`); a implementação fica em `app/infra/` ou no repositório e é registrada por `app/dependencias.py`. Repositório novo tem versão Postgres e em memória, com o mesmo teste de contrato para as duas.
 - **As regras são verificadas** pelo `lint-imports` (contratos em `api/.importlinter`), que roda no CI. Regra nova entra como contrato novo.
 
+## Documentação
+
+Este repositório não tem pasta `docs/`, e ela não deve ser criada. ADRs, contratos, planos e relatórios ficam no [repositório de documentação](https://github.com/Residencia-em-IA-Challenge-2-Grupo-12/documentacao), em branch e PR próprios. Aqui ficam só o `README.md` de cada parte, o `conhecimento.md` e este arquivo.
+
 ## Commits
 
 Uma única linha, em português, sem acento, curta e objetiva:
