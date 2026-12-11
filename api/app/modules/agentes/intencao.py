@@ -96,8 +96,14 @@ def _normalizar(texto: str) -> str:
 
 
 _EXAUSTAO = re.compile(
-    r"\b(virei a noite|sem dormir|nao dormi|nao aguento mais|esgotad[oa]|exaust[oa]|burnout|no limite|"
-    r"dormi (?:so |apenas |umas? )?(?:1|2|3|4|uma|duas|tres|quatro) ?(?:h|horas?)\b)"
+    r"\b(virei a noite|sem dormir(?! (?:tarde|cedo|demais))|nao dormi(?! (?:bem|direito|muito|tarde|cedo|demais|o suficiente))\b|"
+    r"nao consegui dormir|dormi quase nada|nao aguento mais|esgotad[oa]|exaust[oa]|burnout|no (?:meu )?limite(?! d[aeo])|"
+    r"dormi (?:so |apenas |umas? )?(?:1|2|3|4|uma|duas|tres|quatro) ?(?:h|horas?)\b(?! (?:a )?mais))"
+)
+# "não quero ficar exausto" e "evitar burnout" falam do que o estudante não está sentindo
+_SEM_EXAUSTAO = re.compile(
+    r"\b(?:nao|nunca|sem|nem|evit\w+) (?:(?:estou|to|tou|estava|me sinto|quero|posso|fico|ficar|estar|me sentir|o|um) ){0,3}"
+    r"(?:exaust[oa]|esgotad[oa]|burnout|no limite|sem dormir)\b"
 )
 _REAJUSTAR = re.compile(
     r"\b(remarc\w*|reajust\w*|recalcul\w*|redistribu\w*|adi(?:ar|a|e)\b|reorganiz\w*|encaix\w*|"
@@ -122,9 +128,13 @@ _ESTUDO = re.compile(
 )
 
 
+def declara_exaustao(mensagem: str) -> bool:
+    return bool(_EXAUSTAO.search(_SEM_EXAUSTAO.sub(" ", _normalizar(mensagem))))
+
+
 def classificar_por_regras(mensagem: str) -> DiretivaMaestro:
     t = _normalizar(mensagem)
-    exausto = bool(_EXAUSTAO.search(t))
+    exausto = declara_exaustao(mensagem)
     if _REAJUSTAR.search(t):
         intencao = "reajustar"
     elif _PLANEJAR.search(t) and not re.match(r"(o que|por que|qual|quais)\b", t):
@@ -152,7 +162,11 @@ def classificar(mensagem: str) -> Classificacao:
     if not settings.maestro_intencao_llm:
         return Classificacao(classificar_por_regras(mensagem), False, "classificador LLM desligado")
     try:
-        return Classificacao(interpretar(llm.maestro().invoke(montar_prompt(mensagem)).content), True)
+        diretiva = interpretar(llm.maestro().invoke(montar_prompt(mensagem)).content)
     except Exception as exc:  # o fluxo segue pelas regras: a classificação não pode derrubar a resposta
         logger.warning("Maestro: classificador caiu nas regras (%s)", type(exc).__name__)
         return Classificacao(classificar_por_regras(mensagem), False, type(exc).__name__)
+    # O modelo pequeno entende o pedido, mas deixa passar a exaustão dita junto dele: aqui a regra prevalece.
+    if "reducao_danos" in ROTAS_DA_INTENCAO[diretiva.intencao] and declara_exaustao(mensagem):
+        diretiva = diretiva.model_copy(update={"rota": "reducao_danos"})
+    return Classificacao(diretiva, True)
