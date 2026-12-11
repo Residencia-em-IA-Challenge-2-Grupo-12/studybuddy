@@ -128,6 +128,7 @@ class Settings(BaseSettings):
     arquivos_upload_dir: Path = API_DIR / "data" / "uploads"
 
     # Google Calendar somente leitura (ADR-0007 / RNF09: escopo calendar.readonly; tokens nunca vão para log/prompt)
+    frontend_url: str = "http://localhost:3000"
     google_calendar_client_id: str = ""
     google_calendar_client_secret: str = ""
     google_calendar_redirect_uri: str = "http://localhost:8000/fluxo/agenda/callback"

@@ -361,3 +361,91 @@ class RecalculoOut(BaseModel):
     mudancas: list[str]
     plano_atual: PropostaGrade | None = None
     gravado: Literal[False] = False
+
+
+# ---------------------------------------------------------------- Histórico de sessões, metas e bem-estar ([19.1])
+class SessaoConcluirIn(BaseModel):
+    """Registro de conclusão de sessão de estudo (`POST /fluxo/sessoes/concluir`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str | None = Field(default=None, min_length=1, max_length=120)
+    material_id: str = Field(min_length=1, max_length=120)
+    dia: date | None = None
+    minutos_estudados: int = Field(ge=0, le=1440)
+    planejado_min: int | None = Field(default=None, gt=0, le=1440)
+    bloco_ocorrencia_id: str | None = Field(default=None, min_length=1, max_length=160)
+    tecnica: str = Field(default="", max_length=120)
+    concluido: bool = True
+
+
+class MetaCreateIn(BaseModel):
+    """Criação de meta semanal (`POST /fluxo/metas`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str | None = Field(default=None, min_length=1, max_length=120)
+    titulo: str = Field(min_length=1, max_length=200)
+    horas_semanais_meta: float = Field(gt=0, le=80)
+    prazo_final: date | None = None
+    prioridade: int = Field(default=3, ge=1, le=5)
+    concluida: bool = False
+
+
+class MetaUpdateIn(BaseModel):
+    """Atualização de meta semanal (`PUT /fluxo/metas/{meta_id}`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    titulo: str = Field(min_length=1, max_length=200)
+    horas_semanais_meta: float = Field(gt=0, le=80)
+    prazo_final: date | None = None
+    prioridade: int = Field(default=3, ge=1, le=5)
+    concluida: bool = False
+
+
+class DiaBemEstarOut(BaseModel):
+    """Ponto diário da série semanal de bem-estar (`seg` a `dom`). Valores nulos em dias sem check-in."""
+
+    dia: date
+    dia_semana: Literal["seg", "ter", "qua", "qui", "sex", "sab", "dom"]
+    horas_sono: float | None = None
+    energia: int | None = None
+    estresse: int | None = None
+    humor: int | None = None
+    qualidade_sono: int | None = None
+    fadiga: int | None = None
+    indice_capacidade: float | None = None
+    sessoes_concluidas: int = Field(default=0, ge=0)
+    minutos_estudados: int = Field(default=0, ge=0)
+
+
+class LeituraBemEstarOut(BaseModel):
+    """Leitura semanal determinística — nunca inventa dados quando não há histórico."""
+
+    resumo: str
+    funcionou: list[str] = Field(default_factory=list)
+    pesou: list[str] = Field(default_factory=list)
+    ajustar: list[str] = Field(default_factory=list)
+
+
+class ResumoBemEstarOut(BaseModel):
+    """Resumo semanal de bem-estar (`GET /fluxo/bem-estar/resumo`)."""
+
+    semana_inicio: date
+    semana_fim: date
+    sono_medio_h: float | None = None
+    delta_sono_medio_h: float | None = None
+    noites_abaixo_meta: int = Field(default=0, ge=0)
+    delta_noites_abaixo_meta: int | None = None
+    meta_sono_h: float = Field(gt=0, le=24)
+    energia_media: float | None = None
+    delta_energia_media: float | None = None
+    estresse_medio: float | None = None
+    delta_estresse_medio: float | None = None
+    sessoes_concluidas: int = Field(default=0, ge=0)
+    delta_sessoes_concluidas: int | None = None
+    sessoes_planejadas: int = Field(default=0, ge=0)
+    total_checkins: int = Field(default=0, ge=0, le=7)
+    dias: list[DiaBemEstarOut]
+    leitura: LeituraBemEstarOut

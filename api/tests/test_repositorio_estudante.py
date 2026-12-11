@@ -96,6 +96,9 @@ def test_metas_ordenam_por_prioridade_e_id(repo, est):
     for mid, prio in (("b", 2), ("a", 5), ("c", 5)):
         repo.salvar_meta(MetaEstudo(id=mid, estudante_id=est, titulo=mid, horas_semanais_meta=3, prioridade=prio))
     assert [m.id for m in repo.listar_metas(est)] == ["a", "c", "b"]
+    assert repo.remover_meta("outro-estudante", "a") is False
+    assert repo.remover_meta(est, "a") is True and repo.remover_meta(est, "a") is False
+    assert [m.id for m in repo.listar_metas(est)] == ["c", "b"]
 
 
 def test_checkins_do_mais_recente_e_com_limite(repo, est):

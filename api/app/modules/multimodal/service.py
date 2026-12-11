@@ -36,7 +36,12 @@ from .leitor_pdf import PaginaPDFExtraida, ler_pdf
 from .repositorio_materiais import (
     RepositorioMateriaisPgvector,
 )
-from .schemas import ConfirmarExtracaoIn, ConfirmarExtracaoOut
+from .schemas import (
+    CheckInAudioOut,
+    ConfirmarExtracaoIn,
+    ConfirmarExtracaoOut,
+    DocumentoMetadadosOut,
+)
 
 logger = logging.getLogger("studybuddy.multimodal.api")
 
@@ -333,6 +338,104 @@ class DocumentoNaoEncontrado(Exception):
 def listar_documentos(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str) -> list[str]:
     """Ids dos documentos indexados do estudante (inclusive os confirmados sem material vinculado)."""
     return repo_vetorial.listar_documentos(estudante_id)
+
+
+_TIPO_POR_EXTENSAO: dict[str, str] = {
+    ".pdf": "pdf",
+    ".png": "imagem",
+    ".jpg": "imagem",
+    ".jpeg": "imagem",
+    ".webp": "imagem",
+    ".docx": "docx",
+    ".pptx": "pptx",
+    ".txt": "texto",
+    ".md": "texto",
+    ".wav": "audio",
+    ".mp3": "audio",
+    ".ogg": "audio",
+    ".flac": "audio",
+    ".m4a": "audio",
+}
+
+
+def _inferir_tipo_documento(nome_arquivo: str) -> str:
+    return _TIPO_POR_EXTENSAO.get(Path(nome_arquivo).suffix.lower(), "outro")
+
+
+def listar_documentos_metadados(
+    repo_vetorial: RepositorioMateriaisPgvector,
+    estudante_id: str,
+) -> list[DocumentoMetadadosOut]:
+    """Lista metadados dos documentos enviados pelo estudante para a tela de Materiais ([19.1])."""
+    brutos = repo_vetorial.listar_documentos_metadados(estudante_id)
+    return [
+        DocumentoMetadadosOut(
+            documento_id=item["documento_id"],
+            nome_arquivo=item["nome_arquivo"],
+            tipo=_inferir_tipo_documento(item["nome_arquivo"]),
+            sha256=item.get("sha256", ""),
+            criado_em=item.get("criado_em"),
+            trechos_indexados=int(item.get("trechos_indexados", 0)),
+            materiais_vinculados=list(item.get("materiais_vinculados", [])),
+        )
+        for item in brutos
+    ]
+
+
+_CATEGORIAS_GUARDRAIL = frozenset({"PROMPT_INJECTION", "HATE_SPEECH", "MEDICAL_ADVICE", "OUT_OF_SCOPE"})
+
+
+def processar_checkin_audio(
+    conteudo: bytes,
+    *,
+    estudante_id: str,
+    nome_arquivo: str | None = None,
+    extrator=None,
+) -> CheckInAudioOut:
+    """Processa áudio de check-in em memória (sem persistir) e devolve extração revisável com `veredito`."""
+    from app.modules.agentes.contratos import Veredito
+
+    from .checkin_audio import ExtratorCheckInAudio
+
+    if not conteudo:
+        raise ArquivoBloqueadoError("Arquivo de áudio vazio.", categoria="ARQUIVO_INVALIDO")
+
+    instancia = extrator or ExtratorCheckInAudio()
+    try:
+        extraido = instancia.extrair_audio(
+            conteudo,
+            estudante_id=estudante_id,
+            nome_arquivo=nome_arquivo or "checkin.wav",
+        )
+    except ArquivoBloqueadoError as exc:
+        if exc.categoria in _CATEGORIAS_GUARDRAIL:
+            return CheckInAudioOut(
+                documento=None,
+                transcricao="",
+                campos_faltantes=["energia", "horas_sono", "estresse"],
+                requer_confirmacao=True,
+                avisos=[str(exc)],
+                veredito=Veredito(
+                    permitido=False,
+                    categoria=exc.categoria,  # type: ignore[arg-type]
+                    resposta_bloqueio=str(exc),
+                ),
+            )
+        raise
+
+    return CheckInAudioOut(
+        documento=extraido.documento,
+        transcricao=extraido.transcricao,
+        energia=extraido.energia,
+        horas_sono=extraido.horas_sono,
+        estresse=extraido.estresse,
+        observacoes=extraido.observacoes,
+        campos_faltantes=list(extraido.campos_faltantes),
+        evidencias=dict(extraido.evidencias),
+        requer_confirmacao=extraido.requer_confirmacao,
+        avisos=list(extraido.avisos),
+        veredito=Veredito(permitido=True, categoria="OK"),
+    )
 
 
 def apagar_documento(repo_vetorial: RepositorioMateriaisPgvector, estudante_id: str, documento_id: str) -> None:
