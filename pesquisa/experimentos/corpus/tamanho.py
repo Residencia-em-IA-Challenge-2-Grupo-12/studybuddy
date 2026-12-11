@@ -1,6 +1,6 @@
 """Quantos artigos o corpus de teste precisa ter? Mede a busca com bases de tamanhos diferentes.
 
-Para cada tamanho, sorteia muitas bases a partir do corpus padrão (`metricas.gold.corpus`) e roda as 110 perguntas com a
+Para cada tamanho, sorteia muitas bases a partir dos 665 artigos da ouro v2 (`ORIGEM`) e roda as 110 perguntas com a
 mesma distância da API (L2 ao quadrado, bge-m3), por força bruta: não há LLM nem erro do índice aproximado.
 
     PYTHONPATH=../api:.. python -m experimentos.corpus.tamanho      # a partir de pesquisa/; escreve tamanho.json e .md
@@ -21,13 +21,14 @@ from metricas.gold.metricas import DATASET, carregar_perguntas
 PASTA = Path(__file__).parent
 TAMANHOS = (50, 100, 160, 200, 300, 400, 500, 600)
 SORTEIOS = 300
+ORIGEM = "ouro-teste-v1"  # o corpus maior, de onde saem todas as bases sorteadas
 K = 5
 METRICAS = ("tema_5", "artigo_5", "artigo_mrr", "auc", "recusa_sem_erro", "tau", "d1_mediana")
 
 
 def carregar_trechos() -> tuple[np.ndarray, np.ndarray, list[str], list[str]]:
     """Vetores, índice do artigo de cada trecho, artigos (sha) e tema de cada artigo."""
-    manifesto = carregar()
+    manifesto = carregar(ORIGEM)
     colunas = manifesto["colunas"].split(", ")
     i_sha, i_vet = colunas.index("content_sha256"), colunas.index("embedding")
     artigos = list(manifesto["artigos"])

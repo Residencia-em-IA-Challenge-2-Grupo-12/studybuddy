@@ -12,14 +12,14 @@ O gabarito da ouro é por **tema**: os artigos mudam a cada versão da ouro, os 
 
 ## Corpus padrão
 
-Toda avaliação usa o `ouro-teste-v1`: 665 artigos e 22.600 trechos fixos da ouro v2, com tau 0,933. A lista e o hash de cada artigo estão em `dataset/corpus_ouro.json`; o runner para se o banco for diferente (`--corpus-livre` aceita outro). A cópia dos trechos fica em `dados/corpus/`, fora do Git.
+Toda avaliação usa o `ouro-teste-v2`: 160 artigos fixos da ouro v2, 20 de cada tema, com 6.391 trechos e tau 0,9641. A lista e o hash de cada artigo estão em `dataset/corpus/`; o runner para se o banco for diferente (`--corpus-livre` aceita outro). A cópia dos trechos fica em `dados/corpus/`, fora do Git. O `ouro-teste-v1` guarda os 665 artigos, na proporção real da ouro.
 
 ```bash
 DATABASE_URL=... PYTHONPATH=../api:. python -m metricas.gold.corpus montar    # só em banco *_test ou *_teste, já migrado
 DATABASE_URL=... PYTHONPATH=../api:. python -m metricas.gold.corpus conferir
 ```
 
-O porquê de 665 está em `experimentos/corpus/` (`tamanho.md`) e na ADR-0015.
+Para mudar a quantidade por tema: `equilibrar --origem ouro-teste-v1 --nome NOVO --por-tema 30 --cota sono=40 --tau T` e depois aponte `PADRAO` em `corpus.py` para o novo. `experimentos.corpus.cotas` mede cada opção e o tau dela. O porquê de 20 por tema está em `experimentos/corpus/` e na ADR-0015.
 
 ## Métricas
 

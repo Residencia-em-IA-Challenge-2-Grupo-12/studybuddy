@@ -82,6 +82,7 @@ def test_corpus_padrao_acusa_cada_diferenca():
         "1 artigo(s) faltando", "1 artigo(s) a mais", "1 artigo(s) com texto diferente", "tau 1.0 em vez de 0.9"]
 
     real = carregar()
+    assert set(real["cotas"].values()) == {20} and real["total_artigos"] == 8 * 20
     assert len(real["artigos"]) == real["total_artigos"] == real["publicacao"]["total_docs"]
     assert sum(a["trechos"] for a in real["artigos"].values()) == real["total_trechos"]
 
@@ -102,3 +103,24 @@ def test_montar_recusa_banco_que_nao_e_de_teste():
     for banco in ("studybuddy", "teste_studybuddy"):  # sem `execute`: qualquer SQL antes da recusa quebraria o teste
         with pytest.raises(SystemExit, match="não é um banco de teste"):
             montar(SimpleNamespace(info=SimpleNamespace(dbname=banco)))
+
+
+def test_cota_poe_os_marcados_primeiro_e_repete_o_sorteio():
+    import pytest
+    from metricas.gold.corpus import escolher
+
+    artigos = {f"{t}{i}": {"tema": t} for t in ("sono", "humor") for i in range(10)}
+    cotas = {"sono": 4, "humor": 2}
+    escolhidos = escolher(artigos, {"sono9"}, cotas)
+    assert "sono9" in escolhidos and escolhidos == escolher(artigos, {"sono9"}, cotas)
+    assert [sum(a.startswith(t) for a in escolhidos) for t in ("sono", "humor")] == [4, 2]
+    with pytest.raises(SystemExit, match="não cabe"):
+        escolher(artigos, {"sono7", "sono8", "sono9"}, {"sono": 2})
+
+
+def test_corpus_nao_sobrescreve_um_existente():
+    import pytest
+    from metricas.gold.corpus import _novo
+
+    with pytest.raises(SystemExit, match="já existe"):
+        _novo("ouro-teste-v1")
