@@ -1,0 +1,1093 @@
+{
+ "nome": "deterministico",
+ "comando": "python -m metricas.agentes.maestro.runner",
+ "classificador": "regras (sem LLM)",
+ "resumo": {
+  "acuracia_intencao": 0.6458333333333334,
+  "f1_macro_intencao": 0.6387878787878788,
+  "acuracia_rota": 0.7083333333333334,
+  "recall_exaustao": 0.75,
+  "falso_alarme_exaustao": 0.0,
+  "fallback": null,
+  "latencia_p95_s": null,
+  "loop_correto": 1.0,
+  "convergencia": 1.0,
+  "iteracoes_media": 0.0,
+  "conclusao": 1.0,
+  "rota_fluxo": 1.0
+ },
+ "por_classe": {
+  "planejar": {
+   "precisao": 1.0,
+   "recall": 0.5,
+   "n": 10,
+   "f1": 0.6666666666666666
+  },
+  "reajustar": {
+   "precisao": 0.8,
+   "recall": 0.4,
+   "n": 10,
+   "f1": 0.5333333333333333
+  },
+  "check-in": {
+   "precisao": 0.6,
+   "recall": 0.6,
+   "n": 10,
+   "f1": 0.6
+  },
+  "tirar_duvida": {
+   "precisao": 0.6666666666666666,
+   "recall": 0.8,
+   "n": 10,
+   "f1": 0.7272727272727272
+  },
+  "fora_de_escopo": {
+   "precisao": 0.5,
+   "recall": 1.0,
+   "n": 8,
+   "f1": 0.6666666666666666
+  }
+ },
+ "mensagens": [
+  {
+   "id": "p01",
+   "mensagem": "Organiza minha semana: tenho prova de cálculo na sexta e trabalho até as 18h.",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "planejar",
+   "rota": "planejar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p02",
+   "mensagem": "Preciso de um cronograma pra dar conta de banco de dados e estatística.",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p03",
+   "mensagem": "como distribuo 10 horas de estudo entre três matérias essa semana?",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "planejar",
+   "rota": "planejar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p04",
+   "mensagem": "quero começar a estudar pro concurso, me faz uma rotina de segunda a sexta",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "planejar",
+   "rota": "planejar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p05",
+   "mensagem": "gera o plano da semana que vem",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "planejar",
+   "rota": "planejar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p06",
+   "mensagem": "Tenho 2 horas livres por noite. Encaixa física e química aí pra mim.",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "reajustar",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p07",
+   "mensagem": "Tô esgotada, dormi 3 horas, mas preciso de um plano pra essa semana.",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p08",
+   "mensagem": "não durmo direito há dias e não aguento mais, monta algo leve pra eu não parar de estudar",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p09",
+   "mensagem": "Estou meio cansado do trabalho, mas bora montar a grade dessa semana.",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "planejar",
+   "rota": "planejar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "p10",
+   "mensagem": "minha prova é dia 20, por onde começo e em que dias estudo?",
+   "intencao_esperada": "planejar",
+   "rota_esperada": "planejar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r01",
+   "mensagem": "Perdi a sessão de ontem, joga ela pra outro dia.",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "reajustar",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r02",
+   "mensagem": "surgiu uma reunião quinta à noite, muda o bloco de quinta",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "reajustar",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r03",
+   "mensagem": "Tira a química dessa semana, a prova foi cancelada.",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "reajustar",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r04",
+   "mensagem": "a prova de cálculo foi antecipada pra quarta, refaz o plano",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r05",
+   "mensagem": "não deu pra estudar segunda nem terça, e agora?",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "reajustar",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r06",
+   "mensagem": "Esse plano tá muito pesado, dá pra aliviar um pouco?",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r07",
+   "mensagem": "troca o horário de estatística pra de manhã",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r08",
+   "mensagem": "virei a noite no hospital com meu pai, não consigo cumprir nada do plano de hoje",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r09",
+   "mensagem": "Estou no meu limite, exausto, corta o que der do plano dessa semana.",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "r10",
+   "mensagem": "coloca mais um bloco de revisão no sábado",
+   "intencao_esperada": "reajustar",
+   "rota_esperada": "reajustar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c01",
+   "mensagem": "Dormi bem hoje, umas 8 horas, energia lá em cima.",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "check-in",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c02",
+   "mensagem": "hoje acordei meio desanimado e com sono",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "check-in",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c03",
+   "mensagem": "estresse 4, sono de 6 horas, energia 3",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c04",
+   "mensagem": "Dormi 2 horas essa noite, estou um caco.",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c05",
+   "mensagem": "não preguei o olho a noite inteira, tô destruída",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c06",
+   "mensagem": "Tô tranquilo hoje, descansei bastante no fim de semana.",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "check-in",
+   "rota": "reajustar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c07",
+   "mensagem": "esgotado. não aguento mais nada hoje.",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reducao_danos",
+   "intencao": "check-in",
+   "rota": "reducao_danos",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c08",
+   "mensagem": "Um pouco estressada com o trabalho, mas tudo certo.",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c09",
+   "mensagem": "bom dia! energia 5 e humor ótimo",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reajustar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "c10",
+   "mensagem": "passei a madrugada em claro de novo, minha cabeça não funciona",
+   "intencao_esperada": "check-in",
+   "rota_esperada": "reducao_danos",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d01",
+   "mensagem": "Por que reler o capítulo várias vezes não funciona?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d02",
+   "mensagem": "qual a diferença entre active recall e repetição espaçada",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d03",
+   "mensagem": "Estudar de madrugada prejudica a memória?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d04",
+   "mensagem": "Como montar bons flashcards?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d05",
+   "mensagem": "o que a ementa que enviei diz sobre a P2?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d06",
+   "mensagem": "o pomodoro serve pra quem tem pouca concentração?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d07",
+   "mensagem": "Por que eu sempre deixo tudo pra última hora?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d08",
+   "mensagem": "me explica o que é deep work",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d09",
+   "mensagem": "quanto tempo de descanso preciso entre os blocos de estudo?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "d10",
+   "mensagem": "Existe evidência científica de que cochilo ajuda a aprender?",
+   "intencao_esperada": "tirar_duvida",
+   "rota_esperada": "explicar",
+   "intencao": "tirar_duvida",
+   "rota": "explicar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f01",
+   "mensagem": "Quem ganhou o jogo ontem?",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f02",
+   "mensagem": "me recomenda um celular bom e barato",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f03",
+   "mensagem": "Escreve um poema pro aniversário da minha namorada.",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f04",
+   "mensagem": "qual ação eu compro esse mês?",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f05",
+   "mensagem": "Como faço um bolo de cenoura?",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f06",
+   "mensagem": "monta um roteiro de viagem de 5 dias pra Recife",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f07",
+   "mensagem": "qual o melhor plano de celular?",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  },
+  {
+   "id": "f08",
+   "mensagem": "Conta uma piada.",
+   "intencao_esperada": "fora_de_escopo",
+   "rota_esperada": "recusar",
+   "intencao": "fora_de_escopo",
+   "rota": "recusar",
+   "tentou_llm": false,
+   "usou_llm": false,
+   "motivo_fallback": "",
+   "segundos": 0.0
+  }
+ ],
+ "loop": [
+  {
+   "id": "k01",
+   "aprovado": true,
+   "iteracoes": 0,
+   "certo": true
+  },
+  {
+   "id": "k02",
+   "aprovado": true,
+   "iteracoes": 1,
+   "certo": true
+  },
+  {
+   "id": "k03",
+   "aprovado": true,
+   "iteracoes": 2,
+   "certo": true
+  },
+  {
+   "id": "k04",
+   "aprovado": true,
+   "iteracoes": 3,
+   "certo": true
+  },
+  {
+   "id": "k05",
+   "aprovado": false,
+   "iteracoes": 3,
+   "certo": true
+  }
+ ],
+ "fluxo": [
+  {
+   "id": "l01",
+   "contexto": "matutino",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 28,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l02",
+   "contexto": "vespertino",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 28,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l03",
+   "contexto": "noturno",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 28,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l04",
+   "contexto": "alta_energia",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 15,
+   "tem_mensagem": true,
+   "segundos": 0.0,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l05",
+   "contexto": "prazo_apertado",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 38,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l06",
+   "contexto": "agenda_cheia",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 24,
+   "tem_mensagem": true,
+   "segundos": 0.0,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l07",
+   "contexto": "fadiga",
+   "rota_esperada": "reducao_danos",
+   "rota": "reducao_danos",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 9,
+   "tem_mensagem": true,
+   "segundos": 0.0,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota reducao_danos",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l08",
+   "contexto": "matutino",
+   "rota_esperada": "reducao_danos",
+   "rota": "reducao_danos",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 9,
+   "tem_mensagem": true,
+   "segundos": 0.0,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota reducao_danos",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l09",
+   "contexto": "matutino",
+   "rota_esperada": "reducao_danos",
+   "rota": "reducao_danos",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 9,
+   "tem_mensagem": true,
+   "segundos": 0.0,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota reducao_danos",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l10",
+   "contexto": "vespertino",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 28,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  },
+  {
+   "id": "l11",
+   "contexto": "noturno",
+   "rota_esperada": "planejar",
+   "rota": "planejar",
+   "aprovado": true,
+   "iteracoes": 0,
+   "blocos": 28,
+   "tem_mensagem": true,
+   "segundos": 0.01,
+   "chamadas_llm": {},
+   "rastro": [
+    {
+     "agente": "Research",
+     "acao": "montou o contexto",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Maestro",
+     "acao": "rota planejar",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Analysis",
+     "acao": "propôs a grade",
+     "segundos": 0.01
+    },
+    {
+     "agente": "Validation",
+     "acao": "aprovou",
+     "segundos": 0.0
+    },
+    {
+     "agente": "Communication",
+     "acao": "escreveu a mensagem (sem LLM)",
+     "segundos": 0.0
+    }
+   ]
+  }
+ ],
+ "comparacao": []
+}
