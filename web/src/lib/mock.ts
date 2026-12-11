@@ -355,6 +355,10 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     avisos: [],
     veredito: { permitido: true, categoria: "OK", motivos: [], resposta_bloqueio: null },
   }),
+  "POST /multimodal/transcrever": () => ({
+    transcricao: "Monte meu plano semanal priorizando a prova de sexta-feira.",
+    veredito: { permitido: true, categoria: "OK", motivos: [], resposta_bloqueio: null },
+  }),
   "GET /fluxo/perfil": () => ({
     estudante_id: "est_mock",
     nome: "Estudante",
@@ -501,7 +505,7 @@ export function respostaMock(
   corpo?: BodyInit | null,
 ): { encontrada: boolean; corpo?: unknown } {
   // Cenário de bloqueio: todo passo do fluxo responde como o guardrail responderia.
-  if (caminho.startsWith("/fluxo/") || caminho.startsWith("/multimodal/checkin-audio")) {
+  if (caminho.startsWith("/fluxo/") || caminho.startsWith("/multimodal/checkin-audio") || caminho.startsWith("/multimodal/transcrever")) {
     const cenario = cenarioAtual();
     if (cenario === "bloqueio") return { encontrada: true, corpo: BLOQUEIO_INJECAO };
     if (cenario === "bloqueio_clinico") return { encontrada: true, corpo: BLOQUEIO_CLINICO };

@@ -54,6 +54,13 @@ class CheckInAudioOut(BaseModel):
     veredito: Veredito
 
 
+class TranscricaoOut(BaseModel):
+    """Texto de `POST /multimodal/transcrever`. Bloqueada pelos guardrails, a fala não volta: só o `veredito`."""
+
+    transcricao: str = ""
+    veredito: Veredito
+
+
 class DocumentoMetadadosOut(BaseModel):
     """Metadados de um documento enviado pelo estudante (`GET /multimodal/documentos/metadados`)."""
 

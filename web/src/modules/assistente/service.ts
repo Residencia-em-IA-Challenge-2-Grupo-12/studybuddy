@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { exigirPermitido } from "@/lib/veredito";
 
 import type { Info, Pipeline, Resposta, SessaoConversa } from "./types";
 
@@ -64,4 +65,12 @@ export async function perguntar(pergunta: string, pipeline: Pipeline, sessao_id?
   });
   if (!respostaValida(resposta)) throw new Error("Resposta inválida do assistente.");
   return resposta;
+}
+
+/** Fala do estudante -> texto para revisar. Bloqueio dos guardrails vira `BloqueioError`. */
+export async function transcreverFala(audio: Blob, signal?: AbortSignal): Promise<string> {
+  const corpo = new FormData();
+  corpo.append("arquivo", audio, "mensagem.wav");
+  const saida = exigirPermitido(await api<{ transcricao: string }>("/multimodal/transcrever", { method: "POST", body: corpo, signal }));
+  return saida.transcricao;
 }
