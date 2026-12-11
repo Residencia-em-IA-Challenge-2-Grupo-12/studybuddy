@@ -10,6 +10,8 @@ import { MODO } from "@/lib/modo";
 import { useSessao } from "@/modules/conta/SessaoProvider";
 
 import { AvisoCheckin } from "./AvisoCheckin";
+import { AvisoErro } from "./AvisoErro";
+
 import "./app-shell.css";
 
 const icones = {
@@ -97,10 +99,12 @@ function Atalhos({ caminho }: { caminho: string }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const caminho = usePathname();
   const router = useRouter();
-  const publica = caminho === "/entrar" || caminho === "/cadastro";
-  const { autenticado, conta, iniciais } = useSessao();
+  const retornoGoogle = caminho === "/auth/google/retorno";
+  const publica = caminho === "/entrar" || caminho === "/cadastro" || retornoGoogle;
+  const { autenticado, conta, erro, iniciais, recarregar } = useSessao();
   const verificarSessao = !publica && MODO === "real";
   const redirecionar = verificarSessao && autenticado === false;
+  const consentimentoPendente = conta?.lgpd_pendente === true && caminho !== "/conta/gerenciar" && !publica;
 
   useEffect(() => {
     if (redirecionar) {
@@ -108,6 +112,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       router.replace(urlEntrada(pathname + search + hash));
     }
   }, [caminho, redirecionar, router]);
+
+  useEffect(() => {
+    if (consentimentoPendente) router.replace("/auth/google/retorno");
+  }, [consentimentoPendente, router]);
 
   return (
     <div className={publica ? "shell shell--publico" : "shell"}>
@@ -170,6 +178,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main className="pagina">
             <p role="status">{redirecionar ? "Entre para continuar." : "Verificando a sessão…"}</p>
           </main>
+        ) : verificarSessao && !conta && caminho !== "/conta/gerenciar" ? (
+          <main className="pagina">
+            {erro !== undefined
+              ? <AvisoErro erro={erro} tentarNovamente={() => void recarregar()} />
+              : <p role="status">Verificando sua conta…</p>}
+          </main>
+        ) : consentimentoPendente ? (
+          <main className="pagina"><p role="status">Abrindo o termo LGPD…</p></main>
         ) : (
           <>
             {!publica && <AvisoCheckin />}

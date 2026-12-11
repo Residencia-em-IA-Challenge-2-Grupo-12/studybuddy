@@ -12,7 +12,7 @@ import psycopg
 from cryptography.exceptions import InvalidTag
 from pydantic import SecretStr
 
-from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.conta.dominio import ContaIndisponivelError, ReautenticacaoGoogleNecessaria, ReautenticacaoNecessaria
 from app.core import rastreio
 from app.modules.agenda_escrita.write_gate import WriteGateError
 from app.modules.estudante.repositorio_pg import decodificar_credencial_agenda
@@ -42,10 +42,6 @@ TABELAS_OPERACIONAIS_PG = (
     "app.notificacoes",
     "app.estudantes",
 )
-
-
-class ReautenticacaoNecessaria(Exception):
-    pass
 
 
 def _apagar_dados(conn, estudante_id: str, pseudonimo_id: str | None) -> tuple[int, bool, int]:
@@ -161,6 +157,7 @@ def excluir_conta_atomica_pg(
     senha: str | None = None,
     idade_maxima: timedelta | None = None,
     revogar: Callable[[SecretStr], bool] | None = None,
+    exigir_conta_sem_senha: bool = False,
 ) -> tuple[int, bool, int]:
     """Bloqueia a conta, revalida a autorização e efetua a exclusão em uma transação."""
     if conexao is not None:
@@ -186,8 +183,12 @@ def excluir_conta_atomica_pg(
                 if not conferir_senha(senha, conta.senha_hash, conta.senha_sal):
                     raise ReautenticacaoNecessaria
             else:
+                if exigir_conta_sem_senha and conta.senha_hash is not None:
+                    raise ReautenticacaoNecessaria
                 instante = sessao.autenticado_em if sessao else None
                 if instante is None or not timedelta(0) <= repositorio.agora() - instante <= idade_maxima:
+                    if exigir_conta_sem_senha:
+                        raise ReautenticacaoGoogleNecessaria
                     raise ReautenticacaoNecessaria
             _registrar_revogacoes(repositorio, conn, estudante_id)
             pseudo = rastreio.pseudonimo_para_exclusao_pg(conn, estudante_id)

@@ -5,12 +5,12 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from psycopg.errors import UniqueViolation
 
-from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.conta.dominio import ContaIndisponivelError, ReautenticacaoGoogleNecessaria
 from app.modules.jornada.repositorio import ContaJornada, RepositorioJornadaSQLite
 from app.modules.jornada.repositorio_pg import RepositorioJornadaPostgres, conflito_email
 
@@ -31,6 +31,7 @@ class Conta:
     deletando_em: str | None = None
     consentimento_revogado_em: str | None = None
     lgpd_pendente: bool = False
+    tem_senha: bool = True
 
     @property
     def consentimento_ativo(self) -> bool:
@@ -56,6 +57,7 @@ class RepositorioContas(Protocol):
     def por_id(self, estudante_id: str) -> tuple[Conta, str | bytes | None] | None: ...
     def abrir_sessao(self, estudante_id: str, horas: float, *, senha_validada: str | bytes | None = None) -> tuple[str, str]: ...
     def estudante_da_sessao(self, token: str) -> str | None: ...
+    def exigir_sessao_recente(self, estudante_id: str, token: str | None, idade_maxima: timedelta) -> None: ...
     def fechar_sessao(self, token: str) -> None: ...
     def excluir(self, estudante_id: str) -> None: ...
     def existe(self, estudante_id: str) -> bool: ...
@@ -83,7 +85,7 @@ class RepositorioContasJornada:
         return Conta(
             conta.estudante_id, conta.email, conta.nome, conta.lgpd_versao or "", conta.lgpd_aceito_em or "",
             conta.criado_em, conta.senha_sal, conta.google_sub, conta.email_verificado, conta.deletando_em,
-            conta.consentimento_revogado_em, conta.lgpd_pendente,
+            conta.consentimento_revogado_em, conta.lgpd_pendente, tem_senha=conta.senha_hash is not None,
         )
 
     @staticmethod
@@ -141,6 +143,14 @@ class RepositorioContasJornada:
     def estudante_da_sessao(self, token: str) -> str | None:
         conta = self.jornada.autenticar_sessao(token)
         return conta.estudante_id if conta else None
+
+    def exigir_sessao_recente(self, estudante_id: str, token: str | None, idade_maxima: timedelta) -> None:
+        sessao = self.jornada.resolver_sessao(token) if token else None
+        if not (
+            sessao and sessao.conta.estudante_id == estudante_id and sessao.autenticado_em
+            and timedelta(0) <= self.jornada.agora() - sessao.autenticado_em <= idade_maxima
+        ):
+            raise ReautenticacaoGoogleNecessaria
 
     def fechar_sessao(self, token: str) -> None:
         self.jornada.revogar_sessao(token)

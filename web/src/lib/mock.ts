@@ -83,6 +83,8 @@ let contaMock = {
   nome: "Estudante",
   termo_versao: "2026-12-v1",
   consentido_em: "2026-12-06T12:00:00+00:00",
+  tem_senha: true,
+  lgpd_pendente: false,
   consentimento_ativo: true,
   consentimento_revogado_em: null as string | null,
 };
@@ -115,6 +117,7 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
     versao: "2026-12-v1",
     texto: "Termo de exemplo (modo mock). No modo real, este texto vem da API e diz o que é guardado, para quê e por quanto tempo.",
   }),
+  "GET /conta/google/iniciar": () => ({ url_autorizacao: null }),
   "POST /conta/cadastro": () => SESSAO_MOCK,
   "POST /conta/login": () => SESSAO_MOCK,
   "POST /conta/sair": () => ({}),

@@ -31,6 +31,8 @@ export type Conta = {
   nome: string;
   termo_versao: string;
   consentido_em: string;
+  tem_senha?: boolean;
+  lgpd_pendente?: boolean;
   consentimento_ativo?: boolean;
   consentimento_revogado_em?: string | null;
 };

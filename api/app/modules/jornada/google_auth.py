@@ -48,6 +48,10 @@ class ErroGoogleOAuth(Exception):
     pass
 
 
+class GoogleOAuthNaoConfigurado(ErroGoogleOAuth):
+    pass
+
+
 class _IdentidadeGoogle(DTO):
     sub: str
     email: Email
@@ -98,7 +102,7 @@ class GoogleAuth:
     def _configurado(self, redirect_uri: str) -> None:
         if not (self._config.google_oauth_client_id and self._config.google_oauth_client_secret
                 and _redirect_valido(redirect_uri)):
-            raise ErroGoogleOAuth("OAuth do Google não está configurado.")
+            raise GoogleOAuthNaoConfigurado("OAuth do Google não está configurado.")
 
     def _iniciar(
         self, finalidade: FinalidadeOAuth, redirect_uri: str, escopo: str, *,
@@ -130,8 +134,11 @@ class GoogleAuth:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         return f"{_GOOGLE_AUTHORIZE}?{urlencode(params)}"
 
-    def iniciar_login(self, *, cliente: str | None = None) -> str:
-        return self._iniciar("login_google", self._config.google_oauth_redirect_uri, _ESCOPO_LOGIN, cliente=cliente)
+    def iniciar_login(self, *, cliente: str | None = None, caminho_callback: str | None = None) -> str:
+        redirect = self._config.google_oauth_redirect_uri
+        if caminho_callback and _redirect_valido(redirect):
+            redirect = urlunsplit(urlsplit(redirect)._replace(path=caminho_callback, query=""))
+        return self._iniciar("login_google", redirect, _ESCOPO_LOGIN, cliente=cliente)
 
     def _estudante_consentido(self, token_sessao: str) -> str:
         conta = self._repo.autenticar_sessao(token_sessao, exigir_lgpd=True)

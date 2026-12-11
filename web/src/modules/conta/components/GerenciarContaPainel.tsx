@@ -8,7 +8,7 @@ import { useFluxo } from "@/modules/fluxo/FluxoProvider";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { useSessao } from "../SessaoProvider";
-import { aceitarConsentimento, excluirConta, exportarDados, obterTermo, revogarConsentimento } from "../service";
+import { aceitarConsentimento, excluirConta, exportarDados, iniciarLoginGoogle, obterTermo, revogarConsentimento, sair } from "../service";
 import type { Termo } from "../types";
 
 import "./conta.css";
@@ -41,6 +41,10 @@ export function GerenciarContaPainel() {
   const [verSenha, setVerSenha] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const [erroValidacaoExclusao, setErroValidacaoExclusao] = useState<string | null>(null);
+  const [reautenticando, setReautenticando] = useState(false);
+  const [erroReautenticacao, setErroReautenticacao] = useState<unknown>();
+  const [erroSaida, setErroSaida] = useState<unknown>();
+  const usaSenha = conta?.tem_senha !== false;
   const [erroExclusao, setErroExclusao] = useState<unknown>();
 
   useEffect(() => {
@@ -106,14 +110,14 @@ export function GerenciarContaPainel() {
       setErroValidacaoExclusao(`Digite ${PALAVRA_CONFIRMACAO} para confirmar a exclusão permanente.`);
       return;
     }
-    if (!senha) {
+    if (usaSenha && !senha) {
       setErroValidacaoExclusao("Informe sua senha para confirmar a exclusão da conta.");
       return;
     }
 
     setExcluindo(true);
     try {
-      await excluirConta(senha);
+      await excluirConta(usaSenha ? senha : undefined);
       limpar();
       encerrarLocal();
       window.location.replace("/entrar");
@@ -123,11 +127,41 @@ export function GerenciarContaPainel() {
     }
   }
 
+  async function reautenticar() {
+    setErroReautenticacao(undefined);
+    setReautenticando(true);
+    try {
+      await iniciarLoginGoogle(true);
+    } catch (falha) {
+      setErroReautenticacao(falha);
+      setReautenticando(false);
+    }
+  }
+
+  async function encerrar() {
+    try {
+      await sair();
+      limpar();
+      encerrarLocal();
+      window.location.replace("/entrar");
+    } catch (falha) {
+      setErroSaida(falha);
+    }
+  }
+
+  const precisaReautenticar = !usaSenha && erroExclusao instanceof ApiError && erroExclusao.status === 403;
+  const aguardandoConsentimento = conta?.lgpd_pendente && !conta.consentimento_revogado_em;
   const consentimentoRevogado = conta?.consentimento_ativo === false;
   const textoConfirmado = confirmacaoTexto.trim().toUpperCase() === PALAVRA_CONFIRMACAO;
 
   return (
     <>
+      {conta?.lgpd_pendente && (
+        <div className="acoes">
+          <button className="botao" type="button" onClick={() => void encerrar()}>Sair</button>
+          {erroSaida !== undefined && <AvisoErro erro={erroSaida} />}
+        </div>
+      )}
       <section className="conta-cartao" aria-labelledby="gerenciar-lgpd" aria-busy={carregando || revogando}>
         <h2 id="gerenciar-lgpd">Consentimento LGPD</h2>
 
@@ -145,7 +179,9 @@ export function GerenciarContaPainel() {
 
         {conta && (
           <p>
-            {consentimentoRevogado ? (
+            {aguardandoConsentimento ? (
+              <>Consentimento <strong>pendente</strong>. Leia e aceite o termo para acessar a jornada.</>
+            ) : consentimentoRevogado ? (
               <>
                 Consentimento <strong>revogado</strong>
                 {conta.consentimento_revogado_em
@@ -194,7 +230,11 @@ export function GerenciarContaPainel() {
           <AvisoErro titulo="Não foi possível exportar seus dados" erro={erroExportacao} />
         )}
 
-        {consentimentoRevogado && termo && (
+        {aguardandoConsentimento && (
+          <Link className="botao" href="/auth/google/retorno">Ler e aceitar o termo LGPD</Link>
+        )}
+
+        {consentimentoRevogado && !aguardandoConsentimento && termo && (
           <button type="button" className="botao" disabled={revogando} onClick={() => { void alterarConsentimento(true); }}>
             Aceitar termo LGPD ({termo.versao})
           </button>
@@ -260,7 +300,7 @@ export function GerenciarContaPainel() {
             />
           </label>
 
-          <label className="conta-campo">
+          {usaSenha && <label className="conta-campo">
             <span>Sua senha atual</span>
             <div className="conta-senha">
               <input
@@ -281,7 +321,7 @@ export function GerenciarContaPainel() {
                 {verSenha ? "Ocultar" : "Mostrar"}
               </button>
             </div>
-          </label>
+          </label>}
 
           {erroValidacaoExclusao && (
             <div className="aviso" role="alert">
@@ -294,15 +334,21 @@ export function GerenciarContaPainel() {
             <AvisoErro
               titulo="Não foi possível excluir a conta"
               erro={erroExclusao}
-              mensagem={mensagemErroExclusao(erroExclusao)}
+              mensagem={precisaReautenticar ? "Entre com Google novamente para excluir sua conta." : mensagemErroExclusao(erroExclusao)}
             />
           )}
 
+          {precisaReautenticar && (
+            <button type="button" className="botao" disabled={reautenticando} onClick={() => void reautenticar()}>
+              Reautenticar com Google
+            </button>
+          )}
+          {erroReautenticacao !== undefined && <AvisoErro erro={erroReautenticacao} />}
           <div className="acoes">
             <button
               type="submit"
               className="botao conta-botao-perigo"
-              disabled={excluindo || !textoConfirmado || !senha}
+              disabled={!conta || excluindo || !textoConfirmado || (usaSenha && !senha)}
             >
               {excluindo ? "Excluindo conta…" : "Excluir conta permanentemente"}
             </button>

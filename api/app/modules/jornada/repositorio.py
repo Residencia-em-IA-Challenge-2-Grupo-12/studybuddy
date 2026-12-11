@@ -18,7 +18,7 @@ from typing import Any, Literal
 from cryptography.exceptions import InvalidTag
 from pydantic import SecretStr
 
-from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.conta.dominio import ContaIndisponivelError, ReautenticacaoGoogleNecessaria, ReautenticacaoNecessaria
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.agenda_escrita.contratos import ApprovalClaim, PassoEscrita, ProvedorEscrita, StatusClaim
@@ -379,7 +379,9 @@ class RepositorioJornadaSQLite:
         if not versao.strip():
             raise ValueError("Versão do termo LGPD obrigatória.")
         with self._transacao() as conn:
-            self._exigir_conta(conn, estudante_id)
+            atual = self._exigir_conta(conn, estudante_id)
+            if atual.consentiu_lgpd and atual.lgpd_versao == versao:
+                return atual
             agora = self.agora().isoformat()
             conn.execute(
                 """UPDATE jornada_contas
@@ -906,6 +908,7 @@ class RepositorioJornadaSQLite:
         repo_estudante: RepositorioEstudante | None = None,
         token_sessao: str | None = None, senha_validada: str | bytes | None = None,
         antes_da_limpeza: Callable[[], None] | None = None,
+        idade_maxima: timedelta | None = None,
     ) -> DadosExcluidos:
         """Retira o acesso e mantém o registro de exclusão até todos os armazenamentos concluírem."""
         if not estudante_id:
@@ -918,6 +921,16 @@ class RepositorioJornadaSQLite:
                 raise ContaIndisponivelError("Sessão inválida para exclusão.")
             if senha_validada is not None and self._exigir_conta(conn, estudante_id).senha_hash != senha_validada:
                 raise ContaIndisponivelError("Credencial local indisponível.")
+            if idade_maxima is not None:
+                if self._exigir_conta(conn, estudante_id).senha_hash is not None:
+                    raise ReautenticacaoNecessaria
+                row = conn.execute(
+                    "SELECT autenticado_em FROM jornada_sessoes WHERE estudante_id = ? AND token_hash = ?",
+                    (estudante_id, _hash(token_sessao)) if token_sessao else (estudante_id, None),
+                ).fetchone()
+                instante = datetime.fromisoformat(row[0]) if row and row[0] else None
+                if instante is None or not timedelta(0) <= self.agora() - instante <= idade_maxima:
+                    raise ReautenticacaoGoogleNecessaria
             conn.execute("INSERT OR IGNORE INTO jornada_exclusoes_pendentes VALUES (?)", (estudante_id,))
             self._invalidar_autenticacao(conn, estudante_id, self.agora().isoformat())
         if antes_da_limpeza is not None:

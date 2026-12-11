@@ -1,4 +1,5 @@
 import { ApiError, api } from "@/lib/api";
+import { MODO } from "@/lib/modo";
 import { limparSessao, salvarSessao, type Sessao } from "@/lib/sessao";
 
 import {
@@ -53,6 +54,23 @@ export async function entrar(email: string, senha: string): Promise<Sessao> {
   return sessao;
 }
 
+export async function iniciarLoginGoogle(gerenciar = false): Promise<void> {
+  const { url_autorizacao } = await api<{ url_autorizacao: string | null }>(
+    "/conta/google/iniciar", { credentials: "include" },
+  );
+  if (!url_autorizacao) throw new ApiError(503, "Entrar com Google está indisponível no modo mock.");
+  if (gerenciar) window.sessionStorage.setItem("studybuddy.google.gerenciar", "1");
+  else window.sessionStorage.removeItem("studybuddy.google.gerenciar");
+  window.location.assign(url_autorizacao);
+}
+
+export async function trocarCodigoGoogle(codigo: string): Promise<Sessao> {
+  if (MODO === "mock") throw new ApiError(503, "Entrar com Google está indisponível no modo mock.");
+  const sessao = await api<Sessao>("/conta/google/trocar", json("POST", { codigo }));
+  salvarSessao(sessao);
+  return sessao;
+}
+
 export async function sair(): Promise<void> {
   await api<void>("/conta/sair", json("POST"));
   limparSessao();
@@ -71,7 +89,7 @@ export const aceitarConsentimento = (termo_versao: string) =>
 
 export const exportarDados = () => api<ExportacaoConta>("/conta/exportacao");
 
-export const excluirConta = (senha: string) => api<Exclusao>("/conta", json("DELETE", { senha }));
+export const excluirConta = (senha?: string) => api<Exclusao>("/conta", json("DELETE", { senha }));
 
 export async function obterPlanoConfirmadoResumo(signal?: AbortSignal): Promise<PlanoConfirmadoResumo | null> {
   try {

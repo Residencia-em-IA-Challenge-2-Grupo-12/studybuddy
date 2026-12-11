@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 
 from app.core import rastreio
 from app.core.config import settings
@@ -16,8 +17,7 @@ from app.modules.fluxo.service import obter_status_agenda
 from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import seguranca
-from .dominio import ContaIndisponivelError
-from .exclusao_pg import ReautenticacaoNecessaria
+from .dominio import ContaIndisponivelError, ReautenticacaoNecessaria
 from .repositorio import Conta, RepositorioContas, RepositorioContasJornada
 from .schemas import AgendaExportacaoOut, ContaOut, ExportacaoContaOut
 from .termo import TERMO_VERSAO
@@ -142,9 +142,6 @@ def atualizar_perfil(
 def aceitar_consentimento(contas: RepositorioContas, estudante_id: str, versao: str) -> Conta:
     if versao != TERMO_VERSAO:
         raise TermoDesatualizado
-    conta = conta_do_estudante(contas, estudante_id)
-    if conta is not None and conta.consentimento_ativo and conta.termo_versao == TERMO_VERSAO:
-        return conta
     try:
         return contas.aceitar_consentimento(estudante_id, versao)
     except ContaIndisponivelError:
@@ -187,24 +184,35 @@ def revogar_consentimento(contas: RepositorioContas, estudante_id: str) -> Conta
 
 def excluir_conta(
     contas: RepositorioContas, jornada: ServicoJornada, recursos: RecursosExclusao, *,
-    estudante_id: str, senha: str, token_sessao: str | None,
+    estudante_id: str, senha: str | None, token_sessao: str | None,
 ) -> ResultadoExclusao:
     """Reautentica a exclusão. No Postgres, a senha é conferida sob a mesma trava da exclusão."""
     achada = contas.por_id(estudante_id)
-    if achada is not None and achada[1] is None:
-        raise ContaSemSenha
+    if achada is None:
+        raise ContaIndisponivelError("Conta indisponível.")
+    conta, guardado = achada
+    idade_maxima = None
     senha_validada = None
-    if not contas.usa_postgres:
-        if achada is None or not seguranca.conferir_senha(senha, achada[1], achada[0].senha_sal):
+    if guardado is None:
+        if senha is not None:
+            raise ContaSemSenha
+        idade_maxima = timedelta(minutes=settings.reautenticacao_exclusao_minutos)
+    elif senha is None:
+        raise ReautenticacaoNecessaria
+    elif not contas.usa_postgres:
+        if not seguranca.conferir_senha(senha, guardado, conta.senha_sal):
             raise ReautenticacaoNecessaria
-        senha_validada = achada[1]
+        senha_validada = guardado
 
     if isinstance(contas, RepositorioContasJornada):
         dados = jornada.apagar_conta(
             estudante_id, recursos=recursos, token_sessao=token_sessao, senha=senha, senha_validada=senha_validada,
+            idade_maxima=idade_maxima, exigir_conta_sem_senha=idade_maxima is not None,
         )
         resultado = ResultadoExclusao(dados.linhas, dados.colecao, dados.chamadas)
     else:
+        if idade_maxima is not None:
+            contas.exigir_sessao_recente(estudante_id, token_sessao, idade_maxima)
         linhas = recursos.repo_estudante.excluir_estudante(estudante_id) if recursos.repo_estudante else 0
         colecao = recursos.vetorial.excluir_estudante(estudante_id) if recursos.vetorial else False
         recursos.remover_paginas(estudante_id)

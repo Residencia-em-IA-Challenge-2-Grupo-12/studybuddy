@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from urllib.parse import urlencode, urlsplit
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from app.core.config import settings
 
 from app.dependencias import (
     get_estudante_id, get_repositorio_contas, get_repositorio_estudante, recursos_exclusao, servico_da_requisicao,
 )
 from app.modules.estudante.repositorio import RepositorioEstudante
-from app.modules.jornada.service import RecursosExclusao, ServicoJornada
+from app.modules.jornada.google_auth import ErroGoogleOAuth, GoogleOAuthNaoConfigurado, _redirect_valido
+from app.modules.jornada.oauth_http import _guardar_estado, _limpar_estado, _origem_cliente, _verificar_estado
+from app.modules.jornada.schemas import GoogleCodigoOut, GoogleIniciarOut
+from app.modules.jornada.service import FalhaJornada, RecursosExclusao, ServicoJornada
 
 from . import service
+from .dominio import ReautenticacaoGoogleNecessaria
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
     AceitarConsentimentoIn,
@@ -39,6 +48,8 @@ def _conta_out(c) -> ContaOut:
         consentido_em=c.consentido_em,
         consentimento_ativo=c.consentimento_ativo,
         consentimento_revogado_em=c.consentimento_revogado_em,
+        tem_senha=c.tem_senha,
+        lgpd_pendente=c.lgpd_pendente,
     )
 
 
@@ -173,7 +184,7 @@ def revogar_consentimento(
 
 @router.delete("", response_model=ExclusaoOut)
 def excluir(
-    dados: ExclusaoIn,
+    dados: ExclusaoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     contas: RepositorioContas = Depends(get_repositorio_contas),
     jornada: ServicoJornada = Depends(servico_da_requisicao),
@@ -184,14 +195,96 @@ def excluir(
     planos, credencial da agenda, a coleção vetorial dos materiais e as chamadas de LLM ligadas a ele."""
     try:
         r = service.excluir_conta(
-            contas, jornada, recursos, estudante_id=estudante_id, senha=dados.senha,
+            contas, jornada, recursos, estudante_id=estudante_id, senha=dados.senha if dados else None,
             token_sessao=token_do_header(authorization),
         )
     except service.ContaSemSenha:
         raise HTTPException(403, detail="Esta conta não tem senha local. Entre com o Google para excluir a conta.") from None
+    except ReautenticacaoGoogleNecessaria:
+        raise HTTPException(403, detail="Reautentique-se com o Google para excluir a conta.") from None
     except service.ContaIndisponivelError:
         raise HTTPException(401, detail="Sessão inválida ou expirada.", headers={"WWW-Authenticate": "Bearer"}) from None
     except service.ReautenticacaoNecessaria:
         raise HTTPException(403, detail="Senha incorreta. A conta não foi excluída.") from None
     return ExclusaoOut(linhas_apagadas=r.linhas_apagadas, colecao_de_materiais_apagada=r.colecao_de_materiais_apagada,
                        chamadas_de_llm_apagadas=r.chamadas_de_llm_apagadas)
+
+
+_CALLBACK_GOOGLE = "/conta/google/callback"
+_COOKIE_GOOGLE = "sb_conta_google_state"
+_HEADERS_OAUTH = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+@router.get("/google/iniciar")
+def google_iniciar(
+    request: Request, response: Response, servico: ServicoJornada = Depends(servico_da_requisicao),
+) -> GoogleIniciarOut:
+    try:
+        url = servico.google_auth.iniciar_login(
+            cliente=_origem_cliente(request), caminho_callback=_CALLBACK_GOOGLE,
+        )
+    except GoogleOAuthNaoConfigurado as erro:
+        raise HTTPException(503, detail=str(erro), headers=_HEADERS_OAUTH) from None
+    response.headers.update(_HEADERS_OAUTH)
+    return _guardar_estado(request, response, servico, _COOKIE_GOOGLE, _CALLBACK_GOOGLE, url)
+
+
+def _frontend_google(request: Request) -> str | None:
+    destino = settings.frontend_url.strip()
+    aceita_html = any(
+        tipo.split(";")[0].strip().lower() == "text/html"
+        for tipo in request.headers.get("accept", "").split(",")
+    )
+    if aceita_html and _redirect_valido(destino):
+        partes = urlsplit(destino)
+        origem = f"{partes.scheme}://{partes.netloc}"
+        if origem in settings.cors_origins:
+            return origem
+    return None
+
+
+@router.get("/google/callback", response_model=GoogleCodigoOut)
+def google_callback(
+    request: Request, servico: ServicoJornada = Depends(servico_da_requisicao),
+    state: str = Query(default="", max_length=128),
+    code: str = Query(default="", max_length=4096),
+    error: str = Query(default="", max_length=128),
+) -> Response:
+    destino = _frontend_google(request)
+    try:
+        _verificar_estado(request, servico, _COOKIE_GOOGLE, state)
+        if error:
+            motivo = "access_denied" if error == "access_denied" else "falha"
+            resposta = (
+                RedirectResponse(f"{destino}/entrar?erro_google={motivo}", status_code=303)
+                if destino else JSONResponse({"detail": "Autorização Google não concluída."}, status_code=400)
+            )
+        else:
+            codigo = servico.google_auth.callback_login(state=state, code=code).get_secret_value()
+            resposta = (
+                RedirectResponse(f"{destino}/auth/google/retorno#{urlencode({'codigo': codigo})}", status_code=303)
+                if destino else JSONResponse({"codigo": codigo})
+            )
+    except FalhaJornada:
+        resposta = JSONResponse({"detail": "Inicie a autorização neste navegador."}, status_code=403)
+    except ErroGoogleOAuth as erro:
+        resposta = (
+            RedirectResponse(f"{destino}/entrar?erro_google=falha", status_code=303)
+            if destino else JSONResponse({"detail": str(erro)}, status_code=400)
+        )
+    return _limpar_estado(resposta, request, _COOKIE_GOOGLE)
+
+
+@router.post("/google/trocar")
+def google_trocar(
+    entrada: GoogleCodigoOut, response: Response, servico: ServicoJornada = Depends(servico_da_requisicao),
+) -> SessaoOut:
+    try:
+        sessao = servico.google_auth.trocar_codigo(entrada.codigo)
+    except ErroGoogleOAuth as erro:
+        raise HTTPException(400, detail=str(erro), headers=_HEADERS_OAUTH) from None
+    response.headers.update(_HEADERS_OAUTH)
+    return SessaoOut(
+        estudante_id=sessao.estudante_id, token=sessao.token.get_secret_value(),
+        expira_em=sessao.expira_em.isoformat(),
+    )

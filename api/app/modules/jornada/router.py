@@ -1,11 +1,10 @@
 """Rotas e tradução de erros do contrato HTTP da jornada."""
 
-import hmac
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import PurePosixPath
 from typing import Annotated
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Path, Query, Request, Response
@@ -22,6 +21,7 @@ from app.dependencias import obter_estudante, obter_token, recursos_exclusao, se
 
 from . import schemas as s
 from .google_auth import ErroGoogleOAuth, _redirect_valido
+from .oauth_http import _guardar_estado, _limpar_estado, _origem_cliente, _verificar_estado
 from .repositorio import LimiteEstadoOAuthError
 from .service import Estudante, FalhaJornada, RecursosExclusao, ServicoJornada, localizar
 
@@ -31,7 +31,7 @@ router = APIRouter(
     responses={status: {"model": s.ErroAPI} for status in (401, 403, 404, 409, 422)},
 )
 _ROTAS_LGPD_PENDENTE = frozenset({
-    "/conta/termo", "/conta/eu", "/conta/sair", "/api/v1/eu", "/health", "/docs", "/openapi.json",
+    "/conta/termo", "/conta/eu", "/conta/sair", "/conta/consentimento/aceitar", "/conta/exportacao", "/conta", "/api/v1/eu", "/health", "/docs", "/openapi.json",
 })
 _COOKIE_LOGIN = "sb_oauth_login_state"
 _COOKIE_AGENDA = "sb_oauth_agenda_state"
@@ -54,36 +54,6 @@ def cadastro(entrada: s.CadastroIn, servico: Servico) -> s.CadastroOut:
 @router.post("/auth/login")
 def login(entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
     return servico.login(entrada)
-
-
-def _guardar_estado(
-    request: Request, response: Response, servico: ServicoJornada, cookie: str, caminho: str, url: str,
-) -> s.GoogleIniciarOut:
-    estado = parse_qs(urlsplit(url).query)["state"][0]
-    response.set_cookie(
-        cookie, servico.repositorio.assinar_estado_navegador(estado, finalidade=cookie), max_age=600, path=caminho,
-        httponly=True, samesite="lax", secure=request.url.scheme == "https",
-    )
-    response.headers["Cache-Control"] = "no-store"
-    return s.GoogleIniciarOut(url_autorizacao=url)
-
-
-def _verificar_estado(request: Request, servico: ServicoJornada, cookie: str, state: str) -> None:
-    esperado = request.cookies.get(cookie, "")
-    digest = servico.repositorio.assinar_estado_navegador(state, finalidade=cookie)
-    if not esperado.isascii() or not hmac.compare_digest(esperado, digest):
-        raise FalhaJornada(403, "OAUTH_ESTADO_INVALIDO", "Inicie a autorização neste navegador.")
-
-
-def _limpar_estado(resposta: Response, request: Request, cookie: str) -> Response:
-    resposta.delete_cookie(cookie, path=request.url.path, httponly=True, samesite="lax", secure=request.url.scheme == "https")
-    resposta.headers["Cache-Control"] = "no-store"
-    resposta.headers["Referrer-Policy"] = "no-referrer"
-    return resposta
-
-
-def _origem_cliente(request: Request) -> str:
-    return request.client.host if request.client and request.client.host else "desconhecido"
 
 
 @router.get("/auth/google/iniciar")

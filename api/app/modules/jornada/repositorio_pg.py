@@ -164,7 +164,9 @@ class RepositorioJornadaPostgres:
     def aceitar_lgpd(self, estudante_id: str, versao: str, *, token: str | None = None) -> ContaJornada:
         if not versao.strip():
             raise ValueError("Versão do termo LGPD obrigatória.")
-        with self.escrita(estudante_id, token=token) as (conn, _):
+        with self.escrita(estudante_id, token=token) as (conn, atual):
+            if atual.consentiu_lgpd and atual.lgpd_versao == versao:
+                return atual
             agora = self.agora().isoformat()
             row = conn.execute(
                 """UPDATE app.contas SET termo_versao = %s, consentido_em = %s, lgpd_pendente = false,
