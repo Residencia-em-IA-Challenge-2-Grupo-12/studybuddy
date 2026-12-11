@@ -202,6 +202,28 @@ def test_classificador_cai_nas_regras(monkeypatch, falha):
 
 
 @pytest.mark.parametrize(("pedido", "rota"), [
+    ("Estou exausto e quase não dormi, ajuste meu plano para eu conseguir descansar.", "reducao_danos"),
+    ("Dormi 3 horas. Refaz minha semana?", "reducao_danos"),
+    ("Não aguento mais, estou exausta, muda meu plano", "reducao_danos"),
+    ("Mude meu plano, não quero ficar exausto de novo", "reajustar"),
+    ("Reorganiza a semana para evitar burnout", "reajustar"),
+    ("Não estou esgotada, só perdi a sessão de ontem", "reajustar"),
+    ("Não dormi bem, remarca a sessão de hoje", "reajustar"),
+    ("Estou no limite do prazo, remarca a sessão de hoje", "reajustar"),
+    ("Estou meio cansado, remarca a sessão de hoje", "reajustar"),
+])
+def test_exaustao_escrita_vale_mesmo_quando_o_modelo_nao_percebe(monkeypatch, pedido, rota):
+    _com_llm(monkeypatch, json.dumps({"intencao": "reajustar", "rota": "reajustar"}))
+    saida = intencao.classificar(pedido)
+    assert saida.usou_llm and (saida.diretiva.intencao, saida.diretiva.rota) == ("reajustar", rota)
+
+
+def test_exaustao_nao_muda_a_rota_de_uma_duvida(monkeypatch):
+    _com_llm(monkeypatch, json.dumps({"intencao": "tirar_duvida", "rota": "explicar"}))
+    assert intencao.classificar("Como estudar quando estou exausto?").diretiva.rota == "explicar"
+
+
+@pytest.mark.parametrize(("pedido", "rota"), [
     ("virei a noite, monta uma semana leve", "reducao_danos"), ("monta minha semana", "planejar")])
 def test_pedido_escrito_decide_a_rota_do_plano(pedido, rota):
     from fakes import AnalysisFake, GuardrailsFake, ResearchFake, ValidationFake
