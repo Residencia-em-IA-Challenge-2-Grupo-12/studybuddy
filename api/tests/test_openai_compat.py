@@ -207,13 +207,13 @@ def test_perfil_muse_exige_opt_in_e_configura_guardrails(monkeypatch, servidor, 
         assert isinstance(chat, ChatOpenAICompat)
         assert chat.base_url == "https://api.meta.ai/v1"
         assert chat.model == "muse-ember-1.1"
-        assert chat.max_tokens == 1024
+        assert chat.max_tokens == 16384
         assert chat.reasoning_effort == "low"
         assert chat.temperature == 0.0
     assert llm.guardrails_veredito().invoke("Teste").content == "ok"
     req, corpo = pedidos[0]
     assert str(req.url) == "https://api.meta.ai/v1/chat/completions"
-    assert corpo["max_tokens"] == 1024
+    assert corpo["max_tokens"] == 16384
     assert corpo["reasoning_effort"] == "low"
     mensagem = "Como estudar física?"
     assert verificar_hate_speech(mensagem).permitido
@@ -287,3 +287,25 @@ def test_finish_reason_length_sem_texto_explica_limite():
         chat = ChatOpenAICompat(model="muse-ember-1.1", base_url="https://invalido.test/v1", client=client)
         with pytest.raises(ValueError, match="finish_reason=length"):
             chat.invoke("Olá")
+
+
+def test_perfil_nao_trunca_max_tokens_maior_do_chamador(monkeypatch, servidor):
+    client, pedidos, respostas = servidor
+    respostas.extend(["ok", "ok", "ok", "ok"])
+    monkeypatch.setattr(llm, "httpx", SimpleNamespace(Client=lambda **_: client))
+    base = dict(llm_perfil="muse-ember-1.1", llm_permitir_remoto_dev=True)
+
+    c_padrao = Settings(_env_file=None, **base)
+    assert llm.ProvedorLLM(c_padrao).chat("local", timeout=1, max_tokens=20000).invoke("1").content == "ok"
+    assert pedidos[-1][1]["max_tokens"] == 20000
+
+    assert llm.ProvedorLLM(c_padrao).chat("local", timeout=1, max_tokens=160).invoke("2").content == "ok"
+    assert pedidos[-1][1]["max_tokens"] == 16384
+
+    c_override = Settings(_env_file=None, **base, llm_openai_compat_max_tokens=4096)
+    assert llm.ProvedorLLM(c_override).chat("local", timeout=1, max_tokens=20000).invoke("3").content == "ok"
+    assert pedidos[-1][1]["max_tokens"] == 4096
+
+    c_vazio = Settings(_env_file=None, **base, llm_openai_compat_max_tokens="")
+    assert llm.ProvedorLLM(c_vazio).chat("local", timeout=1, max_tokens=160).invoke("4").content == "ok"
+    assert pedidos[-1][1]["max_tokens"] == 160
