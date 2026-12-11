@@ -20,6 +20,7 @@ def _isolamento(monkeypatch, tmp_path):
     monkeypatch.setattr(dependencias, "_REPOSITORIO_MEMORIA", RepositorioEstudanteMemoria())
     monkeypatch.setattr(settings, "auditoria_sal", "sal-de-teste")
     monkeypatch.setattr(settings, "credenciais_chave", "chave-de-teste-PG-com-mais-de-32-bytes")
+    monkeypatch.setattr(settings, "estudante_crypto_key", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
     monkeypatch.setattr(settings, "mlflow_tracking_uri", "")
     # Guardrails ([4.8]) só com as regras: os testes que precisam do gatekeeper passam um classificador falso
     monkeypatch.setattr(settings, "guardrails_llm", False)

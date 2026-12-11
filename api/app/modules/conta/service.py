@@ -38,6 +38,18 @@ class ContaSemSenha(Exception):
     pass
 
 
+class ContaNaoEncontrada(Exception):
+    pass
+
+
+class SenhaAtualIncorreta(Exception):
+    pass
+
+
+class ConsentimentoRevogado(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Sessao:
     estudante_id: str
@@ -84,6 +96,54 @@ def entrar(contas: RepositorioContas, *, email: str, senha: str) -> Sessao:
 def conta_do_estudante(contas: RepositorioContas, estudante_id: str) -> Conta | None:
     achada = contas.por_id(estudante_id)
     return None if achada is None else achada[0]
+
+
+def exigir_consentimento_ativo(contas: RepositorioContas, estudante_id: str) -> None:
+    """Recusa operações de planejamento quando a conta existente revogou o consentimento LGPD."""
+    conta = conta_do_estudante(contas, estudante_id)
+    if conta is not None and not conta.consentimento_ativo:
+        raise ConsentimentoRevogado
+
+
+def atualizar_perfil(
+    contas: RepositorioContas,
+    estudante_id: str,
+    *,
+    nome: str | None = None,
+    email: str | None = None,
+    senha_atual: str | None = None,
+    nova_senha: str | None = None,
+) -> Conta:
+    """Atualiza nome, e-mail e (opcionalmente) senha após conferir a senha atual."""
+    achada = contas.por_id(estudante_id)
+    if achada is None:
+        raise ContaNaoEncontrada
+    conta, guardado = achada
+    novo_hash: str | None = None
+    if nova_senha is not None:
+        if guardado is None:
+            raise ContaSemSenha
+        if not senha_atual or not seguranca.conferir_senha(senha_atual, guardado, conta.senha_sal):
+            raise SenhaAtualIncorreta
+        novo_hash = seguranca.hash_senha(nova_senha)
+    try:
+        atualizada = contas.atualizar_perfil(
+            estudante_id, nome=nome, email=email, senha_hash=novo_hash,
+        )
+    except ContaIndisponivelError:
+        raise ContaNaoEncontrada from None
+    logger.info("perfil atualizado", extra={"estudante": rastreio.pseudonimo(estudante_id)})
+    return atualizada
+
+
+def revogar_consentimento(contas: RepositorioContas, estudante_id: str) -> Conta:
+    """Registra a revogação do consentimento LGPD da conta."""
+    try:
+        conta = contas.revogar_consentimento(estudante_id)
+    except ContaIndisponivelError:
+        raise ContaNaoEncontrada from None
+    logger.info("consentimento revogado", extra={"estudante": rastreio.pseudonimo(estudante_id)})
+    return conta
 
 
 def excluir_conta(

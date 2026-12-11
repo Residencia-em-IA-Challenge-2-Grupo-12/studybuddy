@@ -15,6 +15,8 @@ from app.core import cifra
 from app.core.config import settings
 from app.modules.agentes.contratos import ContextoEstudante, Material, ProvedorAgenda
 from app.modules.agentes.research.agenda import ErroAgenda
+from app.modules.conta import service as conta_service
+from app.modules.conta.repositorio import RepositorioContas
 from app.modules.estudante.modelos import CompromissoFixo, PerfilEstudante, PlanoConfirmado, RegistroCheckIn
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.dependencias import (
@@ -22,6 +24,7 @@ from app.dependencias import (
     get_maestro,
     get_oauth_token_client,
     get_provedor_agenda,
+    get_repositorio_contas,
     get_repositorio_estudante,
     get_repositorio_vetorial,
 )
@@ -374,16 +377,28 @@ def desconectar_agenda(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _exigir_consentimento_plano(contas: RepositorioContas, estudante_id: str) -> None:
+    try:
+        conta_service.exigir_consentimento_ativo(contas, estudante_id)
+    except conta_service.ConsentimentoRevogado:
+        raise HTTPException(
+            status_code=403,
+            detail="Consentimento LGPD revogado. Aceite novamente o termo para gerar ou ajustar planos.",
+        ) from None
+
+
 # ---------------------------------------------------------------- Plano pelo Maestro e recálculo
 @router.post("/plano", response_model=PlanoOut)
 def gerar_plano(
     dados: PlanoIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
     """Guardrails -> Research -> Analysis <-> Validation -> Communication. Não grava: confirme em `/fluxo/confirmar`."""
+    _exigir_consentimento_plano(contas, estudante_id)
     return service.gerar_plano(repo, estudante_id, dados or PlanoIn(), maestro=maestro, provedor_agenda=provedor_agenda)
 
 
@@ -392,10 +407,12 @@ def recalcular_plano(
     dados: RecalcularIn | None = None,
     estudante_id: str = Depends(get_estudante_id),
     repo: RepositorioEstudante = Depends(get_repositorio_estudante),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
     provedor_agenda: ProvedorAgenda | None = Depends(get_provedor_agenda),
     maestro=Depends(get_maestro),
 ):
     """Proposta de novo plano (check-in ruim ou sessões não cumpridas), com o que mudou e por quê. Nada é gravado."""
+    _exigir_consentimento_plano(contas, estudante_id)
     return service.recalcular_plano(repo, estudante_id, dados or RecalcularIn(), maestro=maestro,
                                     provedor_agenda=provedor_agenda)
 

@@ -10,6 +10,7 @@ from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 from . import service
 from .repositorio import EmailEmUso, RepositorioContas
 from .schemas import (
+    AtualizarPerfilIn,
     CadastroIn,
     ContaOut,
     ExclusaoIn,
@@ -25,8 +26,15 @@ router = APIRouter(prefix="/conta", tags=["conta"])
 
 
 def _conta_out(c) -> ContaOut:
-    return ContaOut(estudante_id=c.estudante_id, email=c.email, nome=c.nome, termo_versao=c.termo_versao,
-                    consentido_em=c.consentido_em)
+    return ContaOut(
+        estudante_id=c.estudante_id,
+        email=c.email,
+        nome=c.nome,
+        termo_versao=c.termo_versao,
+        consentido_em=c.consentido_em,
+        consentimento_ativo=c.consentimento_ativo,
+        consentimento_revogado_em=c.consentimento_revogado_em,
+    )
 
 
 @router.get("/termo", response_model=TermoOut)
@@ -71,6 +79,60 @@ def eu(estudante_id: str = Depends(get_estudante_id), contas: RepositorioContas 
     conta = service.conta_do_estudante(contas, estudante_id)
     if conta is None:
         raise HTTPException(404, detail="Conta não encontrada.")
+    return _conta_out(conta)
+
+
+def _atualizar_perfil(dados: AtualizarPerfilIn, estudante_id: str, contas: RepositorioContas) -> ContaOut:
+    try:
+        conta = service.atualizar_perfil(
+            contas,
+            estudante_id,
+            nome=dados.nome,
+            email=dados.email,
+            senha_atual=dados.senha_atual,
+            nova_senha=dados.nova_senha,
+        )
+    except service.ContaNaoEncontrada:
+        raise HTTPException(404, detail="Conta não encontrada.") from None
+    except service.ContaSemSenha:
+        raise HTTPException(403, detail="Esta conta não tem senha local para alterar.") from None
+    except service.SenhaAtualIncorreta:
+        raise HTTPException(403, detail="Senha atual incorreta.") from None
+    except EmailEmUso:
+        raise HTTPException(409, detail="Este e-mail já está em uso por outra conta.") from None
+    return _conta_out(conta)
+
+
+@router.put("/eu", response_model=ContaOut)
+def atualizar_perfil_put(
+    dados: AtualizarPerfilIn,
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+):
+    """Atualiza nome, e-mail e, opcionalmente, senha da conta autenticada ([19.0])."""
+    return _atualizar_perfil(dados, estudante_id, contas)
+
+
+@router.patch("/eu", response_model=ContaOut)
+def atualizar_perfil_patch(
+    dados: AtualizarPerfilIn,
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+):
+    """Atualiza parcialmente nome, e-mail e, opcionalmente, senha da conta autenticada ([19.0])."""
+    return _atualizar_perfil(dados, estudante_id, contas)
+
+
+@router.post("/consentimento/revogar", response_model=ContaOut)
+def revogar_consentimento(
+    estudante_id: str = Depends(get_estudante_id),
+    contas: RepositorioContas = Depends(get_repositorio_contas),
+):
+    """Revoga o consentimento LGPD da conta e bloqueia novas gerações ou ajustes de plano ([19.0])."""
+    try:
+        conta = service.revogar_consentimento(contas, estudante_id)
+    except service.ContaNaoEncontrada:
+        raise HTTPException(404, detail="Conta não encontrada.") from None
     return _conta_out(conta)
 
 
