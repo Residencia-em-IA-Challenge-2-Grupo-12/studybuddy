@@ -5,10 +5,11 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { ApiError } from "@/lib/api";
 import { useFluxo } from "@/modules/fluxo/FluxoProvider";
+import { limparPropostaPendente } from "@/modules/plano/propostaPendente";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
 import { useSessao } from "../SessaoProvider";
-import { excluirConta, obterTermo, revogarConsentimento } from "../service";
+import { aceitarConsentimento, excluirConta, exportarDados, obterTermo, revogarConsentimento } from "../service";
 import type { Termo } from "../types";
 
 import "./conta.css";
@@ -26,6 +27,8 @@ export function GerenciarContaPainel() {
   const { limpar } = useFluxo();
   const { conta, carregando, erro: erroConta, atualizarConta, recarregar, encerrarLocal } = useSessao();
 
+  const [exportando, setExportando] = useState(false);
+  const [erroExportacao, setErroExportacao] = useState<unknown>();
   const [termo, setTermo] = useState<Termo | null>(null);
   const [erroTermo, setErroTermo] = useState<unknown>();
 
@@ -55,22 +58,41 @@ export function GerenciarContaPainel() {
     };
   }, []);
 
-  async function confirmarRevogacao() {
+  async function alterarConsentimento(aceitar = false) {
     if (revogando) return;
     setErroRevogacao(undefined);
     setSucessoRevogacao(null);
     setRevogando(true);
     try {
-      const atualizada = await revogarConsentimento();
+      const atualizada = aceitar && termo ? await aceitarConsentimento(termo.versao) : await revogarConsentimento();
       atualizarConta(atualizada);
       setConfirmandoRevogacao(false);
       setSucessoRevogacao(
-        "Consentimento LGPD revogado. Novas gerações e ajustes de plano foram bloqueados.",
+        aceitar ? "Consentimento LGPD ativo." : "Consentimento LGPD revogado. Novas gerações e ajustes de plano foram bloqueados.",
       );
     } catch (falha) {
       setErroRevogacao(falha);
     } finally {
       setRevogando(false);
+    }
+  }
+
+  async function baixarExportacao() {
+    setExportando(true);
+    setErroExportacao(undefined);
+    try {
+      const dados = await exportarDados();
+      const blob = new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `studybuddy-dados-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (falha) {
+      setErroExportacao(falha);
+    } finally {
+      setExportando(false);
     }
   }
 
@@ -93,8 +115,9 @@ export function GerenciarContaPainel() {
     setExcluindo(true);
     try {
       await excluirConta(senha);
-      encerrarLocal();
+      limparPropostaPendente();
       limpar();
+      encerrarLocal();
       window.location.replace("/entrar");
     } catch (falha) {
       setErroExclusao(falha);
@@ -154,7 +177,7 @@ export function GerenciarContaPainel() {
 
         {erroRevogacao !== undefined && (
           <AvisoErro
-            titulo="Não foi possível revogar o consentimento"
+            titulo="Não foi possível alterar o consentimento"
             erro={erroRevogacao}
             mensagem="Tente novamente em instantes."
           />
@@ -164,6 +187,19 @@ export function GerenciarContaPainel() {
           <p className="conta-sucesso" role="status">
             {sucessoRevogacao}
           </p>
+        )}
+
+        <button type="button" className="botao" disabled={exportando || !conta} onClick={() => { void baixarExportacao(); }}>
+          {exportando ? "Preparando exportação…" : "Exportar meus dados (LGPD)"}
+        </button>
+        {erroExportacao !== undefined && (
+          <AvisoErro titulo="Não foi possível exportar seus dados" erro={erroExportacao} />
+        )}
+
+        {consentimentoRevogado && termo && (
+          <button type="button" className="botao" disabled={revogando} onClick={() => { void alterarConsentimento(true); }}>
+            Aceitar termo LGPD ({termo.versao})
+          </button>
         )}
 
         {!consentimentoRevogado && (
@@ -177,7 +213,7 @@ export function GerenciarContaPainel() {
                   type="button"
                   className="botao conta-botao-perigo"
                   disabled={revogando}
-                  onClick={() => { void confirmarRevogacao(); }}
+                  onClick={() => { void alterarConsentimento(); }}
                 >
                   {revogando ? "Revogando…" : "Confirmar revogação"}
                 </button>

@@ -1,10 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+
+import { assinarSessao, estudanteDoArmazenamento } from "@/lib/sessao";
 
 import type { CheckIn, ContextoEstudante, EscalasCheckIn, Material } from "./types";
 
-const CHAVE = "studybuddy.fluxo.v1";
+const CHAVE_LEGADA = "studybuddy.fluxo.v1";
+const estudanteNoServidor = () => null;
 
 export type EstadoFluxo = {
   contexto: ContextoEstudante | null;
@@ -64,44 +67,49 @@ function hidratar(salvo: unknown): EstadoFluxo {
 const Contexto = createContext<Fluxo | null>(null);
 
 export function FluxoProvider({ children }: { children: React.ReactNode }) {
-  const [estado, setEstado] = useState<EstadoFluxo>(VAZIO);
-  const [hidratado, setHidratado] = useState(false);
+  const estudante = useSyncExternalStore(assinarSessao, estudanteDoArmazenamento, estudanteNoServidor);
+  const chave = estudante ? `studybuddy.fluxo.v2:${estudante}` : null;
+  const [registro, setRegistro] = useState<{ chave: string | null; estado: EstadoFluxo }>();
+  const hidratado = registro?.chave === chave;
+  const estado = hidratado ? registro.estado : VAZIO;
 
-  // O servidor renderiza vazio e o estado vem do localStorage depois da montagem: assim a
-  // hidratação não diverge e os passos não piscam com dado de outra sessão.
   useEffect(() => {
+    let estado = VAZIO;
     try {
-      const bruto = window.localStorage.getItem(CHAVE);
-      if (bruto) {
-        setEstado(hidratar(JSON.parse(bruto)));
-      }
+      const bruto = chave && window.localStorage.getItem(chave);
+      if (bruto) estado = hidratar(JSON.parse(bruto));
     } catch {
-      // localStorage bloqueado ou conteúdo inválido: começa do zero
+      // localStorage bloqueado ou conteúdo inválido
     }
-    setHidratado(true);
-  }, []);
+    setRegistro({ chave, estado });
+  }, [chave]);
 
   useEffect(() => {
-    if (!hidratado) return;
+    if (!hidratado || !chave || estudanteDoArmazenamento() !== estudante) return;
     try {
-      window.localStorage.setItem(CHAVE, JSON.stringify(estado));
+      if (estado !== VAZIO) window.localStorage.setItem(chave, JSON.stringify(estado));
     } catch {
       // sem persistência, o fluxo continua funcionando nesta aba
     }
-  }, [estado, hidratado]);
+  }, [chave, estado, estudante, hidratado]);
 
   const definir = useCallback((parcial: Partial<EstadoFluxo>) => {
-    setEstado((atual) => ({ ...atual, ...parcial }));
-  }, []);
+    if (!chave || estudanteDoArmazenamento() !== estudante) return;
+    setRegistro((atual) => ({
+      chave,
+      estado: { ...(atual?.chave === chave ? atual.estado : VAZIO), ...parcial },
+    }));
+  }, [chave, estudante]);
 
   const limpar = useCallback(() => {
     try {
-      window.localStorage.removeItem(CHAVE);
+      if (chave) window.localStorage.removeItem(chave);
+      window.localStorage.removeItem(CHAVE_LEGADA);
     } catch {
       // O estado em memória também é descartado quando o armazenamento está bloqueado.
     }
-    setEstado(VAZIO);
-  }, []);
+    setRegistro((atual) => atual?.chave === chave ? { chave, estado: VAZIO } : atual);
+  }, [chave]);
 
   const valor = useMemo<Fluxo>(
     () => ({ ...estado, hidratado, definir, limpar }),

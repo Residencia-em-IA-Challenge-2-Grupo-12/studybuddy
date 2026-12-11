@@ -1,3 +1,5 @@
+import { MODO } from "./modo";
+
 /** Sessão do estudante ([8.2]): o token que a API devolve no cadastro ou no login.
  *  Fica no localStorage do navegador; a API guarda só o hash dele e ele expira (SESSAO_HORAS). */
 
@@ -10,7 +12,7 @@ function notificarSessao(): void {
   window.dispatchEvent(new Event(EVENTO_SESSAO));
 }
 
-export type Sessao = { estudante_id: string; token: string; expira_em: string };
+export type Sessao = { estudante_id: string; token: string; expira_em?: string | null };
 
 export function registrarSessaoExpirada(): void {
   if (typeof window === "undefined") return;
@@ -39,7 +41,8 @@ export function obterSessao(): Sessao | null {
     if (!bruto) return null;
     const sessao = JSON.parse(bruto) as Sessao;
     const tokenValido = typeof sessao?.token === "string" && sessao.token.length > 0;
-    const prazoValido = Date.parse(sessao?.expira_em) > Date.now();
+    const prazoValido = sessao?.expira_em == null ||
+      (typeof sessao.expira_em === "string" && Date.parse(sessao.expira_em) > Date.now());
     if (!tokenValido || !prazoValido) {
       window.localStorage.removeItem(CHAVE);
       if (tokenValido && !prazoValido) registrarSessaoExpirada();
@@ -49,6 +52,10 @@ export function obterSessao(): Sessao | null {
   } catch {
     return null;
   }
+}
+
+export function estudanteDoArmazenamento(): string | null {
+  return MODO === "mock" ? "mock" : obterSessao()?.estudante_id || null;
 }
 
 export function temSessao(): boolean {
@@ -61,8 +68,8 @@ export function assinarSessao(atualizar: () => void): () => void {
   function verificar() {
     window.clearTimeout(temporizador);
     const sessao = obterSessao();
-    if (sessao) {
-      const restante = Date.parse(sessao.expira_em) - Date.now();
+    const restante = Date.parse(sessao?.expira_em ?? "") - Date.now();
+    if (Number.isFinite(restante)) {
       temporizador = window.setTimeout(verificar, Math.min(Math.max(restante, 0), 2_147_483_647));
     }
     atualizar();

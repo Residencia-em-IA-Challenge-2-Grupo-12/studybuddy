@@ -6,6 +6,7 @@ import type {
   AtualizarPerfilPayload,
   Conta,
   Exclusao,
+  ExportacaoConta,
   PlanoConfirmadoResumo,
   PreferenciasNotificacao,
   Termo,
@@ -58,11 +59,12 @@ export const atualizarPerfil = (dados: AtualizarPerfilPayload) =>
 export const revogarConsentimento = () =>
   api<Conta>("/conta/consentimento/revogar", json("POST"));
 
-export async function excluirConta(senha: string): Promise<Exclusao> {
-  const r = await api<Exclusao>("/conta", json("DELETE", { senha }));
-  limparSessao();
-  return r;
-}
+export const aceitarConsentimento = (termo_versao: string) =>
+  api<Conta>("/conta/consentimento/aceitar", json("POST", { termo_versao }));
+
+export const exportarDados = () => api<ExportacaoConta>("/conta/exportacao");
+
+export const excluirConta = (senha: string) => api<Exclusao>("/conta", json("DELETE", { senha }));
 
 export async function obterPlanoConfirmadoResumo(signal?: AbortSignal): Promise<PlanoConfirmadoResumo | null> {
   try {

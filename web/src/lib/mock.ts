@@ -77,6 +77,25 @@ const SESSAO_MOCK = {
   expira_em: "2099-01-01T00:00:00+00:00",
 };
 
+let contaMock = {
+  estudante_id: SESSAO_MOCK.estudante_id,
+  email: "estudante@exemplo.org",
+  nome: "Estudante",
+  termo_versao: "2026-12-v1",
+  consentido_em: "2026-12-06T12:00:00+00:00",
+  consentimento_ativo: true,
+  consentimento_revogado_em: null as string | null,
+};
+
+function atualizarContaMock(corpo?: Record<string, unknown>) {
+  contaMock = {
+    ...contaMock,
+    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : contaMock.email,
+    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : contaMock.nome,
+  };
+  return contaMock;
+}
+
 export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unknown> = {
   "GET /health": () => ({ status: "mock", ollama: "mock", indice: { existe: true } }),
   // Conta ([8.2], [8.3]): no mock qualquer e-mail entra; nada sai do navegador.
@@ -87,41 +106,27 @@ export const ROTAS_MOCK: Record<string, (corpo?: Record<string, unknown>) => unk
   "POST /conta/cadastro": () => SESSAO_MOCK,
   "POST /conta/login": () => SESSAO_MOCK,
   "POST /conta/sair": () => ({}),
-  "GET /conta/eu": () => ({
-    estudante_id: "est_mock",
-    email: "estudante@exemplo.org",
-    nome: "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "PUT /conta/eu": (corpo) => ({
-    estudante_id: "est_mock",
-    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : "estudante@exemplo.org",
-    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "PATCH /conta/eu": (corpo) => ({
-    estudante_id: "est_mock",
-    email: typeof corpo?.email === "string" && corpo.email.trim() ? corpo.email.trim().toLowerCase() : "estudante@exemplo.org",
-    nome: typeof corpo?.nome === "string" ? corpo.nome.trim() : "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: true,
-    consentimento_revogado_em: null,
-  }),
-  "POST /conta/consentimento/revogar": () => ({
-    estudante_id: "est_mock",
-    email: "estudante@exemplo.org",
-    nome: "Estudante",
-    termo_versao: "2026-12-v1",
-    consentido_em: "2026-12-06T12:00:00+00:00",
-    consentimento_ativo: false,
-    consentimento_revogado_em: new Date().toISOString(),
+  "GET /conta/eu": () => contaMock,
+  "PUT /conta/eu": (corpo) => atualizarContaMock(corpo),
+  "PATCH /conta/eu": (corpo) => atualizarContaMock(corpo),
+  "POST /conta/consentimento/revogar": () => {
+    contaMock = { ...contaMock, consentimento_ativo: false, consentimento_revogado_em: new Date().toISOString() };
+    return contaMock;
+  },
+  "POST /conta/consentimento/aceitar": () => {
+    contaMock = { ...contaMock, consentimento_ativo: true, consentimento_revogado_em: null, consentido_em: new Date().toISOString() };
+    return contaMock;
+  },
+  "GET /conta/exportacao": () => ({
+    conta: contaMock,
+    perfil: ROTAS_MOCK["GET /fluxo/perfil"](),
+    materiais: ROTAS_MOCK["GET /fluxo/materiais"](),
+    compromissos: ROTAS_MOCK["GET /fluxo/compromissos"](),
+    metas: ROTAS_MOCK["GET /fluxo/metas"](),
+    checkins: [],
+    historico_estudo: ROTAS_MOCK["GET /fluxo/historico"](),
+    planos_confirmados: [ROTAS_MOCK["GET /fluxo/plano/confirmado"]()],
+    agenda: { leitura_conectada: false, escrita_conectada: false, provedor_escrita: "nenhum" },
   }),
   "DELETE /conta": () => ({
     excluida: true,

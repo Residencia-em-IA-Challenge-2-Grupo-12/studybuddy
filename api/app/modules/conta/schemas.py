@@ -1,6 +1,13 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
+
+from app.modules.agentes.contratos import Material
+from app.modules.estudante.modelos import (
+    CompromissoFixo, MetaEstudo, PerfilEstudante, PlanoConfirmado,
+    RegistroCheckIn, RegistroHistoricoEstudo,
+)
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -74,6 +81,28 @@ class ContaOut(BaseModel):
     consentido_em: str
     consentimento_ativo: bool = True
     consentimento_revogado_em: str | None = None
+
+
+class AceitarConsentimentoIn(BaseModel):
+    termo_versao: str = Field(min_length=1, max_length=40)
+
+
+class AgendaExportacaoOut(BaseModel):
+    leitura_conectada: bool
+    escrita_conectada: bool
+    provedor_escrita: Literal["nenhum", "google_calendar", "calendarpit"]
+
+
+class ExportacaoContaOut(BaseModel):
+    conta: ContaOut
+    perfil: PerfilEstudante | None
+    materiais: list[Material]
+    compromissos: list[CompromissoFixo]
+    metas: list[MetaEstudo]
+    checkins: list[RegistroCheckIn]
+    historico_estudo: list[RegistroHistoricoEstudo]
+    planos_confirmados: list[PlanoConfirmado]
+    agenda: AgendaExportacaoOut
 
 
 class TermoOut(BaseModel):

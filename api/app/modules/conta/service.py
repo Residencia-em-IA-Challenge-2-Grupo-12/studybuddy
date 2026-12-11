@@ -11,12 +11,15 @@ from dataclasses import dataclass
 
 from app.core import rastreio
 from app.core.config import settings
+from app.modules.estudante.repositorio import RepositorioEstudante
+from app.modules.fluxo.service import obter_status_agenda
 from app.modules.jornada.service import RecursosExclusao, ServicoJornada
 
 from . import seguranca
 from .dominio import ContaIndisponivelError
 from .exclusao_pg import ReautenticacaoNecessaria
 from .repositorio import Conta, RepositorioContas, RepositorioContasJornada
+from .schemas import AgendaExportacaoOut, ContaOut, ExportacaoContaOut
 from .termo import TERMO_VERSAO
 
 logger = logging.getLogger("studybuddy.conta")
@@ -134,6 +137,39 @@ def atualizar_perfil(
         raise ContaNaoEncontrada from None
     logger.info("perfil atualizado", extra={"estudante": rastreio.pseudonimo(estudante_id)})
     return atualizada
+
+
+def aceitar_consentimento(contas: RepositorioContas, estudante_id: str, versao: str) -> Conta:
+    if versao != TERMO_VERSAO:
+        raise TermoDesatualizado
+    try:
+        return contas.aceitar_consentimento(estudante_id, versao)
+    except ContaIndisponivelError:
+        raise ContaNaoEncontrada from None
+
+
+def exportar_dados(
+    contas: RepositorioContas, repo: RepositorioEstudante, jornada: ServicoJornada, estudante_id: str,
+) -> ExportacaoContaOut:
+    conta = conta_do_estudante(contas, estudante_id)
+    if conta is None:
+        raise ContaNaoEncontrada
+    escrita = jornada.repositorio.obter_credencial_escrita(estudante_id)
+    return ExportacaoContaOut(
+        conta=ContaOut.model_validate(conta, from_attributes=True),
+        perfil=repo.obter_perfil(estudante_id),
+        materiais=repo.listar_materiais(estudante_id),
+        compromissos=repo.listar_compromissos(estudante_id),
+        metas=repo.listar_metas(estudante_id),
+        checkins=repo.listar_checkins(estudante_id, limite=365),
+        historico_estudo=repo.listar_historico_estudo(estudante_id),
+        planos_confirmados=repo.listar_planos_confirmados(estudante_id),
+        agenda=AgendaExportacaoOut(
+            leitura_conectada=obter_status_agenda(repo, estudante_id).conectada,
+            escrita_conectada=escrita is not None,
+            provedor_escrita=escrita.provedor if escrita else "nenhum",
+        ),
+    )
 
 
 def revogar_consentimento(contas: RepositorioContas, estudante_id: str) -> Conta:
