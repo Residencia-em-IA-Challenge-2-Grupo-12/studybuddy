@@ -1,11 +1,10 @@
 """Rotas e tradução de erros do contrato HTTP da jornada."""
 
-import hmac
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import PurePosixPath
 from typing import Annotated
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Path, Query, Request, Response
@@ -22,6 +21,7 @@ from app.dependencias import obter_estudante, obter_token, recursos_exclusao, se
 
 from . import schemas as s
 from .google_auth import ErroGoogleOAuth, _redirect_valido
+from .oauth_http import _guardar_estado, _limpar_estado, _origem_cliente, _verificar_estado
 from .repositorio import LimiteEstadoOAuthError
 from .service import Estudante, FalhaJornada, RecursosExclusao, ServicoJornada, localizar
 
@@ -31,10 +31,12 @@ router = APIRouter(
     responses={status: {"model": s.ErroAPI} for status in (401, 403, 404, 409, 422)},
 )
 _ROTAS_LGPD_PENDENTE = frozenset({
-    "/conta/termo", "/conta/eu", "/conta/sair", "/api/v1/eu", "/health", "/docs", "/openapi.json",
+    "/conta/termo", "/conta/eu", "/conta/sair", "/conta/consentimento/aceitar", "/conta/exportacao", "/conta", "/api/v1/eu", "/health", "/docs", "/openapi.json",
 })
 _COOKIE_LOGIN = "sb_oauth_login_state"
 _COOKIE_AGENDA = "sb_oauth_agenda_state"
+_CALLBACK_LOGIN = f"{PREFIXO}/auth/google/callback"
+_CALLBACK_AGENDA = f"{PREFIXO}/agenda/google/callback"
 
 Servico = Annotated[ServicoJornada, Depends(servico_da_requisicao)]
 IdPath = Annotated[s.Identificador, Path()]
@@ -56,40 +58,10 @@ def login(entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
     return servico.login(entrada)
 
 
-def _guardar_estado(
-    request: Request, response: Response, servico: ServicoJornada, cookie: str, caminho: str, url: str,
-) -> s.GoogleIniciarOut:
-    estado = parse_qs(urlsplit(url).query)["state"][0]
-    response.set_cookie(
-        cookie, servico.repositorio.assinar_estado_navegador(estado, finalidade=cookie), max_age=600, path=caminho,
-        httponly=True, samesite="lax", secure=request.url.scheme == "https",
-    )
-    response.headers["Cache-Control"] = "no-store"
-    return s.GoogleIniciarOut(url_autorizacao=url)
-
-
-def _verificar_estado(request: Request, servico: ServicoJornada, cookie: str, state: str) -> None:
-    esperado = request.cookies.get(cookie, "")
-    digest = servico.repositorio.assinar_estado_navegador(state, finalidade=cookie)
-    if not esperado.isascii() or not hmac.compare_digest(esperado, digest):
-        raise FalhaJornada(403, "OAUTH_ESTADO_INVALIDO", "Inicie a autorização neste navegador.")
-
-
-def _limpar_estado(resposta: Response, request: Request, cookie: str) -> Response:
-    resposta.delete_cookie(cookie, path=request.url.path, httponly=True, samesite="lax", secure=request.url.scheme == "https")
-    resposta.headers["Cache-Control"] = "no-store"
-    resposta.headers["Referrer-Policy"] = "no-referrer"
-    return resposta
-
-
-def _origem_cliente(request: Request) -> str:
-    return request.client.host if request.client and request.client.host else "desconhecido"
-
-
 @router.get("/auth/google/iniciar")
 def google_iniciar(request: Request, response: Response, servico: Servico) -> s.GoogleIniciarOut:
     url = servico.google_auth.iniciar_login(cliente=_origem_cliente(request))
-    return _guardar_estado(request, response, servico, _COOKIE_LOGIN, f"{PREFIXO}/auth/google/callback", url)
+    return _guardar_estado(request, response, servico, _COOKIE_LOGIN, _CALLBACK_LOGIN, url)
 
 
 @router.get("/auth/google/callback", response_model=s.GoogleCodigoOut)
@@ -108,7 +80,7 @@ def google_callback(
             resposta = JSONResponse(s.GoogleCodigoOut(codigo=codigo).model_dump())
     except ErroGoogleOAuth as erro:
         resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
-    return _limpar_estado(resposta, request, _COOKIE_LOGIN)
+    return _limpar_estado(resposta, request, _COOKIE_LOGIN, _CALLBACK_LOGIN)
 
 
 @router.post("/auth/google/trocar")
@@ -127,7 +99,7 @@ def agenda_google_iniciar(
     request: Request, response: Response, token: Token, _estudante: Titular, servico: Servico,
 ) -> s.GoogleIniciarOut:
     url = servico.google_auth.iniciar_agenda_rw(token)
-    return _guardar_estado(request, response, servico, _COOKIE_AGENDA, f"{PREFIXO}/agenda/google/callback", url)
+    return _guardar_estado(request, response, servico, _COOKIE_AGENDA, _CALLBACK_AGENDA, url)
 
 
 @router.get("/agenda/google/callback", response_model=s.ConexaoAgendaOut)
@@ -142,7 +114,7 @@ def agenda_google_callback(
         resposta = JSONResponse(s.ConexaoAgendaOut(provedor_agenda="google_calendar").model_dump())
     except ErroGoogleOAuth as erro:
         resposta = _responder_erro(400, "GOOGLE_OAUTH", str(erro))
-    return _limpar_estado(resposta, request, _COOKIE_AGENDA)
+    return _limpar_estado(resposta, request, _COOKIE_AGENDA, _CALLBACK_AGENDA)
 
 
 @router.post("/agenda/calendarpit/conectar")
@@ -331,7 +303,7 @@ def verificar_lgpd(request: Request) -> Response | None:
         sessao is not None and not sessao.conta.consentiu_lgpd
         and caminho not in _ROTAS_LGPD_PENDENTE
         and not caminho.startswith("/api/v1/auth/")
-        and caminho.startswith(("/api/v1/", "/fluxo/", "/multimodal/", "/assistente/"))
+        and caminho.startswith(("/api/v1/", "/fluxo/", "/multimodal/", "/assistente/", "/maestro/", "/estudantes/"))
     ):
         return _responder_erro(403, "CONSENTIMENTO_LGPD_PENDENTE", "Aceite o termo LGPD antes de continuar.")
     return None

@@ -40,7 +40,8 @@ from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.agentes.research.agenda import ErroAgenda
 from app.infra.google_agenda import GoogleCalendarProvedor
 from app.modules.agentes.contratos import ProvedorAgenda as AgendaSomenteLeitura
-from app.modules.conta.exclusao_pg import ReautenticacaoNecessaria, excluir_conta_atomica_pg, retomar_revogacoes_pg
+from app.modules.conta.dominio import ReautenticacaoNecessaria
+from app.modules.conta.exclusao_pg import excluir_conta_atomica_pg, retomar_revogacoes_pg
 from app.modules.conta.seguranca import conferir_senha, derivar_senha, hash_senha
 from app.modules.guardrails import clinico, injection
 from app.modules.multimodal.estimativa import estimar_topico
@@ -244,11 +245,13 @@ class ServicoJornada:
         self, estudante_id: str, *, recursos: RecursosExclusao,
         token_sessao: str | None = None, senha_validada: str | bytes | None = None,
         senha: str | None = None, idade_maxima: timedelta | None = None,
+        exigir_conta_sem_senha: bool = False,
     ) -> DadosExcluidos:
         if self.usa_postgres:
             dados = excluir_conta_atomica_pg(
                 self.repositorio.db_path, estudante_id, repositorio=self.repositorio,
                 token_sessao=token_sessao, senha=senha, idade_maxima=idade_maxima, revogar=self.google_auth.revogar_token,
+                exigir_conta_sem_senha=exigir_conta_sem_senha,
             )
             recursos.remover_paginas(estudante_id)
             return DadosExcluidos(*dados)
@@ -265,7 +268,7 @@ class ServicoJornada:
                 estudante_id, armazenamento=self.armazenamento, repo_vetorial=vetorial,
                 repo_estudante=recursos.repo_estudante,
                 remover_paginas=recursos.remover_paginas, token_sessao=token_sessao, senha_validada=senha_validada,
-                antes_da_limpeza=guardar_credencial,
+                antes_da_limpeza=guardar_credencial, idade_maxima=idade_maxima,
             )
         finally:
             self.google_auth.revogar_credencial_agenda(credencial)

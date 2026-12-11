@@ -79,6 +79,8 @@ class ContaOut(BaseModel):
     nome: str
     termo_versao: str
     consentido_em: str
+    tem_senha: bool = True
+    lgpd_pendente: bool = False
     consentimento_ativo: bool = True
     consentimento_revogado_em: str | None = None
 
@@ -113,7 +115,7 @@ class TermoOut(BaseModel):
 class ExclusaoIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    senha: str = Field(min_length=1, max_length=200, description="Confirma que é a dona da conta.")
+    senha: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ExclusaoOut(BaseModel):

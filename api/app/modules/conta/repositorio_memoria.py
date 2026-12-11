@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import threading
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from . import seguranca
-from .dominio import ContaIndisponivelError
+from .dominio import ContaIndisponivelError, ReautenticacaoGoogleNecessaria
 from .repositorio import Conta, EmailEmUso, agora
 
 
@@ -18,8 +18,8 @@ class RepositorioContasMemoria:
 
     def __init__(self) -> None:
         self._trava = threading.RLock()
-        self._contas: dict[str, tuple[Conta, str]] = {}
-        self._sessoes: dict[str, tuple[str, str]] = {}  # token_hash -> (estudante_id, expira_em)
+        self._contas: dict[str, tuple[Conta, str | None]] = {}
+        self._sessoes: dict[str, tuple[str, str, datetime | None]] = {}
 
     def criar(self, *, estudante_id: str, email: str, senha: str, nome: str, termo_versao: str) -> Conta:
         momento = agora().isoformat()
@@ -35,26 +35,29 @@ class RepositorioContasMemoria:
     ) -> tuple[str, str]:
         with self._trava:
             self.criar(estudante_id=estudante_id, email=email, senha=senha, nome=nome, termo_versao=termo_versao)
-            return self.abrir_sessao(estudante_id, horas)
+            return self.abrir_sessao(estudante_id, horas, senha_validada=self._contas[estudante_id][1])
 
-    def por_email(self, email: str) -> tuple[Conta, str] | None:
+    def por_email(self, email: str) -> tuple[Conta, str | None] | None:
         with self._trava:
             return next(((c, h) for c, h in self._contas.values() if c.email == email), None)
 
-    def por_id(self, estudante_id: str) -> tuple[Conta, str] | None:
+    def por_id(self, estudante_id: str) -> tuple[Conta, str | None] | None:
         with self._trava:
             return self._contas.get(estudante_id)
 
-    def abrir_sessao(self, estudante_id: str, horas: float, *, senha_validada: str | bytes | None = None) -> tuple[str, str]:
+    def abrir_sessao(self, estudante_id: str, horas: float, *, senha_validada: str | bytes | None = None,
+                     autenticada: bool = False) -> tuple[str, str]:
         token = seguranca.novo_token()
-        expira = (agora() + timedelta(hours=horas)).isoformat()
+        momento = agora()
+        expira = (momento + timedelta(hours=horas)).isoformat()
         with self._trava:
             atual = self._contas.get(estudante_id)
             if atual is None or (senha_validada is not None and atual[1] != senha_validada):
                 raise ContaIndisponivelError("Credencial local indisponível.")
             corte = agora().isoformat()
             self._sessoes = {t: v for t, v in self._sessoes.items() if v[1] >= corte}
-            self._sessoes[seguranca.hash_token(token)] = (estudante_id, expira)
+            autenticado_em = momento if autenticada or senha_validada is not None else None
+            self._sessoes[seguranca.hash_token(token)] = (estudante_id, expira, autenticado_em)
         return token, expira
 
     def estudante_da_sessao(self, token: str) -> str | None:
@@ -63,6 +66,16 @@ class RepositorioContasMemoria:
         if sessao is None or sessao[1] < agora().isoformat():
             return None
         return sessao[0]
+
+    def exigir_sessao_recente(self, estudante_id: str, token: str | None, idade_maxima: timedelta) -> None:
+        with self._trava:
+            sessao = self._sessoes.get(seguranca.hash_token(token)) if token else None
+            momento = agora()
+            if not (
+                sessao and sessao[0] == estudante_id and sessao[1] > momento.isoformat()
+                and sessao[2] is not None and timedelta(0) <= momento - sessao[2] <= idade_maxima
+            ):
+                raise ReautenticacaoGoogleNecessaria
 
     def fechar_sessao(self, token: str) -> None:
         with self._trava:
@@ -110,6 +123,7 @@ class RepositorioContasMemoria:
                 deletando_em=conta_atual.deletando_em,
                 consentimento_revogado_em=conta_atual.consentimento_revogado_em,
                 lgpd_pendente=conta_atual.lgpd_pendente,
+                tem_senha=novo_hash is not None,
             )
             self._contas[estudante_id] = (nova, novo_hash)
             return nova
@@ -120,6 +134,8 @@ class RepositorioContasMemoria:
             if atual is None:
                 raise ContaIndisponivelError("Conta indisponível.")
             conta, senha_hash = atual
+            if conta.consentimento_ativo and conta.termo_versao == versao:
+                return conta
             nova = replace(
                 conta, termo_versao=versao, consentido_em=agora().isoformat(),
                 consentimento_revogado_em=None, lgpd_pendente=False,
@@ -146,7 +162,8 @@ class RepositorioContasMemoria:
                 email_verificado=conta_atual.email_verificado,
                 deletando_em=conta_atual.deletando_em,
                 consentimento_revogado_em=revogado_em,
-                lgpd_pendente=True,
+                lgpd_pendente=conta_atual.lgpd_pendente,
+                tem_senha=hash_atual is not None,
             )
             self._contas[estudante_id] = (nova, hash_atual)
             return nova

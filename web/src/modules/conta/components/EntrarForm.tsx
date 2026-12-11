@@ -10,7 +10,7 @@ import { MODO } from "@/lib/modo";
 import { consumirAvisoSessaoExpirada, temSessao } from "@/lib/sessao";
 import { AvisoErro } from "@/modules/fluxo/components/AvisoErro";
 
-import { cadastrar, entrar, obterTermo } from "../service";
+import { cadastrar, entrar, iniciarLoginGoogle, obterTermo } from "../service";
 import type { Termo } from "../types";
 
 import "./conta.css";
@@ -45,6 +45,8 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
   const [aceite, setAceite] = useState(false);
   const [erro, setErro] = useState<unknown>();
   const [enviando, setEnviando] = useState(false);
+  const [entrandoGoogle, setEntrandoGoogle] = useState(false);
+  const [erroGoogle, setErroGoogle] = useState<string>();
   const detalhes = useRef<HTMLDetailsElement>(null);
   const destino = destinoInterno(volta, "/hoje");
   const linkAlternar = cadastro
@@ -61,7 +63,24 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
     if (consumirAvisoSessaoExpirada()) setSessaoExpirada(true);
     // Quem já está dentro não precisa do formulário. Só ao abrir a página: depois do envio, quem navega é o formulário.
     else if (MODO === "real" && temSessao()) router.replace(destino);
+    const motivo = new URLSearchParams(window.location.search).get("erro_google");
+    if (motivo) setErroGoogle(motivo === "access_denied"
+      ? "A autorização com Google foi cancelada."
+      : "Não foi possível entrar com Google. Tente novamente.");
   }, []);
+
+  async function entrarGoogle() {
+    setErroGoogle(undefined);
+    setEntrandoGoogle(true);
+    try {
+      await iniciarLoginGoogle();
+    } catch (falha) {
+      setErroGoogle(falha instanceof ApiError && falha.status === 503
+        ? "Entrar com Google está indisponível no momento."
+        : "Não foi possível iniciar o login com Google. Tente novamente.");
+      setEntrandoGoogle(false);
+    }
+  }
 
   async function carregarTermo() {
     setErroTermo(undefined);
@@ -225,6 +244,12 @@ export function EntrarForm({ cadastro, volta }: { cadastro: boolean; volta: stri
       <button className="botao botao--principal" type="submit" disabled={enviando || (cadastro && !termo)}>
         {enviando ? (cadastro ? "Criando conta…" : "Entrando…") : (cadastro ? "Criar conta" : "Entrar")}
       </button>
+      {!cadastro && (
+        <button className="botao" type="button" disabled={enviando || entrandoGoogle} onClick={() => void entrarGoogle()}>
+          {entrandoGoogle ? "Abrindo Google…" : "Entrar com Google"}
+        </button>
+      )}
+      {erroGoogle && <p role="alert">{erroGoogle}</p>}
       <p className="acesso__alternar">
         {cadastro ? "Já tem conta? " : "Ainda não tem conta? "}
         <Link href={linkAlternar}>{cadastro ? "Entrar" : "Criar uma conta"}</Link>

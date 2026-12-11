@@ -1,0 +1,94 @@
+{
+  "semana_inicio": "2026-12-07",
+  "personas": {
+    "ana": {
+      "users": [
+        {
+          "id": "ana",
+          "name": "Ana",
+          "email": "ana@example.test"
+        }
+      ],
+      "calendars": [
+        {
+          "id": "ana-calendar",
+          "userId": "ana",
+          "summary": "Study calendar",
+          "timeZone": "America/Sao_Paulo",
+          "primary": true
+        }
+      ],
+      "events": [
+        {"id": "ana-work-5-0", "calendarId": "ana-calendar", "summary": "Part-time work", "start": {"dateTime": "2026-12-07T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-91-1\""},
+        {"id": "ana-lunch-5-0", "calendarId": "ana-calendar", "summary": "Lunch and transition", "start": {"dateTime": "2026-12-07T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-92-1\""},
+        {"id": "ana-commute-5-0", "calendarId": "ana-calendar", "summary": "Travel to campus", "start": {"dateTime": "2026-12-07T17:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-93-1\""},
+        {"id": "ana-class-5-0", "calendarId": "ana-calendar", "summary": "Evening class", "start": {"dateTime": "2026-12-07T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T21:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-94-1\""},
+        {"id": "ana-work-5-1", "calendarId": "ana-calendar", "summary": "Part-time work", "start": {"dateTime": "2026-12-08T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-95-1\""},
+        {"id": "ana-lunch-5-1", "calendarId": "ana-calendar", "summary": "Lunch and transition", "start": {"dateTime": "2026-12-08T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-96-1\""},
+        {"id": "ana-work-5-2", "calendarId": "ana-calendar", "summary": "Part-time work", "start": {"dateTime": "2026-12-09T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-97-1\""},
+        {"id": "ana-lunch-5-2", "calendarId": "ana-calendar", "summary": "Lunch and transition", "start": {"dateTime": "2026-12-09T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-98-1\""},
+        {"id": "ana-commute-5-2", "calendarId": "ana-calendar", "summary": "Travel to campus", "start": {"dateTime": "2026-12-09T17:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-99-1\""},
+        {"id": "ana-class-5-2", "calendarId": "ana-calendar", "summary": "Evening class", "start": {"dateTime": "2026-12-09T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T21:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-100-1\""},
+        {"id": "ana-work-5-3", "calendarId": "ana-calendar", "summary": "Part-time work", "start": {"dateTime": "2026-12-10T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-101-1\""},
+        {"id": "ana-lunch-5-3", "calendarId": "ana-calendar", "summary": "Lunch and transition", "start": {"dateTime": "2026-12-10T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-102-1\""},
+        {"id": "ana-commute-5-3", "calendarId": "ana-calendar", "summary": "Travel to campus", "start": {"dateTime": "2026-12-10T17:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-103-1\""},
+        {"id": "ana-class-5-3", "calendarId": "ana-calendar", "summary": "Evening class", "start": {"dateTime": "2026-12-10T18:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T21:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-104-1\""},
+        {"id": "ana-exercise-5", "calendarId": "ana-calendar", "summary": "Physical activity", "start": {"dateTime": "2026-12-10T16:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T17:30:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-105-1\""},
+        {"id": "ana-work-5-4", "calendarId": "ana-calendar", "summary": "Part-time work", "start": {"dateTime": "2026-12-11T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-106-1\""},
+        {"id": "ana-lunch-5-4", "calendarId": "ana-calendar", "summary": "Lunch and transition", "start": {"dateTime": "2026-12-11T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-107-1\""},
+        {"id": "ana-personal-5", "calendarId": "ana-calendar", "summary": "Family and personal time", "start": {"dateTime": "2026-12-13T10:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-13T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"ana-108-1\""}
+      ]
+    },
+    "bruno": {
+      "users": [
+        {
+          "id": "bruno",
+          "name": "Bruno",
+          "email": "bruno@example.test"
+        }
+      ],
+      "calendars": [
+        {
+          "id": "bruno-calendar",
+          "userId": "bruno",
+          "summary": "Study calendar",
+          "timeZone": "America/Sao_Paulo",
+          "primary": true
+        }
+      ],
+      "events": [
+        {"id": "bruno-work-am-5-0", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-07T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-123-1\""},
+        {"id": "bruno-lunch-5-0", "calendarId": "bruno-calendar", "summary": "Almoço", "start": {"dateTime": "2026-12-07T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-124-1\""},
+        {"id": "bruno-work-pm-5-0", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-07T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-125-1\""},
+        {"id": "bruno-commute-5-0", "calendarId": "bruno-calendar", "summary": "Deslocamento", "start": {"dateTime": "2026-12-07T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-126-1\""},
+        {"id": "bruno-work-am-5-1", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-08T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-127-1\""},
+        {"id": "bruno-lunch-5-1", "calendarId": "bruno-calendar", "summary": "Almoço", "start": {"dateTime": "2026-12-08T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-128-1\""},
+        {"id": "bruno-work-pm-5-1", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-08T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-129-1\""},
+        {"id": "bruno-commute-5-1", "calendarId": "bruno-calendar", "summary": "Deslocamento", "start": {"dateTime": "2026-12-08T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-130-1\""},
+        {"id": "bruno-class-5-1", "calendarId": "bruno-calendar", "summary": "Aula noturna", "start": {"dateTime": "2026-12-08T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-08T22:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-131-1\""},
+        {"id": "bruno-work-am-5-2", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-09T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-132-1\""},
+        {"id": "bruno-lunch-5-2", "calendarId": "bruno-calendar", "summary": "Almoço", "start": {"dateTime": "2026-12-09T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-133-1\""},
+        {"id": "bruno-work-pm-5-2", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-09T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-134-1\""},
+        {"id": "bruno-commute-5-2", "calendarId": "bruno-calendar", "summary": "Deslocamento", "start": {"dateTime": "2026-12-09T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-135-1\""},
+        {"id": "bruno-work-am-5-3", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-10T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-136-1\""},
+        {"id": "bruno-lunch-5-3", "calendarId": "bruno-calendar", "summary": "Almoço", "start": {"dateTime": "2026-12-10T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-137-1\""},
+        {"id": "bruno-work-pm-5-3", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-10T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-138-1\""},
+        {"id": "bruno-commute-5-3", "calendarId": "bruno-calendar", "summary": "Deslocamento", "start": {"dateTime": "2026-12-10T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-139-1\""},
+        {"id": "bruno-class-5-3", "calendarId": "bruno-calendar", "summary": "Aula noturna", "start": {"dateTime": "2026-12-10T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T22:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-140-1\""},
+        {"id": "bruno-work-am-5-4", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-11T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-141-1\""},
+        {"id": "bruno-lunch-5-4", "calendarId": "bruno-calendar", "summary": "Almoço", "start": {"dateTime": "2026-12-11T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-142-1\""},
+        {"id": "bruno-work-pm-5-4", "calendarId": "bruno-calendar", "summary": "Trabalho", "start": {"dateTime": "2026-12-11T13:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-143-1\""},
+        {"id": "bruno-commute-5-4", "calendarId": "bruno-calendar", "summary": "Deslocamento", "start": {"dateTime": "2026-12-11T18:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-144-1\""},
+        {"id": "bruno-exercise-5", "calendarId": "bruno-calendar", "summary": "Atividade física", "start": {"dateTime": "2026-12-11T19:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-11T20:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-145-1\""},
+        {"id": "bruno-saturday-class-5", "calendarId": "bruno-calendar", "summary": "Aula de sábado", "start": {"dateTime": "2026-12-12T09:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-12T12:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"bruno-146-1\""}
+      ]
+    }
+  },
+  "casos_limite": [
+    {"id": "dia-inteiro", "summary": "Viagem de um dia", "start": {"date": "2026-12-12"}, "end": {"date": "2026-12-13"}, "status": "confirmed", "etag": "\"dia-inteiro-1\""},
+    {"id": "transparente", "summary": "Lembrete de inscrição", "transparency": "transparent", "start": {"dateTime": "2026-12-10T07:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-10T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"transparente-1\""},
+    {"id": "grupo-20261209", "summary": "Encontro semanal de monitoria", "recurringEventId": "grupo-semanal", "originalStartTime": {"dateTime": "2026-12-09T07:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "start": {"dateTime": "2026-12-09T07:15:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-09T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "status": "confirmed", "etag": "\"grupo-20261209-1\""},
+    {"id": "limite-fuso", "summary": "Reunião com equipe internacional", "start": {"dateTime": "2026-12-09T02:30:00Z", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-09T03:30:00Z", "timeZone": "UTC"}, "status": "confirmed", "etag": "\"limite-fuso-1\""},
+    {"id": "sb9bf618eb47cfe2b1d97403b84722b54b", "summary": "Estudo · Registro anterior", "start": {"dateTime": "2026-12-07T07:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "end": {"dateTime": "2026-12-07T08:00:00-03:00", "timeZone": "America/Sao_Paulo"}, "extendedProperties": {"private": {"studybuddyOwner": "studybuddy", "studybuddyBlocoId": "bloco-demo-existente", "studybuddySemana": "2026-12-07"}}, "status": "confirmed", "etag": "\"sb9bf618eb47cfe2b1d97403b84722b54b-1\""}
+  ]
+}
