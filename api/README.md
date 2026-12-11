@@ -56,7 +56,7 @@ Docs: http://localhost:8000/docs
 - `app/modules/agentes/` → pipeline multiagente (`triagem.py`, `planejador.py`, `orquestrador.py`), contratos (`contratos.py`) e validação determinística da grade (`validation.py`).
 - `app/modules/guardrails/` → barreiras de entrada e o gatekeeper com LLM (`gatekeeper.py`).
 - `app/modules/assistente/` → rotas `GET /assistente/info` e `POST /assistente/perguntar`.
-- `app/modules/maestro/` → sessão da conversa (`GET /maestro/sessoes/atual`, `POST /maestro/sessoes`), notificações (`GET /estudantes/{id}/notificacoes`, `POST /estudantes/{id}/notificacoes/{notificacao_id}/lida`) e o agendador do check-in matinal, uma tarefa do próprio processo da API. Tabelas em `scripts/sql/app/006_maestro.sql`.
+- `app/modules/maestro/` → sessão da conversa (`GET /maestro/sessoes/atual`, `POST /maestro/sessoes`), notificações (`GET /estudantes/{id}/notificacoes`, `POST /estudantes/{id}/notificacoes/{notificacao_id}/lida`) e o agendador do check-in matinal, uma tarefa do próprio processo da API. Tabelas em `scripts/sql/app/007_maestro.sql`.
 
 ## Maestro
 O plano da semana (`POST /fluxo/plano`) passa por guardrails → Research → Analysis ↔ Validation (até `MAESTRO_MAX_REAJUSTES`) → Communication. A ordem e o limite são código (`agentes/maestro.py`).

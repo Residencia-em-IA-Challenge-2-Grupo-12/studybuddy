@@ -115,7 +115,7 @@ class RepositorioSessaoMemoria:
 
 # ---------------------------------------------------------------- Postgres
 class RepositorioSessaoPg:
-    """`app.maestro_sessoes` e `app.maestro_mensagens` (`scripts/sql/app/006_maestro.sql`), sob o RLS do titular."""
+    """`app.maestro_sessoes` e `app.maestro_mensagens` (`scripts/sql/app/007_maestro.sql`), sob o RLS do titular."""
 
     def __init__(self, estudantes: RepositorioEstudantePg) -> None:
         self._leitura = estudantes._leitura
