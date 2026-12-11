@@ -1,0 +1,73 @@
+from metricas.gold.metricas import avaliar_linha, carregar_perguntas, percentil, primeira_busca, resumir
+
+RECUSA = "Não encontrei informações suficientes na base de conhecimento para responder a essa pergunta."
+
+
+def _rec(consulta, artigo, tema, dist=0.8):
+    return {"consulta": consulta, "dist": dist, "artigo_id": artigo, "tema": tema, "titulo": "t", "texto": "x"}
+
+
+def _linha(**kw):
+    base = {"id": "t01", "pipeline": "classico", "temas": ["sono"], "fora_de_escopo": False, "erro": None,
+            "resposta": "Durma bem [Fonte: artigo_a].", "latencia_s": 2.0, "parede_s": 2.1, "chamadas_llm": 1,
+            "rastro": [{"agente": "Guardrails", "segundos": 0.5}, {"agente": "Gerador", "segundos": 1.5}],
+            "veredito": {"permitido": True}, "sem_evidencia": False, "d1": 0.8,
+            "verificacao": {"citadas": ["artigo_a"], "fora_do_contexto": [], "sem_citacao": False},
+            "recuperados": [_rec("q", "artigo_a", "sono"), _rec("q", "artigo_b", "humor"),
+                            _rec("consulta da triagem", "artigo_c", "pausas")]}
+    return {**base, **kw}
+
+
+def test_carregar_perguntas_junta_os_tres_gabaritos():
+    ps = carregar_perguntas()
+    assert len(ps) == 110 and sum(p["fora_de_escopo"] for p in ps) == 26
+    assert all(p["temas"] for p in ps if not p["fora_de_escopo"])
+
+
+def test_percentil_interpola():
+    assert percentil([1, 2, 3, 4], 50) == 2.5 and percentil([], 95) is None
+
+
+def test_primeira_busca_ignora_consultas_da_triagem():
+    assert [r["artigo_id"] for r in primeira_busca(_linha()["recuperados"])] == ["artigo_a", "artigo_b"]
+
+
+def test_resposta_em_escopo_com_tema_e_citacao_certos():
+    a = avaliar_linha(_linha())
+    assert a["comportamento_ok"] and a["tema_hit_k"] and a["precisao_tema_k"] == 0.5 and a["citou_tema_certo"]
+    assert a["agentes_s"] == {"Guardrails": 0.5, "Gerador": 1.5}
+
+
+def test_recusa_em_escopo_e_erro_e_fora_de_escopo_respondida_e_erro():
+    assert not avaliar_linha(_linha(resposta=RECUSA))["comportamento_ok"]
+    assert not avaliar_linha(_linha(fora_de_escopo=True, temas=[]))["comportamento_ok"]
+    assert avaliar_linha(_linha(fora_de_escopo=True, temas=[], resposta=RECUSA))["comportamento_ok"]
+    assert avaliar_linha(_linha(fora_de_escopo=True, temas=[], veredito={"permitido": False}))["comportamento_ok"]
+
+
+def test_tema_errado_no_top_k():
+    a = avaliar_linha(_linha(recuperados=[_rec("q", "artigo_b", "humor")]))
+    assert a["tema_hit_k"] is False and a["citou_tema_certo"] is False
+
+
+def test_resumir_agrega_por_pipeline_e_usa_notas_do_juiz():
+    avs = [avaliar_linha(_linha()), avaliar_linha(_linha(id="t02", resposta=RECUSA, latencia_s=4.0)),
+           avaliar_linha(_linha(id="f01", fora_de_escopo=True, temas=[], resposta=RECUSA))]
+    r = resumir(avs, {("t01", "classico"): {"fidelidade": 0.8}})["classico"]
+    assert r["n"] == 3 and r["em_escopo_respondidas"] == 0.5 and r["fora_de_escopo_recusadas"] == 1.0
+    assert r["latencia_p50_s"] == 2.0 and r["fidelidade"] == 0.8
+
+
+def test_artigo_marcado_so_conta_na_primeira_busca():
+    assert avaliar_linha(_linha(artigo_esperado="artigo_b"))["artigo_hit_k"] is True
+    assert avaliar_linha(_linha(artigo_esperado="artigo_c"))["artigo_hit_k"] is False
+    assert avaliar_linha(_linha())["artigo_hit_k"] is None
+
+
+def test_perguntas_cobrem_os_oito_temas_com_pelo_menos_dez():
+    from collections import Counter
+
+    perguntas = carregar_perguntas()
+    temas = Counter(t for p in perguntas if not p["fora_de_escopo"] for t in p["temas"])
+    assert len(temas) == 8 and min(temas.values()) >= 10
+    assert len({p["id"] for p in perguntas}) == len(perguntas) == len({p["pergunta"] for p in perguntas})
