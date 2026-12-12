@@ -71,7 +71,8 @@ def test_plano_da_semana_seguinte_usa_a_semana_inteira():
 def test_semana_sem_horario_restante_explica_em_vez_de_mostrar_lista_vazia():
     agora = datetime.combine(SEGUNDA + timedelta(days=6), time(23, 50))
     plano = service.gerar_plano(_repo(), EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=agora)
-    assert plano.proposta.blocos == [] and plano.mensagem.markdown == SEM_BLOCOS
+    assert plano.proposta.blocos == []
+    assert plano.mensagem.markdown == SEM_BLOCOS + "\n\nFaltam 360 min de foco para cobrir a demanda desta semana."
 
 
 def _plano_confirmado(repo):
