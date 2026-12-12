@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import settings
-from app.modules.agentes.analysis import AgenteAnalysis
+from app.modules.agentes.maestro import maestro_padrao
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, PropostaGrade, ProvedorAgenda
 from app.modules.agentes.research.agenda import AgendaLocal, ErroAgenda
 from app.infra.google_agenda import (
@@ -677,12 +677,15 @@ def _salvar_plano_local(
             provedor_agenda=provedor_agenda,
         )
         research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
-        ctx = research.montar_contexto(
-            estudante_id=estudante_id,
-            semana_inicio=semana,
-            persistir=False,
+        agora = datetime.now()
+        filtrar = (lambda ctx: _de_agora_em_diante(ctx, agora)) if _semana_corrente(semana, agora.date()) else None
+        resultado = _executar(
+            repo, estudante_id, semana, maestro_padrao(research=research, usar_llm=False), agenda,
+            hoje=agora.date(), filtrar_contexto=filtrar,
         )
-        proposta = AgenteAnalysis().propor(ctx)
+        if not resultado.aprovado or resultado.proposta is None:
+            raise FalhaJornada(422, "PLANO_REPROVADO", "Não foi possível validar o plano.")
+        proposta = resultado.proposta
 
     if dados.sincronizar_agenda:
         proposta = agenda_escrita.com_ocorrencias(proposta, estudante_id)

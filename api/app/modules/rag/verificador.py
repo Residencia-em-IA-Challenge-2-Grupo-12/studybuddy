@@ -10,7 +10,7 @@ from .fontes import ID_ARTIGO as _ARTIGO
 from .fontes import nome_fonte
 from .prompts import FRASE_RECUSA
 
-_CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#\s*\d+)[^\[\]]*)\]", re.IGNORECASE)
+_CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#)[^\[\]]*)(\]|(?=\[|\Z))", re.IGNORECASE)
 _FONTE = re.compile(r"\bFonte\s*:\s*", re.IGNORECASE)
 _CABECALHO = re.compile(r"^\s*Fragmento\s*#\s*\d+\s*:\s*", re.IGNORECASE)
 _FRAGMENTO = re.compile(r"(?:Fragmento\s*)?#\s*(\d+)", re.IGNORECASE)
@@ -42,6 +42,7 @@ def e_recusa(resposta: str) -> bool:
 @dataclass
 class Verificacao:
     recusa: bool = False
+    malformada: bool = False
     citadas: list[str] = field(default_factory=list)            # IDs citados e presentes nos trechos
     fora_do_contexto: list[str] = field(default_factory=list)   # referências removidas
     sem_citacao: bool = False                                    # não sobrou nenhuma citação válida
@@ -131,7 +132,11 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
     recebidos, ordem = _catalogar(trechos)
 
     def conferir(m: re.Match) -> str:
-        espaco, conteudo = m.groups()
+        espaco, conteudo, fechamento = m.groups()
+        if not fechamento or re.search(r"Fragmento\s*#(?!\s*\d+\b)|Fonte\s*:\s*(?:$|[,;])", conteudo, re.I):
+            v.malformada = True
+            v.fora_do_contexto.append(conteudo)
+            return ""
         partes = _FONTE.split(conteudo, maxsplit=1)
         fonte_direta = len(partes) == 2 and not partes[0].strip()
         referencias = partes[-1].strip() if len(partes) == 2 else _CABECALHO.sub("", conteudo).strip()

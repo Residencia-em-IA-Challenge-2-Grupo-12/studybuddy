@@ -180,7 +180,7 @@ def justificar_material(
 
     texto, v = verificar(saida.justificativa, trechos)
     relato.removidas = v.fora_do_contexto
-    if not v.citadas:
+    if v.malformada or not v.citadas:
         relato.motivo_padrao = "nenhuma citação válida"
         return blocos, relato
 

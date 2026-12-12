@@ -127,15 +127,20 @@ def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None
 
     e = escalas or {}
     c = contexto.checkin
-    sono = e.get("qualidade_sono") or (5 if c.horas_sono >= 8 else 4 if c.horas_sono >= 7 else 3 if c.horas_sono >= 6 else 2)
-    return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse, sono=sono,
-                      fadiga=e.get("fadiga") or contexto.fadiga or 6 - c.energia)
+    return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse,
+                      sono=e.get("qualidade_sono"), fadiga=e.get("fadiga") or contexto.fadiga)
 
 
 SEM_BLOCOS = (
     "Não há sessão para marcar nesta semana: ou não sobrou horário livre daqui até o fim dela, ou não há material "
     "pendente. Você pode gerar o plano da próxima semana ou cadastrar um material."
 )
+
+
+def _resumo_deficit(proposta: PropostaGrade) -> str:
+    if not proposta.deficit_min:
+        return ""
+    return f"\n\nFaltam {proposta.deficit_min} min de foco para cobrir a demanda desta semana."
 
 
 def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
@@ -147,14 +152,14 @@ def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> M
         linhas.append("Tente tirar um material ou estender um prazo, e eu monto de novo.")
         return MensagemFinal(markdown="\n".join(linhas), tom="acolhedor")
     if not proposta.blocos:
-        return MensagemFinal(markdown=SEM_BLOCOS, tom="equilibrado")
+        return MensagemFinal(markdown=SEM_BLOCOS + _resumo_deficit(proposta), tom="equilibrado")
     linhas = ["## Seu plano da semana"]
     for b in proposta.blocos:
         linhas.append(f"- {DIAS[b.dia.weekday()]} {b.dia:%d/%m}, {b.inicio:%H:%M}-{b.fim:%H:%M}: "
                       f"{b.disciplina} ({b.tecnica})")
     if proposta.fora_da_grade:
         linhas.append(f"\nFicaram fora desta semana: {', '.join(proposta.fora_da_grade)}.")
-    return MensagemFinal(markdown="\n".join(linhas), tom="equilibrado")
+    return MensagemFinal(markdown="\n".join(linhas) + _resumo_deficit(proposta), tom="equilibrado")
 
 
 def evento_checkin_matinal() -> tuple[DiretivaMaestro, str]:
@@ -246,6 +251,9 @@ class Maestro:
                     r.mensagem = self.communication.montar_mensagem(
                         r.proposta, escalas_para_communication(r.contexto, escalas), evidencias)
                     acao = "escreveu a mensagem"
+                    r.mensagem = r.mensagem.model_copy(update={
+                        "markdown": r.mensagem.markdown + _resumo_deficit(r.proposta),
+                    })
                 except Exception as exc:  # LLM fora do ar: o plano ainda chega ao estudante
                     logger.warning("Maestro: Communication falhou (%s); mensagem sem LLM", exc)
                     r.mensagem = mensagem_padrao(r.proposta, r.validacao)

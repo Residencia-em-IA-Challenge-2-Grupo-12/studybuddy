@@ -31,6 +31,23 @@ def _maestro(**kw) -> Maestro:
 
 
 # ---------------------------------------------------------------- Maestro com fakes
+def test_checkin_parcial_nao_inventa_sinais():
+    from app.modules.agentes.communication import formatar_checkin
+    from app.modules.agentes.maestro import escalas_para_communication
+
+    contexto = ResearchFake("fadiga").montar_contexto("est-1", SEMANA, persistir=False)
+    contexto = contexto.model_copy(update={"humor": None, "fadiga": None})
+    assert formatar_checkin(escalas_para_communication(contexto)) == f"estresse {contexto.checkin.estresse}/5"
+
+
+def test_deficit_sem_llm():
+    from app.modules.agentes.maestro import mensagem_padrao
+
+    resultado = _maestro().planejar("est-1", SEMANA)
+    proposta = resultado.proposta.model_copy(update={"deficit_min": 42})
+    assert "Faltam 42 min" in mensagem_padrao(proposta, resultado.validacao).markdown
+
+
 def test_plano_aprovado_de_primeira():
     m = _maestro()
     r = m.planejar("est-1", SEMANA)
