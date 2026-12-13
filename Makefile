@@ -6,7 +6,7 @@ PSQL = $(DB_EXEC) psql -U studybuddy -v ON_ERROR_STOP=1 -q
 TEST_DB = studybuddy_test
 
 .PHONY: up down db db-down migrate migrate-bronze migrate-rag migrate-app migrate-auditoria ingestao-test indice smoke \
-	prod-subir prod-subir-fixo prod-url prod-status prod-descer prod-backup
+	prod-subir prod-subir-fixo prod-subir-funnel prod-url prod-status prod-descer prod-backup
 
 # Aplicação completa ([0.5], [18.5]): api + web + Postgres (pgvector); a jornada fica em http://localhost:3000 (Ollama no host)
 up:
@@ -55,6 +55,9 @@ prod-subir:
 
 prod-subir-fixo:
 	scripts/prod.sh subir fixo
+
+prod-subir-funnel:
+	scripts/prod.sh subir funnel
 
 prod-url:
 	@scripts/prod.sh url

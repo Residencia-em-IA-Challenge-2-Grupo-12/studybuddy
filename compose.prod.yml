@@ -6,6 +6,7 @@
 # Mesma origem, então os cookies do OAuth e o CORS não precisam de domínio próprio com subdomínios.
 #
 #   navegador -> Cloudflare -> tunel (cloudflared) -> caddy :80 -> /api/* api:8000 | /* web:3000
+#   navegador -> Tailscale Funnel (tailscale)       -> caddy :80 -> ...   (alternativa com endereço fixo)
 #
 # Projeto separado (-p studybuddy-prod): containers e volume do banco próprios, sem tocar nos dados de dev.
 #
@@ -109,3 +110,30 @@ services:
     networks:
       default:
         ipv4_address: 172.31.250.11
+
+  # Tailscale Funnel: endereço fixo e gratuito https://<TS_HOSTNAME>.<tailnet>.ts.net, sem domínio próprio.
+  # Exige TS_AUTHKEY (painel do Tailscale) e o atributo "funnel" liberado na política da tailnet; sem ele o
+  # AllowFunnel do tailscale-serve.json é ignorado e o site só abre para quem está na tailnet.
+  funnel:
+    profiles: [funnel]
+    image: tailscale/tailscale:v1.106.5
+    container_name: studybuddy-prod-tunel
+    hostname: ${TS_HOSTNAME:-studybuddy}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-studybuddy}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale-estado:/var/lib/tailscale
+      - ./scripts/prod/tailscale-serve.json:/config/serve.json:ro
+    depends_on: [caddy]
+    networks:
+      default:
+        ipv4_address: 172.31.250.12
+
+volumes:
+  # Identidade do nó na tailnet: sem ele, cada reinício criaria uma máquina nova (studybuddy-1, -2...)
+  tailscale-estado:

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Produção local do MVP (épico #243): sobe, migra, faz backup e restaura. Veja compose.prod.yml.
 #
-#   scripts/prod.sh subir [rapido|fixo|local]   banco, migrações, senhas, API, web, Caddy e túnel (padrão: rapido;
-#                                         local não abre túnel, só http://127.0.0.1:8080)
-#   scripts/prod.sh url                   endereço público do túnel rápido
+#   scripts/prod.sh subir [rapido|fixo|funnel|local]   banco, migrações, senhas, API, web, Caddy e túnel
+#                                         (padrão: rapido; local não abre túnel, só http://127.0.0.1:8080)
+#   scripts/prod.sh url                   endereço público do túnel rápido ou do Funnel
 #   scripts/prod.sh status | logs [serviço] | descer
 #   scripts/prod.sh copiar-base           copia a base científica (schema rag) do banco de dev para o de produção
 #   scripts/prod.sh senhas                aplica as senhas do .env.prod aos papéis do Postgres
@@ -31,8 +31,9 @@ perfil_tunel() {
   case "${1:-rapido}" in
     rapido) echo "tunel-rapido" ;;
     local) echo "" ;;
+    funnel) [[ -n "${TS_AUTHKEY:-}" ]] || falhar "Tailscale Funnel exige TS_AUTHKEY no .env.prod"; echo "funnel" ;;
     fixo) [[ -n "${TUNNEL_TOKEN:-}" ]] || falhar "túnel fixo exige TUNNEL_TOKEN no .env.prod"; echo "tunel" ;;
-    *) falhar "túnel desconhecido: $1 (use rapido ou fixo)" ;;
+    *) falhar "túnel desconhecido: $1 (use rapido, fixo, funnel ou local)" ;;
   esac
 }
 
@@ -73,12 +74,20 @@ subir() {
   dc up -d --build --wait api web caddy
   [[ -n "$perfil" ]] && dc --profile "$perfil" up -d "$perfil"
   echo "no ar em http://127.0.0.1:${CADDY_PORTA:-8080} (local)"
-  [[ "$perfil" == "tunel-rapido" ]] && { sleep 5; url; }
+  [[ "$perfil" == "tunel-rapido" || "$perfil" == "funnel" ]] && { sleep 5; url; }
   return 0
 }
 
 url() {
   local endereco
+  if docker inspect -f '{{.Config.Image}}' studybuddy-prod-tunel 2>/dev/null | grep -q tailscale; then
+    endereco="$(docker exec studybuddy-prod-tunel tailscale status --json 2>/dev/null \
+      | python3 -c 'import sys,json; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
+    [[ -n "$endereco" ]] || falhar "o Tailscale ainda não entrou na tailnet; veja scripts/prod.sh logs funnel"
+    echo "https://$endereco"
+    [[ "${URL_PUBLICA:-}" == "https://$endereco" ]] || echo "aviso: ponha URL_PUBLICA=https://$endereco no .env.prod e rode subir de novo" >&2
+    return 0
+  fi
   endereco="$(docker logs studybuddy-prod-tunel 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true)"
   [[ -n "$endereco" ]] || falhar "endereço ainda não apareceu; tente de novo em alguns segundos"
   echo "$endereco"
@@ -123,11 +132,11 @@ case "$comando" in
   url) url ;;
   status) dc ps ;;
   logs) dc logs -f --tail 100 "$@" ;;
-  descer) dc --profile tunel --profile tunel-rapido down ;;
+  descer) dc --profile tunel --profile tunel-rapido --profile funnel down ;;
   migrar) migrar ;;
   copiar-base) copiar_base ;;
   senhas) senhas ;;
   backup) backup ;;
   restaurar) restaurar "$@" ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

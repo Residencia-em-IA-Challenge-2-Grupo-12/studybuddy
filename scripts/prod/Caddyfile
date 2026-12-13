@@ -1,10 +1,12 @@
-# Proxy único da produção local (compose.prod.yml). Sem TLS aqui: o https termina na Cloudflare e o túnel
-# chega em http dentro da rede do Compose.
+# Proxy único da produção local (compose.prod.yml). Sem TLS aqui: o https termina na Cloudflare ou no
+# Tailscale Funnel, e o túnel chega em http dentro da rede do Compose.
 {
 	admin off
 	servers {
 		# Só o cloudflared informa o IP real do visitante (Cf-Connecting-Ip). Pedidos que chegam direto,
-		# como o teste em 127.0.0.1:8080, usam o endereço da conexão.
+		# como o teste em 127.0.0.1:8080, usam o endereço da conexão. O Tailscale Funnel não é confiável
+		# para o IP: não confirmamos que ele substitui um X-Forwarded-For forjado. Pelo Funnel, todos os
+		# visitantes aparecem com o IP do container e dividem o limite de login por IP.
 		trusted_proxies static 172.31.250.11/32
 		client_ip_headers Cf-Connecting-Ip
 	}
@@ -19,6 +21,13 @@
 	}
 
 	handle_path /api/* {
+		# O Funnel termina o https e chega aqui em http: a API precisa saber que o visitante usou https
+		# (cookies Secure). Só o IP fixo do container do Funnel recebe esse tratamento.
+		@funnel remote_ip 172.31.250.12
+		reverse_proxy @funnel api:8000 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Forwarded-Proto https
+		}
 		reverse_proxy api:8000 {
 			# Substitui, não acrescenta: o cliente não consegue injetar um IP falso na cadeia
 			header_up X-Forwarded-For {client_ip}
