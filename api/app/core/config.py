@@ -3,7 +3,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,10 +16,19 @@ def carregar_perfis() -> dict[str, dict]:
 API_DIR = Path(__file__).resolve().parents[2]  # api/
 
 
+# Segredos versionados no repositório: servem só para desenvolvimento e são recusados em produção
+CHAVE_CREDENCIAIS_DEV = "studybuddy-dev-only-chave-de-credenciais"
+SENHAS_BANCO_DEV = frozenset({"studybuddy", "studybuddy_app"})
+
+
 class Settings(BaseSettings):
     app_name: str = "desafio2-api"
     debug: bool = False
     cors_origins: list[str] = ["http://localhost:3000"]
+    # "producao" recusa iniciar com segredos ou atalhos de desenvolvimento (compose.prod.yml)
+    ambiente: Literal["dev", "producao"] = "dev"
+    # Prefixo público da API atrás do proxy (ex.: "/api"); o mesmo valor vai no --root-path do Uvicorn
+    api_raiz: str = ""
 
     # Qual pipeline responde em /perguntar: "classico" (T3 + porteiro) ou "agentes" (Triagem + Planejador)
     pipeline: Literal["classico", "agentes"] = "classico"
@@ -175,6 +186,41 @@ class Settings(BaseSettings):
         if perfil is not None and perfil not in carregar_perfis():
             raise ValueError(f"LLM_PERFIL desconhecido: {perfil!r}. Consulte modelos.json.")
         return perfil
+
+    @field_validator("api_raiz")
+    @classmethod
+    def _normalizar_raiz(cls, raiz: str) -> str:
+        raiz = raiz.strip().rstrip("/")
+        if raiz and not raiz.startswith("/"):
+            raise ValueError("API_RAIZ deve começar com '/', por exemplo '/api'.")
+        return raiz
+
+    @model_validator(mode="after")
+    def _exigir_segredos_de_producao(self) -> "Settings":
+        if self.ambiente != "producao":
+            return self
+        problemas = []
+        chave = self.credenciais_chave.strip()
+        if chave == CHAVE_CREDENCIAIS_DEV or len(chave.encode()) < 32:
+            problemas.append("CREDENCIAIS_CHAVE própria com pelo menos 32 bytes")
+        senha = urlsplit(self.database_url).password if self.database_url else None
+        if not senha or senha in SENHAS_BANCO_DEV:
+            problemas.append("DATABASE_URL com senha própria")
+        if not self.auth_obrigatoria:
+            problemas.append("AUTH_OBRIGATORIA=true")
+        if self.debug:
+            problemas.append("DEBUG=false")
+        if self.google_calendar_access_token:
+            problemas.append("GOOGLE_CALENDAR_ACCESS_TOKEN vazio (token único de desenvolvimento)")
+        if self.llm_permitir_remoto_dev:
+            problemas.append("LLM_PERMITIR_REMOTO_DEV=false (ADR-0009: modelos locais)")
+        if problemas:
+            raise ValueError("AMBIENTE=producao exige: " + "; ".join(problemas) + ".")
+        return self
+
+    def caminho_publico(self, caminho: str) -> str:
+        """Caminho como o navegador vê, com o prefixo do proxy (cookies e redirects do OAuth)."""
+        return f"{self.api_raiz}{caminho}"
 
 
 settings = Settings()
