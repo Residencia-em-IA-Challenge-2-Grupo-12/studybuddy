@@ -1,16 +1,18 @@
 import asyncio
 import logging
+import math
 import time
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 from anyio import move_on_after, to_thread
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import erros
-from app.core import logs, rastreio
+from app.core import limite_llm, logs, rastreio
 from app.core.caminhos import caminho_da_rota
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
@@ -82,6 +84,31 @@ app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 erros.registrar(app)
 
 
+async def _chamar(request: Request, call_next, caminho: str, titular: str | None):
+    """Rotas com LLM passam pela cota do estudante e pela fila da GPU (app/core/limite_llm.py)."""
+    if not titular or not limite_llm.rota_llm(request.method, caminho):
+        return await call_next(request)
+    if limite_llm.FILA.estudante_no_teto(titular):
+        mensagem = (f"Você já tem {settings.llm_concorrencia_por_estudante} pedidos ao assistente em andamento. "
+                    "Espere um deles terminar.")
+        return JSONResponse(erros.corpo_erro(429, codigo="llm_simultaneos_estudante", mensagem=mensagem),
+                            status_code=429, headers={"Retry-After": "10"})
+    espera = limite_llm.espera_da_cota(titular)
+    if espera:
+        mensagem = (f"Você chegou ao limite de {settings.llm_limite_por_hora} pedidos ao assistente por hora. "
+                    "Tente de novo mais tarde.")
+        return JSONResponse(erros.corpo_erro(429, codigo="limite_llm_estudante", mensagem=mensagem),
+                            status_code=429, headers={"Retry-After": str(math.ceil(espera))})
+    if not await limite_llm.FILA.entrar(titular):
+        mensagem = "O assistente está atendendo outras pessoas agora. Tente de novo em instantes."
+        return JSONResponse(erros.corpo_erro(429, codigo="llm_ocupado", mensagem=mensagem),
+                            status_code=429, headers={"Retry-After": "10"})
+    try:
+        return await call_next(request)
+    finally:
+        limite_llm.FILA.sair(titular)
+
+
 async def com_request_id(request: Request, call_next):
     """Um `request_id` por requisição ([0.6], [11.1]): vai para o header, para todo log da requisição e para a
     tabela auditoria.chamadas_llm. Também é a última rede de segurança: erro não tratado vira 500 sem stack trace."""
@@ -125,7 +152,7 @@ async def com_request_id(request: Request, call_next):
                     await run_in_threadpool(rastreio.pseudonimo, titular) if titular else None)
                 try:
                     bloqueio = verificar_lgpd(request)
-                    resposta = bloqueio if bloqueio is not None else await call_next(request)
+                    resposta = bloqueio if bloqueio is not None else await _chamar(request, call_next, caminho, titular)
                 finally:
                     rastreio.conta_autenticada.reset(autenticada)
                     rastreio.estudante.reset(estudante)

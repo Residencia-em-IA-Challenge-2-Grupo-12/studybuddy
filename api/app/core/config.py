@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     ambiente: Literal["dev", "producao"] = "dev"
     # Cadastro só para convidados: e-mails ou domínios (@exemplo.com) separados por vírgula; vazio = aberto
     cadastro_convites: str = ""
+    # Limites do LLM (#243): pedidos por estudante por hora (0 desliga), pedidos simultâneos por estudante,
+    # pedidos simultâneos no total (a GPU é uma só) e quanto tempo um pedido espera vaga antes do 429 "ocupado"
+    llm_limite_por_hora: int = Field(default=40, ge=0)
+    llm_concorrencia_por_estudante: int = Field(default=2, ge=1)
+    llm_concorrencia: int = Field(default=4, ge=1)
+    llm_fila_espera_s: float = Field(default=20.0, ge=0)
     # Prefixo público da API atrás do proxy (ex.: "/api"); o mesmo valor vai no --root-path do Uvicorn
     api_raiz: str = ""
 
@@ -216,6 +222,8 @@ class Settings(BaseSettings):
             problemas.append("GOOGLE_CALENDAR_ACCESS_TOKEN vazio (token único de desenvolvimento)")
         if not self.cadastro_convites.strip():
             problemas.append("CADASTRO_CONVITES com os e-mails convidados")
+        if self.llm_limite_por_hora == 0:
+            problemas.append("LLM_LIMITE_POR_HORA maior que zero")
         if self.llm_permitir_remoto_dev:
             problemas.append("LLM_PERMITIR_REMOTO_DEV=false (ADR-0009: modelos locais)")
         if problemas:

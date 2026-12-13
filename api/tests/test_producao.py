@@ -33,6 +33,7 @@ def test_producao_com_segredos_proprios_inicia():
     ("google_calendar_access_token", "token-dev", "GOOGLE_CALENDAR_ACCESS_TOKEN"),
     ("llm_permitir_remoto_dev", True, "LLM_PERMITIR_REMOTO_DEV"),
     ("cadastro_convites", " ", "CADASTRO_CONVITES"),
+    ("llm_limite_por_hora", 0, "LLM_LIMITE_POR_HORA"),
 ])
 def test_producao_recusa_atalhos_de_desenvolvimento(campo, valor, trecho):
     with pytest.raises(ValidationError, match=trecho):
