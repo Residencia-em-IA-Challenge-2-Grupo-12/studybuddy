@@ -405,7 +405,7 @@ def obter_url_escrita(
 ):
     _exigir_consentimento_plano(contas, estudante_id)
     url, cookie, seguro = oauth_escrita.iniciar(jornada, token, origem)
-    response.set_cookie(oauth_escrita.COOKIE, cookie, max_age=600, path=oauth_escrita.CAMINHO_CALLBACK,
+    response.set_cookie(oauth_escrita.COOKIE, cookie, max_age=600, path=settings.caminho_publico(oauth_escrita.CAMINHO_CALLBACK),
                         httponly=True, secure=seguro, samesite="lax")
     response.headers.update(_CABECALHOS_OAUTH)
     return AgendaOAuthUrlOut(url=url, escopo=oauth_escrita.ESCOPO, configurado=True)
@@ -445,7 +445,7 @@ def callback_oauth_escrita(
     ):
         destino = "/onboarding?passo=3&" if origem == "onboarding" else "/conta?"
         resposta = RedirectResponse(f"{frontend}{destino}agenda_escrita={resultado}", status_code=303)
-    resposta.delete_cookie(oauth_escrita.COOKIE, path=oauth_escrita.CAMINHO_CALLBACK,
+    resposta.delete_cookie(oauth_escrita.COOKIE, path=settings.caminho_publico(oauth_escrita.CAMINHO_CALLBACK),
                            httponly=True, secure=request.url.scheme == "https", samesite="lax")
     resposta.headers.update(_CABECALHOS_OAUTH)
     return resposta

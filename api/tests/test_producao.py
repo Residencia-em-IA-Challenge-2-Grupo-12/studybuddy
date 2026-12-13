@@ -108,3 +108,23 @@ def test_login_da_jornada_tambem_tem_limite(cliente):
     for _ in range(5):
         cliente.post("/api/v1/auth/login", json={"email": "z@exemplo.com", "senha": "errada"})
     assert cliente.post("/api/v1/auth/login", json={"email": "z@exemplo.com", "senha": "errada"}).status_code == 429
+
+
+def test_cookie_do_oauth_usa_o_prefixo_publico(monkeypatch):
+    from app.modules.jornada.oauth_http import _guardar_estado, _limpar_estado
+    from fastapi import Response
+    from starlette.requests import Request
+
+    class Repo:
+        def assinar_estado_navegador(self, estado, finalidade):
+            return "assinado"
+
+    class Servico:
+        repositorio = Repo()
+
+    monkeypatch.setattr(settings, "api_raiz", "/api")
+    req = Request({"type": "http", "scheme": "https", "server": ("x", 443), "path": "/", "headers": [], "query_string": b""})
+    resposta = Response()
+    _guardar_estado(req, resposta, Servico(), "c", "/conta/google/callback", "https://g/?state=s1")
+    assert "Path=/api/conta/google/callback" in resposta.headers["set-cookie"]
+    assert "Path=/api/conta/google/callback" in _limpar_estado(Response(), req, "c", "/conta/google/callback").headers["set-cookie"]

@@ -134,10 +134,14 @@ class GoogleAuth:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         return f"{_GOOGLE_AUTHORIZE}?{urlencode(params)}"
 
+    def _caminho_publico(self, caminho: str) -> str:
+        raiz = (getattr(self._config, "api_raiz", "") or "").rstrip("/")
+        return f"{raiz}{caminho}"
+
     def iniciar_login(self, *, cliente: str | None = None, caminho_callback: str | None = None) -> str:
         redirect = self._config.google_oauth_redirect_uri
         if caminho_callback and _redirect_valido(redirect):
-            redirect = urlunsplit(urlsplit(redirect)._replace(path=caminho_callback, query=""))
+            redirect = urlunsplit(urlsplit(redirect)._replace(path=self._caminho_publico(caminho_callback), query=""))
         return self._iniciar("login_google", redirect, _ESCOPO_LOGIN, cliente=cliente)
 
     def _estudante_consentido(self, token_sessao: str) -> str:
@@ -153,7 +157,7 @@ class GoogleAuth:
         if fluxo:
             escopo = f"{_ESCOPO_CALENDAR}.events"
             partes = urlsplit(self._config.google_calendar_fluxo_rw_redirect_uri or redirect)
-            redirect = urlunsplit(partes._replace(path="/fluxo/agenda/escrita/oauth-callback"))
+            redirect = urlunsplit(partes._replace(path=self._caminho_publico("/fluxo/agenda/escrita/oauth-callback")))
         if escopo not in _ESCOPOS_ESCRITA:
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
