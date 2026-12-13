@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException
 
 from app.modules.conta.dominio import ContaIndisponivelError
+from app.modules.conta import limite_http as limite
 from app.core import rastreio
 from app.core.config import settings
 from app.modules.agenda_escrita.write_gate import WriteGateError
@@ -49,13 +50,24 @@ Titular = Annotated[Estudante, Depends(obter_estudante, scope="function")]
 
 
 @router.post("/auth/cadastro", status_code=201)
-def cadastro(entrada: s.CadastroIn, servico: Servico) -> s.CadastroOut:
+def cadastro(request: Request, entrada: s.CadastroIn, servico: Servico) -> s.CadastroOut:
+    limite.contar_tentativa(limite.CADASTRO_POR_IP, limite.ip_do_cliente(request))
     return servico.cadastrar(entrada)
 
 
 @router.post("/auth/login")
-def login(entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
-    return servico.login(entrada)
+def login(request: Request, entrada: s.LoginIn, servico: Servico) -> s.SessaoOut:
+    conta = limite.chave_conta(entrada.email)
+    limite.contar_tentativa(limite.LOGIN_POR_IP, limite.ip_do_cliente(request))
+    limite.exigir_folga(limite.LOGIN_POR_CONTA, conta)
+    try:
+        sessao = servico.login(entrada)
+    except FalhaJornada as falha:
+        if falha.status == 401:
+            limite.LOGIN_POR_CONTA.registrar(conta)
+        raise
+    limite.LOGIN_POR_CONTA.limpar(conta)
+    return sessao
 
 
 @router.get("/auth/google/iniciar")
