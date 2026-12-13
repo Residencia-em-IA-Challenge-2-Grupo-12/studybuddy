@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException
 from app.modules.conta.dominio import ContaIndisponivelError
 from app.modules.conta import limite_http as limite
 from app.core import rastreio
+from app.core.caminhos import caminho_da_rota
 from app.core.config import settings
 from app.modules.agenda_escrita.write_gate import WriteGateError
 
@@ -304,12 +305,12 @@ def calendario(de: DataQuery, ate: DataQuery, estudante: Titular, servico: Servi
 
 
 def _jornada(request: Request) -> bool:
-    caminho = request.url.path
+    caminho = caminho_da_rota(request.scope)
     return caminho == PREFIXO or caminho.startswith(PREFIXO + "/")
 
 
 def verificar_lgpd(request: Request) -> Response | None:
-    caminho = request.url.path.rstrip("/")
+    caminho = caminho_da_rota(request.scope).rstrip("/")
     sessao = request.state.sessao
     if (
         sessao is not None and not sessao.conta.consentiu_lgpd

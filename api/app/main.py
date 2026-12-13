@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import erros
 from app.core import logs, rastreio
+from app.core.caminhos import caminho_da_rota
 from app.core.config import settings
 from app.core.limite_upload import LimiteUploadMiddleware
 from app.dependencias import get_repositorio_estudante, obter_servico, resolver_servico
@@ -90,7 +91,7 @@ async def com_request_id(request: Request, call_next):
     pseudo = None
     try:
         try:
-            caminho = request.url.path
+            caminho = caminho_da_rota(request.scope)
             bearer = token_do_header(request.headers.get("Authorization"))
             serializar = caminho.startswith("/api/v1/") or (request.method, caminho.rstrip("/")) in {
                 ("POST", "/conta/sair"),
