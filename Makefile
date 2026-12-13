@@ -5,7 +5,8 @@ DB_EXEC = docker compose exec -T -e PGOPTIONS=-cclient_min_messages=warning db
 PSQL = $(DB_EXEC) psql -U studybuddy -v ON_ERROR_STOP=1 -q
 TEST_DB = studybuddy_test
 
-.PHONY: up down db db-down migrate migrate-bronze migrate-rag migrate-app migrate-auditoria ingestao-test indice smoke
+.PHONY: up down db db-down migrate migrate-bronze migrate-rag migrate-app migrate-auditoria ingestao-test indice smoke \
+	prod-subir prod-subir-fixo prod-url prod-status prod-descer prod-backup
 
 # Aplicação completa ([0.5], [18.5]): api + web + Postgres (pgvector); a jornada fica em http://localhost:3000 (Ollama no host)
 up:
@@ -47,3 +48,22 @@ indice:
 # Jornada inteira contra a API rodando, com Ollama e agentes reais ([8.12]); fora do CI, para o ensaio da demo
 smoke:
 	cd api && $(API_PY) smoke.py
+
+# Produção local por túnel (compose.prod.yml, segredos em .env.prod); detalhes em scripts/prod.sh
+prod-subir:
+	scripts/prod.sh subir rapido
+
+prod-subir-fixo:
+	scripts/prod.sh subir fixo
+
+prod-url:
+	@scripts/prod.sh url
+
+prod-status:
+	@scripts/prod.sh status
+
+prod-descer:
+	scripts/prod.sh descer
+
+prod-backup:
+	scripts/prod.sh backup

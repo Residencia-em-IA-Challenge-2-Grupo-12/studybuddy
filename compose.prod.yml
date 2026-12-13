@@ -1,0 +1,111 @@
+# Produção local do MVP (épico #243): tudo na máquina do grupo, com o Ollama no host, publicado por um
+# Cloudflare Tunnel. Use pelo `scripts/prod.sh` (ou `make prod-*`), que aplica este arquivo sobre o docker-compose.yml:
+#   docker compose --env-file .env.prod -f docker-compose.yml -f compose.prod.yml ...
+#
+# Um único endereço público: o Caddy manda /api/* para a API (sem o prefixo) e o resto para a web.
+# Mesma origem, então os cookies do OAuth e o CORS não precisam de domínio próprio com subdomínios.
+#
+#   navegador -> Cloudflare -> tunel (cloudflared) -> caddy :80 -> /api/* api:8000 | /* web:3000
+#
+# Projeto separado (-p studybuddy-prod): containers e volume do banco próprios, sem tocar nos dados de dev.
+#
+# Nenhum serviço publica porta na internet: o túnel sai da máquina. O Caddy só escuta no 127.0.0.1:8080, para
+# testar localmente. Segredos vêm do .env.prod (veja .env.prod.example); sem eles o Compose não sobe.
+
+networks:
+  default:
+    ipam:
+      config:
+        # Rede fixa para a API confiar nos cabeçalhos de proxy só do Caddy (--forwarded-allow-ips)
+        - subnet: 172.31.250.0/24
+
+x-segredos: &segredos
+  env_file: !override
+    - path: .env.prod
+      required: true
+
+services:
+  api:
+    <<: *segredos
+    container_name: studybuddy-prod-api
+    ports: !reset []
+    # --root-path: a API responde em /api atrás do Caddy. --proxy-headers: IP e https do cliente vêm do Caddy,
+    # e só dele; qualquer outro endereço da rede é ignorado, para ninguém forjar o IP e fugir do limite de login.
+    command: >-
+      uvicorn app.main:app --host 0.0.0.0 --port 8000
+      --root-path /api --proxy-headers --forwarded-allow-ips 172.31.250.10
+    environment:
+      AMBIENTE: producao
+      API_RAIZ: /api
+      DEBUG: "false"
+      AUTH_OBRIGATORIA: "true"
+      PIPELINE: agentes
+      DATABASE_URL: postgresql://studybuddy_app:${APP_DB_SENHA:?defina APP_DB_SENHA no .env.prod}@db:5432/studybuddy
+      CREDENCIAIS_CHAVE: ${CREDENCIAIS_CHAVE:?defina CREDENCIAIS_CHAVE no .env.prod}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      CORS_ORIGINS: '["${URL_PUBLICA:-http://localhost:8080}"]'
+      FRONTEND_URL: ${URL_PUBLICA:-http://localhost:8080}
+      GOOGLE_CALENDAR_ACCESS_TOKEN: ""
+      LLM_PROVEDOR: ollama
+      LLM_PERMITIR_REMOTO_DEV: "false"
+
+  web:
+    build:
+      args:
+        # Relativo: o navegador chama a API na mesma origem, qualquer que seja o endereço do túnel
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_API_MODE: real
+    image: studybuddy-web:prod
+    container_name: studybuddy-prod-web
+    ports: !reset []
+
+  db:
+    container_name: studybuddy-prod-db
+    ports: !reset []
+    environment:
+      # Só vale ao criar o volume; num volume existente, `scripts/prod.sh senhas` troca a senha
+      POSTGRES_PASSWORD: ${POSTGRES_SENHA:?defina POSTGRES_SENHA no .env.prod}
+
+  caddy:
+    image: caddy:2.11-alpine
+    container_name: studybuddy-prod-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    ports: ["127.0.0.1:${CADDY_PORTA:-8080}:80"]
+    volumes:
+      - ./scripts/prod/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      default:
+        ipv4_address: 172.31.250.10
+
+  # Túnel rápido: endereço aleatório *.trycloudflare.com, sem conta nem domínio. Muda a cada reinício
+  # (o endereço aparece em `scripts/prod.sh url`). Serve para login por senha; não para o Google OAuth.
+  tunel-rapido:
+    profiles: [tunel-rapido]
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: studybuddy-prod-tunel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://caddy:80
+    depends_on: [caddy]
+    networks:
+      default:
+        ipv4_address: 172.31.250.11
+
+  # Túnel fixo: endereço estável num domínio da conta Cloudflare (TUNNEL_TOKEN do painel Zero Trust,
+  # com o hostname público apontando para http://caddy:80). Necessário para o login Google e a agenda.
+  tunel:
+    profiles: [tunel]
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: studybuddy-prod-tunel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [caddy]
+    networks:
+      default:
+        ipv4_address: 172.31.250.11

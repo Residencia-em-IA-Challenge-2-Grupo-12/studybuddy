@@ -1,0 +1,38 @@
+# Proxy único da produção local (compose.prod.yml). Sem TLS aqui: o https termina na Cloudflare e o túnel
+# chega em http dentro da rede do Compose.
+{
+	admin off
+	servers {
+		# Só o cloudflared informa o IP real do visitante (Cf-Connecting-Ip). Pedidos que chegam direto,
+		# como o teste em 127.0.0.1:8080, usam o endereço da conexão.
+		trusted_proxies static 172.31.250.11/32
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# Uploads: o teto da API é 10 MiB (ARQUIVO_MAX_BYTES); a folga cobre o multipart
+	request_body /api/* {
+		max_size 12MB
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			# Substitui, não acrescenta: o cliente não consegue injetar um IP falso na cadeia
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		-Server
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+	}
+}
