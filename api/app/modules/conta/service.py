@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
-from app.core import rastreio
+from app.core import convites, rastreio
 from app.core.config import settings
 from app.modules.estudante.repositorio import RepositorioEstudante
 from app.modules.fluxo.service import obter_status_agenda
@@ -23,6 +23,10 @@ from .schemas import AgendaExportacaoOut, ContaOut, ExportacaoContaOut
 from .termo import TERMO_VERSAO
 
 logger = logging.getLogger("studybuddy.conta")
+
+
+class NaoConvidado(Exception):
+    """E-mail fora de CADASTRO_CONVITES."""
 
 
 class TermoNaoAceito(Exception):
@@ -70,6 +74,8 @@ class ResultadoExclusao:
 def cadastrar(contas: RepositorioContas, *, email: str, senha: str, nome: str, consentimento: bool,
               termo_versao: str) -> Sessao:
     """Cria a conta (só com o aceite da versão atual do termo) e já abre a sessão. `EmailEmUso` se repetido."""
+    if not convites.email_convidado(email):
+        raise NaoConvidado
     if not consentimento:
         raise TermoNaoAceito
     if termo_versao != TERMO_VERSAO:

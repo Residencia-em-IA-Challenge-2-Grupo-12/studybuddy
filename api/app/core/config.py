@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     # "producao" recusa iniciar com segredos ou atalhos de desenvolvimento (compose.prod.yml)
     ambiente: Literal["dev", "producao"] = "dev"
+    # Cadastro só para convidados: e-mails ou domínios (@exemplo.com) separados por vírgula; vazio = aberto
+    cadastro_convites: str = ""
     # Prefixo público da API atrás do proxy (ex.: "/api"); o mesmo valor vai no --root-path do Uvicorn
     api_raiz: str = ""
 
@@ -212,6 +214,8 @@ class Settings(BaseSettings):
             problemas.append("DEBUG=false")
         if self.google_calendar_access_token:
             problemas.append("GOOGLE_CALENDAR_ACCESS_TOKEN vazio (token único de desenvolvimento)")
+        if not self.cadastro_convites.strip():
+            problemas.append("CADASTRO_CONVITES com os e-mails convidados")
         if self.llm_permitir_remoto_dev:
             problemas.append("LLM_PERMITIR_REMOTO_DEV=false (ADR-0009: modelos locais)")
         if problemas:

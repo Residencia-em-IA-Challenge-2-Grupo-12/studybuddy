@@ -16,6 +16,7 @@ from google.auth import jwt
 from pydantic import SecretStr
 
 from app.modules.conta.dominio import ContaIndisponivelError
+from app.core import convites
 from app.core.config import Settings, settings
 from app.modules.agenda_escrita.contratos import token_bearer_valido
 
@@ -223,6 +224,8 @@ class GoogleAuth:
     def callback_login(self, *, state: str, code: str) -> SecretStr:
         _, tokens = self._trocar_google(state, code, "login_google")
         identidade = self._verificar_oidc(tokens.get("id_token"), state)
+        if not convites.email_convidado(identidade.email, getattr(self._config, "cadastro_convites", None)):
+            raise ErroGoogleOAuth(convites.MENSAGEM)
         try:
             return self._repo.emitir_troca_google(
                 sub=identidade.sub, email=identidade.email, nome=identidade.name, email_verificado=identidade.email_verified,

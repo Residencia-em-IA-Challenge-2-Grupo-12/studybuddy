@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.modules.conta import limite_http as limite
+from app.core import convites
 from app.core.config import settings
 
 from app.dependencias import (
@@ -66,6 +67,8 @@ def cadastrar(request: Request, dados: CadastroIn, contas: RepositorioContas = D
     try:
         sessao = service.cadastrar(contas, email=dados.email, senha=dados.senha, nome=dados.nome,
                                    consentimento=dados.consentimento, termo_versao=dados.termo_versao)
+    except service.NaoConvidado:
+        raise HTTPException(403, detail=convites.MENSAGEM) from None
     except service.TermoNaoAceito:
         raise HTTPException(422, detail="Sem o aceite do termo não há cadastro.") from None
     except service.TermoDesatualizado:

@@ -13,7 +13,8 @@ BANCO_BOM = "postgresql://studybuddy_app:senha-forte-de-producao@db:5432/studybu
 
 
 def _producao(**extra) -> Settings:
-    valores = {"ambiente": "producao", "credenciais_chave": CHAVE_BOA, "database_url": BANCO_BOM} | extra
+    valores = {"ambiente": "producao", "credenciais_chave": CHAVE_BOA, "database_url": BANCO_BOM,
+               "cadastro_convites": "ana@exemplo.com"} | extra
     return Settings(_env_file=None, **valores)
 
 
@@ -31,6 +32,7 @@ def test_producao_com_segredos_proprios_inicia():
     ("debug", True, "DEBUG"),
     ("google_calendar_access_token", "token-dev", "GOOGLE_CALENDAR_ACCESS_TOKEN"),
     ("llm_permitir_remoto_dev", True, "LLM_PERMITIR_REMOTO_DEV"),
+    ("cadastro_convites", " ", "CADASTRO_CONVITES"),
 ])
 def test_producao_recusa_atalhos_de_desenvolvimento(campo, valor, trecho):
     with pytest.raises(ValidationError, match=trecho):
