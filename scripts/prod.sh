@@ -17,6 +17,8 @@ ENV_PROD="$RAIZ/.env.prod"
 
 falhar() { echo "erro: $*" >&2; exit 1; }
 
+command -v gpg >/dev/null || [[ "${1:-}" != backup && "${1:-}" != restaurar ]] \
+  || falhar "instale o gpg (macOS: brew install gnupg; Linux: apt install gnupg)"
 [[ -f "$ENV_PROD" ]] || falhar "falta o .env.prod (copie de .env.prod.example e preencha)"
 set -a
 # shellcheck disable=SC1090
@@ -105,8 +107,10 @@ backup() {
           --passphrase-fd 3 -o "$parcial" 3<<<"$BACKUP_SENHA"
   mv "$parcial" "$destino"
   echo "backup: $destino ($(du -h "$destino" | cut -f1))"
-  # Mantém só os mais novos
-  ls -1t "$BACKUP_DIR"/studybuddy-*.dump.gpg | tail -n +"$(( ${BACKUP_MANTER:-14} + 1 ))" | xargs -r rm -f
+  # Mantém só os mais novos (laço em vez de `xargs -r`, que o macOS não tem)
+  ls -1t "$BACKUP_DIR"/studybuddy-*.dump.gpg | tail -n +"$(( ${BACKUP_MANTER:-14} + 1 ))" | while IFS= read -r antigo; do
+    rm -f "$antigo"
+  done
 }
 
 restaurar() {
