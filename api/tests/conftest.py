@@ -2,6 +2,7 @@ import pytest
 from fakes_pg import ConexaoMateriaisPgFake
 
 from app import dependencias
+from app.core import limite_llm, limite_tentativas
 from app.core.config import settings
 from app.infra import auditoria
 from app.modules.estudante.repositorio_memoria import RepositorioEstudanteMemoria
@@ -11,6 +12,8 @@ from app.modules.multimodal import repositorio_materiais as repo_mat_mod
 @pytest.fixture(autouse=True)
 def _isolamento(monkeypatch, tmp_path):
     """Testes unitários rodam em memória, sem tocar o Postgres local."""
+    limite_tentativas.zerar_todos()
+    limite_llm.zerar()
     monkeypatch.setattr(settings, "database_url", "")
     monkeypatch.setattr(dependencias, "_servico_padrao", None)
     monkeypatch.setattr(settings, "estudantes_db_path", tmp_path / "estudantes.db")

@@ -16,6 +16,7 @@ from google.auth import jwt
 from pydantic import SecretStr
 
 from app.modules.conta.dominio import ContaIndisponivelError
+from app.core import convites
 from app.core.config import Settings, settings
 from app.modules.agenda_escrita.contratos import token_bearer_valido
 
@@ -134,10 +135,14 @@ class GoogleAuth:
             raise ErroGoogleOAuth("Sessão ativa e consentimento LGPD obrigatórios.") from None
         return f"{_GOOGLE_AUTHORIZE}?{urlencode(params)}"
 
+    def _caminho_publico(self, caminho: str) -> str:
+        raiz = (getattr(self._config, "api_raiz", "") or "").rstrip("/")
+        return f"{raiz}{caminho}"
+
     def iniciar_login(self, *, cliente: str | None = None, caminho_callback: str | None = None) -> str:
         redirect = self._config.google_oauth_redirect_uri
         if caminho_callback and _redirect_valido(redirect):
-            redirect = urlunsplit(urlsplit(redirect)._replace(path=caminho_callback, query=""))
+            redirect = urlunsplit(urlsplit(redirect)._replace(path=self._caminho_publico(caminho_callback), query=""))
         return self._iniciar("login_google", redirect, _ESCOPO_LOGIN, cliente=cliente)
 
     def _estudante_consentido(self, token_sessao: str) -> str:
@@ -153,7 +158,7 @@ class GoogleAuth:
         if fluxo:
             escopo = f"{_ESCOPO_CALENDAR}.events"
             partes = urlsplit(self._config.google_calendar_fluxo_rw_redirect_uri or redirect)
-            redirect = urlunsplit(partes._replace(path="/fluxo/agenda/escrita/oauth-callback"))
+            redirect = urlunsplit(partes._replace(path=self._caminho_publico("/fluxo/agenda/escrita/oauth-callback")))
         if escopo not in _ESCOPOS_ESCRITA:
             raise ErroGoogleOAuth("Escopo Google Calendar de escrita inválido.")
         return self._iniciar(
@@ -219,6 +224,8 @@ class GoogleAuth:
     def callback_login(self, *, state: str, code: str) -> SecretStr:
         _, tokens = self._trocar_google(state, code, "login_google")
         identidade = self._verificar_oidc(tokens.get("id_token"), state)
+        if not convites.email_convidado(identidade.email, getattr(self._config, "cadastro_convites", None)):
+            raise ErroGoogleOAuth(convites.MENSAGEM)
         try:
             return self._repo.emitir_troca_google(
                 sub=identidade.sub, email=identidade.email, nome=identidade.name, email_verificado=identidade.email_verified,

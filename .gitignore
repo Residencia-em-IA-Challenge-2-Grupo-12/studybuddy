@@ -5,6 +5,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 .pytest_cache/
 # Node / Next
 node_modules/

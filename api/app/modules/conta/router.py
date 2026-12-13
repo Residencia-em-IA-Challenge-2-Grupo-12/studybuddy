@@ -7,6 +7,8 @@ from urllib.parse import urlencode, urlsplit
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from app.modules.conta import limite_http as limite
+from app.core import convites
 from app.core.config import settings
 
 from app.dependencias import (
@@ -60,10 +62,13 @@ def termo():
 
 
 @router.post("/cadastro", response_model=SessaoOut, status_code=status.HTTP_201_CREATED)
-def cadastrar(dados: CadastroIn, contas: RepositorioContas = Depends(get_repositorio_contas)):
+def cadastrar(request: Request, dados: CadastroIn, contas: RepositorioContas = Depends(get_repositorio_contas)):
+    limite.contar_tentativa(limite.CADASTRO_POR_IP, limite.ip_do_cliente(request))
     try:
         sessao = service.cadastrar(contas, email=dados.email, senha=dados.senha, nome=dados.nome,
                                    consentimento=dados.consentimento, termo_versao=dados.termo_versao)
+    except service.NaoConvidado:
+        raise HTTPException(403, detail=convites.MENSAGEM) from None
     except service.TermoNaoAceito:
         raise HTTPException(422, detail="Sem o aceite do termo não há cadastro.") from None
     except service.TermoDesatualizado:
@@ -74,11 +79,16 @@ def cadastrar(dados: CadastroIn, contas: RepositorioContas = Depends(get_reposit
 
 
 @router.post("/login", response_model=SessaoOut)
-def entrar(dados: LoginIn, contas: RepositorioContas = Depends(get_repositorio_contas)):
+def entrar(request: Request, dados: LoginIn, contas: RepositorioContas = Depends(get_repositorio_contas)):
+    conta = limite.chave_conta(dados.email)
+    limite.contar_tentativa(limite.LOGIN_POR_IP, limite.ip_do_cliente(request))
+    limite.exigir_folga(limite.LOGIN_POR_CONTA, conta)
     try:
         sessao = service.entrar(contas, email=dados.email, senha=dados.senha)
     except service.CredenciaisInvalidas:
+        limite.LOGIN_POR_CONTA.registrar(conta)
         raise HTTPException(401, detail="E-mail ou senha incorretos.", headers={"WWW-Authenticate": "Bearer"}) from None
+    limite.LOGIN_POR_CONTA.limpar(conta)
     return SessaoOut(estudante_id=sessao.estudante_id, token=sessao.token, expira_em=sessao.expira_em)
 
 

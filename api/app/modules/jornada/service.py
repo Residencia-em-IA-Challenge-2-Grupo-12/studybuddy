@@ -18,6 +18,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import SecretStr
 
 from app.modules.conta.dominio import ContaIndisponivelError
+from app.core import convites
 from app.core.config import settings
 from app.modules.agenda_escrita.calendarpit import (
     ESCOPO_CALENDARPIT, ORIGEM_COMPOSE, ClienteOAuthCalendarPit, ErroCalendarPitOAuth, autorizar_calendarpit,
@@ -153,6 +154,8 @@ class ServicoJornada:
                 self._operacoes[estudante_id] = (lock, usuarios - 1)
 
     def cadastrar(self, entrada: s.CadastroIn) -> s.CadastroOut:
+        if not convites.email_convidado(entrada.email):
+            raise FalhaJornada(403, "CADASTRO_SO_POR_CONVITE", convites.MENSAGEM)
         estudante_id = self.gerar_id()
         sal = b"" if self.usa_postgres else secrets.token_bytes(16)
         senha_hash = hash_senha(entrada.senha) if self.usa_postgres else derivar_senha(entrada.senha, sal)

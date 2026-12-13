@@ -5,6 +5,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Request, Response
 
+from app.core.config import settings
+
 from . import schemas as s
 from .service import FalhaJornada, ServicoJornada
 
@@ -14,7 +16,7 @@ def _guardar_estado(
 ) -> s.GoogleIniciarOut:
     estado = parse_qs(urlsplit(url).query)["state"][0]
     response.set_cookie(
-        cookie, servico.repositorio.assinar_estado_navegador(estado, finalidade=cookie), max_age=600, path=caminho,
+        cookie, servico.repositorio.assinar_estado_navegador(estado, finalidade=cookie), max_age=600, path=settings.caminho_publico(caminho),
         httponly=True, samesite="lax", secure=request.url.scheme == "https",
     )
     response.headers["Cache-Control"] = "no-store"
@@ -29,7 +31,7 @@ def _verificar_estado(request: Request, servico: ServicoJornada, cookie: str, st
 
 
 def _limpar_estado(resposta: Response, request: Request, cookie: str, caminho_callback: str) -> Response:
-    resposta.delete_cookie(cookie, path=caminho_callback, httponly=True, samesite="lax", secure=request.url.scheme == "https")
+    resposta.delete_cookie(cookie, path=settings.caminho_publico(caminho_callback), httponly=True, samesite="lax", secure=request.url.scheme == "https")
     resposta.headers["Cache-Control"] = "no-store"
     resposta.headers["Referrer-Policy"] = "no-referrer"
     return resposta

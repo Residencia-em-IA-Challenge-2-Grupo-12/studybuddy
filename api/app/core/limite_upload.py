@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.caminhos import caminho_da_rota
 from app.core.config import settings
 
 # Folga para o envelope do multipart (boundaries, headers das partes e campos de texto do formulário)
@@ -46,7 +47,7 @@ class LimiteUploadMiddleware:
         self.prefixos = prefixos
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not scope["path"].startswith(self.prefixos):
+        if scope["type"] != "http" or not caminho_da_rota(scope).startswith(self.prefixos):
             await self.app(scope, receive, send)
             return
 
