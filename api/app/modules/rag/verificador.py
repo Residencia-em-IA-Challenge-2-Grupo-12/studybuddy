@@ -48,6 +48,8 @@ class Verificacao:
     sem_citacao: bool = False                                    # não sobrou nenhuma citação válida
     normalizadas: int = 0                                        # citações reescritas para o formato padrão
 
+    recusa_parcial: bool = False
+
     @property
     def alterou(self) -> bool:
         return bool(self.fora_do_contexto) or self.sem_citacao or bool(self.normalizadas)
@@ -125,7 +127,8 @@ def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str,
 
 def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
     """Mantém referências resolvidas, incluindo IDs de artigo, cartão e arquivo/página."""
-    if e_recusa(resposta):
+    tem_recusa = e_recusa(resposta)
+    if tem_recusa and (sem_evidencia or not trechos):
         return resposta, Verificacao(recusa=True)
 
     v = Verificacao()
@@ -204,6 +207,10 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
                 v.fora_do_contexto.append(conteudo)
         if not rotulos:
             return ""
+        # Uma fonte anexada à própria recusa não sustenta uma resposta parcial.
+        if tem_recusa and not v.recusa_parcial:
+            prefixo = resposta[:m.start()].strip()
+            v.recusa_parcial = bool(prefixo) and not e_recusa(prefixo)
         if rotulos == [conteudo] and _FRAGMENTO.fullmatch(conteudo):
             return m.group(0)
         formatada = f"{espaco}[Fonte: {', '.join(dict.fromkeys(rotulos))}]"
@@ -212,6 +219,8 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
         return formatada
 
     texto = _CITACAO.sub(conferir, resposta).strip()
+    if tem_recusa and not v.recusa_parcial:
+        return resposta, Verificacao(recusa=True)
     fontes = list(dict.fromkeys(item[1] for item in ordem if item))
     if not v.citadas and fontes:
         v.sem_citacao = True
