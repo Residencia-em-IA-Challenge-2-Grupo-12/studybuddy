@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import settings
-from app.modules.agentes.maestro import maestro_padrao
+from app.modules.agentes.maestro import maestro_padrao, resumo_grade
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, PropostaGrade, ProvedorAgenda
 from app.modules.agentes.research.agenda import AgendaLocal, ErroAgenda
 from app.infra.google_agenda import (
@@ -869,13 +869,12 @@ def _rotulo(b) -> str:
 
 
 def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva,
-                       titulos: dict[str, str] | None = None) -> list[str]:
+                       titulos: dict[str, str] | None = None, checkin_registrado: bool = False) -> list[str]:
     """O que mudou entre o plano confirmado e a proposta, e por quê, em frases curtas."""
     mudancas = []
-    if diretiva is not None and diretiva.rota == "reducao_danos":
-        mudancas.append("Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa "
-                        "carga, pausas maiores e menos blocos por dia.")
-    elif motivo == "checkin":
+    if checkin_registrado and diretiva is not None and diretiva.rota == "reducao_danos":
+        mudancas.append("O recálculo considera o cansaço indicado no seu check-in.")
+    elif checkin_registrado and motivo == "checkin":
         mudancas.append("O plano foi refeito com o seu check-in mais recente.")
     if motivo == "sessoes_nao_cumpridas" and n_perdidas:
         sessoes = "sessão não cumprida" if n_perdidas == 1 else "sessões não cumpridas"
@@ -898,7 +897,14 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva,
     novos_fora = set(nova.fora_da_grade) - set(atual.fora_da_grade)
     if novos_fora:
         mudancas.append(f"Ficaram para depois: {', '.join(sorted((titulos or {}).get(m, m) for m in novos_fora))}.")
-    if not (saiu or entrou or novos_fora):
+    alterou_duracao = any(
+        (antes[k].fim, antes[k].foco_min, antes[k].pausa_min) !=
+        (depois[k].fim, depois[k].foco_min, depois[k].pausa_min)
+        for k in antes.keys() & depois.keys()
+    )
+    if saiu or entrou or alterou_duracao:
+        mudancas.append(f"Antes: {resumo_grade(atual)}. Proposta: {resumo_grade(nova)}.")
+    elif not novos_fora:
         mudancas.append(SEM_MUDANCA)
     return mudancas
 
@@ -943,7 +949,8 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
     comparavel = atual.model_copy(update={"blocos": [b for b in blocos if b not in encerrados]}) if encerrados else atual
     titulos = {m.id: m.titulo for m in r.contexto.materiais} if r.contexto else {}
     mudancas = descrever_mudancas(comparavel, r.proposta, motivo=dados.motivo,
-                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos)
+                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos,
+                                  checkin_registrado=bool(r.contexto and r.contexto.checkin_registrado))
     return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual, mudou=SEM_MUDANCA not in mudancas)
 
 

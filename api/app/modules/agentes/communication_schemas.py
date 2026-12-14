@@ -26,7 +26,7 @@ class PropostaGrade(BaseModel):
 
 class CheckIn(BaseModel):
     humor: int | None = Field(default=None, ge=1, le=5)  # None: o estudante não informou
-    estresse: int = Field(ge=1, le=5)
+    estresse: int | None = Field(default=None, ge=1, le=5)
     sono: int | None = Field(default=None, ge=1, le=5)
     fadiga: int | None = Field(default=None, ge=1, le=5)
 

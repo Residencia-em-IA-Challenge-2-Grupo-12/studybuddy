@@ -127,6 +127,8 @@ def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None
 
     e = escalas or {}
     c = contexto.checkin
+    if not contexto.checkin_registrado:
+        return cs.CheckIn()
     return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse,
                       sono=e.get("qualidade_sono"), fadiga=e.get("fadiga") or contexto.fadiga)
 
@@ -141,6 +143,14 @@ def _resumo_deficit(proposta: PropostaGrade) -> str:
     if not proposta.deficit_min:
         return ""
     return f"\n\nFaltam {proposta.deficit_min} min de foco para cobrir a demanda desta semana."
+
+
+def resumo_grade(proposta: PropostaGrade) -> str:
+    sessoes = len(proposta.blocos)
+    foco = sum(b.foco_min for b in proposta.blocos)
+    pausa = sum(b.pausa_min for b in proposta.blocos)
+    unidade = "sessão" if sessoes == 1 else "sessões"
+    return f"{sessoes} {unidade}, {foco} min de foco e {pausa} min de pausas"
 
 
 def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
@@ -242,6 +252,10 @@ class Maestro:
             if not r.aprovado or not r.proposta.blocos or self.communication is None:
                 r.mensagem = mensagem_padrao(r.proposta, r.validacao)
                 acao = "explicou por que não coube" if not r.aprovado else "escreveu a mensagem (sem LLM)"
+            elif r.diretiva and r.diretiva.rota in ("reajustar", "reducao_danos"):
+                base = mensagem_padrao(r.proposta, r.validacao)
+                r.mensagem = base.model_copy(update={"markdown": f"{base.markdown}\n\nGrade proposta: {resumo_grade(r.proposta)}."})
+                acao = "resumiu deterministicamente a grade recalculada"
             else:
                 try:
                     from app.modules.agentes import communication_schemas as cs
@@ -250,7 +264,7 @@ class Maestro:
                                   for b in r.proposta.blocos if b.justificativa for f in b.fontes]
                     r.mensagem = self.communication.montar_mensagem(
                         r.proposta, escalas_para_communication(r.contexto, escalas), evidencias)
-                    acao = "escreveu a mensagem"
+                    acao = "escreveu a mensagem" if r.contexto.checkin_registrado else "mensagem sem check-in"
                     r.mensagem = r.mensagem.model_copy(update={
                         "markdown": r.mensagem.markdown + _resumo_deficit(r.proposta),
                     })

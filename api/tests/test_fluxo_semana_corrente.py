@@ -202,3 +202,34 @@ def test_recalculo_reserva_pausa_apenas_da_sessao_concluida(pausa, concluida):
         assert inicio >= time(15, pausa)
     else:
         assert inicio == time(15)
+
+
+def test_recalculo_com_pausa_maior_sem_reduzir_sessoes():
+    from types import SimpleNamespace
+
+    atual = _plano_confirmado(_repo())
+    nova = atual.model_copy(update={"blocos": [
+        b.model_copy(update={"pausa_min": b.pausa_min + 5}) for b in atual.blocos
+    ]})
+    mudancas = service.descrever_mudancas(
+        atual, nova, motivo="checkin", n_perdidas=0, diretiva=SimpleNamespace(rota="reducao_danos"),
+    )
+    assert service.SEM_MUDANCA not in mudancas
+    assert any("pausas" in m and "min" in m for m in mudancas)
+    assert not any("menos blocos" in m or "check-in" in m for m in mudancas)
+
+
+def test_sem_registro_nao_atribui_ao_estudante_os_sinais_padrao(monkeypatch):
+    from app.modules.agentes.maestro import CommunicationReal
+
+    repo = _repo()
+    monkeypatch.setattr(repo, "obter_ultimo_checkin", lambda *_: None)
+    maestro = _maestro()
+    maestro.communication = CommunicationReal()
+    plano = service.gerar_plano(
+        repo, EST, PlanoIn(semana_inicio=SEGUNDA, pedido="Como encaixo integrais no meio dessa correria?"),
+        maestro=maestro, agora=datetime.combine(SEGUNDA, time(7)),
+    )
+    assert plano.aprovado and plano.proposta.blocos
+    assert "Não há check-in para este planejamento" in plano.mensagem.markdown
+    assert plano.rastro[-1].acao == "mensagem sem check-in"

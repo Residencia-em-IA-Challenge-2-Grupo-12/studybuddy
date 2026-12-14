@@ -416,6 +416,7 @@ class AgenteResearch:
             refeicoes=janelas_refeicoes,
             materiais=materiais_lista,
             checkin=checkin_obj,
+            checkin_registrado=sinais is not None or isinstance(checkin, (EscalasCheckIn, CheckIn)),
             indice_capacidade=indice,
             humor=sinais.humor if sinais else None,
             fadiga=sinais.fadiga if sinais else None,

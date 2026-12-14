@@ -94,6 +94,7 @@ class ContextoEstudante(Contrato):
     refeicoes: list[Janela] = []
     materiais: list[Material]
     checkin: CheckIn
+    checkin_registrado: bool = True
     indice_capacidade: float = Field(ge=0, le=1)  # Mantido para consumidores legados.
     humor: int | None = Field(default=None, ge=1, le=5)
     fadiga: int | None = Field(default=None, ge=1, le=5)

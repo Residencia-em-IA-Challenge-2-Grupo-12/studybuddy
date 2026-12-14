@@ -61,7 +61,7 @@ export function descreverProcessamentoPlano(
       tipo: "llm",
       rotulo: "Processamento com modelo de linguagem",
       detalhe:
-        "Grade calculada e validada pelas regras circadianas do StudyBuddy, com justificativas e mensagem do mentor elaboradas por modelo de linguagem.",
+        "Grade calculada e validada pelas regras circadianas do StudyBuddy, com apoio de um modelo de linguagem na explicação do plano.",
     };
   }
 
