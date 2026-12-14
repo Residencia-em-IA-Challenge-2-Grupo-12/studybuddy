@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.communication import escolher_tom, formatar_checkin
-from app.modules.agentes.contratos import CheckIn, Material
+from app.modules.agentes.contratos import CheckIn, Material, gerar_bloco_ocorrencia_id
 from app.modules.agentes.maestro import SEM_BLOCOS, Maestro, escalas_para_communication
 from app.modules.agentes.validation import AgenteValidation
 from app.modules.estudante.modelos import HorarioSono, RegistroCheckIn
@@ -180,3 +180,25 @@ def test_humor_nao_informado_nao_chega_ao_mentor():
 ])
 def test_horas_escritas_no_trecho(trecho, horas):
     assert horas_do_trecho(trecho) == horas
+
+
+@pytest.mark.parametrize("pausa,concluida", [(5, True), (15, True), (0, True), (15, False)])
+def test_recalculo_reserva_pausa_apenas_da_sessao_concluida(pausa, concluida):
+    repo = _repo(horas=12)
+    atual = _plano_confirmado(repo)
+    # O primeiro horário de pico é às 15h, exatamente quando acaba o foco anterior.
+    bloco = next(b for b in atual.blocos if b.dia == QUINTA)
+    bloco.inicio, bloco.fim = time(14, 30), time(15)
+    bloco.foco_min, bloco.pausa_min = 30, pausa
+    bloco.bloco_ocorrencia_id = gerar_bloco_ocorrencia_id(EST, bloco.dia, bloco.inicio, bloco.fim, bloco.material_id)
+    repo.salvar_plano_confirmado(atual)
+    if concluida:
+        _concluir(repo, bloco)
+    dados = RecalcularIn(semana_inicio=SEGUNDA, motivo="checkin" if concluida else "sessoes_nao_cumpridas",
+                         sessoes_nao_cumpridas=[] if concluida else [bloco.id])
+    out = service.recalcular_plano(repo, EST, dados, maestro=_maestro(), hoje=QUINTA)
+    inicio = min(b.inicio for b in out.plano.proposta.blocos if b.dia == QUINTA)
+    if concluida and pausa:
+        assert inicio >= time(15, pausa)
+    else:
+        assert inicio == time(15)

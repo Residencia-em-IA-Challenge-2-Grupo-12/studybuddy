@@ -830,19 +830,23 @@ def _de_agora_em_diante(ctx: ContextoEstudante, agora: datetime) -> ContextoEstu
     return ctx.model_copy(update={"livres": livres})
 
 
-def _sem_horarios(ctx: ContextoEstudante, blocos: list) -> ContextoEstudante:
+def _sem_horarios(ctx: ContextoEstudante, blocos: list, *, incluir_pausa: bool = False) -> ContextoEstudante:
     """Tira das janelas livres o horário de blocos que não podem receber outra sessão (adiados ou já concluídos)."""
     livres = list(ctx.livres)
     for b in blocos:
+        fim = b.fim
+        if incluir_pausa and b.pausa_min:
+            retorno = datetime.combine(b.dia, b.fim) + timedelta(minutes=b.pausa_min)
+            fim = retorno.time() if retorno.date() == b.dia else time.max
         restantes = []
         for janela in livres:
-            if janela.dia != b.dia or janela.fim <= b.inicio or b.fim <= janela.inicio:
+            if janela.dia != b.dia or janela.fim <= b.inicio or fim <= janela.inicio:
                 restantes.append(janela)
                 continue
             if janela.inicio < b.inicio:
                 restantes.append(janela.model_copy(update={"fim": b.inicio}))
-            if b.fim < janela.fim:
-                restantes.append(janela.model_copy(update={"inicio": b.fim}))
+            if fim < janela.fim:
+                restantes.append(janela.model_copy(update={"inicio": fim}))
         livres = restantes
     return ctx.model_copy(update={"livres": livres})
 
@@ -916,13 +920,15 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
     # Sai da conta o que já passou e o que foi concluído hoje ou adiantado
     encerrados = [b for b in blocos if b.dia < hoje or b.bloco_ocorrencia_id in feitas] if corrente else []
     cumpridas = [b for b in encerrados if b.id not in dados.sessoes_nao_cumpridas]
-    # Adiar uma sessão que ainda vai acontecer precisa liberar o horário dela, senão a proposta volta igual
-    ocupados = [b for b in blocos if b.dia >= hoje and (b.id in dados.sessoes_nao_cumpridas or b in cumpridas)]
+    # Bloqueia o horário original da adiada, mas só quem estudou precisa da pausa.
+    adiadas = [b for b in blocos if b.dia >= hoje and b.id in dados.sessoes_nao_cumpridas]
+    preservadas = [b for b in cumpridas if b.dia >= hoje]
 
     def filtrar(ctx):  # o que passou não volta, e o que já foi estudado não entra de novo
         if corrente or dados.motivo == "sessoes_nao_cumpridas":
             ctx = ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
-        ctx = _sem_horarios(ctx, ocupados)
+        ctx = _sem_horarios(ctx, adiadas)
+        ctx = _sem_horarios(ctx, preservadas, incluir_pausa=True)
         if not corrente:
             return ctx
         if agora is not None:
