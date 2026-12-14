@@ -79,6 +79,14 @@ def test_indice_por_estudante_separado_da_base_de_artigos():
     assert repo.listar_documentos("est-bob") == []
 
 
+def test_verificador_remove_marcadores_incompletos():
+    documento = Document(page_content="Teste", metadata={"arquivo": "a.pdf", "pagina": 3, "chunk_id": 0})
+    for marcador in ("[Fonte: a.pdf", "[Fragmento #1", "[Fragmento #]", "[Fonte: ]"):
+        texto, relato = verificar(f"Experimente de outro jeito. {marcador}", [documento])
+        assert relato.malformada and not relato.citadas
+        assert marcador not in texto
+
+
 def test_verificador_confere_citacao_pdf_com_pagina_certa_e_remove_pagina_errada():
     trechos = [
         Document(

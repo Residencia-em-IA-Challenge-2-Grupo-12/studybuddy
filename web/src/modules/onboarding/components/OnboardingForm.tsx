@@ -505,7 +505,7 @@ export function OnboardingForm() {
         return;
       }
       if (segundos(horarios.inicio) >= segundos(horarios.fim)) {
-        setErro("O início do expediente deve ser anterior ao fim.");
+        setErro("O horário de início dos estudos deve ser anterior ao de término.");
         return;
       }
       const refeicoes = [
@@ -687,9 +687,12 @@ export function OnboardingForm() {
             </label>
           </fieldset>
           <fieldset className="onboarding__cartao onboarding__campos">
-            <legend>Expediente</legend>
-            {campoHora("inicio", "Início do expediente")}
-            {campoHora("fim", "Fim do expediente")}
+            <legend>Horário disponível para estudar</legend>
+            <p className="texto-menor secundario">
+              Informe quando você pode estudar. Cadastre seu horário de trabalho e outros compromissos em Compromissos.
+            </p>
+            {campoHora("inicio", "Posso estudar a partir de")}
+            {campoHora("fim", "Posso estudar até")}
           </fieldset>
         </div>
       )}

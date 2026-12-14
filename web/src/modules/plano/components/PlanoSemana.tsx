@@ -708,7 +708,7 @@ function Semana({
         <section className="semana-cartao" aria-labelledby="titulo-materias-semana">
           <h2 id="titulo-materias-semana">Matérias da semana</h2>
           <p className="texto-menor secundario">
-            Ajuste a meta semanal de horas por matéria. As alterações são salvas automaticamente.
+            Ajuste sua meta semanal por matéria. O tempo planejado soma os blocos da semana. Suas alterações são salvas automaticamente.
           </p>
           {erroMeta !== undefined && (
             <AvisoErro
@@ -725,7 +725,7 @@ function Semana({
           ) : (
             <ul className="semana-metas-lista">
               {materiasDaSemana.map((item) => {
-                const horasMeta = item.meta?.horas_semanais_meta ?? (Math.round(item.horasPlanejadas * 2) / 2 || 2);
+                const horasMeta = item.meta?.horas_semanais_meta ?? 2;
                 const salvandoEsta = salvandoMeta === item.disciplina;
                 return (
                   <li key={item.disciplina} className="semana-meta-item">

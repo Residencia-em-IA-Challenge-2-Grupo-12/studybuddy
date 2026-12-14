@@ -89,6 +89,17 @@ def test_saida_registra_o_tom_escolhido(monkeypatch):
     assert "## Seu plano da semana" in mensagem.markdown
 
 
+def test_sem_checkin_nao_agradece_nem_inventa_dados_e_nao_chama_modelo(monkeypatch):
+    modelo = usar_modelo(monkeypatch, "Obrigado pelo check-in de hoje: estresse 2/5.")
+    mensagem = communication.montar_mensagem(GRADE, CheckIn(), EVIDENCIAS)
+    assert modelo.chamadas == []
+    assert "Não há check-in para este planejamento" in mensagem.markdown
+    assert "Obrigado" not in mensagem.markdown
+    assert "estresse 2/5" not in mensagem.markdown
+    for bloco in GRADE.blocos:
+        assert f"{bloco.dia}, {bloco.inicio}-{bloco.fim}" in mensagem.markdown
+
+
 def test_prompt_so_tem_as_evidencias_passadas(monkeypatch):
     modelo = usar_modelo(monkeypatch)
     communication.montar_mensagem(GRADE, checkin("equilibrado"), EVIDENCIAS[:1])

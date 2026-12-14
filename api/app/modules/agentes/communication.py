@@ -22,8 +22,8 @@ DESAFIADOR = "desafiador"
 TOM_PADRAO = EQUILIBRADO
 
 REGRAS_TOM = (
-    (ACOLHEDOR, lambda c: c.fadiga >= 4 or c.estresse >= 4 or (c.humor is not None and c.humor <= 2)),
-    (DESAFIADOR, lambda c: c.humor is not None and c.humor >= 4 and c.sono >= 4 and c.fadiga <= 2 and c.estresse <= 2),
+    (ACOLHEDOR, lambda c: (c.fadiga or 0) >= 4 or (c.estresse or 0) >= 4 or (c.humor is not None and c.humor <= 2)),
+    (DESAFIADOR, lambda c: c.humor is not None and c.humor >= 4 and (c.sono or 0) >= 4 and c.fadiga is not None and c.fadiga <= 2 and c.estresse is not None and c.estresse <= 2),
 )
 
 
@@ -74,10 +74,8 @@ def links_da_grade(grade: PropostaGrade) -> list[str]:
 
 
 def formatar_checkin(checkin: CheckIn) -> str:
-    humor = f"humor {checkin.humor}/5, " if checkin.humor is not None else ""  # não informado não vai ao prompt
-    return (
-        f"{humor}estresse {checkin.estresse}/5, "
-        f"sono {checkin.sono}/5, fadiga {checkin.fadiga}/5"
+    return ", ".join(
+        f"{nome} {valor}/5" for nome, valor in checkin.model_dump().items() if valor is not None
     )
 
 
@@ -95,6 +93,10 @@ def montar_prompt(checkin: CheckIn, tom: str, evidencias: list[Evidencia]) -> st
 
 
 def montar_mensagem(grade: PropostaGrade, checkin: CheckIn, evidencias: list[Evidencia]) -> MensagemFinal:
+    if not any(valor is not None for valor in checkin.model_dump().values()):
+        texto = "Não há check-in para este planejamento. Você pode registrar como está se sentindo quando quiser."
+        return MensagemFinal(tom=EQUILIBRADO, markdown=f"{texto}\n\n{montar_plano_markdown(grade)}",
+                             links=links_da_grade(grade))
     tom = escolher_tom(checkin)
     pedido = montar_prompt(checkin, tom, evidencias)
     resposta = llm.communication().invoke([SystemMessage(PROMPT_SISTEMA), HumanMessage(pedido)])

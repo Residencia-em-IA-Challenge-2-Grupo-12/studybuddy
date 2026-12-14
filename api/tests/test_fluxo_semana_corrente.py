@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.modules.agentes.analysis.agente import AgenteAnalysis
 from app.modules.agentes.communication import escolher_tom, formatar_checkin
-from app.modules.agentes.contratos import CheckIn, Material
+from app.modules.agentes.contratos import CheckIn, Material, gerar_bloco_ocorrencia_id
 from app.modules.agentes.maestro import SEM_BLOCOS, Maestro, escalas_para_communication
 from app.modules.agentes.validation import AgenteValidation
 from app.modules.estudante.modelos import HorarioSono, RegistroCheckIn
@@ -71,7 +71,8 @@ def test_plano_da_semana_seguinte_usa_a_semana_inteira():
 def test_semana_sem_horario_restante_explica_em_vez_de_mostrar_lista_vazia():
     agora = datetime.combine(SEGUNDA + timedelta(days=6), time(23, 50))
     plano = service.gerar_plano(_repo(), EST, PlanoIn(semana_inicio=SEGUNDA), maestro=_maestro(), agora=agora)
-    assert plano.proposta.blocos == [] and plano.mensagem.markdown == SEM_BLOCOS
+    assert plano.proposta.blocos == []
+    assert plano.mensagem.markdown == SEM_BLOCOS + "\n\nFaltam 360 min de foco para cobrir a demanda desta semana."
 
 
 def _plano_confirmado(repo):
@@ -179,3 +180,56 @@ def test_humor_nao_informado_nao_chega_ao_mentor():
 ])
 def test_horas_escritas_no_trecho(trecho, horas):
     assert horas_do_trecho(trecho) == horas
+
+
+@pytest.mark.parametrize("pausa,concluida", [(5, True), (15, True), (0, True), (15, False)])
+def test_recalculo_reserva_pausa_apenas_da_sessao_concluida(pausa, concluida):
+    repo = _repo(horas=12)
+    atual = _plano_confirmado(repo)
+    # O primeiro horário de pico é às 15h, exatamente quando acaba o foco anterior.
+    bloco = next(b for b in atual.blocos if b.dia == QUINTA)
+    bloco.inicio, bloco.fim = time(14, 30), time(15)
+    bloco.foco_min, bloco.pausa_min = 30, pausa
+    bloco.bloco_ocorrencia_id = gerar_bloco_ocorrencia_id(EST, bloco.dia, bloco.inicio, bloco.fim, bloco.material_id)
+    repo.salvar_plano_confirmado(atual)
+    if concluida:
+        _concluir(repo, bloco)
+    dados = RecalcularIn(semana_inicio=SEGUNDA, motivo="checkin" if concluida else "sessoes_nao_cumpridas",
+                         sessoes_nao_cumpridas=[] if concluida else [bloco.id])
+    out = service.recalcular_plano(repo, EST, dados, maestro=_maestro(), hoje=QUINTA)
+    inicio = min(b.inicio for b in out.plano.proposta.blocos if b.dia == QUINTA)
+    if concluida and pausa:
+        assert inicio >= time(15, pausa)
+    else:
+        assert inicio == time(15)
+
+
+def test_recalculo_com_pausa_maior_sem_reduzir_sessoes():
+    from types import SimpleNamespace
+
+    atual = _plano_confirmado(_repo())
+    nova = atual.model_copy(update={"blocos": [
+        b.model_copy(update={"pausa_min": b.pausa_min + 5}) for b in atual.blocos
+    ]})
+    mudancas = service.descrever_mudancas(
+        atual, nova, motivo="checkin", n_perdidas=0, diretiva=SimpleNamespace(rota="reducao_danos"),
+    )
+    assert service.SEM_MUDANCA not in mudancas
+    assert any("pausas" in m and "min" in m for m in mudancas)
+    assert not any("menos blocos" in m or "check-in" in m for m in mudancas)
+
+
+def test_sem_registro_nao_atribui_ao_estudante_os_sinais_padrao(monkeypatch):
+    from app.modules.agentes.maestro import CommunicationReal
+
+    repo = _repo()
+    monkeypatch.setattr(repo, "obter_ultimo_checkin", lambda *_: None)
+    maestro = _maestro()
+    maestro.communication = CommunicationReal()
+    plano = service.gerar_plano(
+        repo, EST, PlanoIn(semana_inicio=SEGUNDA, pedido="Como encaixo integrais no meio dessa correria?"),
+        maestro=maestro, agora=datetime.combine(SEGUNDA, time(7)),
+    )
+    assert plano.aprovado and plano.proposta.blocos
+    assert "Não há check-in para este planejamento" in plano.mensagem.markdown
+    assert plano.rastro[-1].acao == "mensagem sem check-in"

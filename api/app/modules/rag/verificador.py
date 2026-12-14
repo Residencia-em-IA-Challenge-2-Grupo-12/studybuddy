@@ -10,7 +10,7 @@ from .fontes import ID_ARTIGO as _ARTIGO
 from .fontes import nome_fonte
 from .prompts import FRASE_RECUSA
 
-_CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#\s*\d+)[^\[\]]*)\]", re.IGNORECASE)
+_CITACAO = re.compile(r"(\s*)\[([^\[\]]*?(?:Fonte\s*:|Fragmento\s*#)[^\[\]]*)(\]|(?=\[|\Z))", re.IGNORECASE)
 _FONTE = re.compile(r"\bFonte\s*:\s*", re.IGNORECASE)
 _CABECALHO = re.compile(r"^\s*Fragmento\s*#\s*\d+\s*:\s*", re.IGNORECASE)
 _FRAGMENTO = re.compile(r"(?:Fragmento\s*)?#\s*(\d+)", re.IGNORECASE)
@@ -42,10 +42,13 @@ def e_recusa(resposta: str) -> bool:
 @dataclass
 class Verificacao:
     recusa: bool = False
+    malformada: bool = False
     citadas: list[str] = field(default_factory=list)            # IDs citados e presentes nos trechos
     fora_do_contexto: list[str] = field(default_factory=list)   # referências removidas
     sem_citacao: bool = False                                    # não sobrou nenhuma citação válida
     normalizadas: int = 0                                        # citações reescritas para o formato padrão
+
+    recusa_parcial: bool = False
 
     @property
     def alterou(self) -> bool:
@@ -124,14 +127,19 @@ def _catalogar(trechos: list[Document]) -> tuple[dict[str, str], list[tuple[str,
 
 def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = False) -> tuple[str, Verificacao]:
     """Mantém referências resolvidas, incluindo IDs de artigo, cartão e arquivo/página."""
-    if e_recusa(resposta):
+    tem_recusa = e_recusa(resposta)
+    if tem_recusa and (sem_evidencia or not trechos):
         return resposta, Verificacao(recusa=True)
 
     v = Verificacao()
     recebidos, ordem = _catalogar(trechos)
 
     def conferir(m: re.Match) -> str:
-        espaco, conteudo = m.groups()
+        espaco, conteudo, fechamento = m.groups()
+        if not fechamento or re.search(r"Fragmento\s*#(?!\s*\d+\b)|Fonte\s*:\s*(?:$|[,;])", conteudo, re.I):
+            v.malformada = True
+            v.fora_do_contexto.append(conteudo)
+            return ""
         partes = _FONTE.split(conteudo, maxsplit=1)
         fonte_direta = len(partes) == 2 and not partes[0].strip()
         referencias = partes[-1].strip() if len(partes) == 2 else _CABECALHO.sub("", conteudo).strip()
@@ -199,6 +207,10 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
                 v.fora_do_contexto.append(conteudo)
         if not rotulos:
             return ""
+        # Uma fonte anexada à própria recusa não sustenta uma resposta parcial.
+        if tem_recusa and not v.recusa_parcial:
+            prefixo = resposta[:m.start()].strip()
+            v.recusa_parcial = bool(prefixo) and not e_recusa(prefixo)
         if rotulos == [conteudo] and _FRAGMENTO.fullmatch(conteudo):
             return m.group(0)
         formatada = f"{espaco}[Fonte: {', '.join(dict.fromkeys(rotulos))}]"
@@ -207,6 +219,8 @@ def verificar(resposta: str, trechos: list[Document], *, sem_evidencia: bool = F
         return formatada
 
     texto = _CITACAO.sub(conferir, resposta).strip()
+    if tem_recusa and not v.recusa_parcial:
+        return resposta, Verificacao(recusa=True)
     fontes = list(dict.fromkeys(item[1] for item in ordem if item))
     if not v.citadas and fontes:
         v.sem_citacao = True

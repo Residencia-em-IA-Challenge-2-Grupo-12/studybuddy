@@ -26,6 +26,7 @@ export type Diagnostico = {
 /** O que o verificador encontrou. As listas contêm IDs `artigo_NN`, não nomes de arquivo. */
 export type Verificacao = {
   recusa?: boolean;
+  recusa_parcial?: boolean;
   citadas?: string[];
   fora_do_contexto?: string[];
   sem_citacao?: boolean;

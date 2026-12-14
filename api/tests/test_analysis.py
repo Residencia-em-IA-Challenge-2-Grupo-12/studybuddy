@@ -338,6 +338,14 @@ def test_citacao_inventada_e_removida_e_sem_nenhuma_valida_fica_o_padrao():
     assert all(r.motivo_padrao == "nenhuma citação válida" and r.removidas == ["artigo_99"] for r in relatos)
 
 
+def test_marcador_aberto_invalida_justificativa_mesmo_com_fonte_valida():
+    _, proposta, relatos, _ = justificar({
+        "tecnica": "Prática intercalada",
+        "justificativa": f"Troque de assunto ao retomar [Fonte: {ARTIGO_INTERCALADA}]. Veja [Fragmento #2",
+    })
+    assert not relatos[0].usou_llm
+
+
 def test_citacao_inventada_sai_do_texto_quando_sobra_uma_valida():
     mista = {"tecnica": "Prática intercalada",
              "justificativa": f"Alternar ajuda [Fonte: {ARTIGO_INTERCALADA}]. Dormir cura tudo [Fonte: artigo_99_x.txt]."}

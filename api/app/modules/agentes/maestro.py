@@ -127,15 +127,30 @@ def escalas_para_communication(contexto: ContextoEstudante, escalas: dict | None
 
     e = escalas or {}
     c = contexto.checkin
-    sono = e.get("qualidade_sono") or (5 if c.horas_sono >= 8 else 4 if c.horas_sono >= 7 else 3 if c.horas_sono >= 6 else 2)
-    return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse, sono=sono,
-                      fadiga=e.get("fadiga") or contexto.fadiga or 6 - c.energia)
+    if not contexto.checkin_registrado:
+        return cs.CheckIn()
+    return cs.CheckIn(humor=e.get("humor") or contexto.humor, estresse=c.estresse,
+                      sono=e.get("qualidade_sono"), fadiga=e.get("fadiga") or contexto.fadiga)
 
 
 SEM_BLOCOS = (
     "Não há sessão para marcar nesta semana: ou não sobrou horário livre daqui até o fim dela, ou não há material "
     "pendente. Você pode gerar o plano da próxima semana ou cadastrar um material."
 )
+
+
+def _resumo_deficit(proposta: PropostaGrade) -> str:
+    if not proposta.deficit_min:
+        return ""
+    return f"\n\nFaltam {proposta.deficit_min} min de foco para cobrir a demanda desta semana."
+
+
+def resumo_grade(proposta: PropostaGrade) -> str:
+    sessoes = len(proposta.blocos)
+    foco = sum(b.foco_min for b in proposta.blocos)
+    pausa = sum(b.pausa_min for b in proposta.blocos)
+    unidade = "sessão" if sessoes == 1 else "sessões"
+    return f"{sessoes} {unidade}, {foco} min de foco e {pausa} min de pausas"
 
 
 def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> MensagemFinal:
@@ -147,14 +162,14 @@ def mensagem_padrao(proposta: PropostaGrade, validacao: ResultadoValidacao) -> M
         linhas.append("Tente tirar um material ou estender um prazo, e eu monto de novo.")
         return MensagemFinal(markdown="\n".join(linhas), tom="acolhedor")
     if not proposta.blocos:
-        return MensagemFinal(markdown=SEM_BLOCOS, tom="equilibrado")
+        return MensagemFinal(markdown=SEM_BLOCOS + _resumo_deficit(proposta), tom="equilibrado")
     linhas = ["## Seu plano da semana"]
     for b in proposta.blocos:
         linhas.append(f"- {DIAS[b.dia.weekday()]} {b.dia:%d/%m}, {b.inicio:%H:%M}-{b.fim:%H:%M}: "
                       f"{b.disciplina} ({b.tecnica})")
     if proposta.fora_da_grade:
         linhas.append(f"\nFicaram fora desta semana: {', '.join(proposta.fora_da_grade)}.")
-    return MensagemFinal(markdown="\n".join(linhas), tom="equilibrado")
+    return MensagemFinal(markdown="\n".join(linhas) + _resumo_deficit(proposta), tom="equilibrado")
 
 
 def evento_checkin_matinal() -> tuple[DiretivaMaestro, str]:
@@ -237,6 +252,10 @@ class Maestro:
             if not r.aprovado or not r.proposta.blocos or self.communication is None:
                 r.mensagem = mensagem_padrao(r.proposta, r.validacao)
                 acao = "explicou por que não coube" if not r.aprovado else "escreveu a mensagem (sem LLM)"
+            elif r.diretiva and r.diretiva.rota in ("reajustar", "reducao_danos"):
+                base = mensagem_padrao(r.proposta, r.validacao)
+                r.mensagem = base.model_copy(update={"markdown": f"{base.markdown}\n\nGrade proposta: {resumo_grade(r.proposta)}."})
+                acao = "resumiu deterministicamente a grade recalculada"
             else:
                 try:
                     from app.modules.agentes import communication_schemas as cs
@@ -245,7 +264,10 @@ class Maestro:
                                   for b in r.proposta.blocos if b.justificativa for f in b.fontes]
                     r.mensagem = self.communication.montar_mensagem(
                         r.proposta, escalas_para_communication(r.contexto, escalas), evidencias)
-                    acao = "escreveu a mensagem"
+                    acao = "escreveu a mensagem" if r.contexto.checkin_registrado else "mensagem sem check-in"
+                    r.mensagem = r.mensagem.model_copy(update={
+                        "markdown": r.mensagem.markdown + _resumo_deficit(r.proposta),
+                    })
                 except Exception as exc:  # LLM fora do ar: o plano ainda chega ao estudante
                     logger.warning("Maestro: Communication falhou (%s); mensagem sem LLM", exc)
                     r.mensagem = mensagem_padrao(r.proposta, r.validacao)

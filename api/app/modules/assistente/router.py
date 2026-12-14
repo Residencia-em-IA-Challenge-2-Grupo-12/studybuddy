@@ -60,8 +60,12 @@ async def perguntar(
             conversar, sessoes, repo, estudante_id, dados.pergunta,
             sessao_id=dados.sessao_id, pipeline=pipeline_padrao(dados.pipeline), responder=responder,
         )
-    except httpx.TimeoutException as exc:  # Ollama demorou mais que OLLAMA_TIMEOUT_*
-        raise HTTPException(status_code=504, detail=f"O modelo local não respondeu a tempo: {exc}") from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="O assistente demorou para responder. Tente novamente.") from exc
+    except (httpx.HTTPStatusError, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
+        raise HTTPException(
+            status_code=503, detail="O assistente está temporariamente indisponível. Tente novamente em instantes.",
+        ) from exc
     except (RuntimeError, ConnectionError, ollama.ResponseError, ollama.RequestError) as exc:
         # índice ausente (RuntimeError), Ollama fora do ar (ConnectionError), modelo não baixado (ResponseError)
         raise HTTPException(status_code=503, detail=str(exc)) from exc

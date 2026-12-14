@@ -31,6 +31,32 @@ def _maestro(**kw) -> Maestro:
 
 
 # ---------------------------------------------------------------- Maestro com fakes
+def test_checkin_parcial_nao_inventa_sinais():
+    from app.modules.agentes.communication import formatar_checkin
+    from app.modules.agentes.maestro import escalas_para_communication
+
+    contexto = ResearchFake("fadiga").montar_contexto("est-1", SEMANA, persistir=False)
+    contexto = contexto.model_copy(update={"humor": None, "fadiga": None})
+    assert formatar_checkin(escalas_para_communication(contexto)) == f"estresse {contexto.checkin.estresse}/5"
+
+
+def test_sem_checkin_nao_usa_estresse_padrao_na_comunicacao():
+    from app.modules.agentes.communication import formatar_checkin
+    from app.modules.agentes.maestro import escalas_para_communication
+
+    contexto = ResearchFake("fadiga").montar_contexto("est-1", SEMANA, persistir=False)
+    contexto = contexto.model_copy(update={"humor": None, "fadiga": None, "checkin_registrado": False})
+    assert formatar_checkin(escalas_para_communication(contexto)) == ""
+
+
+def test_deficit_sem_llm():
+    from app.modules.agentes.maestro import mensagem_padrao
+
+    resultado = _maestro().planejar("est-1", SEMANA)
+    proposta = resultado.proposta.model_copy(update={"deficit_min": 42})
+    assert "Faltam 42 min" in mensagem_padrao(proposta, resultado.validacao).markdown
+
+
 def test_plano_aprovado_de_primeira():
     m = _maestro()
     r = m.planejar("est-1", SEMANA)
@@ -89,6 +115,15 @@ def test_fadiga_extrema_leva_a_reducao_de_danos_com_os_agentes_reais():
     r = m.planejar("est-fadiga", SEMANA, escalas={"fadiga": 5})
     assert r.diretiva.rota == "reducao_danos" and r.proposta.modo == "reducao_danos"
     assert all(b.carga == "baixa" for b in r.proposta.blocos)
+
+
+def test_pedido_natural_de_recalculo_recebe_resumo_real_sem_promessa_de_reducao():
+    m = _maestro(research=ResearchFake("fadiga"), analysis=AgenteAnalysis(), validation=AgenteValidation())
+    r = m.planejar("est-fadiga", SEMANA, pedido="Pode reorganizar minha semana para eu ter pausas maiores?")
+    assert r.diretiva.rota == "reducao_danos"
+    assert "Grade proposta:" in r.mensagem.markdown
+    assert f"{len(r.proposta.blocos)} sessões" in r.mensagem.markdown
+    assert "sessões a menos" not in r.mensagem.markdown
 
 
 def test_sem_fadiga_extrema_a_rota_e_planejar():

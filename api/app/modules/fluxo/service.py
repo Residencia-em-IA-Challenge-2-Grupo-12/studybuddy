@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.core.config import settings
-from app.modules.agentes.analysis import AgenteAnalysis
+from app.modules.agentes.maestro import maestro_padrao, resumo_grade
 from app.modules.agentes.contratos import CheckIn, ContextoEstudante, Material, PropostaGrade, ProvedorAgenda
 from app.modules.agentes.research.agenda import AgendaLocal, ErroAgenda
 from app.infra.google_agenda import (
@@ -677,12 +677,15 @@ def _salvar_plano_local(
             provedor_agenda=provedor_agenda,
         )
         research = AgenteResearch(repositorio=repo, provedor_agenda=agenda)
-        ctx = research.montar_contexto(
-            estudante_id=estudante_id,
-            semana_inicio=semana,
-            persistir=False,
+        agora = datetime.now()
+        filtrar = (lambda ctx: _de_agora_em_diante(ctx, agora)) if _semana_corrente(semana, agora.date()) else None
+        resultado = _executar(
+            repo, estudante_id, semana, maestro_padrao(research=research, usar_llm=False), agenda,
+            hoje=agora.date(), filtrar_contexto=filtrar,
         )
-        proposta = AgenteAnalysis().propor(ctx)
+        if not resultado.aprovado or resultado.proposta is None:
+            raise FalhaJornada(422, "PLANO_REPROVADO", "Não foi possível validar o plano.")
+        proposta = resultado.proposta
 
     if dados.sincronizar_agenda:
         proposta = agenda_escrita.com_ocorrencias(proposta, estudante_id)
@@ -827,19 +830,23 @@ def _de_agora_em_diante(ctx: ContextoEstudante, agora: datetime) -> ContextoEstu
     return ctx.model_copy(update={"livres": livres})
 
 
-def _sem_horarios(ctx: ContextoEstudante, blocos: list) -> ContextoEstudante:
+def _sem_horarios(ctx: ContextoEstudante, blocos: list, *, incluir_pausa: bool = False) -> ContextoEstudante:
     """Tira das janelas livres o horário de blocos que não podem receber outra sessão (adiados ou já concluídos)."""
     livres = list(ctx.livres)
     for b in blocos:
+        fim = b.fim
+        if incluir_pausa and b.pausa_min:
+            retorno = datetime.combine(b.dia, b.fim) + timedelta(minutes=b.pausa_min)
+            fim = retorno.time() if retorno.date() == b.dia else time.max
         restantes = []
         for janela in livres:
-            if janela.dia != b.dia or janela.fim <= b.inicio or b.fim <= janela.inicio:
+            if janela.dia != b.dia or janela.fim <= b.inicio or fim <= janela.inicio:
                 restantes.append(janela)
                 continue
             if janela.inicio < b.inicio:
                 restantes.append(janela.model_copy(update={"fim": b.inicio}))
-            if b.fim < janela.fim:
-                restantes.append(janela.model_copy(update={"inicio": b.fim}))
+            if fim < janela.fim:
+                restantes.append(janela.model_copy(update={"inicio": fim}))
         livres = restantes
     return ctx.model_copy(update={"livres": livres})
 
@@ -862,13 +869,12 @@ def _rotulo(b) -> str:
 
 
 def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva,
-                       titulos: dict[str, str] | None = None) -> list[str]:
+                       titulos: dict[str, str] | None = None, checkin_registrado: bool = False) -> list[str]:
     """O que mudou entre o plano confirmado e a proposta, e por quê, em frases curtas."""
     mudancas = []
-    if diretiva is not None and diretiva.rota == "reducao_danos":
-        mudancas.append("Seu check-in indica muito cansaço: a semana ficou mais leve, só com tarefas de baixa "
-                        "carga, pausas maiores e menos blocos por dia.")
-    elif motivo == "checkin":
+    if checkin_registrado and diretiva is not None and diretiva.rota == "reducao_danos":
+        mudancas.append("O recálculo considera o cansaço indicado no seu check-in.")
+    elif checkin_registrado and motivo == "checkin":
         mudancas.append("O plano foi refeito com o seu check-in mais recente.")
     if motivo == "sessoes_nao_cumpridas" and n_perdidas:
         sessoes = "sessão não cumprida" if n_perdidas == 1 else "sessões não cumpridas"
@@ -891,7 +897,14 @@ def descrever_mudancas(atual, nova, *, motivo: str, n_perdidas: int, diretiva,
     novos_fora = set(nova.fora_da_grade) - set(atual.fora_da_grade)
     if novos_fora:
         mudancas.append(f"Ficaram para depois: {', '.join(sorted((titulos or {}).get(m, m) for m in novos_fora))}.")
-    if not (saiu or entrou or novos_fora):
+    alterou_duracao = any(
+        (antes[k].fim, antes[k].foco_min, antes[k].pausa_min) !=
+        (depois[k].fim, depois[k].foco_min, depois[k].pausa_min)
+        for k in antes.keys() & depois.keys()
+    )
+    if saiu or entrou or alterou_duracao:
+        mudancas.append(f"Antes: {resumo_grade(atual)}. Proposta: {resumo_grade(nova)}.")
+    elif not novos_fora:
         mudancas.append(SEM_MUDANCA)
     return mudancas
 
@@ -913,13 +926,15 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
     # Sai da conta o que já passou e o que foi concluído hoje ou adiantado
     encerrados = [b for b in blocos if b.dia < hoje or b.bloco_ocorrencia_id in feitas] if corrente else []
     cumpridas = [b for b in encerrados if b.id not in dados.sessoes_nao_cumpridas]
-    # Adiar uma sessão que ainda vai acontecer precisa liberar o horário dela, senão a proposta volta igual
-    ocupados = [b for b in blocos if b.dia >= hoje and (b.id in dados.sessoes_nao_cumpridas or b in cumpridas)]
+    # Bloqueia o horário original da adiada, mas só quem estudou precisa da pausa.
+    adiadas = [b for b in blocos if b.dia >= hoje and b.id in dados.sessoes_nao_cumpridas]
+    preservadas = [b for b in cumpridas if b.dia >= hoje]
 
     def filtrar(ctx):  # o que passou não volta, e o que já foi estudado não entra de novo
         if corrente or dados.motivo == "sessoes_nao_cumpridas":
             ctx = ctx.model_copy(update={"livres": [j for j in ctx.livres if j.dia >= hoje]})
-        ctx = _sem_horarios(ctx, ocupados)
+        ctx = _sem_horarios(ctx, adiadas)
+        ctx = _sem_horarios(ctx, preservadas, incluir_pausa=True)
         if not corrente:
             return ctx
         if agora is not None:
@@ -934,7 +949,8 @@ def recalcular_plano(repo: RepositorioEstudante, estudante_id: str, dados: Recal
     comparavel = atual.model_copy(update={"blocos": [b for b in blocos if b not in encerrados]}) if encerrados else atual
     titulos = {m.id: m.titulo for m in r.contexto.materiais} if r.contexto else {}
     mudancas = descrever_mudancas(comparavel, r.proposta, motivo=dados.motivo,
-                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos)
+                                  n_perdidas=len(dados.sessoes_nao_cumpridas), diretiva=r.diretiva, titulos=titulos,
+                                  checkin_registrado=bool(r.contexto and r.contexto.checkin_registrado))
     return RecalculoOut(plano=plano, mudancas=mudancas, plano_atual=atual, mudou=SEM_MUDANCA not in mudancas)
 
 

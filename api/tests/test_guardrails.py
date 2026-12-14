@@ -188,6 +188,22 @@ def test_recusa_passa_sem_alteracao():
     assert texto == resposta and v.recusa and not v.alterou
 
 
+def test_recusa_parcial_confere_paginas_antes_da_ressalva():
+    trechos = [Document(page_content="SQL", metadata={"arquivo": "cronograma.pdf", "pagina": n}) for n in (1, 2)]
+    resposta = f"SQL ficou pra dia 11 [Fonte: cronograma.pdf, p. 2]. São 5h [Fonte: cronograma.pdf, p. 1]. {FRASE_RECUSA}"
+    texto, v = verificar(resposta, trechos)
+    assert texto == resposta and not v.alterou and not v.recusa
+    assert v.para_dict()["recusa_parcial"] and v.citadas == ["cronograma.pdf, p. 2", "cronograma.pdf, p. 1"]
+    for docs, distante in (([], False), (trechos, True), (TRECHOS, False)):
+        _, v = verificar(resposta, docs, sem_evidencia=distante)
+        assert v.recusa and not v.recusa_parcial and not v.citadas
+
+
+def test_citacao_valida_apenas_depois_da_recusa_nao_basta():
+    _, v = verificar(f"Veja [Fonte: artigo_99]. {FRASE_RECUSA} [Fonte: artigo_05]", TRECHOS)
+    assert v.recusa and not v.recusa_parcial and not v.citadas
+
+
 def test_pipeline_classico_passa_pelo_verificador(monkeypatch):
     monkeypatch.setattr(repository, "buscar", lambda q, k=None: [(d, 0.6) for d in TRECHOS])
     monkeypatch.setattr(classico, "gerar", lambda ctx, q, *a, **kw: "Use Pomodoro [Fonte: artigo_10_pomodoro.txt]")

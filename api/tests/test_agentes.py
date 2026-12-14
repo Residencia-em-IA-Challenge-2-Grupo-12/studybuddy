@@ -204,3 +204,17 @@ def test_env_lido_de_api_independente_do_diretorio():
     from app.core.config import API_DIR, Settings
 
     assert Settings.model_config["env_file"] == API_DIR / ".env"
+
+
+def test_assistente_indisponivel_preserva_sigilo_do_provedor(monkeypatch):
+    import httpx
+
+    req = httpx.Request("POST", "https://provedor.invalid/privado")
+    for erro in (httpx.ConnectError("privado"), httpx.HTTPStatusError(
+        "privado", request=req, response=httpx.Response(503, request=req),
+    )):
+        c = _cliente_com_erro(monkeypatch, erro)
+        resposta = c.post("/assistente/perguntar", json={"pergunta": "Como estudar melhor?"})
+        assert resposta.status_code == 503
+        assert "privado" not in resposta.text
+        assert "Tente novamente" in resposta.json()["detail"]

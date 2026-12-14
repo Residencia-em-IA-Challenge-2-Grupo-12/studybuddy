@@ -44,7 +44,8 @@ export function RespostaCard({ resposta, focar }: Props) {
   return (
     <article className="resultado" aria-labelledby={idTitulo}>
       <h2 className="resultado__titulo" id={idTitulo} ref={titulo} tabIndex={-1}>
-        {peloGuardrail ? "Não consigo ajudar com isso" : recusada ? "Sem base para responder" : "Resposta do assistente"}
+        {peloGuardrail ? "Não consigo ajudar com isso" : recusada ? "Sem base para responder"
+          : verificacao?.recusa_parcial ? "Resposta parcial" : "Resposta do assistente"}
       </h2>
 
       <MetadadoResposta
